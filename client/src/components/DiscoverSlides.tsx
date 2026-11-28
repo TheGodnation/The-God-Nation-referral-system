@@ -116,7 +116,7 @@ export function DiscoverSlides() {
                 <div className={photo?.whole ? 'mt-6' : 'mt-16'}>
                   {label && <p className={`mb-3 inline-block rounded-full px-3 py-1 text-xs font-bold uppercase tracking-widest ${onPhoto ? 'bg-gold-400 text-brand-950' : 'bg-brand-600 text-white'}`}>{label}</p>}
                   <h3 className={`text-4xl font-extrabold leading-[1.1] tracking-tight sm:text-5xl ${onPhoto ? SHADOW : 'text-brand-900'}`}>{t(`discover.s${n}_title`)}</h3>
-                  <p className={`mt-4 max-w-xl text-base sm:text-lg ${onPhoto ? `text-white ${SHADOW}` : 'text-slate-700'}`}>{t(`discover.s${n}_body`)}</p>
+                  <p className={`mt-4 max-w-xl whitespace-pre-line text-base sm:text-lg ${onPhoto ? `text-white ${SHADOW}` : 'text-slate-700'}`}>{t(`discover.s${n}_body`)}</p>
                   {tag && (
                     <p className={`mt-4 font-bold ${last ? 'text-sm uppercase tracking-widest sm:text-base' : 'text-lg'} ${onPhoto ? `text-gold-400 ${SHADOW}` : 'text-brand-700'}`}>{tag}</p>
                   )}

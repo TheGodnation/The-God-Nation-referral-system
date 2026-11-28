@@ -66,7 +66,7 @@ describe('HomePage', () => {
     const slides = screen.getByTestId('discover-slides');
     expect(slides.querySelectorAll('article')).toHaveLength(10);
     expect(screen.getByRole('heading', { level: 3, name: 'A Kingdom revival movement is emerging!' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: 'Get trained. Get equipped. Get certified.' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Get Trained. Get Equipped. Get Certified.' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'You have a place. You have a role. Join the movement!' })).toBeInTheDocument();
     expect(screen.getByText('Reach. Train. Send. Multiply. Impact nations.')).toBeInTheDocument();
     // Order on the page: motto, then the slides, then straight to "Learn. Grow. Lead." ("Our Community" is gone).
@@ -105,9 +105,9 @@ describe('HomePage', () => {
     expect(screen.queryByTestId('discover-slide-10')).toBeNull();
     const academy = screen.getByTestId('discover-slide-3');
     expect(academy).toHaveTextContent('Leadership Academy');
-    expect(academy).toHaveTextContent('16 structured e-books');
-    expect(academy).toHaveTextContent('Learn. Share. Teach. Disciple others.');
-    expect(academy).toHaveTextContent('After your training, join The God Nation team carrying the Gospel through modern media.');
+    expect(academy).toHaveTextContent('Join a structured learning programme featuring 16 e-books and progressive assessments');
+    expect(academy).toHaveTextContent('Receive a certificate upon successful completion.');
+    expect(academy).toHaveTextContent('After your training, join The God Nation team, carrying the Gospel to communities and nations through modern media.');
     expect(academy).not.toHaveTextContent('/ 10'); // no slide numbers
     expect(screen.getByTestId('discover-whole-3')).toHaveAttribute('src', '/site/discipleship-teaching.jpg'); // the teacher with his class, whole
     expect(screen.getByTestId('discover-whole-4')).toHaveAttribute('src', '/site/digital-online.jpg'); // the laptop and phone, whole
