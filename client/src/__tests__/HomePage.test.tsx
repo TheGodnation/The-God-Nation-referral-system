@@ -89,6 +89,13 @@ describe('HomePage', () => {
     expect(within(last).getByRole('link', { name: /Join the Community/ })).toHaveAttribute('href', '/member/join');
     expect(within(last).getByRole('link', { name: /Existing Members — Sign In/ })).toHaveAttribute('href', '/member/login');
     expect(within(last).queryByTestId('discover-whatsapp')).toBeNull();
+    // Every second picture, from the one after the first, has the join button only (no sign in); the others have none.
+    for (const n of [3, 5, 7, 9]) {
+      const slide = screen.getByTestId(`discover-slide-${n}`);
+      expect(within(slide).getByRole('link', { name: /Join the Community/ })).toHaveAttribute('href', '/member/join');
+      expect(within(slide).queryByRole('link', { name: /Sign In/ })).toBeNull();
+    }
+    for (const n of [1, 4, 6, 8, 11]) expect(within(screen.getByTestId(`discover-slide-${n}`)).queryByRole('link')).toBeNull();
     expect(within(last).getAllByRole('link')).toHaveLength(2);
     // Each photograph sits on the slide whose words it shows; slides 2 and 12 stay plain and bright. No book cover.
     expect(slides.querySelectorAll('article img[src^="/site/"]')).toHaveLength(11); // 9 photos; the two whole ones twice (itself + blurred behind)

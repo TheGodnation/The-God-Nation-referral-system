@@ -65,6 +65,9 @@ export function DiscoverSlides() {
         {SLIDES.map(({ n, Icon }, index) => {
           const photo = PHOTOS[n];
           const last = index === COUNT - 1;
+          // Every second picture, starting with the one after the first ("Get trained…", "Discover believers…", …), carries the join
+          // button; the last one has both join and sign in.
+          const joinOnly = !last && index % 2 === 1;
           const tag = t(`discover.s${n}_tag`, { defaultValue: '' });
           // Slides 1 and 12 have no topic tag: their headline says it all ("A Kingdom revival movement is emerging!", "You have a place…").
           const label = t(`discover.s${n}_label`, { defaultValue: '' });
@@ -114,6 +117,15 @@ export function DiscoverSlides() {
                   <p className={`mt-4 max-w-xl text-base sm:text-lg ${onPhoto ? `text-white ${SHADOW}` : 'text-slate-700'}`}>{t(`discover.s${n}_body`)}</p>
                   {tag && (
                     <p className={`mt-4 font-bold ${last ? 'text-sm uppercase tracking-widest sm:text-base' : 'text-lg'} ${onPhoto ? `text-gold-400 ${SHADOW}` : 'text-brand-700'}`}>{tag}</p>
+                  )}
+                  {joinOnly && (
+                    <Link
+                      to="/member/join"
+                      className="mt-6 inline-flex w-full items-center justify-center rounded-lg bg-gold-500 px-6 py-3 font-bold text-brand-950 shadow-lg shadow-black/20 hover:bg-gold-400 sm:w-auto"
+                      data-testid={`discover-join-${n}`}
+                    >
+                      {t('homePage.join')} <span aria-hidden className="ml-2">→</span>
+                    </Link>
                   )}
                   {last && (
                     <div className="mt-6 flex flex-col gap-3 sm:flex-row">
