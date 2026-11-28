@@ -103,6 +103,22 @@ function unavailable(res: Response, lang: Lang) {
 export function publicSiteRouter(): Router {
   const router = Router();
 
+  // The cover of a Leadership Academy book, for the website's book list (only the Academy's books; never anything else).
+  router.get(/^\/site-books\/([0-9a-f-]{36})\/cover$/, async (req: Request, res: Response) => {
+    try {
+      const id = req.path.match(/^\/site-books\/([0-9a-f-]{36})\/cover$/)![1];
+      const book = await prisma.libraryBook.findUnique({ where: { id }, select: { kind: true } });
+      if (!book || book.kind !== 'TRAINING') return res.status(404).type('text/plain').send('Not found.');
+      const select = { mimeType: true, data: true } as const;
+      const cover = req.query.lang === 'fr' ? await prisma.libraryBookCoverFr.findUnique({ where: { bookId: id }, select }) : await prisma.libraryBookCover.findUnique({ where: { bookId: id }, select });
+      if (!cover) return res.status(404).type('text/plain').send('Not found.');
+      res.set({ 'Content-Type': cover.mimeType, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': typeof req.query.v === 'string' ? 'public, max-age=31536000, immutable' : 'public, max-age=3600' });
+      res.send(Buffer.from(cover.data));
+    } catch {
+      if (!res.headersSent) res.status(502).type('text/plain').set('Cache-Control', 'no-store').send('Temporarily unavailable.');
+    }
+  });
+
   // Pictures uploaded for the Knowledge Centre. Only rows registered as Knowledge Centre media are
   // ever served (never an arbitrary storage key), with a long cache because a picture's address
   // never changes: a replaced picture is a new one.

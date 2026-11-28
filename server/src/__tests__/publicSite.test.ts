@@ -352,3 +352,37 @@ describe('the About page', () => {
     expect(fr).not.toContain('Comment tout s’articule');
   });
 });
+
+describe('all the Leadership Academy books on the website', () => {
+  it('makes a short introduction from a book’s description: its promise line, without formatting, cut to a few lines', async () => {
+    const { bookIntro } = await import('../lib/publicSite/articles');
+    expect(bookIntro('_After reading this book, you will **know** your identity._\n\nThe rest of the text.')).toBe('After reading this book, you will know your identity.');
+    expect(bookIntro('## A heading\nFirst words of the book.')).toBe('A heading First words of the book.');
+    expect(bookIntro('')).toBe('');
+    const long = bookIntro('word '.repeat(200));
+    expect(long.length).toBeLessThanOrEqual(241);
+    expect(long.endsWith('…')).toBe(true);
+  });
+
+  it('lists every book in order with its number, title, introduction and cover; the books with their own page link to it', () => {
+    const home = allPages().find((p) => p.key === 'home' && p.lang === 'en')!;
+    const catalogue = Array.from({ length: 15 }, (_, i) => ({
+      id: `00000000-0000-0000-0000-${String(i + 1).padStart(12, '0')}`,
+      order: i + 1,
+      title: { en: i === 0 ? 'The Restoration of Dominion' : `Kingdom Book ${i + 1}`, fr: `Livre du Royaume ${i + 1}` },
+      intro: { en: `Introduction ${i + 1}`, fr: `Introduction FR ${i + 1}` },
+      cover: { en: `/site-books/x${i + 1}/cover?v=1`, fr: null },
+    }));
+    const html = renderPage(home, { articles: [], catalogue });
+    for (const n of [1, 2, 9, 15]) expect(html).toContain(`Book ${n}</span>`);
+    expect(html).toContain('Kingdom Book 15');
+    expect(html).toContain('Introduction 15');
+    expect(html).toContain('/site-books/x15/cover?v=1');
+    expect(html).toContain('href="/en/books/the-restoration-of-dominion/"');
+    const fr = renderPage(allPages().find((p) => p.key === 'home' && p.lang === 'fr')!, { articles: [], catalogue });
+    expect(fr).toContain('Livre 15</span>');
+    expect(fr).toContain('Introduction FR 15');
+    // Without the app's library, the two books written into the website still show.
+    expect(renderPage(home, { articles: [] })).toContain('The Doorway into the Kingdom');
+  });
+});
