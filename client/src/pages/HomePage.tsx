@@ -132,20 +132,51 @@ export function HomePage() {
       </section>
 
       {socials.length > 0 && (
-        <section className="border-t border-slate-100 px-4 py-10 text-center">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">{t('homePage.connect')}</h2>
-          <div className="mt-4 flex flex-wrap justify-center gap-3">
-            {socials.map((s) => {
-              const iconInfo = SOCIAL_ICONS[s.icon];
+        // Where we are online: one clean card per place (its brand icon, a clear name and what you find there), the groups where
+        // the family meets first, then the pages we post on.
+        <section className="bg-gradient-to-b from-brand-950 to-brand-900 px-4 py-12 text-white sm:py-16" data-testid="home-socials">
+          <div className="mx-auto max-w-5xl">
+            <div className="text-center">
+              <p className="text-xs font-bold uppercase tracking-[0.25em] text-gold-400">{t('homePage.social.eyebrow')}</p>
+              <h2 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">{t('homePage.social.title')}</h2>
+              <p className="mx-auto mt-3 max-w-xl text-sm text-brand-100 sm:text-base">{t('homePage.social.body')}</p>
+            </div>
+            {(['community', 'follow'] as const).map((kind) => {
+              const list = socials.filter((s) => s.kind === kind);
+              if (list.length === 0) return null;
               return (
-                <a key={s.key} href={s.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-full border border-slate-200 py-2 pl-2 pr-5 text-sm font-medium text-brand-700 hover:bg-brand-50">
-                  {iconInfo && (
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full text-white" style={{ background: iconInfo.bg }}>
-                      <iconInfo.Icon className="h-4 w-4" />
-                    </span>
-                  )}
-                  {s.label}
-                </a>
+                <div key={kind} className="mt-8">
+                  <h3 className="mb-3 text-xs font-bold uppercase tracking-widest text-brand-200">{t(`homePage.social.${kind}`)}</h3>
+                  <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {list.map((s) => {
+                      const iconInfo = SOCIAL_ICONS[s.icon];
+                      return (
+                        <li key={s.key}>
+                          <a
+                            href={s.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="group flex h-full items-center gap-4 rounded-2xl bg-white p-4 text-left text-brand-950 shadow-lg shadow-black/20 ring-1 ring-white/10 transition hover:-translate-y-0.5 hover:shadow-xl"
+                            data-testid={`home-social-${s.key}`}
+                          >
+                            {iconInfo && (
+                              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white shadow-md" style={{ background: iconInfo.bg }}>
+                                <iconInfo.Icon className="h-6 w-6" />
+                              </span>
+                            )}
+                            <span className="min-w-0 flex-1">
+                              <span className="block font-bold leading-tight">{t(`homePage.social.${s.key}_t`, { defaultValue: s.label })}</span>
+                              <span className="mt-0.5 block text-sm leading-snug text-slate-500">{t(`homePage.social.${s.key}_d`, { defaultValue: '' })}</span>
+                            </span>
+                            <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700 transition group-hover:bg-brand-700 group-hover:text-white">
+                              →
+                            </span>
+                          </a>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
               );
             })}
           </div>

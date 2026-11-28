@@ -140,8 +140,10 @@ describe('HomePage', () => {
 
   it('shows the social links the admin has set, except YouTube', async () => {
     show();
-    expect(await screen.findByRole('link', { name: 'Facebook' })).toHaveAttribute('href', 'https://facebook.com/godnation');
-    expect(screen.queryByRole('link', { name: 'YouTube' })).toBeNull();
+    expect(await screen.findByRole('link', { name: /Facebook page/ })).toHaveAttribute('href', 'https://facebook.com/godnation');
+    expect(screen.getByTestId('home-social-facebook')).toHaveTextContent('Posts, live sessions and news');
+    expect(screen.getByText('Join us wherever you are')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /YouTube/ })).toBeNull();
   });
 
   it('never shows referral or commission details', () => {
