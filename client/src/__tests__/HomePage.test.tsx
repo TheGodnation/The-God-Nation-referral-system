@@ -13,7 +13,7 @@ describe('HomePage', () => {
       vi.fn().mockResolvedValue({
         ok: true,
         headers: { get: () => 'application/json' },
-        json: async () => ({ content: {}, youtubeUrl: 'https://youtube.com/@godnation', facebookUrl: 'https://facebook.com/godnation' }),
+        json: async () => ({ content: {}, youtubeUrl: 'https://youtube.com/@godnation', facebookUrl: 'https://facebook.com/godnation', supportWhatsappUrl: 'https://wa.me/237677000000' }),
       }),
     );
   });
@@ -144,6 +144,8 @@ describe('HomePage', () => {
     expect(screen.getByTestId('home-social-facebook')).toHaveTextContent('Posts, live sessions and news');
     expect(screen.getByText('Join us wherever you are')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /YouTube/ })).toBeNull();
+    // The round WhatsApp contact button, with a first message ready.
+    expect(screen.getByTestId('whatsapp-contact')).toHaveAttribute('href', 'https://wa.me/237677000000?text=Hello%2C+I+would+like+to+know+more+about+The+God+Nation.');
   });
 
   it('never shows referral or commission details', () => {

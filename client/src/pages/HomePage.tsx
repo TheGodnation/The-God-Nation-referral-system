@@ -39,7 +39,7 @@ export function HomePage() {
 
   return (
     <ContinueIfSignedIn>
-    <PageShell homeNav>
+    <PageShell whatsapp homeNav>
       {/* Hero: the team photo behind the words, clear to see; a light shade and a shadow on the letters keep them easy to read. */}
       <section id="top" className="relative isolate overflow-hidden bg-brand-950 px-4 pb-10 pt-12 text-white sm:py-20" data-testid="home-hero">
         <img src="/site/hero-team.jpg" alt="" className="absolute inset-0 -z-20 h-full w-full object-cover object-[50%_35%]" data-testid="home-hero-photo" />

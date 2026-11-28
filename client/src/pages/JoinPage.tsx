@@ -48,7 +48,7 @@ export function JoinPage() {
   }, []);
 
   return (
-    <PageShell>
+    <PageShell whatsapp>
       <section className="mx-auto flex min-h-[50vh] max-w-xl flex-col items-center justify-center px-4 text-center">
         <p className="text-slate-500">{t('join.loading')}</p>
         {showFallback && (

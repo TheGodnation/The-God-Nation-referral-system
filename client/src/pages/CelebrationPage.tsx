@@ -40,7 +40,7 @@ export function CelebrationPage() {
   useDocumentMeta(data ? data.title[lang] : t('celebration.page_title_fallback'), data ? data.intro[lang] : '');
 
   return (
-    <PageShell>
+    <PageShell whatsapp>
       <div className="relative overflow-hidden bg-gradient-to-b from-brand-900 via-brand-800 to-brand-700 text-white">
         {state === 'ready' && <CelebrationFx />}
         <article className="relative z-10 mx-auto max-w-2xl px-4 py-10 text-center">

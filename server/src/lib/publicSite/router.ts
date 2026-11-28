@@ -48,6 +48,11 @@ export function resetPublicSiteForTests(): void {
 
 async function build(): Promise<Snapshot> {
   const ctx = await loadPublicContext(prisma);
+  // The ministry's WhatsApp contact, for the round button on every page (no button if it cannot be read).
+  ctx.whatsappUrl = await prisma.settings
+    .findUnique({ where: { id: 'singleton' }, select: { supportWhatsappUrl: true } })
+    .then((r) => r?.supportWhatsappUrl ?? null)
+    .catch(() => null);
   const pages = new Map<string, PageRef>();
   for (const p of allPagesWith(ctx)) pages.set(pathOf(p), p);
   return { ctx, pages, html: new Map(), sitemap: sitemapXml(ctx), at: Date.now() };
@@ -147,7 +152,7 @@ export function publicSiteRouter(): Router {
     const s = await current();
     if (!s) return unavailable(res, lang);
     const p = s.pages.get(req.path);
-    if (!p) return send(res, lang, renderNotFound(lang), 404);
+    if (!p) return send(res, lang, renderNotFound(lang, s.ctx), 404);
     let html = s.html.get(req.path);
     if (!html) { html = renderPage(p, s.ctx); s.html.set(req.path, html); }
     send(res, lang, html);

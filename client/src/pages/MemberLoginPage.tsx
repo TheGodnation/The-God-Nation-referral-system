@@ -98,7 +98,7 @@ function MemberLoginPageInner() {
   }
 
   return (
-    <PageShell minimal>
+    <PageShell whatsapp minimal>
       <section className="mx-auto max-w-sm px-4 py-16">
         {continueMode && (
           <p role="status" className="mb-4 rounded-lg bg-brand-50 px-4 py-3 text-sm text-brand-900" data-testid="continue-banner">

@@ -77,7 +77,7 @@ export function SharedPostPage() {
   const chromeLink = openInChromeLink();
 
   return (
-    <PageShell>
+    <PageShell whatsapp>
       <div className="bg-slate-50">
         <article className="mx-auto max-w-2xl px-4 py-8">
           {state === 'loading' && <p className="py-20 text-center text-slate-500">{t('common.loading')}</p>}

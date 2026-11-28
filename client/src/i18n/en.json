@@ -4080,6 +4080,8 @@
     "read_short": "Read"
   },
   "assistance": {
+    "public_message": "Hello, I would like to know more about The God Nation.",
+    "public_aria": "Chat with us on WhatsApp",
     "label": "Assistance",
     "aria": "Chat with us on WhatsApp for assistance",
     "message": "Hello, I need assistance with The God Nation app."

@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { WhatsAppContactButton } from './WhatsAppContactButton';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LanguageSwitcher } from './LanguageSwitcher';
@@ -15,7 +16,8 @@ const HOME_LINKS = [
   ['#mission', 'mission'],
 ] as const;
 
-export function PageShell({ children, minimal = false, homeNav = false }: { children: ReactNode; minimal?: boolean; homeNav?: boolean }) {
+/** `whatsapp`: the round WhatsApp contact button in the corner (the public pages). */
+export function PageShell({ children, minimal = false, homeNav = false, whatsapp = false }: { children: ReactNode; minimal?: boolean; homeNav?: boolean; whatsapp?: boolean }) {
   const { t, i18n } = useTranslation();
   const { content } = usePublicSettings();
   // Signed-in members are taken straight back into the community from here.
@@ -97,6 +99,7 @@ export function PageShell({ children, minimal = false, homeNav = false }: { chil
         <p>{c('footer') || 'The God Nation'}</p>
         {c('contactInfo') && <p className="mt-1">{c('contactInfo')}</p>}
       </footer>
+      {whatsapp && <WhatsAppContactButton />}
     </div>
   );
 }

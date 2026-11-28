@@ -4080,6 +4080,8 @@
     "read_short": "Lire"
   },
   "assistance": {
+    "public_message": "Bonjour, je voudrais en savoir plus sur The God Nation.",
+    "public_aria": "Écrivez-nous sur WhatsApp",
     "label": "Assistance",
     "aria": "Discuter avec nous sur WhatsApp pour une assistance",
     "message": "Bonjour, j’ai besoin d’assistance avec l’application The God Nation."
