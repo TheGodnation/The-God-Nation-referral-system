@@ -67,9 +67,7 @@ export function DiscoverSlides() {
         {SLIDES.map(({ n, Icon }, index) => {
           const photo = PHOTOS[n];
           const last = index === COUNT - 1;
-          // Every second picture, starting with the one after the first ("Get trained…", "Discover believers…", …), carries the join
-          // button; the last one has both join and sign in.
-          const joinOnly = !last && index % 2 === 1;
+          // Every picture carries the "Join the Community" button (no sign-in button on the pictures).
           const tag = t(`discover.s${n}_tag`, { defaultValue: '' });
           // Slides 1 and 12 have no topic tag: their headline says it all ("A Kingdom revival movement is emerging!", "You have a place…").
           const label = t(`discover.s${n}_label`, { defaultValue: '' });
@@ -120,30 +118,13 @@ export function DiscoverSlides() {
                   {tag && (
                     <p className={`mt-4 font-bold ${last ? 'text-sm uppercase tracking-widest sm:text-base' : 'text-lg'} ${onPhoto ? `text-gold-400 ${SHADOW}` : 'text-brand-700'}`}>{tag}</p>
                   )}
-                  {joinOnly && (
-                    <Link
-                      to="/member/join"
-                      className="mt-6 inline-flex w-full items-center justify-center rounded-lg bg-gold-500 px-6 py-3 font-bold text-brand-950 shadow-lg shadow-black/20 hover:bg-gold-400 sm:w-auto"
-                      data-testid={`discover-join-${n}`}
-                    >
-                      {t('homePage.join')} <span aria-hidden className="ml-2">→</span>
-                    </Link>
-                  )}
-                  {last && (
-                    <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-                      <Link to="/member/join" className="inline-flex items-center justify-center rounded-lg bg-gold-500 px-6 py-3 font-bold text-brand-950 shadow-lg shadow-black/10 hover:bg-gold-400">
-                        {t('homePage.join')} <span aria-hidden className="ml-2">→</span>
-                      </Link>
-                      <Link
-                        to="/member/login"
-                        className={`inline-flex items-center justify-center rounded-lg border px-6 py-3 font-semibold ${
-                          onPhoto ? 'border-white/80 bg-white/90 text-brand-900 hover:bg-white' : 'border-brand-700 text-brand-800 hover:bg-brand-50'
-                        }`}
-                      >
-                        {t('homePage.sign_in')}
-                      </Link>
-                    </div>
-                  )}
+                  <Link
+                    to="/member/join"
+                    className="mt-6 inline-flex w-full items-center justify-center rounded-lg bg-gold-500 px-6 py-3 font-bold text-brand-950 shadow-lg shadow-black/20 hover:bg-gold-400 sm:w-auto"
+                    data-testid={`discover-join-${n}`}
+                  >
+                    {t('homePage.join')} <span aria-hidden className="ml-2">→</span>
+                  </Link>
                 </div>
               </article>
             </li>

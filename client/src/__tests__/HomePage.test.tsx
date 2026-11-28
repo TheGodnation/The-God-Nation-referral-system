@@ -84,19 +84,14 @@ describe('HomePage', () => {
     expect(screen.queryByText('Grow in Faith')).toBeNull();
     expect(screen.queryByText('Reach the World')).toBeNull();
     expect(screen.getByText('After your training, join our team using modern media to spread the Gospel and reach people online.')).toBeInTheDocument();
-    // The last slide carries only the two buttons the home page always has: join, and sign in. No WhatsApp button.
-    const last = screen.getByTestId('discover-slide-12');
-    expect(within(last).getByRole('link', { name: /Join the Community/ })).toHaveAttribute('href', '/member/join');
-    expect(within(last).getByRole('link', { name: /Existing Members — Sign In/ })).toHaveAttribute('href', '/member/login');
-    expect(within(last).queryByTestId('discover-whatsapp')).toBeNull();
-    // Every second picture, from the one after the first, has the join button only (no sign in); the others have none.
-    for (const n of [3, 5, 7, 9]) {
+    // Every picture carries the "Join the Community" button, and none has a sign-in button (the last one included).
+    for (const n of [1, 3, 4, 5, 6, 7, 8, 9, 11, 12]) {
       const slide = screen.getByTestId(`discover-slide-${n}`);
       expect(within(slide).getByRole('link', { name: /Join the Community/ })).toHaveAttribute('href', '/member/join');
       expect(within(slide).queryByRole('link', { name: /Sign In/ })).toBeNull();
+      expect(within(slide).queryByTestId('discover-whatsapp')).toBeNull();
     }
-    for (const n of [1, 4, 6, 8, 11]) expect(within(screen.getByTestId(`discover-slide-${n}`)).queryByRole('link')).toBeNull();
-    expect(within(last).getAllByRole('link')).toHaveLength(2);
+    expect(within(screen.getByTestId('discover-slide-12')).getAllByRole('link')).toHaveLength(1); // only "Join the Community"
     // Each photograph sits on the slide whose words it shows; slides 2 and 12 stay plain and bright. No book cover.
     expect(slides.querySelectorAll('article img[src^="/site/"]')).toHaveLength(13); // 10 photos; the three whole ones twice (itself + blurred behind)
     expect(screen.getByTestId('discover-whole-12')).toHaveAttribute('src', '/site/role-online.jpg'); // "You have a role", shown whole
