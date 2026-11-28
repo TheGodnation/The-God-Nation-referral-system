@@ -4493,6 +4493,20 @@
     "mission_tag": "Racines locales. Portée africaine. Impact mondial.",
     "final_title": "Votre place dans la mission commence ici.",
     "final_body": "Rejoignez la plateforme communautaire The God Nation et faites partie d'un mouvement de croyants qui change des vies, des communautés et des nations par l'Évangile.",
+    "about": {
+      "label": "À propos",
+      "title": "À propos de The God Nation",
+      "body": "Qui nous sommes, ce que nous croyons et l’enseignement du Royaume que nous publions pour tous, à lire gratuitement en français et en anglais.",
+      "who_t": "Qui nous sommes",
+      "who_d": "Notre histoire, notre mission et notre fondateur",
+      "knowledge_t": "Centre de connaissance",
+      "knowledge_d": "Un enseignement original sur le Royaume, à lire gratuitement",
+      "books_t": "Livres et publications",
+      "books_d": "Les livres du fondateur et leurs chapitres",
+      "contact_t": "Nous contacter",
+      "contact_d": "Questions, partenariats et prière",
+      "other_language": "Read in English"
+    },
     "social": {
       "eyebrow": "Restons connectés",
       "title": "Rejoignez-nous où que vous soyez",

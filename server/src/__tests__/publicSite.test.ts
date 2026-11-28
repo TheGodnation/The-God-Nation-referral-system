@@ -342,3 +342,13 @@ describe('the WhatsApp contact button on every public page', () => {
     expect(french).toContain('Bonjour');
   });
 });
+
+describe('the About page', () => {
+  it('no longer has the "How the pieces fit together" part, in English or French', () => {
+    const en = renderPage(allPages().find((p) => p.key === 'about' && p.lang === 'en')!, { articles: [] });
+    const fr = renderPage(allPages().find((p) => p.key === 'about' && p.lang === 'fr')!, { articles: [] });
+    expect(en).toContain('About The God Nation');
+    expect(en).not.toContain('How the pieces fit together');
+    expect(fr).not.toContain('Comment tout s’articule');
+  });
+});

@@ -4493,6 +4493,20 @@
     "mission_tag": "Local roots. African reach. Global impact.",
     "final_title": "Your place in the mission begins here.",
     "final_body": "Join The God Nation Community Platform and be part of a movement of believers changing lives, communities and nations through the Gospel.",
+    "about": {
+      "label": "About us",
+      "title": "About The God Nation",
+      "body": "Who we are, what we believe and the Kingdom teaching we publish for everyone, free to read in English and French.",
+      "who_t": "Who we are",
+      "who_d": "Our story, our mission and our founder",
+      "knowledge_t": "Knowledge Centre",
+      "knowledge_d": "Original Kingdom teaching, free to read",
+      "books_t": "Books & publications",
+      "books_d": "The founder's books and their chapters",
+      "contact_t": "Contact us",
+      "contact_d": "Questions, partnerships and prayer",
+      "other_language": "Lire en français"
+    },
     "social": {
       "eyebrow": "Stay connected",
       "title": "Join us wherever you are",

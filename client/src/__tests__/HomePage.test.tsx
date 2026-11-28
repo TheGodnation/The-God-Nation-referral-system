@@ -143,6 +143,21 @@ describe('HomePage', () => {
     expect(screen.getByTestId('whatsapp-contact')).toHaveAttribute('href', 'https://wa.me/237677000000?text=Hello%2C+I+would+like+to+know+more+about+The+God+Nation.');
   });
 
+  it('has an About section that opens the website in the visitor’s language, with the other language one tap away', async () => {
+    show();
+    const about = screen.getByTestId('home-about');
+    expect(within(about).getByRole('heading', { name: 'About The God Nation' })).toBeInTheDocument();
+    expect(screen.getByTestId('home-about-who')).toHaveAttribute('href', '/en/about/');
+    expect(screen.getByTestId('home-about-knowledge')).toHaveAttribute('href', '/en/knowledge/');
+    expect(screen.getByTestId('home-about-books')).toHaveAttribute('href', '/en/knowledge/books-publications/');
+    expect(screen.getByTestId('home-about-contact')).toHaveAttribute('href', '/en/contact/');
+    expect(screen.getByTestId('home-about-other-language')).toHaveAttribute('href', '/fr/');
+    fireEvent.click(screen.getByRole('button', { name: 'Français' }));
+    expect(await screen.findByRole('heading', { name: 'À propos de The God Nation' })).toBeInTheDocument();
+    expect(screen.getByTestId('home-about-who')).toHaveAttribute('href', '/fr/a-propos/');
+    expect(screen.getByTestId('home-about-other-language')).toHaveAttribute('href', '/en/');
+  });
+
   it('never shows referral or commission details', () => {
     show();
     expect(screen.queryByText(/500 FCFA/i)).not.toBeInTheDocument();

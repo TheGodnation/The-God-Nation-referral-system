@@ -5,10 +5,18 @@ import { PageShell } from '../components/PageShell';
 import { ContinueIfSignedIn } from '../components/ContinueIfSignedIn';
 import { StayConnected } from '../components/StayConnected';
 import { usePublicSettings } from '../lib/usePublicSettings';
-import { GraduationCapIcon, GlobeIcon } from '../components/Icons';
+import { GraduationCapIcon, GlobeIcon, UsersIcon, OpenBookIcon, CompassIcon, HeartHandsIcon } from '../components/Icons';
 import { SOCIAL_ICONS, configuredSocials } from '../components/socialPlatforms';
 import { MottoCard } from '../components/MottoCard';
 import { DiscoverSlides } from '../components/DiscoverSlides';
+
+// The public website's pages, in each language, that the home page's About section opens.
+const ABOUT_LINKS: { key: string; Icon: (p: { className?: string }) => JSX.Element; path: Record<'en' | 'fr', string> }[] = [
+  { key: 'who', Icon: UsersIcon, path: { en: '/en/about/', fr: '/fr/a-propos/' } },
+  { key: 'knowledge', Icon: CompassIcon, path: { en: '/en/knowledge/', fr: '/fr/connaissance/' } },
+  { key: 'books', Icon: OpenBookIcon, path: { en: '/en/knowledge/books-publications/', fr: '/fr/connaissance/livres-et-publications/' } },
+  { key: 'contact', Icon: HeartHandsIcon, path: { en: '/en/contact/', fr: '/fr/contact/' } },
+];
 
 function Label({ children, light = false }: { children: ReactNode; light?: boolean }) {
   return (
@@ -32,8 +40,10 @@ function JoinButton({ className = '' }: { className?: string }) {
 // few short sections. Referral attribution is silent — this page never shows
 // who referred the visitor, and everyone sees the same page.
 export function HomePage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const settings = usePublicSettings();
+  // The public website's language for the About links (/en/… or /fr/…).
+  const siteLang: 'en' | 'fr' = i18n.language?.startsWith('fr') ? 'fr' : 'en';
   // YouTube is not listed on the home page (the founder's choice).
   const socials = configuredSocials(settings).filter((s) => s.key !== 'youtube');
 
@@ -108,6 +118,41 @@ export function HomePage() {
             <GlobeIcon className="h-16 w-16 shrink-0 text-gold-400/80" />
             <p className="text-lg font-semibold leading-snug text-gold-400">{t('homePage.mission_tag')}</p>
           </div>
+        </div>
+      </section>
+
+      {/* About: the way into the public website (who we are, the Knowledge Centre, books, contact), in the visitor's language,
+          with the other language one tap away. */}
+      <section id="about" className="scroll-mt-16 bg-white px-4 py-10 sm:py-14" data-testid="home-about">
+        <div className="mx-auto max-w-5xl">
+          <Label>{t('homePage.about.label')}</Label>
+          <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-brand-900 sm:text-4xl">{t('homePage.about.title')}</h2>
+          <p className="mt-4 max-w-3xl text-slate-600">{t('homePage.about.body')}</p>
+          <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+            {ABOUT_LINKS.map(({ key, Icon, path }) => (
+              <li key={key}>
+                <a
+                  href={path[siteLang]}
+                  className="group flex h-full items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 transition hover:-translate-y-0.5 hover:border-brand-300 hover:bg-white hover:shadow-lg"
+                  data-testid={`home-about-${key}`}
+                >
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-900 text-gold-400">
+                    <Icon className="h-6 w-6" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-bold text-brand-950">{t(`homePage.about.${key}_t`)}</span>
+                    <span className="mt-0.5 block text-sm text-slate-500">{t(`homePage.about.${key}_d`)}</span>
+                  </span>
+                  <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-brand-700 ring-1 ring-slate-200 transition group-hover:bg-brand-700 group-hover:text-white">→</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-5 text-sm text-slate-600">
+            <a href={siteLang === 'fr' ? '/en/' : '/fr/'} hrefLang={siteLang === 'fr' ? 'en' : 'fr'} className="font-semibold text-brand-700 hover:underline" data-testid="home-about-other-language">
+              {t('homePage.about.other_language')} →
+            </a>
+          </p>
         </div>
       </section>
 
