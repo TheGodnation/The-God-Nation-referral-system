@@ -77,7 +77,7 @@ describe('HomePage', () => {
     const leadership = container.querySelector('#leadership')!;
     expect(slides.compareDocumentPosition(leadership) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const way = within(leadership as HTMLElement).getByTestId('leadership-join');
-    expect(within(way).getByRole('link', { name: /Join the Community/ })).toHaveAttribute('href', '/member/join');
+    expect(within(way).queryByRole('link', { name: /Join the Community/ })).toBeNull(); // only sign in here
     expect(within(way).getByRole('link', { name: /Existing Members — Sign In/ })).toHaveAttribute('href', '/member/login');
     // The three small lines under the top buttons are gone, and the digital evangelism slide says "after your training".
     expect(screen.getByTestId('home-hero-photo')).toHaveAttribute('src', '/site/hero-team.jpg'); // the team photo behind the top words

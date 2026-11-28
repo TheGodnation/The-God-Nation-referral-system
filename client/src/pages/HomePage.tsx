@@ -81,7 +81,6 @@ export function HomePage() {
             <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-brand-900 sm:text-4xl">{t('homePage.leadership_title')}</h2>
             <p className="mt-4 text-slate-600">{t('homePage.leadership_body')}</p>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row" data-testid="leadership-join">
-              <JoinButton />
               <Link to="/member/login" className="inline-flex items-center justify-center rounded-lg border border-brand-700 px-6 py-3 font-semibold text-brand-700 hover:bg-brand-50">
                 {t('homePage.sign_in')}
               </Link>
