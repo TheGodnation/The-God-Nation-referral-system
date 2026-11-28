@@ -40,23 +40,19 @@ export function HomePage() {
   return (
     <ContinueIfSignedIn>
     <PageShell homeNav>
-      {/* Hero */}
-      <section id="top" className="relative overflow-hidden bg-gradient-to-br from-brand-950 via-brand-900 to-brand-800 px-4 pb-10 pt-12 text-white sm:py-20">
-        <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-[30rem] w-[30rem] rounded-full bg-gold-400/20 blur-3xl" />
-        <div aria-hidden className="pointer-events-none absolute -bottom-32 -left-16 h-80 w-80 rounded-full bg-brand-500/30 blur-3xl" />
-        {/* Our own logo (never a stand-in). */}
-        <div className="absolute right-10 top-1/2 hidden -translate-y-1/2 overflow-hidden rounded-3xl bg-white p-3 shadow-2xl shadow-black/30 lg:block">
-          <img src="/icons/icon-512.png" alt="The God Nation" className="h-72 w-72 object-contain" />
-        </div>
+      {/* Hero: the team photo behind the words, clear to see; a light shade and a shadow on the letters keep them easy to read. */}
+      <section id="top" className="relative isolate overflow-hidden bg-brand-950 px-4 pb-10 pt-12 text-white sm:py-20" data-testid="home-hero">
+        <img src="/site/hero-team.jpg" alt="" className="absolute inset-0 -z-20 h-full w-full object-cover object-[50%_35%]" data-testid="home-hero-photo" />
+        <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-black/45 via-black/25 to-black/55 sm:bg-gradient-to-r sm:from-black/70 sm:via-black/40 sm:to-transparent" />
         <div className="relative mx-auto max-w-6xl">
-          <p className="text-xs font-bold uppercase tracking-widest text-gold-400">{t('homePage.eyebrow')}</p>
-          <h1 className="mt-4 max-w-2xl text-4xl font-extrabold leading-tight tracking-tight sm:text-6xl">
+          <p className="text-xs font-extrabold uppercase tracking-widest text-gold-400 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]">{t('homePage.eyebrow')}</p>
+          <h1 className="mt-4 max-w-2xl text-4xl font-extrabold leading-tight tracking-tight text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.85)] sm:text-6xl">
             {t('homePage.title_a')} <span className="text-gold-400">{t('homePage.title_b')}</span>
           </h1>
-          <p className="mt-5 max-w-xl text-base text-brand-100 sm:text-lg">{t('homePage.support')}</p>
+          <p className="mt-5 max-w-xl text-base font-semibold text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.95)] sm:text-lg">{t('homePage.support')}</p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <JoinButton />
-            <Link to="/member/login" className="inline-flex items-center justify-center rounded-lg border border-white/60 px-6 py-3 font-semibold text-white hover:bg-white/10">
+            <Link to="/member/login" className="inline-flex items-center justify-center rounded-lg border-2 border-white bg-black/30 px-6 py-3 font-semibold text-white backdrop-blur-sm hover:bg-black/45">
               {t('homePage.sign_in')}
             </Link>
           </div>

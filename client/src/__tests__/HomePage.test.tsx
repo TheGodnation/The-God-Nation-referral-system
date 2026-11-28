@@ -80,6 +80,7 @@ describe('HomePage', () => {
     expect(within(way).getByRole('link', { name: /Join the Community/ })).toHaveAttribute('href', '/member/join');
     expect(within(way).getByRole('link', { name: /Existing Members — Sign In/ })).toHaveAttribute('href', '/member/login');
     // The three small lines under the top buttons are gone, and the digital evangelism slide says "after your training".
+    expect(screen.getByTestId('home-hero-photo')).toHaveAttribute('src', '/site/hero-team.jpg'); // the team photo behind the top words
     expect(screen.queryByText('Grow in Faith')).toBeNull();
     expect(screen.queryByText('Reach the World')).toBeNull();
     expect(screen.getByText('After your training, join our team using modern media to spread the Gospel and reach people online.')).toBeInTheDocument();
