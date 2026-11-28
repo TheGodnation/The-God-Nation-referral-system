@@ -46,6 +46,8 @@ const PHOTOS: Record<number, Photo> = {
   8: { src: '/site/national-network.jpg', at: '55% 40%' },
   9: { src: '/site/mutual-support.jpg', at: '48% 50%' },
   11: { src: '/site/unity-friends.jpg', at: '45% 40%' },
+  // A man teaching online with headphones, laptop and tablet: "You have a role." Shown whole, so the words never cover his face.
+  12: { src: '/site/role-online.jpg', whole: true },
 };
 
 const SHADOW = '[text-shadow:0_1px_3px_rgba(0,0,0,0.55),0_2px_18px_rgba(0,0,0,0.45)]';

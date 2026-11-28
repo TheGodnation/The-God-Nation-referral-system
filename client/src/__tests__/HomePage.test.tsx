@@ -98,7 +98,8 @@ describe('HomePage', () => {
     for (const n of [1, 4, 6, 8, 11]) expect(within(screen.getByTestId(`discover-slide-${n}`)).queryByRole('link')).toBeNull();
     expect(within(last).getAllByRole('link')).toHaveLength(2);
     // Each photograph sits on the slide whose words it shows; slides 2 and 12 stay plain and bright. No book cover.
-    expect(slides.querySelectorAll('article img[src^="/site/"]')).toHaveLength(11); // 9 photos; the two whole ones twice (itself + blurred behind)
+    expect(slides.querySelectorAll('article img[src^="/site/"]')).toHaveLength(13); // 10 photos; the three whole ones twice (itself + blurred behind)
+    expect(screen.getByTestId('discover-whole-12')).toHaveAttribute('src', '/site/role-online.jpg'); // "You have a role", shown whole
     // Spiritual training and Discipleship are part of the Leadership Academy slide now, with the Academy's own photo.
     expect(screen.queryByTestId('discover-slide-2')).toBeNull();
     expect(screen.queryByTestId('discover-slide-10')).toBeNull();
