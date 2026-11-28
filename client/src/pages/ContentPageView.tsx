@@ -50,7 +50,7 @@ export function ContentPageView() {
 
   if (!loaded) {
     return (
-      <PageShell>
+      <PageShell whatsapp>
         <div className="px-4 py-24 text-center text-slate-400">{t('content.loading')}</div>
       </PageShell>
     );
@@ -58,7 +58,7 @@ export function ContentPageView() {
 
   if (notFound || !page) {
     return (
-      <PageShell>
+      <PageShell whatsapp>
         <div className="px-4 py-24 text-center">
           <p className="text-slate-500">{t('content.not_found')}</p>
           <Link to="/" className="mt-4 inline-block text-brand-700 hover:underline">
@@ -70,7 +70,7 @@ export function ContentPageView() {
   }
 
   return (
-    <PageShell>
+    <PageShell whatsapp>
       <article className="mx-auto max-w-2xl px-4 py-14">
         <h1 className="text-2xl font-bold text-brand-900 sm:text-3xl">{title}</h1>
         <div className="mt-6 whitespace-pre-wrap text-slate-600">{body}</div>

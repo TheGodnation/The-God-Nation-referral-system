@@ -37,7 +37,7 @@ export function ContentListPage({ type }: { type: 'TEACHING' | 'ANNOUNCEMENT' })
   useDocumentMeta(heading);
 
   return (
-    <PageShell>
+    <PageShell whatsapp>
       <section className="mx-auto max-w-2xl px-4 py-14">
         <h1 className="text-2xl font-bold text-brand-900 sm:text-3xl">{heading}</h1>
         {!loaded ? (

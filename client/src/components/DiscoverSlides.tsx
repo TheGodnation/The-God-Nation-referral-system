@@ -46,6 +46,8 @@ const PHOTOS: Record<number, Photo> = {
   8: { src: '/site/national-network.jpg', at: '55% 40%' },
   9: { src: '/site/mutual-support.jpg', at: '48% 50%' },
   11: { src: '/site/unity-friends.jpg', at: '45% 40%' },
+  // A man teaching online with headphones, laptop and tablet: "You have a role." Shown whole, so the words never cover his face.
+  12: { src: '/site/role-online.jpg', whole: true },
 };
 
 const SHADOW = '[text-shadow:0_1px_3px_rgba(0,0,0,0.55),0_2px_18px_rgba(0,0,0,0.45)]';
@@ -65,6 +67,9 @@ export function DiscoverSlides() {
         {SLIDES.map(({ n, Icon }, index) => {
           const photo = PHOTOS[n];
           const last = index === COUNT - 1;
+          // Every second picture, starting with the one after the first ("Get trained…", "Discover believers…", …), carries the join
+          // button; the last one has both join and sign in.
+          const joinOnly = !last && index % 2 === 1;
           const tag = t(`discover.s${n}_tag`, { defaultValue: '' });
           // Slides 1 and 12 have no topic tag: their headline says it all ("A Kingdom revival movement is emerging!", "You have a place…").
           const label = t(`discover.s${n}_label`, { defaultValue: '' });
@@ -111,9 +116,18 @@ export function DiscoverSlides() {
                 <div className={photo?.whole ? 'mt-6' : 'mt-16'}>
                   {label && <p className={`mb-3 inline-block rounded-full px-3 py-1 text-xs font-bold uppercase tracking-widest ${onPhoto ? 'bg-gold-400 text-brand-950' : 'bg-brand-600 text-white'}`}>{label}</p>}
                   <h3 className={`text-4xl font-extrabold leading-[1.1] tracking-tight sm:text-5xl ${onPhoto ? SHADOW : 'text-brand-900'}`}>{t(`discover.s${n}_title`)}</h3>
-                  <p className={`mt-4 max-w-xl text-base sm:text-lg ${onPhoto ? `text-white ${SHADOW}` : 'text-slate-700'}`}>{t(`discover.s${n}_body`)}</p>
+                  <p className={`mt-4 max-w-xl whitespace-pre-line text-base sm:text-lg ${onPhoto ? `text-white ${SHADOW}` : 'text-slate-700'}`}>{t(`discover.s${n}_body`)}</p>
                   {tag && (
                     <p className={`mt-4 font-bold ${last ? 'text-sm uppercase tracking-widest sm:text-base' : 'text-lg'} ${onPhoto ? `text-gold-400 ${SHADOW}` : 'text-brand-700'}`}>{tag}</p>
+                  )}
+                  {joinOnly && (
+                    <Link
+                      to="/member/join"
+                      className="mt-6 inline-flex w-full items-center justify-center rounded-lg bg-gold-500 px-6 py-3 font-bold text-brand-950 shadow-lg shadow-black/20 hover:bg-gold-400 sm:w-auto"
+                      data-testid={`discover-join-${n}`}
+                    >
+                      {t('homePage.join')} <span aria-hidden className="ml-2">→</span>
+                    </Link>
                   )}
                   {last && (
                     <div className="mt-6 flex flex-col gap-3 sm:flex-row">

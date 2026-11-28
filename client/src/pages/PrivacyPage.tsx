@@ -19,7 +19,7 @@ export function PrivacyPage() {
   const sections = t('privacy.sections', { returnObjects: true }) as Section[];
 
   return (
-    <PageShell>
+    <PageShell whatsapp>
       <article className="mx-auto max-w-2xl space-y-5 px-4 py-8">
         <header>
           <h1 className="text-2xl font-bold text-brand-900">{t('privacy.title')}</h1>

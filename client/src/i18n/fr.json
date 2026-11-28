@@ -4080,6 +4080,8 @@
     "read_short": "Lire"
   },
   "assistance": {
+    "public_message": "Bonjour, je voudrais en savoir plus sur The God Nation.",
+    "public_aria": "Écrivez-nous sur WhatsApp",
     "label": "Assistance",
     "aria": "Discuter avec nous sur WhatsApp pour une assistance",
     "message": "Bonjour, j’ai besoin d’assistance avec l’application The God Nation."
@@ -4409,8 +4411,8 @@
       "s1_tag": "Découvrez The God Nation.",
       "s3_label": "Académie de leadership",
       "s3_title": "Soyez formé. Soyez équipé. Soyez certifié.",
-      "s3_body": "16 livres numériques structurés, des évaluations, le développement spirituel et le discipulat. Développement du leadership, mentorat et formation technique progressive, avec un certificat à l'issue du parcours. Apprenez. Partagez. Enseignez. Faites des disciples. Préparez la prochaine génération.",
-      "s3_tag": "Après votre formation, rejoignez l'équipe de The God Nation qui porte l'Évangile à travers les médias modernes.",
+      "s3_body": "Rejoignez un programme de formation structuré comprenant 16 livres numériques et des évaluations progressives, conçu pour vous équiper de la connaissance du Royaume et de compétences en leadership.\n\nRecevez un certificat à l’issue de votre formation réussie.",
+      "s3_tag": "Après votre formation, rejoignez l’équipe de The God Nation, qui porte l’Évangile aux communautés et aux nations à travers les médias modernes.",
       "s4_label": "Évangélisation numérique",
       "s4_title": "Le monde est en ligne. L'Évangile doit y être aussi.",
       "s4_body": "Après votre formation, rejoignez notre équipe qui utilise les médias modernes pour répandre l'Évangile et atteindre les gens en ligne.",
@@ -4491,6 +4493,33 @@
     "mission_tag": "Racines locales. Portée africaine. Impact mondial.",
     "final_title": "Votre place dans la mission commence ici.",
     "final_body": "Rejoignez la plateforme communautaire The God Nation et faites partie d'un mouvement de croyants qui change des vies, des communautés et des nations par l'Évangile.",
+    "social": {
+      "eyebrow": "Restons connectés",
+      "title": "Rejoignez-nous où que vous soyez",
+      "body": "Nos groupes, où la famille se retrouve chaque jour, et nos pages, où nous partageons l’Évangile avec le monde.",
+      "community": "Nos groupes",
+      "follow": "Nos pages",
+      "whatsapp_en_t": "Groupe WhatsApp · anglais",
+      "whatsapp_en_d": "Échangez et priez avec la famille en anglais",
+      "whatsapp_fr_t": "Groupe WhatsApp · français",
+      "whatsapp_fr_d": "Échangez et priez avec la famille en français",
+      "whatsapp_channel_t": "Chaîne WhatsApp",
+      "whatsapp_channel_d": "Nouvelles et enseignements, directement sur votre téléphone",
+      "telegram_group_t": "Groupe Telegram",
+      "telegram_group_d": "Discutez, partagez et grandissez ensemble",
+      "telegram_t": "Chaîne Telegram",
+      "telegram_d": "Annonces et enseignements",
+      "messenger_t": "Communauté Messenger",
+      "messenger_d": "Parlez avec nous sur Messenger",
+      "facebook_group_t": "Groupe Facebook",
+      "facebook_group_d": "Partagez, posez vos questions et grandissez ensemble",
+      "facebook_t": "Page Facebook",
+      "facebook_d": "Publications, directs et nouvelles",
+      "instagram_t": "Instagram",
+      "instagram_d": "Photos, reels et moments",
+      "tiktok_t": "TikTok",
+      "tiktok_d": "De courtes vidéos qui portent l’Évangile"
+    },
     "connect": "Suivez-nous"
   },
   "share": {

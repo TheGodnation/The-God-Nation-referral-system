@@ -18,6 +18,7 @@ import { leaderSignInHelpLink, memberSignInHelpLink } from '../lib/signInHelp';
 import { bridgeUserToMemberProfile, MemberBridgeError } from '../lib/memberBridge';
 import { ensureLeaderAccount } from '../lib/leaderAccounts';
 import { resolveCatchAllPerson } from '../lib/catchAll';
+import { invalidatePublicSite } from '../lib/publicSite/router';
 
 const router = Router();
 
@@ -934,6 +935,8 @@ router.patch('/settings', requireCsrf, asyncHandler(async (req, res) => {
     ...(d.content ?? {}),
   };
 
+  // The public pages show the WhatsApp contact as a button: rebuild them when it changes.
+  if (d.supportWhatsappUrl !== undefined) invalidatePublicSite();
   const scalarFields = {
     ...(d.supportWhatsappUrl !== undefined ? { supportWhatsappUrl: d.supportWhatsappUrl } : {}),
     ...(d.whatsappGroupEnUrl !== undefined ? { whatsappGroupEnUrl: d.whatsappGroupEnUrl } : {}),

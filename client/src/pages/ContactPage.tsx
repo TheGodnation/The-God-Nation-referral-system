@@ -44,7 +44,7 @@ export function ContactPage() {
   }
 
   return (
-    <PageShell>
+    <PageShell whatsapp>
       <section className="mx-auto max-w-md px-4 py-12">
         <h1 className="text-2xl font-bold text-brand-900">{t('contact.title')}</h1>
         <p className="mt-2 text-sm text-slate-500">{t('contact.subtitle')}</p>

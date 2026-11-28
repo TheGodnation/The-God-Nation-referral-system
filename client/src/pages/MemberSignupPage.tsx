@@ -96,7 +96,7 @@ function MemberSignupPageInner() {
   }
 
   return (
-    <PageShell minimal>
+    <PageShell whatsapp minimal>
       <section className="mx-auto max-w-sm px-4 py-5">
         <h1 className="text-xl font-bold text-brand-900">{t('memberSignup.title')}</h1>
         <p className="mt-1 text-xs text-slate-500">{t('memberSignup.subtitle')}</p>

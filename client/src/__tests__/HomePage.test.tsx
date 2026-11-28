@@ -13,7 +13,7 @@ describe('HomePage', () => {
       vi.fn().mockResolvedValue({
         ok: true,
         headers: { get: () => 'application/json' },
-        json: async () => ({ content: {}, youtubeUrl: 'https://youtube.com/@godnation', facebookUrl: 'https://facebook.com/godnation' }),
+        json: async () => ({ content: {}, youtubeUrl: 'https://youtube.com/@godnation', facebookUrl: 'https://facebook.com/godnation', supportWhatsappUrl: 'https://wa.me/237677000000' }),
       }),
     );
   });
@@ -66,7 +66,7 @@ describe('HomePage', () => {
     const slides = screen.getByTestId('discover-slides');
     expect(slides.querySelectorAll('article')).toHaveLength(10);
     expect(screen.getByRole('heading', { level: 3, name: 'A Kingdom revival movement is emerging!' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: 'Get trained. Get equipped. Get certified.' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Get Trained. Get Equipped. Get Certified.' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'You have a place. You have a role. Join the movement!' })).toBeInTheDocument();
     expect(screen.getByText('Reach. Train. Send. Multiply. Impact nations.')).toBeInTheDocument();
     // Order on the page: motto, then the slides, then straight to "Learn. Grow. Lead." ("Our Community" is gone).
@@ -89,17 +89,25 @@ describe('HomePage', () => {
     expect(within(last).getByRole('link', { name: /Join the Community/ })).toHaveAttribute('href', '/member/join');
     expect(within(last).getByRole('link', { name: /Existing Members — Sign In/ })).toHaveAttribute('href', '/member/login');
     expect(within(last).queryByTestId('discover-whatsapp')).toBeNull();
+    // Every second picture, from the one after the first, has the join button only (no sign in); the others have none.
+    for (const n of [3, 5, 7, 9]) {
+      const slide = screen.getByTestId(`discover-slide-${n}`);
+      expect(within(slide).getByRole('link', { name: /Join the Community/ })).toHaveAttribute('href', '/member/join');
+      expect(within(slide).queryByRole('link', { name: /Sign In/ })).toBeNull();
+    }
+    for (const n of [1, 4, 6, 8, 11]) expect(within(screen.getByTestId(`discover-slide-${n}`)).queryByRole('link')).toBeNull();
     expect(within(last).getAllByRole('link')).toHaveLength(2);
     // Each photograph sits on the slide whose words it shows; slides 2 and 12 stay plain and bright. No book cover.
-    expect(slides.querySelectorAll('article img[src^="/site/"]')).toHaveLength(11); // 9 photos; the two whole ones twice (itself + blurred behind)
+    expect(slides.querySelectorAll('article img[src^="/site/"]')).toHaveLength(13); // 10 photos; the three whole ones twice (itself + blurred behind)
+    expect(screen.getByTestId('discover-whole-12')).toHaveAttribute('src', '/site/role-online.jpg'); // "You have a role", shown whole
     // Spiritual training and Discipleship are part of the Leadership Academy slide now, with the Academy's own photo.
     expect(screen.queryByTestId('discover-slide-2')).toBeNull();
     expect(screen.queryByTestId('discover-slide-10')).toBeNull();
     const academy = screen.getByTestId('discover-slide-3');
     expect(academy).toHaveTextContent('Leadership Academy');
-    expect(academy).toHaveTextContent('16 structured e-books');
-    expect(academy).toHaveTextContent('Learn. Share. Teach. Disciple others.');
-    expect(academy).toHaveTextContent('After your training, join The God Nation team carrying the Gospel through modern media.');
+    expect(academy).toHaveTextContent('Join a structured learning programme featuring 16 e-books and progressive assessments');
+    expect(academy).toHaveTextContent('Receive a certificate upon successful completion.');
+    expect(academy).toHaveTextContent('After your training, join The God Nation team, carrying the Gospel to communities and nations through modern media.');
     expect(academy).not.toHaveTextContent('/ 10'); // no slide numbers
     expect(screen.getByTestId('discover-whole-3')).toHaveAttribute('src', '/site/discipleship-teaching.jpg'); // the teacher with his class, whole
     expect(screen.getByTestId('discover-whole-4')).toHaveAttribute('src', '/site/digital-online.jpg'); // the laptop and phone, whole
@@ -132,8 +140,12 @@ describe('HomePage', () => {
 
   it('shows the social links the admin has set, except YouTube', async () => {
     show();
-    expect(await screen.findByRole('link', { name: 'Facebook' })).toHaveAttribute('href', 'https://facebook.com/godnation');
-    expect(screen.queryByRole('link', { name: 'YouTube' })).toBeNull();
+    expect(await screen.findByRole('link', { name: /Facebook page/ })).toHaveAttribute('href', 'https://facebook.com/godnation');
+    expect(screen.getByTestId('home-social-facebook')).toHaveTextContent('Posts, live sessions and news');
+    expect(screen.getByText('Join us wherever you are')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /YouTube/ })).toBeNull();
+    // The round WhatsApp contact button, with a first message ready.
+    expect(screen.getByTestId('whatsapp-contact')).toHaveAttribute('href', 'https://wa.me/237677000000?text=Hello%2C+I+would+like+to+know+more+about+The+God+Nation.');
   });
 
   it('never shows referral or commission details', () => {
