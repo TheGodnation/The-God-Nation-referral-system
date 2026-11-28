@@ -28,7 +28,15 @@ export interface PublicBook {
   key: string;
   chapters: { titleEn: string; titleFr: string | null; summaryEn: string | null; summaryFr: string | null }[];
 }
-export interface Ctx { articles: PublicArticle[]; books?: PublicBook[]; /** The ministry's WhatsApp contact (Admin → Settings), shown as a round button on every page. */ whatsappUrl?: string | null }
+/** One book of the Leadership Academy as the website lists it: number, title, a short introduction and its cover, in each language. */
+export interface CatalogBook {
+  id: string;
+  order: number;
+  title: Record<Lang, string>;
+  intro: Record<Lang, string>;
+  cover: Record<Lang, string | null>;
+}
+export interface Ctx { articles: PublicArticle[]; books?: PublicBook[]; /** Every Leadership Academy book, in order (empty when the app's library cannot be read). */ catalogue?: CatalogBook[]; /** The ministry's WhatsApp contact (Admin → Settings), shown as a round button on every page. */ whatsappUrl?: string | null }
 export const EMPTY_CTX: Ctx = { articles: [] };
 
 export interface PageRef { key: PageKey; lang: Lang; division?: Division; article?: PublicArticle; book?: SiteBook }
@@ -235,7 +243,28 @@ const photo = (ph: import('./content').SitePhoto, lang: Lang, o: { eager?: boole
   `<figure class="photo"><img src="${esc(ph.src)}" width="${ph.w}" height="${ph.h}" alt="${esc(ph.alt[lang])}" decoding="async"${o.eager ? ' fetchpriority="high"' : ' loading="lazy"'}>${o.caption ? `<figcaption>${o.caption}</figcaption>` : o.caption === undefined && ph.caption ? `<figcaption>${esc(ph.caption[lang])}</figcaption>` : ''}</figure>`;
 
 /** The Kingdom Series with its real covers (in the visitor's language). */
-function bookShelf(lang: Lang, withMore: boolean): string {
+const BOOK_NO: Record<Lang, (n: number) => string> = { en: (n) => `Book ${n}`, fr: (n) => `Livre ${n}` };
+
+/** Every book of the Leadership Academy, in order: cover, number, title and a short introduction (the two with their own page link to it). */
+function catalogueShelf(lang: Lang, list: CatalogBook[], withMore: boolean): string {
+  const t = UI[lang];
+  const cards = list
+    .map((b) => {
+      const site = BOOKS.find((s) => [[s.title.en, b.title.en], [s.title.fr, b.title.fr]].some(([a, c]) => norm(a) && norm(c) && (norm(c) === norm(a) || norm(c).includes(norm(a)))));
+      const cover = b.cover[lang] ?? b.cover.en ?? (site ? site.cover[lang].src : null);
+      const title = b.title[lang] || b.title.en;
+      const intro = b.intro[lang] || b.intro.en;
+      return `<article class="cb">${cover ? `<img src="${esc(cover)}" width="96" height="144" alt="${esc(`${title} — ${BOOK_NO[lang](b.order)}`)}" loading="lazy" decoding="async">` : '<span class="ph" aria-hidden="true"></span>'}<div><span class="s">${esc(BOOK_NO[lang](b.order))}</span><h3>${esc(title)}</h3>${intro ? `<p>${esc(intro)}</p>` : ''}${site ? `<a href="${pathOf({ key: 'book', lang, book: site })}">${esc(t.bookDetails)} →</a>` : ''}</div></article>`;
+    })
+    .join('');
+  const more = withMore ? `<a class="btn line" href="${pathOf({ key: 'division', lang, division: DIVISIONS.find((d) => d.key === 'books-publications')! })}">${esc(t.bookMore)}</a>` : '';
+  return `<section class="shelf"><div class="wrap"><div class="kicker">${esc(t.bookKicker)}</div><h2>${esc(t.bookShelfTitle)}</h2><div class="cbooks">${cards}</div><a class="btn gold" href="${joinHref(lang, 'books')}">${esc(t.navJoin)}</a>${more}</div></section>`;
+}
+
+const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+function bookShelf(lang: Lang, withMore: boolean, ctx: Ctx = EMPTY_CTX): string {
+  if (ctx.catalogue && ctx.catalogue.length > BOOKS.length) return catalogueShelf(lang, ctx.catalogue, withMore);
   const t = UI[lang];
   const books = BOOKS.map((b) => {
     const c = b.cover[lang];
@@ -294,7 +323,7 @@ function body(p: PageRef, ctx: Ctx): string {
   const latest = articlesOf(ctx, l).slice(0, 6);
   switch (p.key) {
     case 'home': {
-      const bookCard = bookShelf(l, true);
+      const bookCard = bookShelf(l, true, ctx);
       return `<section class="hero"><div class="in${PHOTOS.founder ? ' has-photo' : ''}"><div class="copy"><div class="kicker">${esc(t.heroKicker)}</div><h1>${esc(t.heroTitle)}</h1><p>${esc(MISSION[l])}</p>
 <a class="btn gold" href="${pathOf({ key: 'knowledge', lang: l })}">${esc(t.heroCta)}</a><a class="btn line" href="${pathOf({ key: 'about', lang: l })}">${esc(t.heroCta2)}</a></div>${PHOTOS.founder ? photo(PHOTOS.founder, l, { eager: true, caption: `<b>${esc(founderName(l))}</b><span>${esc(t.founderRole)}</span>` }) : ''}</div></section>
 <section class="motto"><div class="wrap"><div class="kicker">${esc(t.mottoKicker)}</div><blockquote><p class="m1">${esc(MOTTO[l].lead)}</p><p class="m2">${esc(MOTTO[l].text)}</p></blockquote></div></section>
@@ -314,7 +343,7 @@ ${latest.length ? `<section class="blk wrap"><h2>${esc(t.latestTitle)}</h2>${art
       const list = articlesOf(ctx, l, d.key);
       return `${crumbHtml(p)}<main id="content"><section class="blk wrap"><div class="kicker dark">${esc(t.kcTitle)}</div><h1>${esc(d.name[l])}</h1><p class="lead read">${esc(d.blurb[l])}</p>
 <h2 style="margin-top:26px">${esc(t.divCovers)}</h2><ul class="list read">${d.topics[l].map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
-${d.key === 'books-publications' ? `</section>${bookShelf(l, false)}<section class="blk wrap">` : ''}
+${d.key === 'books-publications' ? `</section>${bookShelf(l, false, ctx)}<section class="blk wrap">` : ''}
 ${list.length ? `<h2 style="margin-top:30px">${esc(t.articlesIn)}</h2>${articleCards(list, l)}` : d.hasArticles ? '' : `<div class="callout read">${esc(t.divSoon)}</div>`}<p><a href="${pathOf({ key: 'knowledge', lang: l })}">← ${esc(t.divBack)}</a></p></section></main>`;
     }
     case 'book': {
@@ -329,7 +358,7 @@ ${b.inSchool ? `<div class="callout read"><p>${esc(t.bookMembers)}</p></div>` : 
     }
     case 'about':
       return `${crumbHtml(p)}<main id="content"><section class="blk wrap read"><h1>${esc(t.aboutTitle)}</h1>${PHOTOS.founderOffice ? `<div class="about-photo">${photo(PHOTOS.founderOffice, l, { caption: `<b>${esc(founderName(l))}</b><span>${esc(t.founderRole)}</span>` })}</div>` : ''}${aboutBody(l)}
-<h2 style="margin-top:28px">${esc(t.aboutHow)}</h2><p>${esc(t.aboutHowText1)}</p><p>${esc(t.aboutHowText2)}</p><p>${esc(t.aboutHowText3)}</p>${PHOTOS.group ? photo(PHOTOS.group, l) : ''}</section></main>`;
+${PHOTOS.group ? photo(PHOTOS.group, l) : ''}</section></main>`;
     case 'contact':
       return `${crumbHtml(p)}<main id="content"><section class="blk wrap read"><h1>${esc(t.contactTitle)}</h1><p class="lead">${esc(t.contactIntro)}</p>
 <div class="callout"><h3>${esc(t.contactForm)}</h3><p>${esc(t.contactFormText)}</p><a class="btn navy" href="/contact">${esc(t.contactForm)}</a></div>

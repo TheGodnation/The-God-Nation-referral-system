@@ -77,26 +77,21 @@ describe('HomePage', () => {
     const leadership = container.querySelector('#leadership')!;
     expect(slides.compareDocumentPosition(leadership) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const way = within(leadership as HTMLElement).getByTestId('leadership-join');
-    expect(within(way).getByRole('link', { name: /Join the Community/ })).toHaveAttribute('href', '/member/join');
+    expect(within(way).queryByRole('link', { name: /Join the Community/ })).toBeNull(); // only sign in here
     expect(within(way).getByRole('link', { name: /Existing Members — Sign In/ })).toHaveAttribute('href', '/member/login');
     // The three small lines under the top buttons are gone, and the digital evangelism slide says "after your training".
     expect(screen.getByTestId('home-hero-photo')).toHaveAttribute('src', '/site/hero-team.jpg'); // the team photo behind the top words
     expect(screen.queryByText('Grow in Faith')).toBeNull();
     expect(screen.queryByText('Reach the World')).toBeNull();
     expect(screen.getByText('After your training, join our team using modern media to spread the Gospel and reach people online.')).toBeInTheDocument();
-    // The last slide carries only the two buttons the home page always has: join, and sign in. No WhatsApp button.
-    const last = screen.getByTestId('discover-slide-12');
-    expect(within(last).getByRole('link', { name: /Join the Community/ })).toHaveAttribute('href', '/member/join');
-    expect(within(last).getByRole('link', { name: /Existing Members — Sign In/ })).toHaveAttribute('href', '/member/login');
-    expect(within(last).queryByTestId('discover-whatsapp')).toBeNull();
-    // Every second picture, from the one after the first, has the join button only (no sign in); the others have none.
-    for (const n of [3, 5, 7, 9]) {
+    // Every picture carries the "Join the Community" button, and none has a sign-in button (the last one included).
+    for (const n of [1, 3, 4, 5, 6, 7, 8, 9, 11, 12]) {
       const slide = screen.getByTestId(`discover-slide-${n}`);
       expect(within(slide).getByRole('link', { name: /Join the Community/ })).toHaveAttribute('href', '/member/join');
       expect(within(slide).queryByRole('link', { name: /Sign In/ })).toBeNull();
+      expect(within(slide).queryByTestId('discover-whatsapp')).toBeNull();
     }
-    for (const n of [1, 4, 6, 8, 11]) expect(within(screen.getByTestId(`discover-slide-${n}`)).queryByRole('link')).toBeNull();
-    expect(within(last).getAllByRole('link')).toHaveLength(2);
+    expect(within(screen.getByTestId('discover-slide-12')).getAllByRole('link')).toHaveLength(1); // only "Join the Community"
     // Each photograph sits on the slide whose words it shows; slides 2 and 12 stay plain and bright. No book cover.
     expect(slides.querySelectorAll('article img[src^="/site/"]')).toHaveLength(13); // 10 photos; the three whole ones twice (itself + blurred behind)
     expect(screen.getByTestId('discover-whole-12')).toHaveAttribute('src', '/site/role-online.jpg'); // "You have a role", shown whole
@@ -146,6 +141,21 @@ describe('HomePage', () => {
     expect(screen.queryByRole('link', { name: /YouTube/ })).toBeNull();
     // The round WhatsApp contact button, with a first message ready.
     expect(screen.getByTestId('whatsapp-contact')).toHaveAttribute('href', 'https://wa.me/237677000000?text=Hello%2C+I+would+like+to+know+more+about+The+God+Nation.');
+  });
+
+  it('has an About section that opens the website in the visitor’s language, with the other language one tap away', async () => {
+    show();
+    const about = screen.getByTestId('home-about');
+    expect(within(about).getByRole('heading', { name: 'About The God Nation' })).toBeInTheDocument();
+    expect(screen.getByTestId('home-about-who')).toHaveAttribute('href', '/en/about/');
+    expect(screen.getByTestId('home-about-knowledge')).toHaveAttribute('href', '/en/knowledge/');
+    expect(screen.getByTestId('home-about-books')).toHaveAttribute('href', '/en/knowledge/books-publications/');
+    expect(screen.getByTestId('home-about-contact')).toHaveAttribute('href', '/en/contact/');
+    expect(screen.getByTestId('home-about-other-language')).toHaveAttribute('href', '/fr/');
+    fireEvent.click(screen.getByRole('button', { name: 'Français' }));
+    expect(await screen.findByRole('heading', { name: 'À propos de The God Nation' })).toBeInTheDocument();
+    expect(screen.getByTestId('home-about-who')).toHaveAttribute('href', '/fr/a-propos/');
+    expect(screen.getByTestId('home-about-other-language')).toHaveAttribute('href', '/en/');
   });
 
   it('never shows referral or commission details', () => {

@@ -1,7 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import type { Lang } from './content';
 import { BOOKS } from './content';
-import type { Ctx, PublicArticle, PublicBook, PublicTr } from './render';
+import type { CatalogBook, Ctx, PublicArticle, PublicBook, PublicTr } from './render';
 
 const MEDIA_URL = /^\/media\/k\/([0-9a-f-]{36})\.(jpg|png|webp)$/;
 
@@ -44,6 +44,52 @@ async function loadBooks(db: Pick<PrismaClient, 'libraryBook'>): Promise<PublicB
   }
 }
 
+/**
+ * The short introduction of a book for the website, from the description the app shows on the book's page: its opening promise
+ * ("After reading this book, you…", written in italics) or else its first paragraph, without the formatting marks, cut to a few lines.
+ */
+export function bookIntro(description: string | null | undefined, max = 240): string {
+  const text = (description ?? '').trim();
+  if (!text) return '';
+  const first = text.split(/\n\s*\n/)[0].trim();
+  const plain = first
+    .split('\n')
+    .map((line) => line.replace(/^\s*#{1,6}\s*/, '').replace(/^\s*[-*•]\s+/, ''))
+    .join(' ')
+    .replace(/\*\*|__|[*_`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (plain.length <= max) return plain;
+  const cut = plain.slice(0, max);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 30)).replace(/[,;:.\s]+$/, '')}…`;
+}
+
+/** A title without its "Book One:" / "Livre 2 :" start (the list already shows the book's number). */
+const bareTitle = (t: string | null | undefined) => (t ?? '').replace(/^\s*(book|livre)\s+[\p{L}\d-]+\s*[:.\-–—]\s*/iu, '').trim();
+
+/** Every Leadership Academy book, in its order, with its titles, short introductions and covers. Nothing (an empty list) if the library cannot be read. */
+async function loadCatalogue(db: Pick<PrismaClient, 'libraryBook'>): Promise<CatalogBook[]> {
+  try {
+    const rows = await db.libraryBook.findMany({
+      where: { kind: 'TRAINING', trainingOrder: { not: null } },
+      orderBy: { trainingOrder: 'asc' },
+      select: { id: true, trainingOrder: true, titleEn: true, titleFr: true, descriptionEn: true, descriptionFr: true, coverVersion: true, coverFrVersion: true },
+    });
+    return rows.map((r, i) => ({
+      id: r.id,
+      order: r.trainingOrder ?? i + 1,
+      title: { en: bareTitle(r.titleEn), fr: bareTitle(r.titleFr) },
+      intro: { en: bookIntro(r.descriptionEn), fr: bookIntro(r.descriptionFr) },
+      cover: {
+        en: r.coverVersion ? `/site-books/${r.id}/cover?v=${encodeURIComponent(r.coverVersion)}` : null,
+        fr: r.coverFrVersion ? `/site-books/${r.id}/cover?lang=fr&v=${encodeURIComponent(r.coverFrVersion)}` : null,
+      },
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export async function loadPublicContext(db: Pick<PrismaClient, 'knowledgeArticle' | 'knowledgeMedia' | 'libraryBook'>): Promise<Ctx> {
   const rows = await db.knowledgeArticle.findMany({
     where: { status: 'PUBLISHED', publishedAt: { not: null, lte: new Date() }, translations: { some: {} } },
@@ -82,5 +128,5 @@ export async function loadPublicContext(db: Pick<PrismaClient, 'knowledgeArticle
       relatedIds: r.relatedTo.map((x) => x.toId),
     };
   });
-  return { articles, books: await loadBooks(db) };
+  return { articles, books: await loadBooks(db), catalogue: await loadCatalogue(db) };
 }
