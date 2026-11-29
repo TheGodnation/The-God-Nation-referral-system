@@ -28,7 +28,7 @@ export interface PublicBook {
   key: string;
   chapters: { titleEn: string; titleFr: string | null; summaryEn: string | null; summaryFr: string | null }[];
 }
-/** One book of the Leadership Academy as the website lists it: number, title, a short introduction and its cover, in each language. */
+/** One book of the Leadership Academy as the website lists it: number, title, its whole introduction (as written in the app) and its cover, in each language. */
 export interface CatalogBook {
   id: string;
   order: number;
@@ -245,7 +245,40 @@ const photo = (ph: import('./content').SitePhoto, lang: Lang, o: { eager?: boole
 /** The Kingdom Series with its real covers (in the visitor's language). */
 const BOOK_NO: Record<Lang, (n: number) => string> = { en: (n) => `Book ${n}`, fr: (n) => `Livre ${n}` };
 
-/** Every book of the Leadership Academy, in order: cover, number, title and a short introduction (the two with their own page link to it). */
+const WORDCH = '\\p{L}\\p{N}';
+/** *bold*, _italic_ and ~struck~ words, the way the app writes them (only when the mark hugs the words, never inside a word). */
+function inlineMarks(escaped: string): string {
+  // (In a character class only "*" needs no escape; outside one, "*" must be escaped and "_" / "~" must not be, in this regex mode.)
+  const mark = (ch: '*' | '_' | '~') => {
+    const lit = ch === '*' ? '\\*' : ch;
+    return new RegExp(`(^|[^${WORDCH}${ch}])${lit}(?!\\s)([^${ch}\\n]*?[^\\s${ch}])${lit}(?![${WORDCH}])`, 'gu');
+  };
+  return escaped
+    .replace(mark('*'), (_m, pre: string, inner: string) => `${pre}<b>${inner}</b>`)
+    .replace(mark('_'), (_m, pre: string, inner: string) => `${pre}<i>${inner}</i>`)
+    .replace(mark('~'), (_m, pre: string, inner: string) => `${pre}<s>${inner}</s>`);
+}
+
+/** A book's introduction as the app formats it (paragraphs, headings, lists, quotes, bold and italics), safely turned into HTML. */
+export function richHtml(text: string): string {
+  return text
+    .replace(/\r\n/g, '\n')
+    .trim()
+    .split(/\n\s*\n/)
+    .map((block) => {
+      const lines = block.split('\n').map((x) => x.trim()).filter(Boolean);
+      if (!lines.length) return '';
+      const f = (x: string) => inlineMarks(esc(x));
+      if (lines.every((x) => /^[-•]\s+/.test(x))) return `<ul>${lines.map((x) => `<li>${f(x.replace(/^[-•]\s+/, ''))}</li>`).join('')}</ul>`;
+      if (lines.every((x) => /^\d+[.)]\s+/.test(x))) return `<ol>${lines.map((x) => `<li>${f(x.replace(/^\d+[.)]\s+/, ''))}</li>`).join('')}</ol>`;
+      if (lines.every((x) => /^>\s?/.test(x))) return `<blockquote>${lines.map((x) => f(x.replace(/^>\s?/, ''))).join('<br>')}</blockquote>`;
+      if (lines.length === 1 && /^#{1,6}\s+/.test(lines[0])) return `<h4>${f(lines[0].replace(/^#{1,6}\s+/, ''))}</h4>`;
+      return `<p>${lines.map((x) => (/^#{1,6}\s+/.test(x) ? `<b>${f(x.replace(/^#{1,6}\s+/, ''))}</b>` : f(x))).join('<br>')}</p>`;
+    })
+    .join('');
+}
+
+/** Every book of the Leadership Academy, in order: cover, number, title and its whole introduction (the two with their own page link to it). */
 function catalogueShelf(lang: Lang, list: CatalogBook[], withMore: boolean): string {
   const t = UI[lang];
   const cards = list
@@ -254,7 +287,7 @@ function catalogueShelf(lang: Lang, list: CatalogBook[], withMore: boolean): str
       const cover = b.cover[lang] ?? b.cover.en ?? (site ? site.cover[lang].src : null);
       const title = b.title[lang] || b.title.en;
       const intro = b.intro[lang] || b.intro.en;
-      return `<article class="cb">${cover ? `<img src="${esc(cover)}" width="96" height="144" alt="${esc(`${title} — ${BOOK_NO[lang](b.order)}`)}" loading="lazy" decoding="async">` : '<span class="ph" aria-hidden="true"></span>'}<div><span class="s">${esc(BOOK_NO[lang](b.order))}</span><h3>${esc(title)}</h3>${intro ? `<p>${esc(intro)}</p>` : ''}${site ? `<a href="${pathOf({ key: 'book', lang, book: site })}">${esc(t.bookDetails)} →</a>` : ''}</div></article>`;
+      return `<article class="cb">${cover ? `<img src="${esc(cover)}" width="96" height="144" alt="${esc(`${title} — ${BOOK_NO[lang](b.order)}`)}" loading="lazy" decoding="async">` : '<span class="ph" aria-hidden="true"></span>'}<div><span class="s">${esc(BOOK_NO[lang](b.order))}</span><h3>${esc(title)}</h3>${intro ? `<div class="desc">${richHtml(intro)}</div>` : ''}${site ? `<a href="${pathOf({ key: 'book', lang, book: site })}">${esc(t.bookDetails)} →</a>` : ''}</div></article>`;
     })
     .join('');
   const more = withMore ? `<a class="btn line" href="${pathOf({ key: 'division', lang, division: DIVISIONS.find((d) => d.key === 'books-publications')! })}">${esc(t.bookMore)}</a>` : '';
