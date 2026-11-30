@@ -255,6 +255,10 @@ describe('the roster', () => {
 
 describe('the doors', () => {
   it('lets only the central admin load the plan, and a teacher read only their own page', async () => {
+    // A day in the plan's first week (the page shows "this week"), whatever today's date is.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(at('2026-11-25T10:00:00Z'));
+    try {
     const admin = await member('The Coordinator', { admin: true });
     const a = await member('Alpha Tester');
     const b = await member('Beta Tester');
@@ -286,6 +290,9 @@ describe('the doors', () => {
     expect((await a.get('/api/admin/teaching-rota/overview')).status).toBe(401);
     const audits = await prisma.auditLog.findMany({ where: { action: { startsWith: 'TEACHING_' } } });
     expect(audits.map((x) => x.action)).toEqual(expect.arrayContaining(['TEACHING_PLAN_LOADED', 'TEACHING_TEACHER_UPDATED', 'TEACHING_SETTINGS_UPDATED']));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('finds members by name for the picker, showing their language and who already has them', async () => {
@@ -808,6 +815,9 @@ describe('the assignment as a private message', () => {
   });
 
   it('lets the central admin see exactly the page a teacher sees, and nobody else', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(at('2026-11-25T10:00:00Z')); // the plan's first week, whatever today's date is
+    try {
     const admin = await member('Central Tester Four', { admin: true });
     const plain = await member('Plain Tester');
     const { teachers, people } = await setUp();
@@ -820,6 +830,9 @@ describe('the assignment as a private message', () => {
     await prisma.teachingTeacher.update({ where: { id: teachers.gamma.id }, data: { personId: null } });
     expect((await admin.get(`/api/member/central-teaching-rota/teachers/${teachers.gamma.id}/page`)).status).toBe(409);
     expect(people.beta.id).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('adds the voice-note line to the assignment once a teaching group is chosen, and sends the how-it-works message once to each teacher', async () => {
