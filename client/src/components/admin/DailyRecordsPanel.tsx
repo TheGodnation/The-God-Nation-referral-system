@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
 import { LABEL_TONE, tokenText } from '../daily/dailyBits';
 import type { ScoreLabel } from '../chat/types';
+import { shrinkPhoto } from '../../lib/chatMedia';
 
 interface DayRow {
   id: string;
@@ -27,6 +28,7 @@ interface DayDetail {
   people: { personId: string; name: string; readAt: string; answered: boolean; correct: number | null; label: ScoreLabel | null; tokens: number | null; doubled: boolean; answeredAt: string | null }[];
   notRead: { personId: string; name: string }[];
 }
+interface PictureRow { id: string; dayNumber: number; dateLine: string; hookTitle: string; posted: boolean; images: { square: string; wide: string; custom: boolean } }
 interface MemberRow { personId: string; name: string; read: number; answered: number; correct: number; averageScore: number | null; tokens: number }
 
 const LABELS: ScoreLabel[] = ['EXCELLENT', 'VERY_GOOD', 'GOOD', 'KEEP_GOING', 'POOR'];
@@ -35,7 +37,7 @@ const LABELS: ScoreLabel[] = ['EXCELLENT', 'VERY_GOOD', 'GOOD', 'KEEP_GOING', 'P
 // given, the ratings; tap a day for who read, who answered with what score, and who has not read yet), and each member's month.
 export function DailyRecordsPanel({ base }: { base: string }) {
   const { t, i18n } = useTranslation();
-  const [view, setView] = useState<'days' | 'members'>('days');
+  const [view, setView] = useState<'days' | 'members' | 'pictures'>('days');
   const [days, setDays] = useState<{ audience: number; days: DayRow[] } | null>(null);
   const [members, setMembers] = useState<{ daysPosted: number; members: MemberRow[] } | null>(null);
   const [open, setOpen] = useState<DayDetail | null>(null);
@@ -63,9 +65,10 @@ export function DailyRecordsPanel({ base }: { base: string }) {
       <div className="card space-y-2">
         <h2 className="font-semibold text-brand-900">{t('dailyRecords.title')}</h2>
         <p className="text-xs text-slate-500">{t('dailyRecords.hint')}</p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button type="button" className={view === 'days' ? 'btn-primary' : 'btn-secondary'} onClick={() => setView('days')}>{t('dailyRecords.by_day')}</button>
           <button type="button" className={view === 'members' ? 'btn-primary' : 'btn-secondary'} onClick={() => setView('members')} data-testid="daily-records-members-tab">{t('dailyRecords.by_member')}</button>
+          <button type="button" className={view === 'pictures' ? 'btn-primary' : 'btn-secondary'} onClick={() => setView('pictures')} data-testid="daily-records-pictures-tab">{t('dailyRecords.pictures')}</button>
         </div>
       </div>
       {failed && <p role="alert" className="text-sm text-red-700">{t('dailyRecords.failed')}</p>}
@@ -136,6 +139,8 @@ export function DailyRecordsPanel({ base }: { base: string }) {
         </div>
       )}
 
+      {view === 'pictures' && <SharePictures base={base} />}
+
       {view === 'members' && members && (
         <div className="card overflow-x-auto" data-testid="daily-records-month">
           <p className="mb-2 text-xs text-slate-500">{t('dailyRecords.month_hint', { days: members.daysPosted })}</p>
@@ -163,6 +168,85 @@ export function DailyRecordsPanel({ base }: { base: string }) {
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+function readAsDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+// The picture each day is shared with (WhatsApp, Facebook, Instagram…). Every day has a ready-made one; the central admin can put
+// their own for any day, before or after it is posted. One picture is enough: the app makes the square and the wide sizes from it.
+function SharePictures({ base }: { base: string }) {
+  const { t } = useTranslation();
+  const [rows, setRows] = useState<PictureRow[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => api.get<{ days: PictureRow[] }>(`${base}/images`).then((r) => setRows(r.days)).catch(() => setError(t('dailyRecords.failed')));
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base]);
+
+  async function upload(id: string, file: File | undefined) {
+    if (!file) return;
+    setBusy(id);
+    setError(null);
+    try {
+      const small = await shrinkPhoto(file);
+      if (!/^image\/(jpeg|png|webp)$/.test(small.type)) throw new Error(t('dailyRecords.picture_type'));
+      await api.put(`${base}/${id}/image`, { image: await readAsDataUrl(small) });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : t('dailyRecords.picture_failed'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function reset(id: string) {
+    setBusy(id);
+    setError(null);
+    try {
+      await api.delete(`${base}/${id}/image`);
+      await load();
+    } catch {
+      setError(t('dailyRecords.picture_failed'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="space-y-2" data-testid="daily-pictures">
+      <p className="text-sm text-slate-600">{t('dailyRecords.pictures_hint')}</p>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {rows?.map((d) => (
+        <div key={d.id} className="card flex items-center gap-3" data-testid={`daily-picture-${d.dayNumber}`}>
+          <img src={`/${d.images.square}`} alt="" className="h-20 w-20 flex-none rounded-lg object-cover" />
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="truncate text-sm font-semibold text-brand-900">{t('daily.card_kicker', { day: d.dayNumber })}: {d.hookTitle}</p>
+            <p className="text-xs text-slate-500">{d.dateLine} · {d.images.custom ? t('dailyRecords.picture_yours') : t('dailyRecords.picture_ready')}</p>
+            <div className="flex flex-wrap gap-2">
+              <label className={`btn-secondary cursor-pointer text-xs ${busy === d.id ? 'pointer-events-none opacity-60' : ''}`}>
+                {busy === d.id ? t('dailyRecords.picture_saving') : t('dailyRecords.picture_change')}
+                <input type="file" accept="image/*" className="hidden" onChange={(e) => void upload(d.id, e.target.files?.[0])} data-testid={`daily-picture-file-${d.dayNumber}`} />
+              </label>
+              {d.images.custom && (
+                <button type="button" className="text-xs font-medium text-brand-700 underline" disabled={busy === d.id} onClick={() => void reset(d.id)} data-testid={`daily-picture-reset-${d.dayNumber}`}>
+                  {t('dailyRecords.picture_reset')}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

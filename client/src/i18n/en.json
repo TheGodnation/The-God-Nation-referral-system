@@ -6602,6 +6602,34 @@
     "month_hint": "{{days}} days posted so far. Most King's Tokens first.",
     "col_days_read": "Days read",
     "col_days_answered": "Days answered",
-    "col_average": "Average"
+    "col_average": "Average",
+    "pictures": "Share pictures",
+    "pictures_hint": "The picture each day is shared with. Every day already has one. To use your own, tap Change picture: one picture is enough, the app makes the square and wide sizes.",
+    "picture_yours": "Your picture",
+    "picture_ready": "Ready-made picture",
+    "picture_change": "Change picture",
+    "picture_saving": "Saving…",
+    "picture_reset": "Use the ready-made picture",
+    "picture_type": "Choose a JPEG, PNG or WebP picture.",
+    "picture_failed": "Could not save the picture. Please try again."
+  },
+  "dailyShare": {
+    "title": "Share today's teaching",
+    "jump": "Share this teaching",
+    "hint": "Send it to your friends and family. The link is yours: everyone who joins through it is counted as someone you brought.",
+    "text": "📖 Today's teaching from The God Nation: \"{{title}}\"\n\nThe God Nation brings born-again Christians across Cameroon together as one family: we pray, study the Word and grow together, support one another, and train leaders to carry the Gospel through modern media.\n\nRead today's teaching, then join us. 👉 {{link}}",
+    "short": "📖 Today's teaching from The God Nation: \"{{title}}\". Read today's teaching, then join us.",
+    "copy": "Copy text",
+    "save": "Save picture",
+    "more": "More…",
+    "copied": "Text copied. Paste it wherever you want to share it.",
+    "copy_failed": "Could not copy. Press and hold the text above to copy it.",
+    "saved": "Picture saved. Add it to your post.",
+    "instagram_done": "Picture saved and text copied. Open Instagram, choose the picture, and paste the text.",
+    "page_title": "Today's teaching",
+    "closed_title": "This teaching is not open yet",
+    "closed_text": "Join The God Nation to read a new teaching every day.",
+    "join": "Join The God Nation",
+    "visitor_block": "Join The God Nation to answer today's 5 questions and earn King's Tokens. King's Token is The God Nation's coming blockchain reward. Every correct answer in the daily Dominion Clinic earns tokens, and those who start early and stay faithful earn the most. How tokens will be used will be announced."
   }
 }

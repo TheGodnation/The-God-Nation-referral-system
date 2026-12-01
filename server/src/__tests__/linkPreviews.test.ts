@@ -116,6 +116,19 @@ describe('link previews', () => {
     expect(facebook).not.toContain('share-card-en.jpg');
   });
 
+  it('a shared day of the Dominion Clinic shows its title, opening lines and the day\'s picture, and never the sharer\'s code', async () => {
+    const a = express();
+    a.get('*', spaHandler(template, APP, async () => null, async () => null, async (id) => (id === 'day1' ? { title: 'You Were Made to Rule', text: 'God made you to rule.', image: 'daily-images/day-1-wide.jpg', imageBytes: null } : null)));
+    const page = (await request(a).get('/daily/day1?ref=SHARERCODE').set('User-Agent', 'WhatsApp/2.23.20 A')).text;
+    expect(page).toContain('<meta property="og:title" content="You Were Made to Rule — The God Nation" />');
+    expect(page).toContain('og:description" content="God made you to rule."');
+    expect(page).toContain(`<meta property="og:image" content="${APP}/daily-images/day-1-wide.jpg" />`);
+    expect(page).toContain(`<meta property="og:url" content="${APP}/daily/day1" />`);
+    expect(page).not.toContain('SHARERCODE');
+    const notOpen = (await request(a).get('/daily/day9')).text;
+    expect(notOpen).toContain('share-card.jpg');
+  });
+
   it('escapes quotes and angle brackets in titles', () => {
     const html = renderIndexHtml(template, { appUrl: APP, path: '/x', lang: 'en', meta: { title: 'A "quoted" <b>title</b>', description: 'd', type: 'website' } });
     expect(html).toContain('og:title" content="A &quot;quoted&quot; &lt;b&gt;title&lt;/b&gt;"');

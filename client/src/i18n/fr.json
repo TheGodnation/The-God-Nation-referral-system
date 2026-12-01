@@ -6602,6 +6602,34 @@
     "month_hint": "{{days}} jours publiés jusqu’ici. Les plus de King's Tokens en premier.",
     "col_days_read": "Jours lus",
     "col_days_answered": "Jours répondus",
-    "col_average": "Moyenne"
+    "col_average": "Moyenne",
+    "pictures": "Images de partage",
+    "pictures_hint": "L'image avec laquelle chaque jour est partagé. Chaque jour en a déjà une. Pour utiliser la vôtre, touchez Changer l'image : une seule image suffit, l'application crée les formats carré et large.",
+    "picture_yours": "Votre image",
+    "picture_ready": "Image prête",
+    "picture_change": "Changer l'image",
+    "picture_saving": "Enregistrement…",
+    "picture_reset": "Utiliser l'image prête",
+    "picture_type": "Choisissez une image JPEG, PNG ou WebP.",
+    "picture_failed": "Impossible d'enregistrer l'image. Veuillez réessayer."
+  },
+  "dailyShare": {
+    "title": "Partager l'enseignement du jour",
+    "jump": "Partager cet enseignement",
+    "hint": "Envoyez-le à vos amis et à votre famille. Le lien est le vôtre : chaque personne qui nous rejoint par ce lien est comptée comme quelqu'un que vous avez amené.",
+    "text": "📖 L'enseignement du jour de The God Nation : « {{title}} »\n\nThe God Nation rassemble les chrétiens nés de nouveau à travers le Cameroun en une seule famille : nous prions, étudions la Parole et grandissons ensemble, nous nous soutenons les uns les autres, et nous formons des leaders pour porter l'Évangile à travers les médias modernes.\n\nLisez l'enseignement du jour, puis rejoignez-nous. 👉 {{link}}",
+    "short": "📖 L'enseignement du jour de The God Nation : « {{title}} ». Lisez l'enseignement du jour, puis rejoignez-nous.",
+    "copy": "Copier le texte",
+    "save": "Enregistrer l'image",
+    "more": "Plus…",
+    "copied": "Texte copié. Collez-le là où vous voulez le partager.",
+    "copy_failed": "Impossible de copier. Appuyez longuement sur le texte ci-dessus pour le copier.",
+    "saved": "Image enregistrée. Ajoutez-la à votre publication.",
+    "instagram_done": "Image enregistrée et texte copié. Ouvrez Instagram, choisissez l'image et collez le texte.",
+    "page_title": "L'enseignement du jour",
+    "closed_title": "Cet enseignement n'est pas encore ouvert",
+    "closed_text": "Rejoignez The God Nation pour lire un nouvel enseignement chaque jour.",
+    "join": "Rejoindre The God Nation",
+    "visitor_block": "Rejoignez The God Nation pour répondre aux 5 questions du jour et gagner des King's Tokens. Le King's Token est la future récompense blockchain de The God Nation. Chaque bonne réponse au Dominion Clinic quotidien rapporte des tokens, et ceux qui commencent tôt et restent fidèles en gagnent le plus. L'utilisation des tokens sera annoncée."
   }
 }

@@ -6,6 +6,7 @@ import { MemberNav } from '../components/member/MemberNav';
 import { api, ApiError } from '../lib/api';
 import { LABEL_TONE, tokenText, whenText } from '../components/daily/dailyBits';
 import type { ScoreLabel } from '../components/chat/types';
+import { ShareDay, type ShareImages } from '../components/daily/ShareDay';
 
 type Choice = 'A' | 'B' | 'C';
 interface Question { text: string; options: Record<Choice, string> }
@@ -32,6 +33,7 @@ export interface DailyReading {
   canAnswer: boolean;
   doubleNow: boolean;
   result: Result | null;
+  images?: ShareImages;
 }
 
 const CHOICES: Choice[] = ['A', 'B', 'C'];
@@ -146,6 +148,9 @@ export function MemberDailyReadingPage() {
               <p className="text-xs font-bold uppercase tracking-widest text-gold-600">{reading.bookTitle}</p>
               <p className="text-sm font-semibold text-slate-600">{reading.dateLine}</p>
               <h1 className="text-3xl font-extrabold leading-tight text-brand-900">{reading.hookTitle}</h1>
+              {reading.images && (
+                <a href="#daily-share" className="inline-block pt-1 text-sm font-semibold text-brand-700 underline" data-testid="daily-share-jump">📤 {t('dailyShare.jump')}</a>
+              )}
             </header>
             <ReadingText body={reading.body} />
 
@@ -184,6 +189,7 @@ export function MemberDailyReadingPage() {
                 <p className="text-slate-700">{t('daily.closed_long')}</p>
               )}
             </section>
+            {reading.images && <ShareDay readingId={reading.id} hookTitle={reading.hookTitle} images={reading.images} />}
           </>
         )}
       </article>

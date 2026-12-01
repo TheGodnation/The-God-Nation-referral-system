@@ -77,6 +77,7 @@ const MemberReaderPage = lazy(() => import('./pages/MemberReaderPage').then((m) 
 const MemberPinnedPage = lazy(() => import('./pages/MemberPinnedPage').then((m) => (m ? { default: m.MemberPinnedPage } : waitForReload())));
 const MemberTeachingPage = lazy(() => import('./pages/MemberTeachingPage').then((m) => (m ? { default: m.MemberTeachingPage } : waitForReload())));
 const SharedPostPage = lazy(() => import('./pages/SharedPostPage').then((m) => (m ? { default: m.SharedPostPage } : waitForReload())));
+const DailySharePage = lazy(() => import('./pages/DailySharePage').then((m) => (m ? { default: m.DailySharePage } : waitForReload())));
 const CelebrationPage = lazy(() => import('./pages/CelebrationPage').then((m) => (m ? { default: m.CelebrationPage } : waitForReload())));
 const MemberMyTeachingPage = lazy(() => import('./pages/MemberMyTeachingPage').then((m) => (m ? { default: m.MemberMyTeachingPage } : waitForReload())));
 const MemberTeachingComposePage = lazy(() => import('./pages/MemberTeachingComposePage').then((m) => (m ? { default: m.MemberTeachingComposePage } : waitForReload())));
@@ -144,6 +145,7 @@ export default function App() {
             <Route path="/terms" element={<TermsPage />} />
             <Route path="/congratulations" element={<CelebrationPage />} />
             <Route path="/news/:kind/:id" element={<SharedPostPage />} />
+            <Route path="/daily/:id" element={<DailySharePage />} />
             <Route path="/delete-account" element={<DeleteAccountPage />} />
             <Route path="/member/login" element={<MemberLoginPage />} />
             <Route path="/member/login/confirm" element={<MemberLoginConfirmPage />} />

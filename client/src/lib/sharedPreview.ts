@@ -37,7 +37,7 @@ export function previewOf(text: string): { shown: string; cut: boolean } {
 const KEY = 'godnation:afterJoin';
 /** The way back is only kept for a day: someone who joins much later starts in the community as usual. */
 const KEEP_MS = 24 * 60 * 60 * 1000;
-const SAFE_PATH = /^\/news\/(post|announcement|update)\/[A-Za-z0-9-]+$/;
+const SAFE_PATH = /^(\/news\/(post|announcement|update)\/[A-Za-z0-9-]+|\/member\/daily\/[A-Za-z0-9-]+)$/;
 
 /** Remembers the post, so that after joining or signing in the visitor comes back to read all of it. */
 export function rememberPostToReturnTo(path: string): void {

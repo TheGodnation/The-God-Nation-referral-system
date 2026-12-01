@@ -27,7 +27,7 @@ async function member(name: string, opts: { admin?: boolean } = {}) {
   if (opts.admin) await prisma.user.create({ data: { name: 'Central Admin', email: `daily-admin-${n}@test.local`, passwordHash: 'x', role: 'ADMIN', personId: person.id } });
   const raw = request.agent(app);
   const ip = `10.175.${Math.floor(n / 256) % 256}.${n % 256}`;
-  const call = (m: 'get' | 'post', p: string) => raw[m](p).set('X-Forwarded-For', ip);
+  const call = (m: 'get' | 'post' | 'put' | 'delete', p: string) => raw[m](p).set('X-Forwarded-For', ip);
   const { csrf } = await bootstrap(raw as any);
   const res = await call('post', '/api/member/auth/login').set('X-CSRF-Token', csrf).send({ email, password: PASSWORD });
   if (res.body.codeRequired) {
@@ -37,7 +37,13 @@ async function member(name: string, opts: { admin?: boolean } = {}) {
     await call('post', '/api/member/auth/verify-code').set('X-CSRF-Token', csrf).send({ email, code });
     spy.mockRestore();
   }
-  return { person, get: (p: string) => call('get', p), post: (p: string, body?: unknown) => call('post', p).set('X-CSRF-Token', csrf).send(body as object) };
+  return {
+    person,
+    get: (p: string) => call('get', p),
+    post: (p: string, body?: unknown) => call('post', p).set('X-CSRF-Token', csrf).send(body as object),
+    put: (p: string, body?: unknown) => call('put', p).set('X-CSRF-Token', csrf).send(body as object),
+    del: (p: string) => call('delete', p).set('X-CSRF-Token', csrf),
+  };
 }
 
 let hqId = '';
@@ -56,6 +62,7 @@ const at = (iso: string) => new Date(iso);
 const DAY1 = at('2026-12-01T00:00:00Z');
 
 beforeEach(async () => {
+  await prisma.dailyReadingImage.deleteMany();
   await prisma.dailyReadingAttempt.deleteMany();
   await prisma.dailyReadingRead.deleteMany();
   await prisma.dailyReading.deleteMany();
@@ -292,5 +299,70 @@ describe('the central admin\'s records', () => {
     const months = await admin.get('/api/member/central-daily-records/members');
     expect(months.body.daysPosted).toBe(1);
     expect(months.body.members.map((m: any) => [m.name, m.answered, m.correct, m.tokens])).toEqual([['Reader Ada', 1, 5, 10], ['Reader Ben', 1, 2, 2]]);
+  });
+});
+
+describe('sharing a day', () => {
+  it('opens a posted day to anyone, with the teaching but never the questions or the answers, and its picture', async () => {
+    await member('Central Poster', { admin: true });
+    await loadShippedBooks();
+    await postDueReadings(at('2026-12-01T06:20:00Z'));
+    const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
+    const day2 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: at('2026-12-02T00:00:00Z') } });
+
+    const visitor = request(app);
+    const open = await visitor.get(`/api/daily-share/${day1.id}`);
+    expect(open.status).toBe(200);
+    expect(open.body).toMatchObject({ dayNumber: 1, hookTitle: day1.hookTitle, images: { square: 'daily-images/day-1-square.jpg', wide: 'daily-images/day-1-wide.jpg', custom: false } });
+    expect(open.body.body.length).toBeGreaterThan(200);
+    expect(JSON.stringify(open.body)).not.toMatch(/questions|answers|reason/i);
+    expect((await visitor.get(`/api/daily-share/${day2.id}`)).status).toBe(404);
+
+    const pic = await visitor.get(`/api/daily-share/${day1.id}/wide.jpg`);
+    expect(pic.status).toBe(302);
+    expect(pic.headers.location).toBe('/daily-images/day-1-wide.jpg');
+  });
+
+  it('gives a member the day\'s pictures for sharing', async () => {
+    await member('Central Poster', { admin: true });
+    const reader = await member('Sharer Sam');
+    await loadShippedBooks();
+    await postDueReadings(at('2026-12-01T06:20:00Z'));
+    const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
+    const res = await reader.get(`/api/member/daily-readings/${day1.id}`);
+    expect(res.body.images).toMatchObject({ square: 'daily-images/day-1-square.jpg', custom: false });
+  });
+
+  it('lets the central admin put their own picture on any day (both sizes from one upload), and go back to the ready-made one', async () => {
+    const admin = await member('Picture Admin', { admin: true });
+    const plain = await member('Plain Member');
+    await loadShippedBooks();
+    const day3 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: at('2026-12-03T00:00:00Z') } });
+    const sharp = (await import('sharp')).default;
+    const png = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#336699' } }).png().toBuffer();
+    const image = `data:image/png;base64,${png.toString('base64')}`;
+
+    expect((await plain.put(`/api/member/central-daily-records/${day3.id}/image`, { image })).status).toBe(403);
+    expect((await admin.put(`/api/member/central-daily-records/${day3.id}/image`, { image: 'data:text/plain;base64,aGk=' })).status).toBe(400);
+    expect((await admin.put(`/api/member/central-daily-records/${day3.id}/image`, { image: 'data:image/png;base64,aGVsbG8=' })).status).toBe(400);
+    expect((await admin.put(`/api/member/central-daily-records/${day3.id}/image`, { image })).status).toBe(200);
+
+    const list = await admin.get('/api/member/central-daily-records/images');
+    expect(list.body.days).toHaveLength(31);
+    const row = list.body.days.find((d: any) => d.dayNumber === 3);
+    expect(row.posted).toBe(false);
+    expect(row.images.custom).toBe(true);
+    expect(row.images.square).toMatch(new RegExp(`^api/daily-share/${day3.id}/square\\.jpg\\?v=`));
+
+    const stored = await prisma.dailyReadingImage.findUniqueOrThrow({ where: { readingId: day3.id } });
+    expect((await sharp(Buffer.from(stored.square)).metadata())).toMatchObject({ width: 1080, height: 1080, format: 'jpeg' });
+    expect((await sharp(Buffer.from(stored.wide)).metadata())).toMatchObject({ width: 1200, height: 630, format: 'jpeg' });
+    const served = await request(app).get(`/api/daily-share/${day3.id}/square.jpg`);
+    expect(served.status).toBe(200);
+    expect(served.headers['content-type']).toBe('image/jpeg');
+
+    expect((await admin.del(`/api/member/central-daily-records/${day3.id}/image`)).status).toBe(200);
+    const after = await admin.get('/api/member/central-daily-records/images');
+    expect(after.body.days.find((d: any) => d.dayNumber === 3).images).toMatchObject({ square: 'daily-images/day-3-square.jpg', custom: false });
   });
 });
