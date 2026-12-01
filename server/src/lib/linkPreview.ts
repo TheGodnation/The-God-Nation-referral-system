@@ -2,7 +2,8 @@ import dns from 'dns';
 import net from 'net';
 import { prisma } from './prisma';
 import { APP_URL } from './env';
-import { excerpt, cardImageFile, pageSlugOf, newsPathOf } from './ogMeta';
+import { excerpt, cardImageFile, pageSlugOf, newsPathOf, dailyPathOf } from './ogMeta';
+import { dailyPreview } from './dailyReadings';
 import { sharedPreview } from './sharedPosts';
 
 // The small preview card under a link someone sends in a chat or a post (picture, title, first lines), like WhatsApp's.
@@ -168,6 +169,12 @@ async function ownPreview(url: URL): Promise<LinkPreview | null> {
   const news = newsPathOf(url.pathname);
   if (news) {
     const p = await sharedPreview(news.kind, news.id, lang);
+    if (!p) return null;
+    return { url: url.href, title: p.title, description: p.text, image: p.image ? `${base}/${p.image}` : `${base}/${cardImageFile(lang)}`, site };
+  }
+  const daily = dailyPathOf(url.pathname);
+  if (daily) {
+    const p = await dailyPreview(daily, lang);
     if (!p) return null;
     return { url: url.href, title: p.title, description: p.text, image: p.image ? `${base}/${p.image}` : `${base}/${cardImageFile(lang)}`, site };
   }

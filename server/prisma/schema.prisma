@@ -4868,8 +4868,20 @@ model DailyReading {
 
   reads    DailyReadingRead[]
   attempts DailyReadingAttempt[]
+  image    DailyReadingImage?
 
   @@index([postedAt])
+}
+
+// The central admin's own picture for a day's share (made from one upload into the square post image and the wide link-preview
+// image). Without one, the day's ready-made image is used.
+model DailyReadingImage {
+  readingId String   @id
+  square    Bytes
+  wide      Bytes
+  updatedAt DateTime @updatedAt
+
+  reading DailyReading @relation(fields: [readingId], references: [id], onDelete: Cascade)
 }
 
 model DailyReadingRead {

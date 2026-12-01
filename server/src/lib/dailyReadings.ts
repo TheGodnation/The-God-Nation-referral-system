@@ -332,7 +332,7 @@ function pick(reading: { hookTitle: string; body: string; questions: Prisma.Json
 
 /** One day for a member: the teaching and the questions; the answers and reasons only once they have answered. Records that they read it. */
 export async function readingForMember(personId: string, readingId: string, lang: 'en' | 'fr', now = new Date()) {
-  const reading = await prisma.dailyReading.findUnique({ where: { id: readingId } });
+  const reading = await prisma.dailyReading.findUnique({ where: { id: readingId }, include: { image: { select: { updatedAt: true } } } });
   if (!reading || !reading.postedAt) throw new DailyReadingError('This reading is not open yet.', 404, 'NOT_OPEN');
   await prisma.dailyReadingRead.upsert({ where: { readingId_personId: { readingId, personId } }, create: { readingId, personId }, update: {} });
   const attempt = await prisma.dailyReadingAttempt.findUnique({ where: { readingId_personId: { readingId, personId } } });
@@ -352,6 +352,8 @@ export async function readingForMember(personId: string, readingId: string, lang
     canAnswer: !attempt && now.getTime() < openUntil.getTime(),
     doubleNow: now.getTime() < doubleUntil.getTime(),
     result: attempt ? resultOf(attempt, text) : null,
+    excerpt: excerptOf(text.body),
+    images: shareImagePaths(reading),
   };
 }
 
@@ -627,5 +629,87 @@ export async function dailyRecordsByMember() {
         return { personId: p.id, name: p.name, read: r.read, answered: r.answered, correct: r.correct, averageScore: avg(r.correct, r.answered), tokens: Math.round(r.tokens * 100) / 100 };
       })
       .sort((x, y) => y.tokens - x.tokens || y.answered - x.answered || x.name.localeCompare(y.name)),
+  };
+}
+
+// ---------------------------------------------------------------- sharing
+
+export type ShareKind = 'square' | 'wide';
+
+/** The day's share pictures (paths under the site): the central admin's own upload when there is one, else the ready-made picture of that day. */
+export function shareImagePaths(reading: { id: string; dayNumber: number; image?: { updatedAt: Date } | null }): { square: string; wide: string; custom: boolean } {
+  if (reading.image) {
+    const v = reading.image.updatedAt.getTime().toString(36);
+    return { square: `api/daily-share/${reading.id}/square.jpg?v=${v}`, wide: `api/daily-share/${reading.id}/wide.jpg?v=${v}`, custom: true };
+  }
+  return { square: `daily-images/day-${reading.dayNumber}-square.jpg`, wide: `daily-images/day-${reading.dayNumber}-wide.jpg`, custom: false };
+}
+
+/** One posted day for anyone (visitors included): the teaching as written, never the questions or the answers. */
+export async function publicReading(readingId: string, lang: 'en' | 'fr') {
+  const r = await prisma.dailyReading.findUnique({ where: { id: readingId }, include: { image: { select: { updatedAt: true } } } });
+  if (!r || !r.postedAt) return null;
+  const fr = lang === 'fr' && r.bodyFr && r.hookTitleFr;
+  const body = fr ? r.bodyFr! : r.body;
+  return {
+    id: r.id,
+    bookTitle: r.bookTitle,
+    dayNumber: r.dayNumber,
+    dateLine: r.dateLine,
+    hookTitle: fr ? r.hookTitleFr! : r.hookTitle,
+    body,
+    excerpt: excerptOf(body),
+    images: shareImagePaths(r),
+  };
+}
+
+/** What a shared day's link shows in WhatsApp and Facebook: the hook title, the opening lines and the day's wide picture. */
+export async function dailyPreview(readingId: string, lang: 'en' | 'fr') {
+  const r = await publicReading(readingId, lang);
+  if (!r) return null;
+  return { title: r.hookTitle, text: r.excerpt, image: r.images.wide, imageBytes: null };
+}
+
+/** The central admin's own picture for a day: one upload becomes the square post picture and the wide link-preview picture. */
+export async function setDailyImage(readingId: string, input: Buffer) {
+  const reading = await prisma.dailyReading.findUnique({ where: { id: readingId }, select: { id: true } });
+  if (!reading) throw new DailyReadingError('Day not found.', 404, 'NOT_FOUND');
+  let sharp: any;
+  try {
+    const mod: any = await import('sharp');
+    sharp = mod.default ?? mod;
+  } catch {
+    throw new DailyReadingError('Pictures cannot be processed on this server.', 503, 'NO_IMAGE_TOOL');
+  }
+  try {
+    const square = await sharp(input).rotate().flatten({ background: '#ffffff' }).resize({ width: 1080, height: 1080, fit: 'cover' }).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+    const wide = await sharp(input).rotate().flatten({ background: '#ffffff' }).resize({ width: 1200, height: 630, fit: 'cover' }).jpeg({ quality: 78, mozjpeg: true }).toBuffer();
+    await prisma.dailyReadingImage.upsert({ where: { readingId }, create: { readingId, square, wide }, update: { square, wide } });
+  } catch (err) {
+    if (err instanceof DailyReadingError) throw err;
+    throw new DailyReadingError('This file is not a picture the app can use.', 400, 'BAD_IMAGE');
+  }
+}
+
+export async function clearDailyImage(readingId: string) {
+  await prisma.dailyReadingImage.deleteMany({ where: { readingId } });
+}
+
+/** The bytes of a day's own uploaded picture, or the day number for the ready-made one. */
+export async function shareImage(readingId: string, kind: ShareKind): Promise<{ bytes: Buffer } | { dayNumber: number } | null> {
+  const r = await prisma.dailyReading.findUnique({ where: { id: readingId }, select: { dayNumber: true, postedAt: true, image: true } });
+  if (!r) return null;
+  if (r.image) return { bytes: Buffer.from(kind === 'square' ? r.image.square : r.image.wide) };
+  return { dayNumber: r.dayNumber };
+}
+
+/** Every day of the books (posted or still to come) with the picture it is shared with, for the central admin to change any of them in advance. */
+export async function dailyImagesList() {
+  const rows = await prisma.dailyReading.findMany({
+    orderBy: { date: 'asc' },
+    select: { id: true, dayNumber: true, dateLine: true, hookTitle: true, postedAt: true, image: { select: { updatedAt: true } } },
+  });
+  return {
+    days: rows.map((r) => ({ id: r.id, dayNumber: r.dayNumber, dateLine: r.dateLine, hookTitle: r.hookTitle, posted: Boolean(r.postedAt), images: shareImagePaths(r) })),
   };
 }

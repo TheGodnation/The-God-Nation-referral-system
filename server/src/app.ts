@@ -66,6 +66,8 @@ import leaderEscalationsRoutes from './routes/leaderEscalations';
 import { adminCellsRoutes, memberCentralCellsRoutes } from './routes/adminCells';
 import { adminTeachingRotaRoutes, memberCentralTeachingRotaRoutes, memberTeachingRotaRoutes } from './routes/teachingRota';
 import dailyReadingRoutes from './routes/dailyReadings';
+import dailyShareRoutes from './routes/dailyShare';
+import { dailyPreview } from './lib/dailyReadings';
 import { adminDailyRecordsRoutes, memberCentralDailyRecordsRoutes } from './routes/adminDailyReadings';
 import { adminCelebrationRoutes, memberCentralCelebrationRoutes, publicCelebrationRoutes } from './routes/celebration';
 import { memberScheduledTeachingsRoutes } from './routes/scheduledTeachings';
@@ -290,6 +292,7 @@ export function createApp() {
   app.use('/api/member/central-teaching-rota', memberCentralTeachingRotaRoutes);
   app.use('/api/member/teaching-rota', memberTeachingRotaRoutes);
   app.use('/api/member/daily-readings', dailyReadingRoutes);
+  app.use('/api/daily-share', dailyShareRoutes);
   app.use('/api/admin/daily-records', adminDailyRecordsRoutes);
   app.use('/api/member/central-daily-records', memberCentralDailyRecordsRoutes);
   app.use('/api/member/scheduled-teachings', memberScheduledTeachingsRoutes);
@@ -503,7 +506,7 @@ export function createApp() {
         const row = await prisma.contentPage.findFirst({ where: { slug, published: true }, select: { titleEn: true, titleFr: true, bodyEn: true, bodyFr: true } });
         if (!row) return null;
         return lang === 'fr' && row.titleFr ? { title: row.titleFr, text: row.bodyFr ?? row.bodyEn } : { title: row.titleEn, text: row.bodyEn };
-      }, (kind, id, lang) => sharedPreview(kind, id, lang));
+      }, (kind, id, lang) => sharedPreview(kind, id, lang), (id, lang) => dailyPreview(id, lang));
       app.get('/', spa);
       app.use(express.static(clientDist, { setHeaders: staticHeaders }));
       // A file of the app that no longer exists (an old page asking for it after an update) is "not found",

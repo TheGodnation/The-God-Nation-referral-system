@@ -113,6 +113,12 @@ export function newsPathOf(path: string): { kind: 'post' | 'announcement' | 'upd
   return m ? { kind: m[1] as 'post' | 'announcement' | 'update', id: m[2] } : null;
 }
 
+/** /daily/<id>: a day of the Dominion Clinic shared by a member. */
+export function dailyPathOf(path: string): string | null {
+  const m = /^\/daily\/([A-Za-z0-9-]{1,64})\/?$/.exec(path);
+  return m ? m[1] : null;
+}
+
 export function metaFor(path: string, lang: CardLang, page?: { title: string; text: string; image?: string | null } | null): PreviewMeta {
   if (page) {
     return {
@@ -172,6 +178,7 @@ export function spaHandler(
   appUrl: string,
   findPage: Lookup,
   findShared?: (kind: 'post' | 'announcement' | 'update', id: string, lang: Lang) => Promise<{ title: string; text: string; image?: string | null; imageBytes?: number | null } | null>,
+  findDaily?: (id: string, lang: Lang) => Promise<{ title: string; text: string; image?: string | null; imageBytes?: number | null } | null>,
 ) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -180,17 +187,20 @@ export function spaHandler(
       const lang: CardLang = req.query.lang === 'fr' ? 'fr' : req.query.lang === 'en' ? 'en' : 'both';
       const slug = pageSlugOf(req.path);
       const news = newsPathOf(req.path);
+      const daily = dailyPathOf(req.path);
       let page = slug
         ? await findPage(slug, lang === 'fr' ? 'fr' : 'en')
         : news && findShared
           ? await findShared(news.kind, news.id, lang === 'fr' ? 'fr' : 'en')
-          : null;
+          : daily && findDaily
+            ? await findDaily(daily, lang === 'fr' ? 'fr' : 'en')
+            : null;
       // WhatsApp drops a card picture above about 300 KB: for it a bigger photo keeps the usual card, so the card is never left bare.
       if (page?.image && /whatsapp/i.test(req.get('user-agent') ?? '') && (page.imageBytes ?? 0) > WHATSAPP_IMAGE_MAX_BYTES) page = { ...page, image: null };
       // A shared news link keeps its own version in the card's address (?lang and ?v only, never anything else), so a link shared
       // again is read again by WhatsApp and Facebook instead of showing the card they kept from an earlier time.
       let query: string | undefined;
-      if (news) {
+      if (news || daily) {
         const v = typeof req.query.v === 'string' && /^[a-z0-9]{1,12}$/i.test(req.query.v) ? req.query.v : null;
         const parts = [lang === 'fr' || lang === 'en' ? `lang=${lang}` : null, v ? `v=${v}` : null].filter(Boolean);
         query = parts.length ? `?${parts.join('&')}` : undefined;

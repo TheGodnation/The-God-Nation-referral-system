@@ -6,7 +6,7 @@ import { api } from './api';
 // address. Nothing here sets a third-party tracker.
 
 const SEEN_KEY = 'gn_visit_seen';
-const PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'fbclid', 'ttclid', 'gclid'] as const;
+const PARAMS = ['ref', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'fbclid', 'ttclid', 'gclid'] as const;
 
 export interface VisitPayload {
   ref?: string;

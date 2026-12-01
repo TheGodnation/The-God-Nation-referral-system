@@ -1,0 +1,105 @@
+import { useEffect, useState } from 'react';
+import { Link, Navigate, useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { PageShell } from '../components/PageShell';
+import { api } from '../lib/api';
+import { useDocumentMeta } from '../lib/useDocumentMeta';
+import { useMemberAuth } from '../lib/MemberAuthContext';
+import { rememberPostToReturnTo } from '../lib/sharedPreview';
+import { openInChromeLink } from './SharedPostPage';
+import { ReadingText } from './MemberDailyReadingPage';
+
+interface PublicDay {
+  id: string;
+  bookTitle: string;
+  dayNumber: number;
+  dateLine: string;
+  hookTitle: string;
+  body: string;
+  excerpt: string;
+  images: { square: string; wide: string };
+}
+
+// A day of the Dominion Clinic shared by a member (https://thegodnationacademy.org/daily/<id>?ref=CODE). Anyone reads the whole
+// teaching; in place of the questions, a visitor is invited to join to answer them and earn King's Tokens. After joining or
+// signing in they are brought to the day's questions. A member who opens the link goes straight to the day in the app.
+// The ?ref in the link is recorded when the page opens (LandingVisitTracker), so whoever joins is counted for the member who shared it.
+export function DailySharePage() {
+  const { id = '' } = useParams();
+  const { t, i18n } = useTranslation();
+  const { member } = useMemberAuth();
+  const lang: 'en' | 'fr' = i18n.language.startsWith('fr') ? 'fr' : 'en';
+  const [day, setDay] = useState<PublicDay | null>(null);
+  const [state, setState] = useState<'loading' | 'ready' | 'closed'>('loading');
+
+  useEffect(() => {
+    let alive = true;
+    setState('loading');
+    api
+      .get<PublicDay>(`/api/daily-share/${encodeURIComponent(id)}?lang=${lang}`)
+      .then((r) => {
+        if (!alive) return;
+        setDay(r);
+        setState('ready');
+      })
+      .catch(() => alive && setState('closed'));
+    return () => {
+      alive = false;
+    };
+  }, [id, lang]);
+
+  useDocumentMeta(day ? day.hookTitle : t('dailyShare.page_title'), day ? day.excerpt : '');
+
+  if (member) return <Navigate to={`/member/daily/${encodeURIComponent(id)}`} replace />;
+  const back = `/member/daily/${id}`;
+  const chromeLink = openInChromeLink();
+
+  return (
+    <PageShell whatsapp>
+      <div className="bg-slate-50">
+        <article className="mx-auto max-w-2xl space-y-4 px-4 py-8">
+          {state === 'loading' && <p className="py-20 text-center text-slate-500">{t('common.loading')}</p>}
+          {state === 'closed' && (
+            <div className="py-16 text-center" data-testid="daily-public-closed">
+              <p className="text-5xl">📖</p>
+              <h1 className="mt-4 text-2xl font-bold text-brand-900">{t('dailyShare.closed_title')}</h1>
+              <p className="mt-2 text-slate-600">{t('dailyShare.closed_text')}</p>
+              <Link to="/member/join" className="btn-primary mt-6 inline-block no-underline">{t('dailyShare.join')}</Link>
+            </div>
+          )}
+          {state === 'ready' && day && (
+            <>
+              <img src={`/${day.images.wide}`} alt="" className="w-full rounded-xl shadow-sm" data-testid="daily-public-picture" />
+              <header className="space-y-1">
+                <p className="text-xs font-bold uppercase tracking-widest text-gold-600">{day.bookTitle}</p>
+                <p className="text-sm font-semibold text-slate-600">{day.dateLine}</p>
+                <h1 className="text-3xl font-extrabold leading-tight text-brand-900" data-testid="daily-public-title">{day.hookTitle}</h1>
+              </header>
+              <ReadingText body={day.body} />
+
+              <section className="rounded-2xl border-2 border-gold-400 bg-white p-6 text-center shadow-lg" data-testid="daily-public-join">
+                <p className="text-3xl" aria-hidden>👑</p>
+                <p className="mx-auto mt-2 max-w-prose text-left text-[15px] leading-relaxed text-slate-800" data-testid="daily-public-tokens">{t('dailyShare.visitor_block')}</p>
+                <Link to="/member/join" onClick={() => rememberPostToReturnTo(back)} className="mt-4 inline-block rounded-xl bg-brand-700 px-6 py-3 text-lg font-bold text-white no-underline shadow" data-testid="daily-public-cta">
+                  {t('dailyShare.join')}
+                </Link>
+                <p className="mt-4 text-sm text-slate-600">
+                  {t('shareLink.have_account')}{' '}
+                  <Link to="/member/login" onClick={() => rememberPostToReturnTo(back)} className="font-semibold text-brand-700 underline" data-testid="daily-public-signin">
+                    {t('shareLink.continue_signin')}
+                  </Link>
+                </p>
+                {chromeLink && (
+                  <div className="mt-4 rounded-xl bg-brand-50 p-3 text-sm text-brand-900">
+                    <p>{t('shareLink.in_app_browser')}</p>
+                    <a href={chromeLink} className="mt-2 inline-block rounded-lg border-2 border-brand-700 px-4 py-2 font-semibold text-brand-800 no-underline">{t('shareLink.open_in_chrome')}</a>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+        </article>
+      </div>
+    </PageShell>
+  );
+}
