@@ -95,6 +95,8 @@ const MemberTeachingGuidePage = lazy(() => import('./pages/MemberTeachingGuidePa
 const MemberTokenRankingPage = lazy(() => import('./pages/MemberTokenRankingPage').then((m) => (m ? { default: m.MemberTokenRankingPage } : waitForReload())));
 const MemberTokensPage = lazy(() => import('./pages/MemberTokensPage').then((m) => (m ? { default: m.MemberTokensPage } : waitForReload())));
 const MemberClinicPage = lazy(() => import('./pages/MemberClinicPage').then((m) => (m ? { default: m.MemberClinicPage } : waitForReload())));
+const MemberDailyReadingPage = lazy(() => import('./pages/MemberDailyReadingPage').then((m) => (m ? { default: m.MemberDailyReadingPage } : waitForReload())));
+const MemberDailyReadingsPage = lazy(() => import('./pages/MemberDailyReadingPage').then((m) => (m ? { default: m.MemberDailyReadingsPage } : waitForReload())));
 const MemberGivePage = lazy(() => import('./pages/MemberGivePage').then((m) => (m ? { default: m.MemberGivePage } : waitForReload())));
 const MemberEarningsPage = lazy(() => import('./pages/MemberEarningsPage').then((m) => (m ? { default: m.MemberEarningsPage } : waitForReload())));
 const MemberEventsPage = lazy(() => import('./pages/MemberEventsPage').then((m) => (m ? { default: m.MemberEventsPage } : waitForReload())));
@@ -421,6 +423,22 @@ export default function App() {
               element={
                 <RequireMember>
                   <MemberTokensPage />
+                </RequireMember>
+              }
+            />
+            <Route
+              path="/member/daily"
+              element={
+                <RequireMember>
+                  <MemberDailyReadingsPage />
+                </RequireMember>
+              }
+            />
+            <Route
+              path="/member/daily/:id"
+              element={
+                <RequireMember>
+                  <MemberDailyReadingPage />
                 </RequireMember>
               }
             />

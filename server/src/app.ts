@@ -65,6 +65,7 @@ import leaderClinicRoutes from './routes/leaderClinic';
 import leaderEscalationsRoutes from './routes/leaderEscalations';
 import { adminCellsRoutes, memberCentralCellsRoutes } from './routes/adminCells';
 import { adminTeachingRotaRoutes, memberCentralTeachingRotaRoutes, memberTeachingRotaRoutes } from './routes/teachingRota';
+import dailyReadingRoutes from './routes/dailyReadings';
 import { adminCelebrationRoutes, memberCentralCelebrationRoutes, publicCelebrationRoutes } from './routes/celebration';
 import { memberScheduledTeachingsRoutes } from './routes/scheduledTeachings';
 import { memberCentralGroupTeachersRoutes } from './routes/groupTeachers';
@@ -287,6 +288,7 @@ export function createApp() {
   app.use('/api/admin/teaching-rota', adminTeachingRotaRoutes);
   app.use('/api/member/central-teaching-rota', memberCentralTeachingRotaRoutes);
   app.use('/api/member/teaching-rota', memberTeachingRotaRoutes);
+  app.use('/api/member/daily-readings', dailyReadingRoutes);
   app.use('/api/member/scheduled-teachings', memberScheduledTeachingsRoutes);
   app.use('/api/member/central-teachers', memberCentralGroupTeachersRoutes);
   app.use('/api/celebration', publicCelebrationRoutes);

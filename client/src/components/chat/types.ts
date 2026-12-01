@@ -61,6 +61,22 @@ export interface ChatTeaching {
   totals?: { members: number; finished: number; taken: number; passed: number; top: { name: string; percentage: number; passed: boolean }[] } | null;
 }
 
+export type ScoreLabel = 'EXCELLENT' | 'VERY_GOOD' | 'GOOD' | 'KEEP_GOING' | 'POOR';
+
+/** One day of the Dominion Clinic daily teaching, as its card in Headquarters shows it (see server lib/dailyReadings.ts). */
+export interface DailyCardInfo {
+  readingId: string;
+  dayNumber: number;
+  dateLine: string;
+  hookTitle: string;
+  doubleUntil: string;
+  openUntil: string;
+  readCount: number;
+  answeredCount: number;
+  answerers: { personId: string; name: string; photoUrl: string | null; correct: number; label: ScoreLabel; tokens: number }[];
+  mine: { read: boolean; answered: boolean; correct: number | null; tokens: number | null; canAnswer: boolean };
+}
+
 export interface RatingCardInfo {
   teacherName: string;
   topic: string;
@@ -86,9 +102,11 @@ export interface ChatMessage {
   senderPersonId?: string | null;
   isOwn: boolean;
   /** "JOINED": the welcome line shown when someone joins (body, when set, is how many joined together). */
-  kind?: 'JOINED' | 'TEACHING_RATING';
+  kind?: 'JOINED' | 'TEACHING_RATING' | 'DAILY_READING';
   /** The rating card of a finished weekly teaching (kind TEACHING_RATING). */
   ratingCard?: RatingCardInfo | null;
+  /** The Dominion Clinic daily teaching card in Headquarters (kind DAILY_READING). */
+  dailyCard?: DailyCardInfo | null;
   body: string | null;
   createdAt: string;
   deleted: boolean;

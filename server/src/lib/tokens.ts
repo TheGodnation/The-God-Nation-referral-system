@@ -224,7 +224,7 @@ export async function balanceOf(personId: string | null): Promise<TokenBalance> 
 export interface TokenHistoryItem {
   id: string;
   at: string;
-  reason: 'CLINIC_EXAM' | 'FOUNDATION_SHARE' | 'SPEND_HOLD' | 'SPEND_RELEASE' | 'TREASURY_SHARE' | 'SPEND_BURN';
+  reason: 'CLINIC_EXAM' | 'DAILY_READING' | 'FOUNDATION_SHARE' | 'SPEND_HOLD' | 'SPEND_RELEASE' | 'TREASURY_SHARE' | 'SPEND_BURN';
   kind: 'EARNED' | 'BOUGHT' | 'BURNED';
   amount: number;
   correctAnswers: number | null;
@@ -280,7 +280,7 @@ export interface RankingRow {
 export async function tokenRanking(personId: string, take = 200) {
   const sums = await prisma.tokenEntry.groupBy({
     by: ['personId'],
-    where: { personId: { not: null }, reason: 'CLINIC_EXAM', kind: 'EARNED' },
+    where: { personId: { not: null }, reason: { in: ['CLINIC_EXAM', 'DAILY_READING'] }, kind: 'EARNED' },
     _sum: { amount: true },
   });
   const ranked = sums
@@ -335,7 +335,7 @@ export async function memberTokenView(personId: string, now = new Date()) {
 export async function adminTokenSummary(now = new Date()) {
   const start = await tokensStartAt();
   const [earned, foundation, members, entries] = await Promise.all([
-    prisma.tokenEntry.aggregate({ where: { personId: { not: null }, reason: 'CLINIC_EXAM' }, _sum: { amount: true } }),
+    prisma.tokenEntry.aggregate({ where: { personId: { not: null }, reason: { in: ['CLINIC_EXAM', 'DAILY_READING'] } }, _sum: { amount: true } }),
     prisma.tokenEntry.aggregate({ where: { personId: null, kind: { not: 'BURNED' } }, _sum: { amount: true } }),
     prisma.tokenEntry.groupBy({ by: ['personId'], where: { personId: { not: null } } }),
     prisma.tokenEntry.count(),

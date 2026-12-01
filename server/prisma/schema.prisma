@@ -881,6 +881,8 @@ model Person {
   clinicBookUnsubscribedAt DateTime?
   gifts                    Gift[]
   tokenEntries             TokenEntry[]
+  dailyReadingReads        DailyReadingRead[]
+  dailyReadingAttempts     DailyReadingAttempt[]
   contactConsents          ContactConsent[]
   reminders                MemberReminder[]
   adEvents                 AdEventLog[]
@@ -1851,6 +1853,8 @@ enum MessageKind {
   JOINED
   // The card in the group chat where members rate a finished teaching (see TeachingRatingCard).
   TEACHING_RATING
+  // The card in Headquarters for one day of the Dominion Clinic daily teaching (see DailyReadingCard).
+  DAILY_READING
 }
 
 model Message {
@@ -3901,6 +3905,8 @@ enum TokenReason {
   SPEND_RELEASE
   TREASURY_SHARE
   SPEND_BURN
+  // The five questions of one day of the Dominion Clinic daily teaching (see lib/dailyReadings.ts).
+  DAILY_READING
 }
 
 model TokenEntry {
@@ -3921,6 +3927,8 @@ model TokenEntry {
   lockedUntil    DateTime?
   // A spend, its release, its treasury half and its burned half all point at the book payment.
   bookPaymentId  String?
+  // A daily teaching reward points at the member's answers to that day.
+  dailyAttemptId String?     @unique
   createdAt      DateTime    @default(now())
 
   person Person? @relation(fields: [personId], references: [id], onDelete: Cascade)
@@ -4819,5 +4827,78 @@ model WhatsAppCloudSend {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+  @@index([personId])
+}
+
+// ---------------------------------------------------------------------------
+// Dominion Clinic daily teaching (one book a month, one teaching a day). Each day is posted as a card in Headquarters after
+// the oral teaching (the teacher taps "Teaching finished"), or at 7:20 am Cameroon time when nobody taught, or 20 minutes after
+// the last voice note when the teacher forgot to tap. Members read it and answer its five questions once, within 7 days of the
+// card; 2 King's Tokens per correct answer in the first 72 hours, 1 after. See lib/dailyReadings.ts.
+// ---------------------------------------------------------------------------
+
+model DailyReading {
+  id               String    @id @default(uuid())
+  // The calendar day it belongs to (midnight UTC of that date; Cameroon is UTC+1 all year).
+  date             DateTime  @unique
+  dayNumber        Int
+  // e.g. "December 2026": the month's book this day belongs to.
+  bookTitle        String
+  dateLine         String
+  hookTitle        String
+  // The teaching as written (markdown), from after the hook title to the Source line. No questions, no answers.
+  body             String
+  // [{ text, options: { A, B, C } }] x5 — shown to readers.
+  questions        Json
+  // [{ correct: "A"|"B"|"C", why }] x5 — never sent before the reader has answered.
+  answers          Json
+  hookTitleFr      String?
+  bodyFr           String?
+  questionsFr      Json?
+  answersFr        Json?
+  postedAt         DateTime?
+  // How it was posted: TEACHER (the "Teaching finished" button), AUTO (7:20, nobody taught), SAFETY (20 minutes after the last voice note).
+  postedVia        String?
+  postedByPersonId String?
+  messageId        String?   @unique
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  reads    DailyReadingRead[]
+  attempts DailyReadingAttempt[]
+
+  @@index([postedAt])
+}
+
+model DailyReadingRead {
+  id        String   @id @default(uuid())
+  readingId String
+  personId  String
+  readAt    DateTime @default(now())
+
+  reading DailyReading @relation(fields: [readingId], references: [id], onDelete: Cascade)
+  person  Person       @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([readingId, personId])
+  @@index([personId])
+}
+
+model DailyReadingAttempt {
+  id        String   @id @default(uuid())
+  readingId String
+  personId  String
+  // ["A","C",...] x5, in question order.
+  choices   Json
+  correct   Int
+  // Tokens credited (0 when the King's Token count has not started) and whether the early (double) rate applied.
+  tokens    Decimal  @db.Decimal(12, 6)
+  doubled   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  reading DailyReading @relation(fields: [readingId], references: [id], onDelete: Cascade)
+  person  Person       @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  // One attempt per person per day.
+  @@unique([readingId, personId])
   @@index([personId])
 }

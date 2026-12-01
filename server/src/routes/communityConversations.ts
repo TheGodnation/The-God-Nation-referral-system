@@ -57,6 +57,7 @@ import { announceTeachingAudio, liveTeachings } from '../lib/teachingLive';
 import { MAX_PINS_PER_REQUEST, markPinSeen, pinFull, pinMessage, pinMessages, pinsFor, unpinMessage, unpinMessages } from '../lib/messagePins';
 import { translateAndStoreMessage, transcribeAndStoreMessageAudio } from '../lib/translation';
 import { ratingCardInfos } from '../lib/teachingCards';
+import { dailyCardInfos } from '../lib/dailyReadings';
 import type { Language } from '@prisma/client';
 
 // WhatsApp-style quick reactions. A short fixed list keeps it simple and
@@ -388,6 +389,7 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
   const cardStates = await cardStatesFor(personId, page.flatMap((m) => (m.teaching ? [m.teaching] : [])));
   const cardTotals = await cardTotalsFor(page.flatMap((m) => (m.teaching ? [m.teaching] : [])));
   const ratingCards = await ratingCardInfos(personId, page.filter((m) => m.kind === 'TEACHING_RATING').map((m) => m.id), viewerLanguage === 'fr' ? 'fr' : 'en');
+  const dailyCards = await dailyCardInfos(personId, page.filter((m) => m.kind === 'DAILY_READING').map((m) => m.id), viewerLanguage === 'fr' ? 'fr' : 'en');
   const now = Date.now();
 
   res.json({
@@ -417,7 +419,9 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
       // being resolved server-side rather than trusted from the client.
       isOwn: m.senderPersonId === personId,
       // "JOINED" is the welcome line (its body, when present, is how many people joined together).
-      kind: m.kind === 'JOINED' ? ('JOINED' as const) : m.kind === 'TEACHING_RATING' ? ('TEACHING_RATING' as const) : undefined,
+      kind: m.kind === 'JOINED' ? ('JOINED' as const) : m.kind === 'TEACHING_RATING' ? ('TEACHING_RATING' as const) : m.kind === 'DAILY_READING' ? ('DAILY_READING' as const) : undefined,
+      // The Dominion Clinic daily teaching card: the day, who read and answered (with their rating and tokens), and the viewer's own state.
+      dailyCard: m.kind === 'DAILY_READING' && !m.deletedAt ? (dailyCards.get(m.id) ?? null) : undefined,
       // The rating card of a finished teaching: how many gave each level and who rated (name, photo, level), the viewer's own choice, and the central admin's rating.
       ratingCard: m.kind === 'TEACHING_RATING' && !m.deletedAt ? (ratingCards.get(m.id) ?? null) : undefined,
       body: m.deletedAt ? null : m.body,

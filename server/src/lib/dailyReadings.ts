@@ -1,0 +1,503 @@
+import fs from 'fs';
+import path from 'path';
+import { Prisma } from '@prisma/client';
+import { prisma } from './prisma';
+import { getHeadquartersCommunityId } from './tree';
+import { getOrCreateConversation } from './communityConversation';
+import { isCentralAdminPerson } from './centralAdmin';
+import { isCommunityAdministrator } from './leadership';
+import { centralAdminPerson } from './trainingWelcome';
+import { profilePhotoPath } from './profilePhoto';
+import { communityAudience } from './presence';
+import { pushToPersons } from './push';
+import { addYears, FOUNDATION_LOCK_YEARS, FOUNDATION_SHARE_DENOMINATOR, FOUNDATION_SHARE_NUMERATOR, tokensStartAt } from './tokens';
+
+// ---------------------------------------------------------------------------
+// Dominion Clinic daily teaching. The month's book has one teaching a day (hook title, teaching, steps, Today, Remember, Say,
+// Share, Source) and five questions with A, B or C. Every morning the day's card goes into the Headquarters assembly:
+//  - after the oral teaching (from 7:00 am Cameroon time): the teacher taps "Teaching finished: post today's reading";
+//  - at 7:20 am when nobody taught (no voice note in Headquarters since 6:45);
+//  - 20 minutes after the last voice note when the teacher forgot to tap (the safety net).
+// Members read it and answer the five questions ONCE, within 7 days of the card. There is no pass mark: the score becomes King's
+// Tokens, 2 per correct answer in the first 72 hours after the card, then 1. The answers and their reasons are never sent before
+// the person has answered. Wording is kept exactly as written in the book.
+// ---------------------------------------------------------------------------
+
+const MIN = 60 * 1000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+/** Cameroon is UTC+1 all year (no summer time). */
+const CAMEROON_OFFSET_MS = 1 * HOUR;
+export const TEACHING_FROM_MINUTE = 6 * 60 + 45; // voice notes from 6:45 count as the morning teaching
+export const AUTO_POST_MINUTE = 7 * 60 + 20; // 7:20 am
+export const SAFETY_NET_MIN = 20;
+export const DOUBLE_FOR_MS = 72 * HOUR;
+export const OPEN_FOR_MS = 7 * DAY;
+export const QUESTIONS_PER_DAY = 5;
+
+export type Choice = 'A' | 'B' | 'C';
+export interface ReadingQuestion { text: string; options: Record<Choice, string> }
+export interface ReadingAnswer { correct: Choice; why: string }
+export interface ParsedDay {
+  dayNumber: number;
+  date: Date;
+  dateLine: string;
+  hookTitle: string;
+  body: string;
+  questions: ReadingQuestion[];
+  answers: ReadingAnswer[];
+}
+
+const MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+
+/** The rating shown next to a score of the five questions. */
+export function scoreLabel(correct: number): 'EXCELLENT' | 'VERY_GOOD' | 'GOOD' | 'KEEP_GOING' | 'POOR' {
+  if (correct >= 5) return 'EXCELLENT';
+  if (correct === 4) return 'VERY_GOOD';
+  if (correct === 3) return 'GOOD';
+  if (correct >= 1) return 'KEEP_GOING';
+  return 'POOR';
+}
+
+/**
+ * Reads the plain-text source of a month's book (the format of dominion_clinic_month1_days_source.md) into its days. Throws when a
+ * day is not complete (a title, five questions with A, B and C, five answers and five reasons), so a broken file is never loaded.
+ */
+export function parseBook(source: string): ParsedDay[] {
+  const text = source.replace(/\r\n/g, '\n');
+  const header = /^\*\*DAY (\d+) \| ([A-Z]+), (\d{1,2}) ([A-Z]+) (\d{4})\*\*\s*$/gm;
+  const starts: { index: number; match: RegExpExecArray }[] = [];
+  for (let m = header.exec(text); m; m = header.exec(text)) starts.push({ index: m.index, match: m });
+  return starts.map(({ index, match }, i) => {
+    const chunk = text.slice(index + match[0].length, i + 1 < starts.length ? starts[i + 1].index : text.length);
+    const lines = chunk.split('\n');
+    const dayNumber = Number(match[1]);
+    const month = MONTHS.indexOf(match[4]);
+    if (month < 0) throw new Error(`Day ${dayNumber}: unknown month ${match[4]}`);
+    const date = new Date(Date.UTC(Number(match[5]), month, Number(match[3])));
+    const titleAt = lines.findIndex((l) => /^# /.test(l));
+    if (titleAt < 0) throw new Error(`Day ${dayNumber}: no title`);
+    const hookTitle = lines[titleAt].replace(/^# /, '').trim();
+    const questionsAt = lines.findIndex((l) => l.trim() === '**Five questions**');
+    if (questionsAt < 0) throw new Error(`Day ${dayNumber}: no questions`);
+    const body = lines.slice(titleAt + 1, questionsAt).join('\n').trim();
+
+    const questions: ReadingQuestion[] = [];
+    let current: { text: string; options: Partial<Record<Choice, string>> } | null = null;
+    let answersLine = '';
+    let whyLine = '';
+    for (const raw of lines.slice(questionsAt + 1)) {
+      const line = raw.trimEnd();
+      const q = /^(\d)\.\s+(.+)$/.exec(line);
+      const o = /^\s+([ABC])\.\s+(.+)$/.exec(line);
+      if (/^\*Answers:/.test(line.trim())) answersLine = line.trim();
+      else if (/^\*Why:/.test(line.trim())) whyLine = line.trim();
+      else if (q) {
+        if (current) questions.push(current as ReadingQuestion);
+        current = { text: q[2].trim(), options: {} };
+      } else if (o && current) current.options[o[1] as Choice] = o[2].trim();
+    }
+    if (current) questions.push(current as ReadingQuestion);
+    if (questions.length !== QUESTIONS_PER_DAY || questions.some((x) => !x.options.A || !x.options.B || !x.options.C)) {
+      throw new Error(`Day ${dayNumber}: expected 5 questions with A, B and C`);
+    }
+
+    const correct = [...answersLine.matchAll(/(\d)\s+([ABC])/g)].map((m) => m[2] as Choice);
+    const whyText = whyLine.replace(/^\*Why:\s*/, '').replace(/\*$/, '');
+    const whys: string[] = [];
+    for (let n = 1; n <= QUESTIONS_PER_DAY; n++) {
+      const from = whyText.search(new RegExp(`(^|\\s)${n}\\.\\s`));
+      const next = n < QUESTIONS_PER_DAY ? whyText.search(new RegExp(`\\s${n + 1}\\.\\s`)) : whyText.length;
+      if (from < 0 || next < 0 || next < from) throw new Error(`Day ${dayNumber}: reason ${n} not found`);
+      whys.push(whyText.slice(from, next).replace(new RegExp(`^\\s*${n}\\.\\s`), '').trim());
+    }
+    if (correct.length !== QUESTIONS_PER_DAY) throw new Error(`Day ${dayNumber}: expected 5 answers`);
+    return {
+      dayNumber,
+      date,
+      dateLine: `Day ${dayNumber} | ${cap(match[2])}, ${Number(match[3])} ${cap(match[4])} ${match[5]}`,
+      hookTitle,
+      body,
+      questions,
+      answers: correct.map((c, k) => ({ correct: c, why: whys[k] })),
+    };
+  });
+}
+const cap = (w: string) => w.charAt(0) + w.slice(1).toLowerCase();
+
+// ---------------------------------------------------------------- loading the book
+
+/** The months' books shipped with the app: the file, and the name of the book. */
+export const BOOKS = [{ file: 'dominion-clinic-month-1/dominion_clinic_month1_days_source.md', bookTitle: 'Dominion Clinic, December 2026' }];
+
+function findFile(relative: string): string | null {
+  const candidates = [
+    path.resolve(process.cwd(), relative),
+    path.resolve(process.cwd(), '..', relative),
+    path.resolve(__dirname, '../../..', relative),
+    path.resolve(__dirname, '../../../..', relative),
+  ];
+  return candidates.find((p) => fs.existsSync(p)) ?? null;
+}
+
+/**
+ * Puts every day of the shipped books in the database. A day that already exists keeps its posting record; its text is refreshed
+ * from the book only while it has not been posted yet (so a correction before the day reaches everyone, never after).
+ */
+export async function loadShippedBooks(): Promise<number> {
+  let loaded = 0;
+  for (const book of BOOKS) {
+    const file = findFile(book.file);
+    if (!file) {
+      console.warn('[daily-readings] book file not found', { file: book.file });
+      continue;
+    }
+    for (const day of parseBook(fs.readFileSync(file, 'utf8'))) {
+      const data = {
+        dayNumber: day.dayNumber,
+        bookTitle: book.bookTitle,
+        dateLine: day.dateLine,
+        hookTitle: day.hookTitle,
+        body: day.body,
+        questions: day.questions as unknown as Prisma.InputJsonValue,
+        answers: day.answers as unknown as Prisma.InputJsonValue,
+      };
+      const existing = await prisma.dailyReading.findUnique({ where: { date: day.date }, select: { id: true, postedAt: true } });
+      if (!existing) {
+        await prisma.dailyReading.create({ data: { ...data, date: day.date } }).catch((err) => {
+          if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err;
+        });
+        loaded++;
+      } else if (!existing.postedAt) {
+        await prisma.dailyReading.update({ where: { id: existing.id }, data });
+      }
+    }
+  }
+  return loaded;
+}
+
+// ---------------------------------------------------------------- posting the card
+
+/** The calendar day in Cameroon at this moment, as midnight UTC of that date (how DailyReading.date is stored). */
+export function cameroonDay(now: Date): Date {
+  const local = new Date(now.getTime() + CAMEROON_OFFSET_MS);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()));
+}
+/** That day at hh:mm Cameroon time, as a real moment. */
+export function cameroonTime(day: Date, minuteOfDay: number): Date {
+  return new Date(day.getTime() + minuteOfDay * MIN - CAMEROON_OFFSET_MS);
+}
+
+async function headquartersConversation() {
+  const hq = await getHeadquartersCommunityId();
+  if (!hq) return null;
+  const conversation = await getOrCreateConversation(hq);
+  return { communityId: hq, conversationId: conversation.id };
+}
+
+/** The last voice note sent in Headquarters this morning (from 6:45 Cameroon time), if any. */
+async function lastMorningVoiceNote(conversationId: string, day: Date, now: Date): Promise<Date | null> {
+  const last = await prisma.message.findFirst({
+    where: {
+      conversationId,
+      kind: 'USER',
+      deletedAt: null,
+      createdAt: { gte: cameroonTime(day, TEACHING_FROM_MINUTE), lte: now },
+      attachments: { some: { mimeType: { startsWith: 'audio/' } } },
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
+  });
+  return last?.createdAt ?? null;
+}
+
+export type PostVia = 'TEACHER' | 'AUTO' | 'SAFETY';
+
+/** Posts one day's card in Headquarters (once: a second call does nothing) and tells the members. */
+export async function postReading(readingId: string, via: PostVia, byPersonId: string | null, now = new Date()): Promise<boolean> {
+  const reading = await prisma.dailyReading.findUnique({ where: { id: readingId } });
+  if (!reading || reading.postedAt) return false;
+  const hq = await headquartersConversation();
+  if (!hq) return false;
+  const sender = (await centralAdminPerson())?.id ?? byPersonId;
+  if (!sender) return false;
+  // Claim the day first, so two servers or two taps can never post it twice.
+  const claimed = await prisma.dailyReading.updateMany({ where: { id: readingId, postedAt: null }, data: { postedAt: now, postedVia: via, postedByPersonId: byPersonId } });
+  if (claimed.count === 0) return false;
+  try {
+    const message = await prisma.message.create({ data: { conversationId: hq.conversationId, senderPersonId: sender, kind: 'DAILY_READING', createdAt: now } });
+    await prisma.dailyReading.update({ where: { id: readingId }, data: { messageId: message.id } });
+  } catch (err) {
+    await prisma.dailyReading.update({ where: { id: readingId }, data: { postedAt: null, postedVia: null, postedByPersonId: null } });
+    throw err;
+  }
+  const audience = await communityAudience(hq.communityId);
+  pushToPersons(audience.map((a) => a.personId).filter((id) => id !== byPersonId), {
+    title: `📖 Day ${reading.dayNumber}: ${reading.hookTitle}`,
+    body: 'Today\'s teaching is here. Read it and answer the 5 questions: double King\'s Tokens for the first 72 hours.',
+    url: `/member/daily/${reading.id}`,
+    tag: `daily-${reading.id}`,
+  }).catch(() => {});
+  return true;
+}
+
+/**
+ * The morning rule, run every minute or so: today's card is posted at 7:20 when nobody taught, or 20 minutes after the last
+ * voice note when there was a teaching and nobody tapped "Teaching finished". An earlier day that was never posted (the server
+ * was down) is posted at once, so no day is lost.
+ */
+export async function postDueReadings(now = new Date()): Promise<number> {
+  const today = cameroonDay(now);
+  const due = await prisma.dailyReading.findMany({ where: { postedAt: null, date: { lte: today } }, orderBy: { date: 'asc' }, select: { id: true, date: true } });
+  if (due.length === 0) return 0;
+  const hq = await headquartersConversation();
+  if (!hq) return 0;
+  let posted = 0;
+  for (const r of due) {
+    if (r.date.getTime() < today.getTime()) {
+      if (await postReading(r.id, 'AUTO', null, now)) posted++;
+      continue;
+    }
+    if (now.getTime() < cameroonTime(today, AUTO_POST_MINUTE).getTime()) continue;
+    const lastVoice = await lastMorningVoiceNote(hq.conversationId, today, now);
+    if (!lastVoice) {
+      if (await postReading(r.id, 'AUTO', null, now)) posted++;
+    } else if (now.getTime() >= lastVoice.getTime() + SAFETY_NET_MIN * MIN) {
+      if (await postReading(r.id, 'SAFETY', null, now)) posted++;
+    }
+  }
+  return posted;
+}
+
+/** Who may tap "Teaching finished: post today's reading": the central admin, a Headquarters administrator, or whoever taught this morning. */
+export async function canPostToday(personId: string, now = new Date()): Promise<boolean> {
+  const hq = await headquartersConversation();
+  if (!hq) return false;
+  if (await isCentralAdminPerson(personId)) return true;
+  if (await isCommunityAdministrator(personId, hq.communityId)) return true;
+  const today = cameroonDay(now);
+  const taught = await prisma.message.findFirst({
+    where: { conversationId: hq.conversationId, senderPersonId: personId, kind: 'USER', deletedAt: null, createdAt: { gte: cameroonTime(today, TEACHING_FROM_MINUTE) }, attachments: { some: { mimeType: { startsWith: 'audio/' } } } },
+    select: { id: true },
+  });
+  return Boolean(taught);
+}
+
+/** What the Headquarters chat shows the viewer about today's reading: whether it is waiting, and whether they may post it. */
+export async function todayState(personId: string, now = new Date()) {
+  const reading = await prisma.dailyReading.findUnique({ where: { date: cameroonDay(now) }, select: { id: true, dayNumber: true, hookTitle: true, postedAt: true } });
+  const headquartersCommunityId = await getHeadquartersCommunityId();
+  if (!reading) return { reading: null, canPost: false, headquartersCommunityId };
+  return {
+    reading: { id: reading.id, dayNumber: reading.dayNumber, hookTitle: reading.hookTitle, posted: Boolean(reading.postedAt) },
+    canPost: !reading.postedAt && (await canPostToday(personId, now)),
+    // The button shows only in this chat.
+    headquartersCommunityId,
+  };
+}
+
+export class DailyReadingError extends Error {
+  constructor(message: string, public status: number, public code: string) {
+    super(message);
+  }
+}
+
+/** The teacher's tap: posts today's card now. */
+export async function postTodayByTeacher(personId: string, now = new Date()) {
+  const reading = await prisma.dailyReading.findUnique({ where: { date: cameroonDay(now) }, select: { id: true, postedAt: true } });
+  if (!reading) throw new DailyReadingError('There is no reading for today.', 404, 'NO_READING');
+  if (reading.postedAt) throw new DailyReadingError('Today\'s reading is already posted.', 409, 'ALREADY_POSTED');
+  if (!(await canPostToday(personId, now))) throw new DailyReadingError('Only the person who taught, or an administrator, can post it.', 403, 'NOT_ALLOWED');
+  await postReading(reading.id, 'TEACHER', personId, now);
+  return { id: reading.id };
+}
+
+// ---------------------------------------------------------------- reading and answering
+
+const asQuestions = (v: Prisma.JsonValue) => v as unknown as ReadingQuestion[];
+const asAnswers = (v: Prisma.JsonValue) => v as unknown as ReadingAnswer[];
+const num = (d: Prisma.Decimal | null | undefined) => (d ? d.toNumber() : 0);
+
+function windows(postedAt: Date) {
+  return { doubleUntil: new Date(postedAt.getTime() + DOUBLE_FOR_MS), openUntil: new Date(postedAt.getTime() + OPEN_FOR_MS) };
+}
+
+function pick(reading: { hookTitle: string; body: string; questions: Prisma.JsonValue; answers: Prisma.JsonValue; hookTitleFr: string | null; bodyFr: string | null; questionsFr: Prisma.JsonValue | null; answersFr: Prisma.JsonValue | null }, lang: 'en' | 'fr') {
+  const fr = lang === 'fr' && reading.bodyFr && reading.hookTitleFr && reading.questionsFr && reading.answersFr;
+  return fr
+    ? { hookTitle: reading.hookTitleFr!, body: reading.bodyFr!, questions: asQuestions(reading.questionsFr!), answers: asAnswers(reading.answersFr!) }
+    : { hookTitle: reading.hookTitle, body: reading.body, questions: asQuestions(reading.questions), answers: asAnswers(reading.answers) };
+}
+
+/** One day for a member: the teaching and the questions; the answers and reasons only once they have answered. Records that they read it. */
+export async function readingForMember(personId: string, readingId: string, lang: 'en' | 'fr', now = new Date()) {
+  const reading = await prisma.dailyReading.findUnique({ where: { id: readingId } });
+  if (!reading || !reading.postedAt) throw new DailyReadingError('This reading is not open yet.', 404, 'NOT_OPEN');
+  await prisma.dailyReadingRead.upsert({ where: { readingId_personId: { readingId, personId } }, create: { readingId, personId }, update: {} });
+  const attempt = await prisma.dailyReadingAttempt.findUnique({ where: { readingId_personId: { readingId, personId } } });
+  const text = pick(reading, lang);
+  const { doubleUntil, openUntil } = windows(reading.postedAt);
+  return {
+    id: reading.id,
+    bookTitle: reading.bookTitle,
+    dayNumber: reading.dayNumber,
+    dateLine: reading.dateLine,
+    hookTitle: text.hookTitle,
+    body: text.body,
+    questions: text.questions,
+    postedAt: reading.postedAt.toISOString(),
+    doubleUntil: doubleUntil.toISOString(),
+    openUntil: openUntil.toISOString(),
+    canAnswer: !attempt && now.getTime() < openUntil.getTime(),
+    doubleNow: now.getTime() < doubleUntil.getTime(),
+    result: attempt ? resultOf(attempt, text) : null,
+  };
+}
+
+function resultOf(attempt: { choices: Prisma.JsonValue; correct: number; tokens: Prisma.Decimal; doubled: boolean; createdAt: Date }, text: { answers: ReadingAnswer[] }) {
+  const choices = attempt.choices as unknown as Choice[];
+  return {
+    correct: attempt.correct,
+    total: QUESTIONS_PER_DAY,
+    label: scoreLabel(attempt.correct),
+    tokens: num(attempt.tokens),
+    doubled: attempt.doubled,
+    answeredAt: attempt.createdAt.toISOString(),
+    review: text.answers.map((a, i) => ({ chosen: choices[i] ?? null, correct: a.correct, why: a.why })),
+  };
+}
+
+/** The member's one try at a day's five questions: scored, credited in King's Tokens (double in the first 72 hours), and reviewed. */
+export async function answerReading(personId: string, readingId: string, choices: Choice[], lang: 'en' | 'fr', now = new Date()) {
+  const reading = await prisma.dailyReading.findUnique({ where: { id: readingId } });
+  if (!reading || !reading.postedAt) throw new DailyReadingError('This reading is not open yet.', 404, 'NOT_OPEN');
+  if (choices.length !== QUESTIONS_PER_DAY) throw new DailyReadingError('Please answer all five questions.', 400, 'INCOMPLETE');
+  const { doubleUntil, openUntil } = windows(reading.postedAt);
+  if (now.getTime() >= openUntil.getTime()) throw new DailyReadingError('The 7 days to answer this day are over.', 409, 'CLOSED');
+  const answers = asAnswers(reading.answers);
+  const correct = answers.reduce((n, a, i) => n + (choices[i] === a.correct ? 1 : 0), 0);
+  const doubled = now.getTime() < doubleUntil.getTime();
+  const started = await tokensStartAt();
+  const rate = doubled ? 2 : 1;
+  const tokens = started && started.getTime() <= now.getTime() ? correct * rate : 0;
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.dailyReadingRead.upsert({ where: { readingId_personId: { readingId, personId } }, create: { readingId, personId }, update: {} });
+      const attempt = await tx.dailyReadingAttempt.create({
+        data: { readingId, personId, choices: choices as unknown as Prisma.InputJsonValue, correct, tokens: new Prisma.Decimal(tokens), doubled, createdAt: now },
+      });
+      if (tokens > 0) {
+        const entry = await tx.tokenEntry.create({
+          data: { personId, kind: 'EARNED', reason: 'DAILY_READING', amount: new Prisma.Decimal(tokens), dailyAttemptId: attempt.id, correctAnswers: correct, ratePerAnswer: new Prisma.Decimal(rate), createdAt: now },
+        });
+        const foundation = Math.round(((tokens * FOUNDATION_SHARE_NUMERATOR) / FOUNDATION_SHARE_DENOMINATOR) * 1e6) / 1e6;
+        await tx.tokenEntry.create({
+          data: { personId: null, kind: 'EARNED', reason: 'FOUNDATION_SHARE', amount: new Prisma.Decimal(foundation), sourceEntryId: entry.id, lockedUntil: addYears(now, FOUNDATION_LOCK_YEARS), createdAt: now },
+        });
+      }
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new DailyReadingError('You have already answered this day.', 409, 'ALREADY_ANSWERED');
+    throw err;
+  }
+  return readingForMember(personId, readingId, lang, now);
+}
+
+/** The days posted so far, newest first, with where the member is with each. */
+export async function readingsForMember(personId: string, lang: 'en' | 'fr', now = new Date()) {
+  const rows = await prisma.dailyReading.findMany({
+    where: { postedAt: { not: null } },
+    orderBy: { date: 'desc' },
+    select: { id: true, dayNumber: true, dateLine: true, hookTitle: true, hookTitleFr: true, postedAt: true, reads: { where: { personId }, select: { id: true } }, attempts: { where: { personId }, select: { correct: true, tokens: true } } },
+  });
+  return rows.map((r) => {
+    const { doubleUntil, openUntil } = windows(r.postedAt!);
+    const a = r.attempts[0];
+    return {
+      id: r.id,
+      dayNumber: r.dayNumber,
+      dateLine: r.dateLine,
+      hookTitle: lang === 'fr' && r.hookTitleFr ? r.hookTitleFr : r.hookTitle,
+      read: r.reads.length > 0,
+      answered: Boolean(a),
+      correct: a?.correct ?? null,
+      label: a ? scoreLabel(a.correct) : null,
+      tokens: a ? num(a.tokens) : null,
+      open: !a && now.getTime() < openUntil.getTime(),
+      doubleNow: now.getTime() < doubleUntil.getTime(),
+      doubleUntil: doubleUntil.toISOString(),
+      openUntil: openUntil.toISOString(),
+    };
+  });
+}
+
+// ---------------------------------------------------------------- the card in Headquarters
+
+export interface DailyCardInfo {
+  readingId: string;
+  dayNumber: number;
+  dateLine: string;
+  hookTitle: string;
+  doubleUntil: string;
+  openUntil: string;
+  readCount: number;
+  answeredCount: number;
+  /** Everyone who answered: name, photo, score, rating and tokens; best first. */
+  answerers: { personId: string; name: string; photoUrl: string | null; correct: number; label: ReturnType<typeof scoreLabel>; tokens: number }[];
+  mine: { read: boolean; answered: boolean; correct: number | null; tokens: number | null; canAnswer: boolean };
+}
+
+/** The live content of the daily cards in a page of Headquarters messages, for this viewer. */
+export async function dailyCardInfos(viewerPersonId: string, messageIds: string[], lang: 'en' | 'fr', now = new Date()): Promise<Map<string, DailyCardInfo>> {
+  const out = new Map<string, DailyCardInfo>();
+  if (messageIds.length === 0) return out;
+  const readings = await prisma.dailyReading.findMany({
+    where: { messageId: { in: messageIds } },
+    select: {
+      id: true, messageId: true, dayNumber: true, dateLine: true, hookTitle: true, hookTitleFr: true, postedAt: true,
+      _count: { select: { reads: true } },
+      reads: { where: { personId: viewerPersonId }, select: { id: true } },
+      attempts: { orderBy: [{ correct: 'desc' }, { createdAt: 'asc' }], select: { personId: true, correct: true, tokens: true, person: { select: { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true, erasedAt: true } } } },
+    },
+  });
+  for (const r of readings) {
+    if (!r.messageId || !r.postedAt) continue;
+    const { doubleUntil, openUntil } = windows(r.postedAt);
+    const mine = r.attempts.find((a) => a.personId === viewerPersonId);
+    out.set(r.messageId, {
+      readingId: r.id,
+      dayNumber: r.dayNumber,
+      dateLine: r.dateLine,
+      hookTitle: lang === 'fr' && r.hookTitleFr ? r.hookTitleFr : r.hookTitle,
+      doubleUntil: doubleUntil.toISOString(),
+      openUntil: openUntil.toISOString(),
+      readCount: r._count.reads,
+      answeredCount: r.attempts.length,
+      answerers: r.attempts
+        .filter((a) => !a.person.erasedAt)
+        .map((a) => ({ personId: a.personId, name: a.person.name, photoUrl: profilePhotoPath(a.person), correct: a.correct, label: scoreLabel(a.correct), tokens: num(a.tokens) })),
+      mine: {
+        read: r.reads.length > 0,
+        answered: Boolean(mine),
+        correct: mine?.correct ?? null,
+        tokens: mine ? num(mine.tokens) : null,
+        canAnswer: !mine && now.getTime() < openUntil.getTime(),
+      },
+    });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- the loop
+
+/** Loads the shipped books once at start-up, then checks every minute whether a card is due. */
+export function startDailyReadingLoop(): void {
+  loadShippedBooks()
+    .then((n) => n > 0 && console.info('[daily-readings] days loaded', { count: n }))
+    .catch((err) => console.error('[daily-readings] loading the book failed', { error: err instanceof Error ? err.message : String(err) }));
+  const tick = () => postDueReadings().catch((err) => console.error('[daily-readings] posting failed', { error: err instanceof Error ? err.message : String(err) }));
+  const timer = setInterval(tick, MIN);
+  timer.unref();
+  setTimeout(tick, 20 * 1000).unref();
+}

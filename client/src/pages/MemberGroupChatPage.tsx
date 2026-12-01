@@ -25,6 +25,7 @@ import { useMemberAuth } from '../lib/MemberAuthContext';
 import { draftKeyFor } from '../lib/drafts';
 import { AssemblyAgreementCard } from '../components/chat/AssemblyAgreementCard';
 import { TeachingFinishButton, TeachingRatingCard } from '../components/chat/TeachingRatingCard';
+import { DailyReadingCard, DailyReadingPostButton } from '../components/chat/DailyReadingCard';
 
 interface MessagesResponse {
   items: ChatMessage[];
@@ -867,6 +868,8 @@ export function MemberGroupChatPage() {
                       )}
                     </span>
                   </div>
+                ) : m.kind === 'DAILY_READING' ? (
+                  m.deleted ? null : <DailyReadingCard messageId={m.id} initial={m.dailyCard} />
                 ) : m.kind === 'TEACHING_RATING' ? (
                   // A removed card leaves no trace. Only the central admin sees a button to remove it (when nobody taught): group leaders
                   // often teach themselves, so they cannot remove a rating card.
@@ -920,6 +923,7 @@ export function MemberGroupChatPage() {
       )}
 
       {!notAllowed && <TeachingFinishButton communityId={communityId} onPosted={() => void fetchLatest(false)} />}
+      {!notAllowed && <DailyReadingPostButton communityId={communityId} onPosted={() => void fetchLatest(false)} />}
 
       {!notAllowed &&
         (canPost ? (

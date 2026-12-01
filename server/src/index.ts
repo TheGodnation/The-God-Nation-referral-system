@@ -16,6 +16,7 @@ import { startMemberReminderLoop } from './lib/memberReminders';
 import { startSanctionLoop } from './lib/sanctions';
 import { startWeeklyReportLoop } from './lib/weeklyReports';
 import { startTeachingReminderLoop } from './lib/teachingReminders';
+import { startDailyReadingLoop } from './lib/dailyReadings';
 import { startScheduledTeachingLoop } from './lib/scheduledTeachings';
 
 // Last-resort safety net. Every route handler is wrapped in asyncHandler
@@ -54,4 +55,5 @@ startMemberReminderLoop();
 startSanctionLoop();
 startWeeklyReportLoop();
 startTeachingReminderLoop();
+startDailyReadingLoop();
 startScheduledTeachingLoop();
