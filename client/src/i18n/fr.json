@@ -6577,5 +6577,31 @@
     "list_open": "Ouvert : répondez aux questions",
     "list_closed": "Fermé aux réponses",
     "read_more": "Lire la suite"
+  },
+  "dailyRecords": {
+    "tab": "Suivi de l’enseignement du jour",
+    "title": "Dominion Clinic : suivi de l’enseignement du jour",
+    "hint": "Qui a lu chaque jour, qui a répondu, leurs scores et leurs King's Tokens. Touchez un jour pour voir chaque personne et qui ne l’a pas encore lu.",
+    "by_day": "Par jour",
+    "by_member": "Par membre (ce mois)",
+    "failed": "Impossible de charger le suivi. Veuillez réessayer.",
+    "none": "Aucun jour n’a encore été publié.",
+    "posted": "Publié {{when}} · {{how}}",
+    "via_TEACHER": "après l’enseignement oral",
+    "via_AUTO": "automatiquement à 7 h 20",
+    "via_SAFETY": "20 minutes après la dernière note vocale",
+    "day_line": "{{read}} sur {{audience}} ont lu · {{answered}} ont répondu ({{early}} tôt, tokens doublés)",
+    "average": "Moyenne {{score}}/5",
+    "back": "Tous les jours",
+    "col_name": "Nom",
+    "col_read": "Lu",
+    "col_score": "Score",
+    "col_tokens": "Tokens",
+    "read_only": "Lu, sans réponse",
+    "not_read": "Pas encore lu ({{count}})",
+    "month_hint": "{{days}} jours publiés jusqu’ici. Les plus de King's Tokens en premier.",
+    "col_days_read": "Jours lus",
+    "col_days_answered": "Jours répondus",
+    "col_average": "Moyenne"
   }
 }

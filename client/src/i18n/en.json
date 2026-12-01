@@ -6577,5 +6577,31 @@
     "list_open": "Open: answer the questions",
     "list_closed": "Closed for answers",
     "read_more": "Read more"
+  },
+  "dailyRecords": {
+    "tab": "Daily teaching records",
+    "title": "Dominion Clinic: daily teaching records",
+    "hint": "Who read each day, who answered, their scores and King's Tokens. Tap a day to see each person and who has not read it yet.",
+    "by_day": "By day",
+    "by_member": "By member (this month)",
+    "failed": "Could not load the records. Please try again.",
+    "none": "No day has been posted yet.",
+    "posted": "Posted {{when}} · {{how}}",
+    "via_TEACHER": "after the oral teaching",
+    "via_AUTO": "by itself at 7:20",
+    "via_SAFETY": "20 minutes after the last voice note",
+    "day_line": "{{read}} of {{audience}} read · {{answered}} answered ({{early}} early, double tokens)",
+    "average": "Average {{score}}/5",
+    "back": "All days",
+    "col_name": "Name",
+    "col_read": "Read",
+    "col_score": "Score",
+    "col_tokens": "Tokens",
+    "read_only": "Read, not answered",
+    "not_read": "Not read yet ({{count}})",
+    "month_hint": "{{days}} days posted so far. Most King's Tokens first.",
+    "col_days_read": "Days read",
+    "col_days_answered": "Days answered",
+    "col_average": "Average"
   }
 }

@@ -130,6 +130,8 @@ export default function App() {
             <Route path="/share" element={<SharePage />} />
             <Route path="/welcome" element={<JoinPage />} />
             <Route path="/register" element={<Navigate to="/member/join" replace />} />
+            {/* The short giving link printed in the Dominion Clinic book: the giving page (step 5 makes it open to visitors too). */}
+            <Route path="/give" element={<Navigate to="/member/give" replace />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />

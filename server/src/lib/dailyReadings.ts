@@ -517,3 +517,115 @@ export function startDailyReadingLoop(): void {
   timer.unref();
   setTimeout(tick, 20 * 1000).unref();
 }
+
+// ---------------------------------------------------------------- records (the central admin)
+
+const avg = (sum: number, n: number) => (n > 0 ? Math.round((sum / n) * 10) / 10 : null);
+
+/** Every day posted so far: how many read and answered, the average score, the tokens given and the ratings. Newest first. */
+export async function dailyRecordsOverview() {
+  const hq = await getHeadquartersCommunityId();
+  const audience = hq ? (await communityAudience(hq)).length : 0;
+  const rows = await prisma.dailyReading.findMany({
+    where: { postedAt: { not: null } },
+    orderBy: { date: 'desc' },
+    select: { id: true, dayNumber: true, dateLine: true, hookTitle: true, postedAt: true, postedVia: true, _count: { select: { reads: true } }, attempts: { select: { correct: true, tokens: true, doubled: true } } },
+  });
+  return {
+    audience,
+    days: rows.map((r) => {
+      const ratings = { EXCELLENT: 0, VERY_GOOD: 0, GOOD: 0, KEEP_GOING: 0, POOR: 0 };
+      for (const a of r.attempts) ratings[scoreLabel(a.correct)]++;
+      return {
+        id: r.id,
+        dayNumber: r.dayNumber,
+        dateLine: r.dateLine,
+        hookTitle: r.hookTitle,
+        postedAt: r.postedAt!.toISOString(),
+        postedVia: r.postedVia,
+        read: r._count.reads,
+        answered: r.attempts.length,
+        early: r.attempts.filter((a) => a.doubled).length,
+        averageScore: avg(r.attempts.reduce((n, a) => n + a.correct, 0), r.attempts.length),
+        tokens: Math.round(r.attempts.reduce((n, a) => n + num(a.tokens), 0) * 100) / 100,
+        ratings,
+      };
+    }),
+  };
+}
+
+/** One day: everyone who read it (and when), their answers' score, rating and tokens, and the Headquarters members who have not read it yet. */
+export async function dailyRecordDay(readingId: string) {
+  const reading = await prisma.dailyReading.findUnique({
+    where: { id: readingId },
+    select: {
+      id: true, dayNumber: true, dateLine: true, hookTitle: true, postedAt: true, postedVia: true,
+      reads: { select: { personId: true, readAt: true, person: { select: { name: true } } } },
+      attempts: { select: { personId: true, correct: true, tokens: true, doubled: true, createdAt: true } },
+    },
+  });
+  if (!reading) return null;
+  const attemptOf = new Map(reading.attempts.map((a) => [a.personId, a]));
+  const people = reading.reads
+    .map((r) => {
+      const a = attemptOf.get(r.personId);
+      return {
+        personId: r.personId,
+        name: r.person.name,
+        readAt: r.readAt.toISOString(),
+        answered: Boolean(a),
+        correct: a?.correct ?? null,
+        label: a ? scoreLabel(a.correct) : null,
+        tokens: a ? num(a.tokens) : null,
+        doubled: a?.doubled ?? false,
+        answeredAt: a ? a.createdAt.toISOString() : null,
+      };
+    })
+    .sort((x, y) => (y.correct ?? -1) - (x.correct ?? -1) || x.name.localeCompare(y.name));
+  const hq = await getHeadquartersCommunityId();
+  const readers = new Set(reading.reads.map((r) => r.personId));
+  const notRead = hq ? (await communityAudience(hq)).filter((a) => !readers.has(a.personId)).map((a) => ({ personId: a.personId, name: a.name })).sort((x, y) => x.name.localeCompare(y.name)) : [];
+  return {
+    id: reading.id,
+    dayNumber: reading.dayNumber,
+    dateLine: reading.dateLine,
+    hookTitle: reading.hookTitle,
+    postedAt: reading.postedAt?.toISOString() ?? null,
+    postedVia: reading.postedVia,
+    people,
+    notRead,
+  };
+}
+
+/** Each member's month so far: days read, days answered, correct answers, average score and King's Tokens. Most tokens first. */
+export async function dailyRecordsByMember() {
+  const [reads, attempts, posted] = await Promise.all([
+    prisma.dailyReadingRead.findMany({ select: { personId: true } }),
+    prisma.dailyReadingAttempt.findMany({ select: { personId: true, correct: true, tokens: true } }),
+    prisma.dailyReading.count({ where: { postedAt: { not: null } } }),
+  ]);
+  const by = new Map<string, { read: number; answered: number; correct: number; tokens: number }>();
+  const row = (id: string) => {
+    let r = by.get(id);
+    if (!r) by.set(id, (r = { read: 0, answered: 0, correct: 0, tokens: 0 }));
+    return r;
+  };
+  for (const r of reads) row(r.personId).read++;
+  for (const a of attempts) {
+    const r = row(a.personId);
+    r.answered++;
+    r.correct += a.correct;
+    r.tokens += num(a.tokens);
+  }
+  const people = await prisma.person.findMany({ where: { id: { in: [...by.keys()] } }, select: { id: true, name: true, erasedAt: true } });
+  return {
+    daysPosted: posted,
+    members: people
+      .filter((p) => !p.erasedAt)
+      .map((p) => {
+        const r = by.get(p.id)!;
+        return { personId: p.id, name: p.name, read: r.read, answered: r.answered, correct: r.correct, averageScore: avg(r.correct, r.answered), tokens: Math.round(r.tokens * 100) / 100 };
+      })
+      .sort((x, y) => y.tokens - x.tokens || y.answered - x.answered || x.name.localeCompare(y.name)),
+  };
+}

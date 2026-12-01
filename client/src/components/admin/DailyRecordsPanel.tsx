@@ -1,0 +1,168 @@
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { api } from '../../lib/api';
+import { LABEL_TONE, tokenText } from '../daily/dailyBits';
+import type { ScoreLabel } from '../chat/types';
+
+interface DayRow {
+  id: string;
+  dayNumber: number;
+  dateLine: string;
+  hookTitle: string;
+  postedAt: string;
+  postedVia: string | null;
+  read: number;
+  answered: number;
+  early: number;
+  averageScore: number | null;
+  tokens: number;
+  ratings: Record<ScoreLabel, number>;
+}
+interface DayDetail {
+  id: string;
+  dayNumber: number;
+  hookTitle: string;
+  postedAt: string | null;
+  postedVia: string | null;
+  people: { personId: string; name: string; readAt: string; answered: boolean; correct: number | null; label: ScoreLabel | null; tokens: number | null; doubled: boolean; answeredAt: string | null }[];
+  notRead: { personId: string; name: string }[];
+}
+interface MemberRow { personId: string; name: string; read: number; answered: number; correct: number; averageScore: number | null; tokens: number }
+
+const LABELS: ScoreLabel[] = ['EXCELLENT', 'VERY_GOOD', 'GOOD', 'KEEP_GOING', 'POOR'];
+
+// The Dominion Clinic daily teaching records for the central admin: each day (how many read and answered, average score, tokens
+// given, the ratings; tap a day for who read, who answered with what score, and who has not read yet), and each member's month.
+export function DailyRecordsPanel({ base }: { base: string }) {
+  const { t, i18n } = useTranslation();
+  const [view, setView] = useState<'days' | 'members'>('days');
+  const [days, setDays] = useState<{ audience: number; days: DayRow[] } | null>(null);
+  const [members, setMembers] = useState<{ daysPosted: number; members: MemberRow[] } | null>(null);
+  const [open, setOpen] = useState<DayDetail | null>(null);
+  const [failed, setFailed] = useState(false);
+  const time = (iso: string) => new Date(iso).toLocaleString(i18n.language.startsWith('fr') ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+  useEffect(() => {
+    api.get<{ audience: number; days: DayRow[] }>(base).then(setDays).catch(() => setFailed(true));
+  }, [base]);
+  useEffect(() => {
+    if (view === 'members' && !members) api.get<{ daysPosted: number; members: MemberRow[] }>(`${base}/members`).then(setMembers).catch(() => setFailed(true));
+  }, [view, members, base]);
+
+  async function openDay(id: string) {
+    setOpen(null);
+    try {
+      setOpen(await api.get<DayDetail>(`${base}/${id}`));
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  return (
+    <div className="space-y-4" data-testid="daily-records">
+      <div className="card space-y-2">
+        <h2 className="font-semibold text-brand-900">{t('dailyRecords.title')}</h2>
+        <p className="text-xs text-slate-500">{t('dailyRecords.hint')}</p>
+        <div className="flex gap-2">
+          <button type="button" className={view === 'days' ? 'btn-primary' : 'btn-secondary'} onClick={() => setView('days')}>{t('dailyRecords.by_day')}</button>
+          <button type="button" className={view === 'members' ? 'btn-primary' : 'btn-secondary'} onClick={() => setView('members')} data-testid="daily-records-members-tab">{t('dailyRecords.by_member')}</button>
+        </div>
+      </div>
+      {failed && <p role="alert" className="text-sm text-red-700">{t('dailyRecords.failed')}</p>}
+
+      {view === 'days' && days && !open && (
+        <ul className="space-y-2" data-testid="daily-records-days">
+          {days.days.length === 0 && <li className="text-sm text-slate-600">{t('dailyRecords.none')}</li>}
+          {days.days.map((d) => (
+            <li key={d.id}>
+              <button type="button" className="card w-full space-y-1 text-left hover:bg-slate-50" onClick={() => void openDay(d.id)} data-testid={`daily-record-day-${d.dayNumber}`}>
+                <p className="font-semibold text-brand-900">{t('daily.card_kicker', { day: d.dayNumber })}: {d.hookTitle}</p>
+                <p className="text-xs text-slate-500">{t('dailyRecords.posted', { when: time(d.postedAt), how: t(`dailyRecords.via_${d.postedVia ?? 'AUTO'}`) })}</p>
+                <p className="text-sm text-slate-700">
+                  {t('dailyRecords.day_line', { read: d.read, audience: days.audience, answered: d.answered, early: d.early })}
+                </p>
+                <p className="text-sm text-slate-700">
+                  {d.averageScore !== null && <>{t('dailyRecords.average', { score: d.averageScore })} · </>}👑 {tokenText(d.tokens)}
+                </p>
+                <div className="flex flex-wrap gap-1">
+                  {LABELS.filter((l) => d.ratings[l] > 0).map((l) => (
+                    <span key={l} className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${LABEL_TONE[l]}`}>{t(`daily.label_${l}`)} {d.ratings[l]}</span>
+                  ))}
+                </div>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {view === 'days' && open && (
+        <div className="card space-y-3" data-testid="daily-record-detail">
+          <button type="button" className="text-sm font-medium text-brand-700 underline" onClick={() => setOpen(null)}>← {t('dailyRecords.back')}</button>
+          <h3 className="font-semibold text-brand-900">{t('daily.card_kicker', { day: open.dayNumber })}: {open.hookTitle}</h3>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-slate-500">
+                  <th className="py-1 pr-2">{t('dailyRecords.col_name')}</th>
+                  <th className="py-1 pr-2">{t('dailyRecords.col_read')}</th>
+                  <th className="py-1 pr-2">{t('dailyRecords.col_score')}</th>
+                  <th className="py-1 pr-2">{t('dailyRecords.col_tokens')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {open.people.map((p) => (
+                  <tr key={p.personId} className="border-t border-slate-100">
+                    <td className="py-1.5 pr-2 font-medium text-slate-800">{p.name}</td>
+                    <td className="py-1.5 pr-2 text-xs text-slate-500">{time(p.readAt)}</td>
+                    <td className="py-1.5 pr-2">
+                      {p.answered && p.label ? (
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${LABEL_TONE[p.label]}`}>{p.correct}/5 {t(`daily.label_${p.label}`)}</span>
+                      ) : (
+                        <span className="text-xs text-slate-500">{t('dailyRecords.read_only')}</span>
+                      )}
+                    </td>
+                    <td className="py-1.5 pr-2">{p.tokens !== null ? `👑 ${tokenText(p.tokens)}${p.doubled ? ' ⚡' : ''}` : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {open.notRead.length > 0 && (
+            <div>
+              <p className="text-sm font-semibold text-slate-800">{t('dailyRecords.not_read', { count: open.notRead.length })}</p>
+              <p className="text-sm text-slate-600" data-testid="daily-record-not-read">{open.notRead.map((p) => p.name).join(', ')}</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {view === 'members' && members && (
+        <div className="card overflow-x-auto" data-testid="daily-records-month">
+          <p className="mb-2 text-xs text-slate-500">{t('dailyRecords.month_hint', { days: members.daysPosted })}</p>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-slate-500">
+                <th className="py-1 pr-2">{t('dailyRecords.col_name')}</th>
+                <th className="py-1 pr-2">{t('dailyRecords.col_days_read')}</th>
+                <th className="py-1 pr-2">{t('dailyRecords.col_days_answered')}</th>
+                <th className="py-1 pr-2">{t('dailyRecords.col_average')}</th>
+                <th className="py-1 pr-2">{t('dailyRecords.col_tokens')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {members.members.map((m) => (
+                <tr key={m.personId} className="border-t border-slate-100">
+                  <td className="py-1.5 pr-2 font-medium text-slate-800">{m.name}</td>
+                  <td className="py-1.5 pr-2">{m.read}</td>
+                  <td className="py-1.5 pr-2">{m.answered}</td>
+                  <td className="py-1.5 pr-2">{m.averageScore ?? '—'}</td>
+                  <td className="py-1.5 pr-2 font-semibold">👑 {tokenText(m.tokens)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
