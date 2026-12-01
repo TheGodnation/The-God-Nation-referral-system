@@ -134,7 +134,7 @@ describe('Me wall', () => {
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Posts', 'Photos', 'My progress']);
 
     fireEvent.click(within(switcher).getByRole('button', { name: /Admin tools/ }));
-    const names = ['People who need me', 'Headquarters Posts', 'Scheduled teachings', 'Teachers', 'Instructions', 'Add many people', 'Sanctions', 'Representatives', 'My leaders', 'Weekly teaching', 'Congratulations page', 'Group messages', 'Groups', "Leaders' rooms", 'Who did the teachings', "Leaders' referral report", 'Assemblies', 'Faith journeys', 'Giving', 'Growth', 'Knowledge Centre'];
+    const names = ['People who need me', 'Headquarters Posts', 'Scheduled teachings', 'Teachers', 'Instructions', 'Add many people', 'Sanctions', 'Representatives', 'My leaders', 'Weekly teaching', 'Congratulations page', 'Group messages', 'Groups', "Leaders' rooms", 'Who did the teachings', "Leaders' referral report", 'Assemblies', 'Faith journeys', 'Giving', 'Growth', 'Daily teaching records', 'Knowledge Centre'];
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(names);
     expect(screen.getByRole('tab', { name: 'Knowledge Centre' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Posts' })).not.toBeInTheDocument();
