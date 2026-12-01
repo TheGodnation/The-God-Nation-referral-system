@@ -31,6 +31,7 @@ afterEach(() => {
 const later = (h: number) => new Date(Date.now() + h * 3600000).toISOString();
 const card = (over: Partial<DailyCardInfo> = {}): DailyCardInfo => ({
   readingId: 'r1', dayNumber: 1, dateLine: 'Day 1 | Tuesday, 1 December 2026', hookTitle: 'You Were Made to Rule, and the Door Is Open',
+  excerpt: 'In a village, there lived a family of farmers.',
   doubleUntil: later(70), openUntil: later(160), readCount: 3, answeredCount: 2,
   answerers: [
     { personId: 'p1', name: 'Grace Ngwa', photoUrl: null, correct: 5, label: 'EXCELLENT', tokens: 10 },
@@ -52,6 +53,7 @@ describe('the daily card in Headquarters', () => {
   it('says double tokens clearly and lists who answered with their rating and tokens', () => {
     render(<MemoryRouter><DailyReadingCard messageId="m1" initial={card()} /></MemoryRouter>);
     expect(screen.getByText('You Were Made to Rule, and the Door Is Open')).toBeInTheDocument();
+    expect(screen.getByTestId('daily-excerpt')).toHaveTextContent('In a village, there lived a family of farmers. Read more');
     expect(screen.getByTestId('daily-double')).toHaveTextContent('Double King\'s Tokens: 2 per correct answer');
     expect(screen.getByTestId('daily-counts')).toHaveTextContent('3 read · 2 answered');
     const list = screen.getByTestId('daily-answerers');

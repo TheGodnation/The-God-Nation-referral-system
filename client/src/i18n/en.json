@@ -3895,7 +3895,20 @@
     "admin_help": "This month's book: {{title}}. {{sent}} of {{members}} members have it.",
     "admin_send_all": "Send it now to the {{count}} who do not have it",
     "admin_auto": "Members who still do not have it get it automatically two days after it opens (leaders get it at once).",
-    "admin_done": "Sent to {{count}} members, each as a private message from the central administration."
+    "admin_done": "Sent to {{count}} members, each as a private message from the central administration.",
+    "choose_title": "Or choose who gets it",
+    "choose_assembly": "An assembly",
+    "choose_people": "Choose members",
+    "pick_assembly": "Choose an assembly…",
+    "have_of": "{{sent}} of {{members}} have it",
+    "send_to_assembly": "Send to this assembly",
+    "search_placeholder": "Type a name (2 letters or more)",
+    "has_it": "has it",
+    "picked": "Chosen: {{names}}",
+    "send_to_people_one": "Send to {{count}} person",
+    "send_to_people_other": "Send to {{count}} people",
+    "auto_off": "Automatic sending is off: only the people you choose get the book. Tick to send it by itself (to leaders at once, to everyone else two days after it opens).",
+    "auto_on": "Automatic sending is on: leaders get the book at once and everyone else two days after it opens. Untick to choose yourself."
   },
   "clinicPage": {
     "tokens_earned": "{{count}} tokens earned",
@@ -6562,6 +6575,7 @@
     "list_empty": "The first teaching will appear here once it is posted.",
     "list_double": "Double tokens now",
     "list_open": "Open: answer the questions",
-    "list_closed": "Closed for answers"
+    "list_closed": "Closed for answers",
+    "read_more": "Read more"
   }
 }

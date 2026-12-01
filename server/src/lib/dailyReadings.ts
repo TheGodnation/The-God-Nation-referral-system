@@ -10,6 +10,7 @@ import { centralAdminPerson } from './trainingWelcome';
 import { profilePhotoPath } from './profilePhoto';
 import { communityAudience } from './presence';
 import { pushToPersons } from './push';
+import { ensureShippedClinicBooks } from './shippedClinicBook';
 import { addYears, FOUNDATION_LOCK_YEARS, FOUNDATION_SHARE_DENOMINATOR, FOUNDATION_SHARE_NUMERATOR, tokensStartAt } from './tokens';
 
 // ---------------------------------------------------------------------------
@@ -439,6 +440,8 @@ export interface DailyCardInfo {
   dayNumber: number;
   dateLine: string;
   hookTitle: string;
+  /** The opening lines of the teaching, to draw readers in. */
+  excerpt: string;
   doubleUntil: string;
   openUntil: string;
   readCount: number;
@@ -448,6 +451,15 @@ export interface DailyCardInfo {
   mine: { read: boolean; answered: boolean; correct: number | null; tokens: number | null; canAnswer: boolean };
 }
 
+/** The teaching's first lines (plain text, about 260 characters, cut at a word), for the card. */
+export function excerptOf(body: string, max = 260): string {
+  const first = body.split(/\n\s*\n/).map((p) => p.trim()).find((p) => p && !p.startsWith('#')) ?? '';
+  const plain = first.replace(/\*\*(.+?)\*\*/g, '$1').replace(/\*(.+?)\*/g, '$1').replace(/\s+/g, ' ').trim();
+  if (plain.length <= max) return plain;
+  const cut = plain.slice(0, max);
+  return `${cut.slice(0, cut.lastIndexOf(' ') > 0 ? cut.lastIndexOf(' ') : max).replace(/[,;:.\s]+$/, '')}…`;
+}
+
 /** The live content of the daily cards in a page of Headquarters messages, for this viewer. */
 export async function dailyCardInfos(viewerPersonId: string, messageIds: string[], lang: 'en' | 'fr', now = new Date()): Promise<Map<string, DailyCardInfo>> {
   const out = new Map<string, DailyCardInfo>();
@@ -455,7 +467,7 @@ export async function dailyCardInfos(viewerPersonId: string, messageIds: string[
   const readings = await prisma.dailyReading.findMany({
     where: { messageId: { in: messageIds } },
     select: {
-      id: true, messageId: true, dayNumber: true, dateLine: true, hookTitle: true, hookTitleFr: true, postedAt: true,
+      id: true, messageId: true, dayNumber: true, dateLine: true, hookTitle: true, hookTitleFr: true, body: true, bodyFr: true, postedAt: true,
       _count: { select: { reads: true } },
       reads: { where: { personId: viewerPersonId }, select: { id: true } },
       attempts: { orderBy: [{ correct: 'desc' }, { createdAt: 'asc' }], select: { personId: true, correct: true, tokens: true, person: { select: { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true, erasedAt: true } } } },
@@ -470,6 +482,7 @@ export async function dailyCardInfos(viewerPersonId: string, messageIds: string[
       dayNumber: r.dayNumber,
       dateLine: r.dateLine,
       hookTitle: lang === 'fr' && r.hookTitleFr ? r.hookTitleFr : r.hookTitle,
+      excerpt: excerptOf(lang === 'fr' && r.bodyFr && r.hookTitleFr ? r.bodyFr : r.body),
       doubleUntil: doubleUntil.toISOString(),
       openUntil: openUntil.toISOString(),
       readCount: r._count.reads,
@@ -493,6 +506,9 @@ export async function dailyCardInfos(viewerPersonId: string, messageIds: string[
 
 /** Loads the shipped books once at start-up, then checks every minute whether a card is due. */
 export function startDailyReadingLoop(): void {
+  ensureShippedClinicBooks()
+    .then((n) => n > 0 && console.info('[clinic-book] month book ready', { count: n }))
+    .catch((err) => console.error('[clinic-book] setting up the month book failed', { error: err instanceof Error ? err.message : String(err) }));
   loadShippedBooks()
     .then((n) => n > 0 && console.info('[daily-readings] days loaded', { count: n }))
     .catch((err) => console.error('[daily-readings] loading the book failed', { error: err instanceof Error ? err.message : String(err) }));

@@ -10,7 +10,7 @@ import { asyncHandler } from '../lib/asyncHandler';
 import { recordAudit } from '../lib/audit';
 import { findSplitChats, joinChats } from '../lib/joinChats';
 import { dismissSuspect, findDuplicateSuspects } from '../lib/duplicateSuspects';
-import { adminClinicStatus, adminSendsBookToAll } from '../lib/clinic';
+import { adminClinicStatus, adminSendsBookTo, adminSendsBookToAll, clinicAutoSendOn, clinicCommunities, clinicPeopleSearch, setClinicAutoSend } from '../lib/clinic';
 import { clinicRhythm } from '../lib/examWorld';
 import { assemblyHealth, leadersHealthIn } from '../lib/assemblyHealth';
 import { adminReadsEnabled, chatsOfLeader, readLeaderChat, setAdminReads } from '../lib/chatOversight';
@@ -282,7 +282,36 @@ function buildCellsRouter(resolveActor: (req: Request) => Promise<Actor | null>)
 
   // The Dominion Clinic book: how many members have it, and send it to everyone who does not.
   router.get('/clinic', asyncHandler(async (_req, res) => {
-    res.json(await adminClinicStatus());
+    res.json({ ...(await adminClinicStatus()), autoSend: await clinicAutoSendOn() });
+  }));
+
+  // Choosing who gets the book: the assemblies (with how many have it), members found by name, and sending to either.
+  router.get('/clinic/communities', asyncHandler(async (_req, res) => {
+    res.json({ items: await clinicCommunities() });
+  }));
+  router.get('/clinic/people', asyncHandler(async (req, res) => {
+    res.json({ items: await clinicPeopleSearch(String(req.query.search ?? '')) });
+  }));
+  const sendToSchema = z.object({ communityId: z.string().min(1).optional(), personIds: z.array(z.string().min(1)).max(500).optional() }).refine((v) => Boolean(v.communityId) !== Boolean(v.personIds?.length), { message: 'Choose an assembly or some members.' });
+  router.post('/clinic/send', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+    const actor = await resolveActor(req);
+    if (!actor) return res.status(403).json({ error: 'Forbidden.' });
+    const parsed = sendToSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request.' });
+    const result = await adminSendsBookTo(actor.id, parsed.data);
+    if (!result) return res.status(404).json({ error: 'There is no Dominion Clinic book open right now.' });
+    await recordAudit({ actorId: actor.id, actorEmail: actor.email, action: 'CLINIC_BOOK_SENT', targetType: 'Settings', targetId: 'singleton', metadata: { ...result, communityId: parsed.data.communityId ?? null, people: parsed.data.personIds?.length ?? 0 } });
+    res.json(result);
+  }));
+  // Automatic sending (to everyone two days after the book opens, to leaders at once): off until the central admin switches it on.
+  router.put('/clinic/auto-send', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+    const actor = await resolveActor(req);
+    if (!actor) return res.status(403).json({ error: 'Forbidden.' });
+    const parsed = z.object({ on: z.boolean() }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid request.' });
+    await setClinicAutoSend(parsed.data.on);
+    await recordAudit({ actorId: actor.id, actorEmail: actor.email, action: 'CLINIC_AUTO_SEND_SET', targetType: 'Settings', targetId: 'singleton', metadata: { on: parsed.data.on } });
+    res.json({ autoSend: parsed.data.on });
   }));
 
   router.post('/clinic/send-all', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {

@@ -3895,7 +3895,20 @@
     "admin_help": "Le livre du mois : {{title}}. {{sent}} membres sur {{members}} l'ont.",
     "admin_send_all": "L'envoyer maintenant aux {{count}} qui ne l'ont pas",
     "admin_auto": "Les membres qui ne l'ont toujours pas le reçoivent automatiquement deux jours après son ouverture (les responsables le reçoivent tout de suite).",
-    "admin_done": "Envoyé à {{count}} membres, chacun par message privé de l'administration centrale."
+    "admin_done": "Envoyé à {{count}} membres, chacun par message privé de l'administration centrale.",
+    "choose_title": "Ou choisissez qui le reçoit",
+    "choose_assembly": "Une assemblée",
+    "choose_people": "Choisir des membres",
+    "pick_assembly": "Choisissez une assemblée…",
+    "have_of": "{{sent}} sur {{members}} l’ont",
+    "send_to_assembly": "Envoyer à cette assemblée",
+    "search_placeholder": "Tapez un nom (2 lettres ou plus)",
+    "has_it": "l’a déjà",
+    "picked": "Choisis : {{names}}",
+    "send_to_people_one": "Envoyer à {{count}} personne",
+    "send_to_people_other": "Envoyer à {{count}} personnes",
+    "auto_off": "L’envoi automatique est désactivé : seules les personnes que vous choisissez reçoivent le livre. Cochez pour l’envoyer automatiquement (aux responsables tout de suite, aux autres deux jours après l’ouverture).",
+    "auto_on": "L’envoi automatique est activé : les responsables reçoivent le livre tout de suite, les autres deux jours après l’ouverture. Décochez pour choisir vous-même."
   },
   "clinicPage": {
     "tokens_earned": "{{count}} jetons gagnés",
@@ -6562,6 +6575,7 @@
     "list_empty": "Le premier enseignement apparaîtra ici dès sa publication.",
     "list_double": "Tokens doublés maintenant",
     "list_open": "Ouvert : répondez aux questions",
-    "list_closed": "Fermé aux réponses"
+    "list_closed": "Fermé aux réponses",
+    "read_more": "Lire la suite"
   }
 }

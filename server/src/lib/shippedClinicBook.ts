@@ -1,0 +1,68 @@
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { prisma } from './prisma';
+import { isStorageConfigured, putObject } from './storage';
+
+// The month's Dominion Clinic book ships with the app (the reader's PDF, with no answers), so the central admin never has to
+// upload it: at start-up it becomes the month's book in the library (a published monthly devotional with its PDF), ready to be
+// sent. Nothing is done when the central admin already set up a book for the same month, or when there is no file storage.
+
+export interface ShippedBook {
+  pdf: string;
+  titleEn: string;
+  descriptionEn: string;
+  /** Midnight at the start of the first day and the last moment of the last day, Cameroon time (UTC+1). */
+  startDate: Date;
+  endDate: Date;
+  pageCount: number;
+}
+
+export const SHIPPED_BOOKS: ShippedBook[] = [
+  {
+    pdf: 'dominion-clinic-month-1/Dominion_Clinic_December_2026.pdf',
+    titleEn: 'Dominion Clinic, Month 1: You Were Made to Rule',
+    descriptionEn: '31 daily teachings, 1 to 31 December 2026.',
+    startDate: new Date('2026-11-30T23:00:00Z'),
+    endDate: new Date('2026-12-31T22:59:59Z'),
+    pageCount: 127,
+  },
+];
+
+function findFile(relative: string): string | null {
+  const candidates = [path.resolve(process.cwd(), relative), path.resolve(process.cwd(), '..', relative), path.resolve(__dirname, '../../..', relative), path.resolve(__dirname, '../../../..', relative)];
+  return candidates.find((p) => fs.existsSync(p)) ?? null;
+}
+
+/** Creates the shipped month's book in the library once (with its PDF in storage). Returns how many books were created. */
+export async function ensureShippedClinicBooks(): Promise<number> {
+  if (!isStorageConfigured()) return 0;
+  let created = 0;
+  for (const b of SHIPPED_BOOKS) {
+    const already = await prisma.monthlyDevotional.findFirst({ where: { titleEn: b.titleEn }, select: { id: true } });
+    if (already) continue;
+    // The central admin already set up a book for this month: theirs is the one.
+    const theirs = await prisma.monthlyDevotional.findFirst({
+      where: { status: 'PUBLISHED', startDate: { lte: b.endDate }, endDate: { gte: b.startDate }, book: { is: { storageKey: { not: null } } } },
+      select: { id: true },
+    });
+    if (theirs) continue;
+    const file = findFile(b.pdf);
+    if (!file) {
+      console.warn('[clinic-book] PDF not found', { file: b.pdf });
+      continue;
+    }
+    const body = fs.readFileSync(file);
+    const devotional = await prisma.monthlyDevotional.create({
+      data: { titleEn: b.titleEn, descriptionEn: b.descriptionEn, contentEn: b.descriptionEn, startDate: b.startDate, endDate: b.endDate, status: 'DRAFT' },
+    });
+    const book = await prisma.libraryBook.create({ data: { kind: 'DEVOTIONAL', titleEn: b.titleEn, descriptionEn: b.descriptionEn, devotionalId: devotional.id } });
+    const storageKey = `library/${book.id}/${crypto.randomUUID()}.pdf`;
+    await putObject({ storageKey, body, mimeType: 'application/pdf' });
+    await prisma.libraryBook.update({ where: { id: book.id }, data: { storageKey, byteSize: body.length, pageCount: b.pageCount } });
+    // Published only once the file is in place, so nobody is ever sent a book without its pages.
+    await prisma.monthlyDevotional.update({ where: { id: devotional.id }, data: { status: 'PUBLISHED' } });
+    created++;
+  }
+  return created;
+}

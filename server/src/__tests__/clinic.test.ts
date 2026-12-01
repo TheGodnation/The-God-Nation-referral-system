@@ -3,7 +3,7 @@ import request from 'supertest';
 import { createApp } from '../app';
 import { prisma } from '../lib/prisma';
 import { EmailService } from '../lib/email';
-import { currentClinicBook, processClinicAutoSend } from '../lib/clinic';
+import { currentClinicBook, processClinicAutoSend, setClinicAutoSend } from '../lib/clinic';
 import { createAdmin, createLeader } from './helpers';
 import { bootstrap } from './testUtils';
 
@@ -149,7 +149,17 @@ describe('the central admin sends it to everyone, and the fallback sends it afte
     expect(chat.messages[0].senderUserId).toBe(w.admin.id);
   });
 
+  it('sends nothing by itself until the central admin switches automatic sending on', async () => {
+    const w = await world(60);
+    await w.leader('Leader Off');
+    await w.member('Member Off');
+    await setClinicAutoSend(false);
+    expect(await processClinicAutoSend()).toBe(0);
+    expect(await prisma.bookDelivery.count({ where: { bookId: w.book.id } })).toBe(0);
+  });
+
   it('the fallback waits two days (leaders get it at once), then sends to the rest, once', async () => {
+    await setClinicAutoSend(true);
     const w = await world(1); // the book opened an hour ago
     const lead = await w.leader('Leader Lea');
     const member = await w.member('Waiting Wendy');
@@ -163,11 +173,38 @@ describe('the central admin sends it to everyone, and the fallback sends it afte
   });
 
   it('a member who joins later waits two days from joining, not from the start of the month', async () => {
+    await setClinicAutoSend(true);
     const w = await world(10 * 24); // opened ten days ago
     const late = await w.member('Late Joiner');
     expect(await processClinicAutoSend()).toBe(0); // joined just now
     expect(await processClinicAutoSend(new Date(Date.now() + 49 * HOUR))).toBe(1);
     void late;
+    await setClinicAutoSend(false);
+  });
+
+  it('the central admin chooses: one assembly, or the members they pick; the message opens the book; and they switch automatic sending', async () => {
+    const w = await world();
+    const a = await w.member('Picked Paula');
+    const b = await w.member('Picked Peter');
+    const { agent, csrf } = await login('clinic-admin@test.local', 'AdminPass123!');
+    const found = await agent.get('/api/admin/cells/clinic/people?search=picked');
+    expect(found.body.items.map((x: any) => x.name).sort()).toEqual(['Picked Paula', 'Picked Peter']);
+    expect((await agent.post('/api/admin/cells/clinic/send').set('X-CSRF-Token', csrf).send({})).status).toBe(400);
+    const sent = await agent.post('/api/admin/cells/clinic/send').set('X-CSRF-Token', csrf).send({ personIds: [a.id] });
+    expect(sent.body).toEqual({ sent: 1, alreadyHad: 0 });
+    // The private message carries the link that opens the book.
+    expect(await prisma.privateMessage.count({ where: { body: { contains: `/member/read/${w.book.id}` } } })).toBe(1);
+    expect((await agent.get('/api/admin/cells/clinic/people?search=picked')).body.items.find((x: any) => x.name === 'Picked Paula').hasBook).toBe(true);
+    const groups = await agent.get('/api/admin/cells/clinic/communities');
+    expect(groups.body.items.length).toBeGreaterThan(0);
+    const community = await prisma.communityMembership.findFirstOrThrow({ where: { personId: b.id, status: 'ACTIVE' } });
+    const viaGroup = await agent.post('/api/admin/cells/clinic/send').set('X-CSRF-Token', csrf).send({ communityId: community.communityId });
+    expect(viaGroup.body.sent).toBeGreaterThanOrEqual(1);
+    expect(await prisma.bookDelivery.count({ where: { personId: b.id } })).toBe(1);
+    expect((await agent.get('/api/admin/cells/clinic')).body.autoSend).toBe(false);
+    expect((await agent.put('/api/admin/cells/clinic/auto-send').set('X-CSRF-Token', csrf).send({ on: true })).body).toEqual({ autoSend: true });
+    expect((await agent.get('/api/admin/cells/clinic')).body.autoSend).toBe(true);
+    await setClinicAutoSend(false);
   });
 });
 
@@ -190,7 +227,9 @@ describe('a member can unsubscribe from the monthly book', () => {
 
     const all = await agent.post('/api/admin/cells/clinic/send-all').set('X-CSRF-Token', csrf).send({});
     expect(all.status).toBe(200);
+    await setClinicAutoSend(true);
     expect(await processClinicAutoSend(new Date(Date.now() + 60 * HOUR))).toBeGreaterThanOrEqual(0);
+    await setClinicAutoSend(false);
     expect(await prisma.bookDelivery.count({ where: { personId: leaves.id } })).toBe(0);
 
     // They subscribe again and are included from then on.

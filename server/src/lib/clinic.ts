@@ -3,6 +3,7 @@ import { startAdaptiveLoop } from './activity';
 import { isCentralAdminPerson } from './centralAdmin';
 import { getOrCreatePrivateConversation } from './privateMessaging';
 import { notifyPrivateMessageReceived } from './notifications';
+import { CLIENT_URL } from './env';
 
 // ---------------------------------------------------------------------------
 // Dominion Clinic delivery. The monthly book is SENT to each member: by their
@@ -62,10 +63,14 @@ export async function bookWasSentTo(personId: string, bookId: string): Promise<b
   return isCentralAdminPerson(personId);
 }
 
-export const sentMessage = (title: { en: string; fr: string }, language: 'en' | 'fr') =>
-  language === 'fr'
+/** Where the book opens in the app (the private message carries it, so one tap opens the book). */
+export const bookLink = (bookId: string) => `${CLIENT_URL.replace(/\/+$/, '')}/member/read/${bookId}`;
+
+export const sentMessage = (title: { en: string; fr: string }, language: 'en' | 'fr', bookId?: string) =>
+  (language === 'fr'
     ? `Votre livre Clinique de la Domination est arrivé : « ${title.fr} ». Ouvrez-le dans votre bibliothèque, ou depuis l'enseignement du jour dans votre assemblée.`
-    : `Your Dominion Clinic book has arrived: "${title.en}". Open it from your library, or from today's teaching in your assembly.`;
+    : `Your Dominion Clinic book has arrived: "${title.en}". Open it from your library, or from today's teaching in your assembly.`) +
+  (bookId ? `\n\n📖 ${bookLink(bookId)}` : '');
 
 export type Sender = { kind: 'LEADER'; personId: string } | { kind: 'ADMIN'; userId: string; via: 'ADMIN' | 'AUTO' };
 
@@ -88,7 +93,7 @@ export async function deliverBook(book: ClinicBook, personIds: string[], sender:
       alreadyHad += 1; // someone sent it at the same moment
       continue;
     }
-    const body = sentMessage({ en: book.titleEn, fr: book.titleFr ?? book.titleEn }, p.preferredLanguage === 'fr' ? 'fr' : 'en');
+    const body = sentMessage({ en: book.titleEn, fr: book.titleFr ?? book.titleEn }, p.preferredLanguage === 'fr' ? 'fr' : 'en', book.bookId);
     if (sender.kind === 'LEADER') {
       const conversation = await getOrCreatePrivateConversation(p.id, { type: 'PERSON', personId: sender.personId });
       await prisma.privateMessage.create({ data: { conversationId: conversation.id, senderPersonId: sender.personId, body } });
@@ -168,6 +173,9 @@ export async function adminSendsBookToAll(actorUserId: string, now = new Date())
  * the central administration. Leaders get it at once. Returns how many were sent.
  */
 export async function processClinicAutoSend(now = new Date()): Promise<number> {
+  // Off until the central admin switches it on: until then they choose who gets the book.
+  const settings = await prisma.settings.findUnique({ where: { id: 'singleton' }, select: { clinicAutoSend: true } });
+  if (!settings?.clinicAutoSend) return 0;
   const book = await currentClinicBook(now);
   if (!book) return 0;
   const userId = await firstAdminUserId();
@@ -199,4 +207,56 @@ export async function clinicBookSubscribed(personId: string): Promise<boolean> {
 
 export async function setClinicBookSubscription(personId: string, subscribed: boolean): Promise<void> {
   await prisma.person.update({ where: { id: personId }, data: { clinicBookUnsubscribedAt: subscribed ? null : new Date() } });
+}
+
+// ---------------------------------------------------------------- the central admin chooses who gets the book
+
+/** The automatic sending switch (off: the central admin sends). */
+export async function clinicAutoSendOn(): Promise<boolean> {
+  const s = await prisma.settings.findUnique({ where: { id: 'singleton' }, select: { clinicAutoSend: true } });
+  return Boolean(s?.clinicAutoSend);
+}
+export async function setClinicAutoSend(on: boolean): Promise<void> {
+  await prisma.settings.upsert({ where: { id: 'singleton' }, update: { clinicAutoSend: on }, create: { id: 'singleton', clinicAutoSend: on } as never });
+}
+
+/** The assemblies and groups the book can be sent to, with how many of their members already have it. */
+export async function clinicCommunities(now = new Date()) {
+  const book = await currentClinicBook(now);
+  if (!book) return [];
+  const have = await deliveredPersonIds(book.bookId);
+  const rows = await prisma.community.findMany({
+    where: { active: true, memberships: { some: { status: 'ACTIVE' } } },
+    select: { id: true, name: true, memberships: { where: { status: 'ACTIVE' }, select: { personId: true } } },
+    orderBy: { name: 'asc' },
+  });
+  return rows.map((c) => ({ id: c.id, name: c.name, members: c.memberships.length, sent: c.memberships.filter((m) => have.has(m.personId)).length }));
+}
+
+/** Members found by name, for choosing who gets the book, each with whether they already have it. */
+export async function clinicPeopleSearch(search: string, now = new Date()) {
+  const book = await currentClinicBook(now);
+  if (!book || search.trim().length < 2) return [];
+  const people = await prisma.person.findMany({
+    where: { name: { contains: search.trim(), mode: 'insensitive' }, erasedAt: null, communityMemberships: { some: { status: 'ACTIVE' } } },
+    select: { id: true, name: true },
+    orderBy: { name: 'asc' },
+    take: 30,
+  });
+  const have = await deliveredPersonIds(book.bookId);
+  return people.map((p) => ({ id: p.id, name: p.name, hasBook: have.has(p.id) }));
+}
+
+/** The central admin sends the book to the members of one assembly, or to the people they picked (skipping those who have it). */
+export async function adminSendsBookTo(actorUserId: string, target: { communityId?: string; personIds?: string[] }, now = new Date()) {
+  const book = await currentClinicBook(now);
+  if (!book) return null;
+  let ids: string[] = [];
+  if (target.communityId) {
+    const rows = await prisma.communityMembership.findMany({ where: { communityId: target.communityId, status: 'ACTIVE' }, select: { personId: true } });
+    ids = rows.map((r) => r.personId);
+  } else if (target.personIds?.length) {
+    ids = target.personIds;
+  }
+  return deliverBook(book, [...new Set(ids)], { kind: 'ADMIN', userId: actorUserId, via: 'ADMIN' });
 }
