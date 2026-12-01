@@ -265,3 +265,32 @@ describe('the month\'s book ships with the app', () => {
     await prisma.monthlyDevotional.delete({ where: { id: d.id } });
   });
 });
+
+describe('the central admin\'s records', () => {
+  it('shows each day (read, answered, scores, tokens, who has not read) and each member\'s month, to the central admin only', async () => {
+    const admin = await member('Central Recorder', { admin: true });
+    const a = await member('Reader Ada');
+    const b = await member('Reader Ben');
+    const c = await member('Not Yet Reader');
+    for (const p of [a, b, c]) await prisma.communityMembership.create({ data: { personId: p.person.id, communityId: hqId, status: 'ACTIVE' } as any });
+    await loadShippedBooks();
+    await prisma.settings.updateMany({ data: { tokensStartAt: at('2026-11-01T00:00:00Z') } });
+    await postDueReadings(at('2026-12-01T06:20:00Z'));
+    const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
+    await answerReading(a.person.id, day1.id, ['B', 'A', 'B', 'A', 'A'], 'en', at('2026-12-01T09:00:00Z')); // 5/5 early: 10
+    await answerReading(b.person.id, day1.id, ['A', 'A', 'B', 'C', 'C'], 'en', at('2026-12-05T09:00:00Z')); // 2/5 late: 2
+
+    expect((await a.get('/api/member/central-daily-records')).status).toBe(403);
+    const overview = await admin.get('/api/member/central-daily-records');
+    expect(overview.status).toBe(200);
+    expect(overview.body.days[0]).toMatchObject({ dayNumber: 1, read: 2, answered: 2, early: 1, averageScore: 3.5, tokens: 12, ratings: { EXCELLENT: 1, KEEP_GOING: 1 } });
+
+    const detail = await admin.get(`/api/member/central-daily-records/${day1.id}`);
+    expect(detail.body.people.map((p: any) => [p.name, p.correct, p.label, p.tokens])).toEqual([['Reader Ada', 5, 'EXCELLENT', 10], ['Reader Ben', 2, 'KEEP_GOING', 2]]);
+    expect(detail.body.notRead.map((p: any) => p.name)).toContain('Not Yet Reader');
+
+    const months = await admin.get('/api/member/central-daily-records/members');
+    expect(months.body.daysPosted).toBe(1);
+    expect(months.body.members.map((m: any) => [m.name, m.answered, m.correct, m.tokens])).toEqual([['Reader Ada', 1, 5, 10], ['Reader Ben', 1, 2, 2]]);
+  });
+});

@@ -3,6 +3,7 @@ import { AccountDeletionsTab } from '../components/admin/AccountDeletionsTab';
 import { SignInTroubleTab } from '../components/admin/SignInTroubleTab';
 import { AdminOnlineNow } from '../components/admin/AdminOnlineNow';
 import { GrowthPanel } from '../components/admin/GrowthPanel';
+import { DailyRecordsPanel } from '../components/admin/DailyRecordsPanel';
 import { KnowledgePanel } from '../components/admin/KnowledgePanel';
 import { AdminWallpaperPicker } from '../components/admin/AdminWallpaperPicker';
 import { useEffect, useState } from 'react';
@@ -53,6 +54,7 @@ import { useAuth } from '../lib/AuthContext';
 
 type Tab =
   | 'growth'
+  | 'dailyRecords'
   | 'knowledge'
   | 'overview'
   | 'leaders'
@@ -1859,6 +1861,9 @@ export function AdminDashboardPage() {
             <TabButton active={tab === 'growth'} onClick={() => setTab('growth')}>
               {t('admin.tabs.growth')}
             </TabButton>
+            <TabButton active={tab === 'dailyRecords'} onClick={() => setTab('dailyRecords')}>
+              {t('dailyRecords.tab')}
+            </TabButton>
             <TabButton active={tab === 'knowledge'} onClick={() => setTab('knowledge')}>
               {t('admin.tabs.knowledge')}
             </TabButton>
@@ -1948,6 +1953,7 @@ export function AdminDashboardPage() {
         {tab === 'teachingDone' && <TeachingCompletionPanel base="/api/admin/teaching-completion" />}
         {tab === 'refReport' && <LeaderReferralReportPanel base="/api/admin/leader-referral-report" />}
         {tab === 'growth' && <GrowthPanel base="/api/admin/growth" />}
+        {tab === 'dailyRecords' && <DailyRecordsPanel base="/api/admin/daily-records" />}
         {tab === 'knowledge' && <KnowledgePanel base="/api/admin/knowledge" />}
         {tab === 'geographicAreas' && <GeographicAreasTab />}
         {tab === 'areaRepresentationRequests' && <AreaRepresentationRequestsTab />}
