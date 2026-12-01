@@ -69,6 +69,8 @@ export interface DailyCardInfo {
   dayNumber: number;
   dateLine: string;
   hookTitle: string;
+  /** The opening lines of the teaching. */
+  excerpt?: string;
   doubleUntil: string;
   openUntil: string;
   readCount: number;

@@ -229,3 +229,32 @@ describe('reading and answering', () => {
     expect((await reader.post(`/api/member/daily-readings/${day2.id}/answers`, { choices: ['A', 'A', 'A', 'A', 'A'] })).status).toBe(404);
   });
 });
+
+describe('the card shows the opening of the teaching', () => {
+  it('takes the first paragraph, plain, cut at a word', async () => {
+    const { excerptOf } = await import('../lib/dailyReadings');
+    expect(excerptOf('In a village, there lived a family of farmers.\n\n## Next')).toBe('In a village, there lived a family of farmers.');
+    const long = excerptOf(`**Bold** start ${'word '.repeat(100)}`, 60);
+    expect(long.startsWith('Bold start word')).toBe(true);
+    expect(long.endsWith('…')).toBe(true);
+    expect(long.length).toBeLessThanOrEqual(61);
+  });
+});
+
+describe('the month\'s book ships with the app', () => {
+  it('becomes the month\'s book in the library once, with its PDF, unless the central admin already set one up', async () => {
+    const storage = await import('../lib/storage');
+    vi.spyOn(storage, 'isStorageConfigured').mockReturnValue(true);
+    const put = vi.spyOn(storage, 'putObject').mockResolvedValue(undefined);
+    const { ensureShippedClinicBooks, SHIPPED_BOOKS } = await import('../lib/shippedClinicBook');
+    await prisma.monthlyDevotional.deleteMany({ where: { titleEn: SHIPPED_BOOKS[0].titleEn } });
+    expect(await ensureShippedClinicBooks()).toBe(1);
+    expect(await ensureShippedClinicBooks()).toBe(0);
+    const d = await prisma.monthlyDevotional.findFirstOrThrow({ where: { titleEn: SHIPPED_BOOKS[0].titleEn }, include: { book: true } });
+    expect(d.status).toBe('PUBLISHED');
+    expect(d.book?.storageKey).toMatch(/^library\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.pdf$/);
+    expect(d.book?.byteSize).toBeGreaterThan(100000);
+    expect(put).toHaveBeenCalledTimes(1);
+    await prisma.monthlyDevotional.delete({ where: { id: d.id } });
+  });
+});

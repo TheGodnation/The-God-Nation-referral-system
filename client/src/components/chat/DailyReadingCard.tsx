@@ -32,6 +32,12 @@ export function DailyReadingCard({ messageId, initial }: { messageId: string; in
         <p className="mt-0.5 text-xs text-brand-100">{info.dateLine}</p>
       </div>
       <div className="space-y-2 p-3">
+        {info.excerpt && (
+          <p className="text-[15px] leading-relaxed text-slate-700" data-testid="daily-excerpt">
+            {info.excerpt}{' '}
+            <Link to={`/member/daily/${info.readingId}`} className="font-semibold text-brand-700 underline">{t('daily.read_more')}</Link>
+          </p>
+        )}
         {open && doubleNow && (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900" data-testid="daily-double">
             ⚡ {t('daily.double_until', { when: whenText(info.doubleUntil, i18n.language) })}

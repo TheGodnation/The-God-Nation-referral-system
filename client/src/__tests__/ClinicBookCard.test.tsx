@@ -3,12 +3,12 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { ClinicBookCard } from '../components/leader/ClinicBookCard';
 
 // The monthly Dominion Clinic book: a leader sends it to their people in one tap.
-const calls: { url: string; method: string }[] = [];
+const calls: { url: string; method: string; body?: any }[] = [];
 function mockFetch(handlers: Record<string, () => unknown>) {
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
-      calls.push({ url, method: init?.method ?? 'GET' });
+      calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined });
       const key = Object.keys(handlers).sort((a, b) => b.length - a.length).find((k) => url.includes(k));
       const body = key ? handlers[key]() : {};
       return Promise.resolve({ ok: Boolean(key), status: key ? 200 : 404, headers: { get: () => 'application/json' }, json: async () => body });
@@ -60,4 +60,23 @@ describe('ClinicBookCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send it now to the 30 who do not have it' }));
     expect(await screen.findByText(/Sent to 30 members/)).toBeInTheDocument();
   });
+
+  it('lets the central admin pick members by name, send to them, and see that automatic sending is off', async () => {
+    mockFetch({
+      '/api/admin/cells/clinic/people': () => ({ items: [{ id: 'p1', name: 'Grace Ngwa', hasBook: false }, { id: 'p2', name: 'Grace Tabi', hasBook: true }] }),
+      '/api/admin/cells/clinic/send': () => ({ sent: 1, alreadyHad: 0 }),
+      '/api/admin/cells/clinic': () => ({ book: { id: 'b1', titleEn: 'Dominion Clinic, Month 1', titleFr: null }, members: 40, sent: 0, waiting: 40, autoSend: false }),
+    });
+    render(<ClinicBookCard mode="central" statusUrl="/api/admin/cells/clinic" sendUrl="/api/admin/cells/clinic/send-all" />);
+    expect(await screen.findByTestId('clinic-auto-send')).not.toBeChecked();
+    fireEvent.click(screen.getByTestId('clinic-choose-people'));
+    fireEvent.change(screen.getByTestId('clinic-people-search'), { target: { value: 'Grace' } });
+    const paula = await screen.findByLabelText('Grace Ngwa', {}, { timeout: 2000 });
+    expect(screen.getByLabelText(/Grace Tabi/)).toBeDisabled(); // already has it
+    fireEvent.click(paula);
+    fireEvent.click(screen.getByRole('button', { name: 'Send to 1 person' }));
+    expect((await screen.findAllByRole('status')).some((el) => /Sent to 1/.test(el.textContent ?? ''))).toBe(true);
+    expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/api/admin/cells/clinic/send'))!.body).toEqual({ personIds: ['p1'] });
+  });
 });
+
