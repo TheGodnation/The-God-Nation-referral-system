@@ -255,6 +255,13 @@ describe('the month\'s book ships with the app', () => {
     expect(d.book?.storageKey).toMatch(/^library\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.pdf$/);
     expect(d.book?.byteSize).toBeGreaterThan(100000);
     expect(put).toHaveBeenCalledTimes(1);
+    // A corrected edition (a different file) replaces the pages of the same book; the book itself stays, so deliveries stay.
+    await prisma.libraryBook.update({ where: { id: d.book!.id }, data: { byteSize: 123 } });
+    expect(await ensureShippedClinicBooks()).toBe(1);
+    const after = await prisma.libraryBook.findUniqueOrThrow({ where: { id: d.book!.id } });
+    expect(after.storageKey).not.toBe(d.book?.storageKey);
+    expect(after.byteSize).toBe(d.book?.byteSize);
+    expect(put).toHaveBeenCalledTimes(2);
     await prisma.monthlyDevotional.delete({ where: { id: d.id } });
   });
 });

@@ -34,13 +34,28 @@ function findFile(relative: string): string | null {
   return candidates.find((p) => fs.existsSync(p)) ?? null;
 }
 
-/** Creates the shipped month's book in the library once (with its PDF in storage). Returns how many books were created. */
+/** Creates the shipped month's book in the library once (with its PDF in storage), or puts in a corrected edition. Returns how many books were created or updated. */
 export async function ensureShippedClinicBooks(): Promise<number> {
   if (!isStorageConfigured()) return 0;
   let created = 0;
+  let updated = 0;
   for (const b of SHIPPED_BOOKS) {
-    const already = await prisma.monthlyDevotional.findFirst({ where: { titleEn: b.titleEn }, select: { id: true } });
-    if (already) continue;
+    const already = await prisma.monthlyDevotional.findFirst({ where: { titleEn: b.titleEn }, select: { id: true, book: { select: { id: true, byteSize: true } } } });
+    if (already) {
+      // A corrected edition of the same book (a different file): its new pages replace the old ones, so everyone it was
+      // already sent to opens the corrected book.
+      const file = findFile(b.pdf);
+      if (file && already.book) {
+        const body = fs.readFileSync(file);
+        if (body.length !== already.book.byteSize) {
+          const storageKey = `library/${already.book.id}/${crypto.randomUUID()}.pdf`;
+          await putObject({ storageKey, body, mimeType: 'application/pdf' });
+          await prisma.libraryBook.update({ where: { id: already.book.id }, data: { storageKey, byteSize: body.length, pageCount: b.pageCount } });
+          updated++;
+        }
+      }
+      continue;
+    }
     // The central admin already set up a book for this month: theirs is the one.
     const theirs = await prisma.monthlyDevotional.findFirst({
       where: { status: 'PUBLISHED', startDate: { lte: b.endDate }, endDate: { gte: b.startDate }, book: { is: { storageKey: { not: null } } } },
@@ -64,5 +79,5 @@ export async function ensureShippedClinicBooks(): Promise<number> {
     await prisma.monthlyDevotional.update({ where: { id: devotional.id }, data: { status: 'PUBLISHED' } });
     created++;
   }
-  return created;
+  return created + updated;
 }
