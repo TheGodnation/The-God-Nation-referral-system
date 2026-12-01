@@ -8,7 +8,7 @@ import { AdsCard } from './AdsCard';
 import { LinkBuilder } from './LinkBuilder';
 
 interface Counts {
-  visitors: number; leads: number; registered: number; confirmed: number; profileCompleted: number;
+  visitors: number; joinTapped?: number; signupOpened?: number; leads: number; registered: number; confirmed: number; profileCompleted: number;
   joinedGroup: number; saysJoined?: number; firstChat: number; firstExam: number; returned7: number; returned30: number;
 }
 interface Row extends Counts { key: string; source: string; campaign: string | null }
@@ -56,6 +56,8 @@ export function GrowthPanel({ base }: { base: string }) {
 
   const cols: { key: keyof Counts; label: string }[] = [
     { key: 'visitors', label: t('growth.col_visitors') },
+    { key: 'joinTapped', label: t('growth.col_join_tapped') },
+    { key: 'signupOpened', label: t('growth.col_signup_opened') },
     { key: 'leads', label: t('growth.col_leads') },
     { key: 'registered', label: t('growth.col_registered') },
     { key: 'confirmed', label: t('growth.col_confirmed') },

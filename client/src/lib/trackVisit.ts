@@ -78,3 +78,8 @@ export function recordLandingVisitOnce(): void {
   if (!firstEver && !hasTrackingParams(search) && !fromAnotherSite(document.referrer)) return;
   void recordVisit().catch(() => {});
 }
+
+/** A step between landing and sending the sign-up form (see the growth report). Best effort: never in the way. */
+export function recordStep(step: 'join_tap' | 'signup_open'): void {
+  void api.post('/api/referrals/step', { step }).catch(() => {});
+}

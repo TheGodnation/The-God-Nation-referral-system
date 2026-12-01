@@ -9,7 +9,7 @@ import { CodeEntry } from '../components/member/CodeEntry';
 import { api, ApiError } from '../lib/api';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { useEmailTypoCheck } from '../components/EmailTypoHint';
-import { GoogleAccess } from '../components/GoogleAccess';
+import { GoogleOrOpenInBrowser } from '../components/GoogleOrOpenInBrowser';
 
 // Member sign-in: email + password, the ordinary way back in once someone
 // has already signed up. "Forgot password, or never set one?" switches to
@@ -174,7 +174,7 @@ function MemberLoginPageInner() {
 
         {mode === 'password' && (
           <div className="mt-6">
-            <GoogleAccess
+            <GoogleOrOpenInBrowser
               onSignedIn={(res) => void finishGoogle(res)}
               onCodeRequired={(codeAddress) => {
                 setCodeEmail(codeAddress);

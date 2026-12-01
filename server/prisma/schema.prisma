@@ -23,6 +23,10 @@ enum EventType {
   WHATSAPP_CLICKED
   // A member tapped "Join our WhatsApp group" (the step after sign-up).
   GROUP_LINK_CLICKED
+  // A visitor tapped "Join the Community" on the home page, and a visitor opened the sign-up form (the growth report's steps
+  // between landing and sending the form).
+  JOIN_TAPPED
+  SIGNUP_OPENED
 }
 
 // How someone agreed to be contacted. One row per choice (never edited): the

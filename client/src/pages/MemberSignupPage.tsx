@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { noteSignIn } from '../lib/accountDeletion';
 import { useMemberAuth } from '../lib/MemberAuthContext';
-import { GoogleAccess } from '../components/GoogleAccess';
+import { GoogleOrOpenInBrowser } from '../components/GoogleOrOpenInBrowser';
+import { recordStep } from '../lib/trackVisit';
 import { Trans, useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { ContinueIfSignedIn } from '../components/ContinueIfSignedIn';
@@ -30,6 +31,8 @@ export function MemberSignupPage() {
 
 function MemberSignupPageInner() {
   const { t, i18n } = useTranslation();
+  // Counted for the growth report: someone opened the sign-up form (once per visitor per day, on the server).
+  useEffect(() => recordStep('signup_open'), []);
   const [email, setEmail] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
   const [password, setPassword] = useState('');
@@ -100,6 +103,11 @@ function MemberSignupPageInner() {
       <section className="mx-auto max-w-sm px-4 py-5">
         <h1 className="text-xl font-bold text-brand-900">{t('memberSignup.title')}</h1>
         <p className="mt-1 text-xs text-slate-500">{t('memberSignup.subtitle')}</p>
+        {!sent && (
+          <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900" data-testid="signup-code-notice">
+            ✉️ {t('memberSignup.code_notice')}
+          </p>
+        )}
 
         {sent ? (
           <>
@@ -181,7 +189,7 @@ function MemberSignupPageInner() {
             </button>
           </form>
           <div className="mt-4">
-            <GoogleAccess
+            <GoogleOrOpenInBrowser
               onSignedIn={(res) => void finishGoogle(res)}
               onCodeRequired={(codeAddress) => {
                 setEmail(codeAddress);
