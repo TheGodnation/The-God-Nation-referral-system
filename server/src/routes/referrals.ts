@@ -92,4 +92,19 @@ router.post('/visit', referralVisitLimiter, requireCsrf, asyncHandler(async (req
   res.status(201).json({ ok: true, attributed: Boolean(referralCodeId), visitId: visit.id });
 }));
 
+// The steps between landing and sending the sign-up form (tapping "Join the Community", opening the form), so the growth
+// report shows where visitors stop. One of each per visitor per day; nothing about the person is stored, only their visitor id.
+const STEP_EVENTS = { join_tap: 'JOIN_TAPPED', signup_open: 'SIGNUP_OPENED' } as const;
+const stepSchema = z.object({ step: z.enum(['join_tap', 'signup_open']) });
+router.post('/step', referralVisitLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const parsed = stepSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid request.' });
+  const visitorId = req.visitorId!;
+  const type = STEP_EVENTS[parsed.data.step];
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const already = await prisma.event.findFirst({ where: { type, visitorId, timestamp: { gte: since } }, select: { id: true } });
+  if (!already) await prisma.event.create({ data: { type, visitorId } });
+  res.status(201).json({ ok: true });
+}));
+
 export default router;

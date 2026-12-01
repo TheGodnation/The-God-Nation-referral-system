@@ -155,3 +155,28 @@ describe('GET /api/admin/growth', () => {
     expect((await agent.get('/api/admin/growth?days=0')).status).toBe(400);
   });
 });
+
+describe('growthReport: the steps between landing and sending the form', () => {
+  it('records a tap on Join and an opened form once per visitor per day, and counts them under where the visitor came from', async () => {
+    const agent = request.agent(app);
+    const { csrf, visitorId } = await bootstrap(agent);
+    // The visitor arrives from a Facebook ad (a click code in the address).
+    expect((await agent.post('/api/referrals/visit').set('X-CSRF-Token', csrf).send({ fbclid: 'IwAR-step-test', landingPage: '/?lang=fr' })).status).toBe(201);
+    for (let i = 0; i < 2; i++) {
+      expect((await agent.post('/api/referrals/step').set('X-CSRF-Token', csrf).send({ step: 'join_tap' })).status).toBe(201);
+      expect((await agent.post('/api/referrals/step').set('X-CSRF-Token', csrf).send({ step: 'signup_open' })).status).toBe(201);
+    }
+    expect((await agent.post('/api/referrals/step').set('X-CSRF-Token', csrf).send({ step: 'something_else' })).status).toBe(400);
+    expect(await prisma.event.count({ where: { visitorId, type: { in: ['JOIN_TAPPED', 'SIGNUP_OPENED'] } } })).toBe(2); // never twice the same day
+
+    // Someone with no recorded visit opens the form: counted under "direct".
+    await prisma.event.create({ data: { type: 'SIGNUP_OPENED', visitorId: `direct-${Date.now()}` } });
+
+    const r = await growthReport(30);
+    const fb = r.bySource.find((x) => x.source === 'facebook' && x.campaign === null)!;
+    expect(fb).toMatchObject({ joinTapped: 1, signupOpened: 1 });
+    expect(r.bySource.find((x) => x.source === 'direct')!.signupOpened).toBeGreaterThanOrEqual(1);
+    expect(r.totals.joinTapped).toBeGreaterThanOrEqual(1);
+    expect(r.totals.signupOpened).toBeGreaterThanOrEqual(2);
+  });
+});

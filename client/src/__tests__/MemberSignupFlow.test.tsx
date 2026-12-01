@@ -57,7 +57,7 @@ describe('MemberSignupPage', () => {
     fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Send me the link' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join and get my code' }));
 
     await waitFor(() => expect(screen.getByText('Check your email')).toBeInTheDocument());
     const post = calls.find((c) => c.url.includes('/api/member/auth/signup'));
@@ -79,7 +79,7 @@ describe('MemberSignupPage', () => {
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ada@example.com' } });
     fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send me the link' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join and get my code' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Please tick the box to accept the Terms of Use and the Privacy Policy.'));
     expect(calls.some((c) => c.url.includes('/api/member/auth/signup'))).toBe(false);
   });
@@ -95,7 +95,7 @@ describe('MemberSignupPage', () => {
     fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '12' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Send me the link' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join and get my code' }));
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent('Please enter a valid phone number.'),
     );
@@ -112,7 +112,7 @@ describe('MemberSignupPage', () => {
     fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'short' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Send me the link' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join and get my code' }));
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent('Please choose a password with at least 8 characters.'),
     );

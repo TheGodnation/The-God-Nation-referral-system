@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { recordStep } from '../lib/trackVisit';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { ContinueIfSignedIn } from '../components/ContinueIfSignedIn';
@@ -30,7 +31,7 @@ function Label({ children, light = false }: { children: ReactNode; light?: boole
 function JoinButton({ className = '' }: { className?: string }) {
   const { t } = useTranslation();
   return (
-    <Link to="/member/join" className={`inline-flex items-center justify-center rounded-lg bg-gold-500 px-6 py-3 font-bold text-brand-950 shadow-lg shadow-black/10 hover:bg-gold-400 ${className}`}>
+    <Link to="/member/join" onClick={() => recordStep('join_tap')} className={`inline-flex items-center justify-center rounded-lg bg-gold-500 px-6 py-3 font-bold text-brand-950 shadow-lg shadow-black/10 hover:bg-gold-400 ${className}`}>
       {t('homePage.join')} <span aria-hidden className="ml-2">→</span>
     </Link>
   );
@@ -110,7 +111,7 @@ export function HomePage() {
             <Label light>{t('homePage.mission_label')}</Label>
             <h2 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">{t('homePage.mission_title')}</h2>
             <p className="mt-4 text-brand-100">{t('homePage.mission_body')}</p>
-            <Link to="/member/join" className="mt-5 inline-block font-semibold text-gold-400 hover:underline">
+            <Link to="/member/join" onClick={() => recordStep('join_tap')} className="mt-5 inline-block font-semibold text-gold-400 hover:underline">
               {t('homePage.mission_link')} →
             </Link>
           </div>

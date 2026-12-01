@@ -9,6 +9,10 @@ const MAX_REGISTRATIONS = 20000;
 
 export interface FunnelCounts {
   visitors: number;
+  /** Visitors who tapped "Join the Community" on the home page. */
+  joinTapped: number;
+  /** Visitors who opened the sign-up form. */
+  signupOpened: number;
   leads: number;
   registered: number;
   confirmed: number;
@@ -41,7 +45,7 @@ export interface AmbassadorRow {
   returned7: number;
 }
 
-const empty = (): FunnelCounts => ({ visitors: 0, leads: 0, registered: 0, confirmed: 0, profileCompleted: 0, joinedGroup: 0, saysJoined: 0, firstChat: 0, firstExam: 0, returned7: 0, returned30: 0 });
+const empty = (): FunnelCounts => ({ visitors: 0, joinTapped: 0, signupOpened: 0, leads: 0, registered: 0, confirmed: 0, profileCompleted: 0, joinedGroup: 0, saysJoined: 0, firstChat: 0, firstExam: 0, returned7: 0, returned30: 0 });
 
 interface Origin {
   utmSource: string | null;
@@ -83,9 +87,10 @@ export async function notificationsOn() {
 export async function growthReport(days: number, now = new Date()) {
   const since = new Date(now.getTime() - days * DAY);
 
-  const [visits, leads, registrations] = await Promise.all([
+  const [visits, leads, registrations, steps] = await Promise.all([
     prisma.referralVisit.findMany({
       where: { timestamp: { gte: since }, isTestData: false },
+      orderBy: { timestamp: 'asc' },
       select: { visitorId: true, utmSource: true, utmCampaign: true, fbclid: true, ttclid: true, gclid: true, referrerHost: true, referralCodeId: true },
     }),
     prisma.lead.findMany({
@@ -102,6 +107,12 @@ export async function growthReport(days: number, now = new Date()) {
         person: { select: { profileCompletedAt: true, lastSeenAt: true, memberAccount: { select: { lastLoginAt: true } } } },
         referralCode: { select: { person: { select: { name: true } }, leader: { select: { name: true } } } },
       },
+    }),
+    // The steps between landing and sending the form (one per visitor per day; counted once per visitor here).
+    prisma.event.findMany({
+      where: { type: { in: ['JOIN_TAPPED', 'SIGNUP_OPENED'] }, timestamp: { gte: since }, isTestData: false, visitorId: { not: null } },
+      select: { type: true, visitorId: true },
+      distinct: ['type', 'visitorId'],
     }),
   ]);
 
@@ -145,6 +156,16 @@ export async function growthReport(days: number, now = new Date()) {
     allVisitors.add(v.visitorId);
   }
   totals.visitors = allVisitors.size;
+  // Each step goes in the row of where that visitor came from (their latest visit in the period), or "direct".
+  const rowOfVisitor = new Map<string, GrowthRow>();
+  for (const v of visits) rowOfVisitor.set(v.visitorId, row(v));
+  const noOrigin: Origin = { utmSource: null, utmCampaign: null, fbclid: null, ttclid: null, gclid: null, referrerHost: null, referralCodeId: null };
+  for (const e of steps) {
+    const key: keyof FunnelCounts = e.type === 'JOIN_TAPPED' ? 'joinTapped' : 'signupOpened';
+    const r = rowOfVisitor.get(e.visitorId!) ?? row(noOrigin);
+    r[key] += 1;
+    totals[key] += 1;
+  }
   for (const l of leads) {
     row(l).leads += 1;
     totals.leads += 1;

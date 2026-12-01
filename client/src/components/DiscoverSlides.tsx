@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { recordStep } from '../lib/trackVisit';
 import { useTranslation } from 'react-i18next';
 import { ChartIcon, ChatHeartIcon, CompassIcon, GlobeIcon, GraduationCapIcon, HeartHandsIcon, MediaPlayIcon, UsersIcon } from './Icons';
 
@@ -120,6 +121,7 @@ export function DiscoverSlides() {
                   )}
                   <Link
                     to="/member/join"
+                    onClick={() => recordStep('join_tap')}
                     className="mt-6 inline-flex w-full items-center justify-center rounded-lg bg-gold-500 px-6 py-3 font-bold text-brand-950 shadow-lg shadow-black/20 hover:bg-gold-400 sm:w-auto"
                     data-testid={`discover-join-${n}`}
                   >

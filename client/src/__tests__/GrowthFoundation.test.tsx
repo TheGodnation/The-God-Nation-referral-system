@@ -121,7 +121,7 @@ describe('Sign-up consent boxes', () => {
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
     fireEvent.click(screen.getByLabelText(/updates and encouragement from The God Nation on WhatsApp/));
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Send me the link' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join and get my code' }));
     await waitFor(() => expect(screen.getByText('Check your email')).toBeInTheDocument());
     expect(calls.find((c) => c.url.includes('/api/member/auth/signup'))?.body).toMatchObject({ consentWhatsapp: true });
   });
