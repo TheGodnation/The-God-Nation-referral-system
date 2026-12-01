@@ -1,0 +1,129 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemberDailyReadingPage, ReadingText } from '../pages/MemberDailyReadingPage';
+import { DailyReadingCard, DailyReadingPostButton } from '../components/chat/DailyReadingCard';
+import type { DailyCardInfo } from '../components/chat/types';
+
+// The Dominion Clinic daily teaching: the card in Headquarters (double tokens said clearly, who answered with their rating and
+// tokens), the reading as written, the five questions with one try, and the result with the correct answers and reasons.
+
+const calls: { url: string; method: string; body: any }[] = [];
+function mockFetch(routes: Record<string, (body: any) => { status?: number; body: unknown }>) {
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push({ url, method, body });
+    const key = Object.keys(routes).sort((a, b) => b.length - a.length).find((k) => {
+      const [m, p] = k.split(' ');
+      return m === method && url.startsWith(p);
+    });
+    const res = key ? routes[key](body) : { status: 404, body: { error: 'not found' } };
+    const status = res.status ?? 200;
+    return Promise.resolve({ ok: status < 300, status, headers: { get: () => 'application/json' }, json: async () => res.body });
+  }));
+}
+afterEach(() => {
+  vi.unstubAllGlobals();
+  calls.length = 0;
+});
+
+const later = (h: number) => new Date(Date.now() + h * 3600000).toISOString();
+const card = (over: Partial<DailyCardInfo> = {}): DailyCardInfo => ({
+  readingId: 'r1', dayNumber: 1, dateLine: 'Day 1 | Tuesday, 1 December 2026', hookTitle: 'You Were Made to Rule, and the Door Is Open',
+  doubleUntil: later(70), openUntil: later(160), readCount: 3, answeredCount: 2,
+  answerers: [
+    { personId: 'p1', name: 'Grace Ngwa', photoUrl: null, correct: 5, label: 'EXCELLENT', tokens: 10 },
+    { personId: 'p2', name: 'Paul Tabi', photoUrl: null, correct: 2, label: 'KEEP_GOING', tokens: 4 },
+  ],
+  mine: { read: false, answered: false, correct: null, tokens: null, canAnswer: true },
+  ...over,
+});
+
+const READING = {
+  id: 'r1', bookTitle: 'Dominion Clinic, December 2026', dayNumber: 1, dateLine: 'Day 1 | Tuesday, 1 December 2026',
+  hookTitle: 'You Were Made to Rule, and the Door Is Open',
+  body: 'In a village, there lived a family of farmers.\n\n## Made to rule\n\n1. **Be fruitful.** Bear fruit.\n2. **Multiply.** Spread what you have.\n\n**Remember.**\n- You were made in God\'s image.\n\n**Say:** *I was made to rule.*',
+  questions: Array.from({ length: 5 }, (_, i) => ({ text: `Question ${i + 1}?`, options: { A: `A${i + 1}`, B: `B${i + 1}`, C: `C${i + 1}` } })),
+  postedAt: new Date().toISOString(), doubleUntil: later(70), openUntil: later(160), canAnswer: true, doubleNow: true, result: null,
+};
+
+describe('the daily card in Headquarters', () => {
+  it('says double tokens clearly and lists who answered with their rating and tokens', () => {
+    render(<MemoryRouter><DailyReadingCard messageId="m1" initial={card()} /></MemoryRouter>);
+    expect(screen.getByText('You Were Made to Rule, and the Door Is Open')).toBeInTheDocument();
+    expect(screen.getByTestId('daily-double')).toHaveTextContent('Double King\'s Tokens: 2 per correct answer');
+    expect(screen.getByTestId('daily-counts')).toHaveTextContent('3 read · 2 answered');
+    const list = screen.getByTestId('daily-answerers');
+    expect(list).toHaveTextContent('Grace Ngwa');
+    expect(list).toHaveTextContent('Excellent');
+    expect(list).toHaveTextContent('Keep going');
+    expect(list).toHaveTextContent('👑 10');
+    expect(screen.getByTestId('daily-open')).toHaveAttribute('href', '/member/daily/r1');
+    expect(screen.getByTestId('daily-open')).toHaveTextContent('Read and answer the 5 questions');
+  });
+
+  it('shows the member\'s own score once they have answered', () => {
+    render(<MemoryRouter><DailyReadingCard messageId="m1" initial={card({ mine: { read: true, answered: true, correct: 4, tokens: 8, canAnswer: false } })} /></MemoryRouter>);
+    expect(screen.getByTestId('daily-mine')).toHaveTextContent('You scored 4/5');
+    expect(screen.getByTestId('daily-mine')).toHaveTextContent('8 King\'s Tokens');
+    expect(screen.getByTestId('daily-open')).toHaveTextContent('Read again and see the answers');
+  });
+
+  it('offers "Teaching finished" only in Headquarters, to whoever may post it', async () => {
+    mockFetch({
+      'GET /api/member/daily-readings/today': () => ({ body: { canPost: true, headquartersCommunityId: 'hq', reading: { dayNumber: 2, hookTitle: 'The Day the Keys Changed Hands' } } }),
+      'POST /api/member/daily-readings/today/post': () => ({ body: { id: 'r2' } }),
+    });
+    const onPosted = vi.fn();
+    const { unmount } = render(<DailyReadingPostButton communityId="other-group" onPosted={onPosted} />);
+    await waitFor(() => expect(calls.length).toBe(1));
+    expect(screen.queryByTestId('daily-post')).toBeNull();
+    unmount();
+    render(<DailyReadingPostButton communityId="hq" onPosted={onPosted} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Teaching finished: post today's reading/ }));
+    await waitFor(() => expect(onPosted).toHaveBeenCalled());
+    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/today/post'))).toBe(true);
+  });
+});
+
+describe('reading and answering', () => {
+  it('draws the teaching as written: headings, steps, points, bold and italic', () => {
+    render(<ReadingText body={READING.body} />);
+    expect(screen.getByRole('heading', { name: 'Made to rule' })).toBeInTheDocument();
+    expect(screen.getByText('Be fruitful.').tagName).toBe('STRONG');
+    expect(screen.getByText('I was made to rule.').tagName).toBe('EM');
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  it('explains the token rule, needs all five answers, then shows the score, rating, tokens, correct answers and reasons', async () => {
+    mockFetch({
+      'GET /api/member/daily-readings/r1': () => ({ body: READING }),
+      'POST /api/member/daily-readings/r1/answers': (b) => ({
+        body: {
+          ...READING, canAnswer: false,
+          result: { correct: 4, total: 5, label: 'VERY_GOOD', tokens: 8, doubled: true, answeredAt: new Date().toISOString(), review: b.choices.map((c: string, i: number) => ({ chosen: c, correct: i === 4 ? 'A' : c, why: `Because ${i + 1}.` })) },
+        },
+      }),
+    });
+    render(
+      <MemoryRouter initialEntries={['/member/daily/r1']}>
+        <Routes><Route path="/member/daily/:id" element={<MemberDailyReadingPage />} /></Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: 'You Were Made to Rule, and the Door Is Open' })).toBeInTheDocument();
+    expect(screen.getByTestId('daily-token-rule')).toHaveTextContent('2 King\'s Tokens for each correct answer');
+    expect(screen.getByTestId('daily-token-rule')).toHaveTextContent('first 72 hours');
+    fireEvent.click(screen.getByTestId('daily-submit'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('all five questions');
+    for (let q = 1; q <= 5; q++) fireEvent.click(screen.getByLabelText(`B. B${q}`, { exact: false }));
+    fireEvent.click(screen.getByTestId('daily-submit'));
+    expect(await screen.findByTestId('daily-result')).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ choices: ['B', 'B', 'B', 'B', 'B'] });
+    expect(screen.getByTestId('daily-label')).toHaveTextContent('Very good');
+    expect(screen.getByTestId('daily-earned')).toHaveTextContent('You earned 8 King\'s Tokens');
+    expect(screen.getByTestId('daily-result')).toHaveTextContent('You answered early and earned double tokens!');
+    expect(screen.getByTestId('daily-review-5')).toHaveTextContent('Correct answer: A. A5');
+    expect(screen.getByTestId('daily-review-5')).toHaveTextContent('Because 5.');
+  });
+});

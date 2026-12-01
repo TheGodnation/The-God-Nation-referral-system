@@ -1,0 +1,231 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'fs';
+import path from 'path';
+import request from 'supertest';
+import bcrypt from 'bcryptjs';
+import { createApp } from '../app';
+import { prisma } from '../lib/prisma';
+import { EmailService } from '../lib/email';
+import { getOrCreateConversation } from '../lib/communityConversation';
+import { bootstrap } from './testUtils';
+import { answerReading, cameroonDay, loadShippedBooks, parseBook, postDueReadings, scoreLabel } from '../lib/dailyReadings';
+
+// The Dominion Clinic daily teaching: the month's book read from its source file, the card posted in Headquarters (after the
+// oral teaching, at 7:20 when nobody taught, or 20 minutes after the last voice note), one try at the five questions within 7
+// days, King's Tokens doubled for the first 72 hours, and the answers kept back until the member has answered.
+
+const app = createApp();
+const PASSWORD = 'GoodPass123!';
+const BOOK = path.resolve(__dirname, '../../../dominion-clinic-month-1/dominion_clinic_month1_days_source.md');
+let n = 0;
+
+async function member(name: string, opts: { admin?: boolean } = {}) {
+  n += 1;
+  const email = `daily${n}@example.com`;
+  const person = await prisma.person.create({ data: { name, whatsappNumber: `+2377500${String(n).padStart(5, '0')}`, profileCompletedAt: new Date() } });
+  await prisma.memberAccount.create({ data: { personId: person.id, email, passwordHash: await bcrypt.hash(PASSWORD, 4) } });
+  if (opts.admin) await prisma.user.create({ data: { name: 'Central Admin', email: `daily-admin-${n}@test.local`, passwordHash: 'x', role: 'ADMIN', personId: person.id } });
+  const raw = request.agent(app);
+  const ip = `10.175.${Math.floor(n / 256) % 256}.${n % 256}`;
+  const call = (m: 'get' | 'post', p: string) => raw[m](p).set('X-Forwarded-For', ip);
+  const { csrf } = await bootstrap(raw as any);
+  const res = await call('post', '/api/member/auth/login').set('X-CSRF-Token', csrf).send({ email, password: PASSWORD });
+  if (res.body.codeRequired) {
+    const spy = vi.spyOn(EmailService, 'sendMemberLoginLink').mockResolvedValue({ ok: true });
+    await call('post', '/api/member/auth/login').set('X-CSRF-Token', csrf).send({ email, password: PASSWORD });
+    const code = spy.mock.calls[spy.mock.calls.length - 1][0].code as string;
+    await call('post', '/api/member/auth/verify-code').set('X-CSRF-Token', csrf).send({ email, code });
+    spy.mockRestore();
+  }
+  return { person, get: (p: string) => call('get', p), post: (p: string, body?: unknown) => call('post', p).set('X-CSRF-Token', csrf).send(body as object) };
+}
+
+let hqId = '';
+let conversationId = '';
+async function headquarters() {
+  const hq = await prisma.community.create({ data: { name: `HQ daily ${Date.now()}-${++n}` } });
+  hqId = hq.id;
+  await prisma.settings.upsert({ where: { id: 'singleton' }, update: { headquartersCommunityId: hq.id }, create: { id: 'singleton', headquartersCommunityId: hq.id } as any });
+  conversationId = (await getOrCreateConversation(hq.id)).id;
+}
+async function voiceNote(personId: string, at: Date) {
+  const m = await prisma.message.create({ data: { conversationId, senderPersonId: personId, createdAt: at } });
+  await prisma.messageAttachment.create({ data: { messageId: m.id, storageKey: `voice/${m.id}.webm`, originalFilename: 'v.webm', mimeType: 'audio/webm', byteSize: 10, uploadedByPersonId: personId } });
+}
+const at = (iso: string) => new Date(iso);
+const DAY1 = at('2026-12-01T00:00:00Z');
+
+beforeEach(async () => {
+  await prisma.dailyReadingAttempt.deleteMany();
+  await prisma.dailyReadingRead.deleteMany();
+  await prisma.dailyReading.deleteMany();
+  await prisma.settings.updateMany({ data: { tokensStartAt: null } });
+  await headquarters();
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe('the month\'s book', () => {
+  it('reads all 31 days, each with its title, teaching, five questions (A, B, C), answers and reasons', () => {
+    const days = parseBook(fs.readFileSync(BOOK, 'utf8'));
+    expect(days).toHaveLength(31);
+    expect(days.map((d) => d.dayNumber)).toEqual(Array.from({ length: 31 }, (_, i) => i + 1));
+    expect(days[0].date.toISOString()).toBe('2026-12-01T00:00:00.000Z');
+    expect(days[30].date.toISOString()).toBe('2026-12-31T00:00:00.000Z');
+    expect(days[0].hookTitle).toBe('You Were Made to Rule, and the Door Is Open');
+    expect(days[0].dateLine).toBe('Day 1 | Tuesday, 1 December 2026');
+    expect(days[0].body).toMatch(/^In a village, there lived a family of farmers\./);
+    expect(days[0].body).toMatch(/\*\*Source:\*\* Genesis 1:26-28\./);
+    for (const d of days) {
+      expect(d.questions).toHaveLength(5);
+      expect(d.answers).toHaveLength(5);
+      // Nothing of the answers or the questions is in the teaching the reader sees.
+      expect(d.body).not.toMatch(/\*Answers:|\*Why:|\*\*Five questions\*\*/);
+      for (const a of d.answers) {
+        expect(['A', 'B', 'C']).toContain(a.correct);
+        expect(a.why.length).toBeGreaterThan(5);
+      }
+    }
+    expect(days[0].answers.map((a) => a.correct)).toEqual(['B', 'A', 'B', 'A', 'A']);
+    expect(days[0].answers[0].why).toBe('The power is given, and it must be learned and used.');
+    expect(days[0].questions[1]).toEqual({ text: 'What does "dominion" mean?', options: { A: 'Everything around you is brought under control, and you come out victorious in God\'s plan', B: 'You run away from problems', C: 'You wait for problems to go' } });
+  });
+
+  it('loads into the app once, and refreshes a day\'s text only while it is not posted', async () => {
+    expect(await loadShippedBooks()).toBe(31);
+    expect(await loadShippedBooks()).toBe(0);
+    const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
+    await prisma.dailyReading.update({ where: { id: day1.id }, data: { hookTitle: 'Changed', postedAt: new Date() } });
+    await loadShippedBooks();
+    expect((await prisma.dailyReading.findUniqueOrThrow({ where: { id: day1.id } })).hookTitle).toBe('Changed');
+  });
+
+  it('rates a score of five', () => {
+    expect([5, 4, 3, 2, 1, 0].map(scoreLabel)).toEqual(['EXCELLENT', 'VERY_GOOD', 'GOOD', 'KEEP_GOING', 'KEEP_GOING', 'POOR']);
+  });
+});
+
+describe('posting the card in Headquarters', () => {
+  it('waits until 7:20 Cameroon time, then posts by itself when nobody taught', async () => {
+    await member('Central Poster', { admin: true });
+    await loadShippedBooks();
+    expect(await postDueReadings(at('2026-12-01T06:19:00Z'))).toBe(0); // 7:19 in Cameroon
+    expect(await postDueReadings(at('2026-12-01T06:20:00Z'))).toBe(1); // 7:20
+    const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
+    expect(day1.postedVia).toBe('AUTO');
+    const card = await prisma.message.findUniqueOrThrow({ where: { id: day1.messageId! } });
+    expect(card).toMatchObject({ kind: 'DAILY_READING', conversationId });
+    expect(await postDueReadings(at('2026-12-01T06:30:00Z'))).toBe(0); // never twice
+  });
+
+  it('waits for the teacher while there is a teaching, and posts 20 minutes after the last voice note if they forget', async () => {
+    await member('Central Poster', { admin: true });
+    const teacher = await member('Morning Teacher');
+    await loadShippedBooks();
+    await voiceNote(teacher.person.id, at('2026-12-01T06:05:00Z')); // 7:05
+    await voiceNote(teacher.person.id, at('2026-12-01T06:15:00Z')); // 7:15
+    expect(await postDueReadings(at('2026-12-01T06:20:00Z'))).toBe(0);
+    expect(await postDueReadings(at('2026-12-01T06:34:00Z'))).toBe(0);
+    expect(await postDueReadings(at('2026-12-01T06:35:00Z'))).toBe(1); // 20 minutes after 7:15
+    expect((await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } })).postedVia).toBe('SAFETY');
+  });
+
+  it('posts at once when the person who taught taps the button, and only they or an administrator may', async () => {
+    await member('Central Poster', { admin: true });
+    const teacher = await member('Morning Teacher');
+    const other = await member('Just A Member');
+    await loadShippedBooks();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(at('2026-12-01T06:40:00Z'));
+    try {
+      await voiceNote(teacher.person.id, at('2026-12-01T06:10:00Z'));
+      expect((await other.get('/api/member/daily-readings/today')).body.canPost).toBe(false);
+      expect((await other.post('/api/member/daily-readings/today/post')).status).toBe(403);
+      expect((await teacher.get('/api/member/daily-readings/today')).body).toMatchObject({ canPost: true, reading: { dayNumber: 1, posted: false } });
+      expect((await teacher.post('/api/member/daily-readings/today/post')).status).toBe(200);
+      expect((await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } })).postedVia).toBe('TEACHER');
+      expect((await teacher.post('/api/member/daily-readings/today/post')).status).toBe(409);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('posts a past day that was never posted', async () => {
+    await member('Central Poster', { admin: true });
+    await loadShippedBooks();
+    expect(await postDueReadings(at('2026-12-03T05:00:00Z'))).toBe(2); // days 1 and 2 at once; day 3 waits for 7:20
+    expect(cameroonDay(at('2026-12-02T23:30:00Z')).toISOString()).toBe('2026-12-03T00:00:00.000Z'); // 00:30 in Cameroon is already the 3rd
+  });
+});
+
+describe('reading and answering', () => {
+  it('keeps the answers back until the member answers, then shows them with the reasons, the rating and double tokens', async () => {
+    await member('Central Poster', { admin: true });
+    const reader = await member('Faithful Reader');
+    await loadShippedBooks();
+    await prisma.settings.updateMany({ data: { tokensStartAt: at('2026-11-01T00:00:00Z') } });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(at('2026-12-01T06:20:00Z'));
+    try {
+      await postDueReadings();
+      const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
+      const page = await reader.get(`/api/member/daily-readings/${day1.id}`);
+      expect(page.status).toBe(200);
+      expect(page.body).toMatchObject({ dayNumber: 1, hookTitle: 'You Were Made to Rule, and the Door Is Open', canAnswer: true, doubleNow: true, result: null });
+      expect(JSON.stringify(page.body)).not.toMatch(/"correct"|"why"|The power is given, and it must be learned/);
+      expect(await prisma.dailyReadingRead.count({ where: { readingId: day1.id, personId: reader.person.id } })).toBe(1);
+
+      vi.setSystemTime(at('2026-12-02T10:00:00Z')); // within 72 hours
+      const answered = await reader.post(`/api/member/daily-readings/${day1.id}/answers`, { choices: ['B', 'A', 'B', 'A', 'C'] });
+      expect(answered.status).toBe(200);
+      expect(answered.body.result).toMatchObject({ correct: 4, total: 5, label: 'VERY_GOOD', tokens: 8, doubled: true });
+      expect(answered.body.result.review[4]).toEqual({ chosen: 'C', correct: 'A', why: 'Image means a copy that shows what God is like.' });
+      expect(answered.body.canAnswer).toBe(false);
+      // One try only.
+      expect((await reader.post(`/api/member/daily-readings/${day1.id}/answers`, { choices: ['B', 'A', 'B', 'A', 'A'] })).status).toBe(409);
+      const entries = await prisma.tokenEntry.findMany({ where: { reason: 'DAILY_READING', personId: reader.person.id } });
+      expect(entries.map((e) => e.amount.toNumber())).toEqual([8]);
+      expect(await prisma.tokenEntry.count({ where: { reason: 'FOUNDATION_SHARE', sourceEntryId: entries[0].id } })).toBe(1);
+
+      // The card shows who answered, with the rating and the tokens.
+      await prisma.communityMembership.create({ data: { personId: reader.person.id, communityId: hqId, status: 'ACTIVE' } as any });
+      const chat = await reader.get(`/api/communities/${hqId}/conversation/messages`);
+      const card = chat.body.items.find((m: any) => m.kind === 'DAILY_READING');
+      expect(card.dailyCard).toMatchObject({ dayNumber: 1, readCount: 1, answeredCount: 1, mine: { answered: true, correct: 4, tokens: 8 } });
+      expect(card.dailyCard.answerers).toEqual([expect.objectContaining({ name: 'Faithful Reader', correct: 4, label: 'VERY_GOOD', tokens: 8 })]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives 1 token per correct answer after 72 hours, and closes after 7 days', async () => {
+    await member('Central Poster', { admin: true });
+    const late = await member('Late Reader');
+    const later = await member('Too Late Reader');
+    await loadShippedBooks();
+    await prisma.settings.updateMany({ data: { tokensStartAt: at('2026-11-01T00:00:00Z') } });
+    await postDueReadings(at('2026-12-01T06:20:00Z'));
+    const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
+    const r = await answerReading(late.person.id, day1.id, ['B', 'A', 'B', 'A', 'A'], 'en', at('2026-12-04T07:00:00Z'));
+    expect(r.result).toMatchObject({ correct: 5, label: 'EXCELLENT', tokens: 5, doubled: false });
+    await expect(answerReading(later.person.id, day1.id, ['B', 'A', 'B', 'A', 'A'], 'en', at('2026-12-08T06:21:00Z'))).rejects.toMatchObject({ code: 'CLOSED' });
+  });
+
+  it('records the score but no tokens before the King\'s Token count has started', async () => {
+    await member('Central Poster', { admin: true });
+    const reader = await member('Early Reader');
+    await loadShippedBooks();
+    await postDueReadings(at('2026-12-01T06:20:00Z'));
+    const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
+    const r = await answerReading(reader.person.id, day1.id, ['B', 'A', 'A', 'A', 'A'], 'en', at('2026-12-01T08:00:00Z'));
+    expect(r.result).toMatchObject({ correct: 4, tokens: 0 });
+    expect(await prisma.tokenEntry.count({ where: { reason: 'DAILY_READING', personId: reader.person.id } })).toBe(0);
+  });
+
+  it('does not open a day that is not posted yet', async () => {
+    const reader = await member('Eager Reader');
+    await loadShippedBooks();
+    const day2 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: at('2026-12-02T00:00:00Z') } });
+    expect((await reader.get(`/api/member/daily-readings/${day2.id}`)).status).toBe(404);
+    expect((await reader.post(`/api/member/daily-readings/${day2.id}/answers`, { choices: ['A', 'A', 'A', 'A', 'A'] })).status).toBe(404);
+  });
+});

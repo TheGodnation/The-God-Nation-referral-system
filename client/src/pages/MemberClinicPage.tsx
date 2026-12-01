@@ -71,6 +71,9 @@ export function MemberClinicPage() {
         </div>
         <p className="font-medium text-slate-800">{t('clinicPage.subtitle')}</p>
         <p className="text-slate-700">{t('clinicPage.about')}</p>
+        <Link to="/member/daily" className="btn-primary flex w-full justify-center" data-testid="clinic-daily-link">
+          📖 {t('daily.list_title')}
+        </Link>
 
         <section className="card space-y-2">
           <h2 className="font-semibold text-brand-900">{t('clinicPage.how_title')}</h2>
