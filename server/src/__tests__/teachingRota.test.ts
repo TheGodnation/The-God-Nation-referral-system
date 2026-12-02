@@ -505,14 +505,39 @@ describe('the rating card in the group', () => {
     await send(stranger.id, g.id, '2026-11-23T06:05:00Z'); // someone else's voice note
     await send(people.alpha.id, g.id, '2026-11-23T06:06:00Z', false); // a text, not a voice note
     await send(people.alpha.id, other.id, '2026-11-23T06:07:00Z'); // in another group
-    await send(people.alpha.id, g.id, '2026-11-23T05:00:00Z'); // more than half an hour before the slot
+    await send(people.alpha.id, g.id, '2026-11-23T03:30:00Z'); // more than two hours before the slot
     expect(await postDueRatingCards(at('2026-11-23T07:00:00Z'))).toBe(0);
     const removed = await send(people.alpha.id, g.id, '2026-11-23T06:10:00Z');
     await prisma.message.update({ where: { id: removed.id }, data: { deletedAt: new Date() } }); // a deleted one does not count
     expect(await postDueRatingCards(at('2026-11-23T07:00:00Z'))).toBe(0);
-    await send(people.alpha.id, g.id, '2026-11-23T05:45:00Z'); // a quarter of an hour early counts
+    await send(people.alpha.id, g.id, '2026-11-23T05:45:00Z'); // a quarter of an hour early counts (up to two hours early does)
     expect(await postDueRatingCards(at('2026-11-23T06:09:00Z'))).toBe(0); // the slot itself started at 06:00Z, last voice 05:45: due 06:10
     expect(await postDueRatingCards(at('2026-11-23T06:11:00Z'))).toBe(1);
+  });
+
+  it('follows a teacher who starts early (up to two hours before the slot): the button shows and the card comes', async () => {
+    const { people } = await setUp();
+    const g = await group();
+    // Alpha's slot starts at 06:00Z; nothing is offered an hour early before they have sent anything.
+    expect((await finishState(people.alpha.id, g.id, 'en', at('2026-11-23T05:00:00Z'))).available).toBe(false);
+    await send(people.alpha.id, g.id, '2026-11-23T04:40:00Z'); // 1 hour 20 early
+    await send(people.alpha.id, g.id, '2026-11-23T05:05:00Z'); // the last voice note, 55 minutes before the slot
+    expect((await finishState(people.alpha.id, g.id, 'en', at('2026-11-23T05:10:00Z'))).available).toBe(true);
+    // Not tapped: the card comes 25 minutes after the last voice note, before the slot time itself.
+    expect(await postDueRatingCards(at('2026-11-23T05:29:00Z'))).toBe(0);
+    expect(await postDueRatingCards(at('2026-11-23T05:31:00Z'))).toBe(1);
+    const cards = await cardsIn(g.id);
+    expect(cards).toHaveLength(1);
+    expect((await finishState(people.alpha.id, g.id, 'en', at('2026-11-23T05:32:00Z'))).available).toBe(false);
+  });
+
+  it('lets an early teacher tap "I have finished" before the slot time', async () => {
+    const { people } = await setUp();
+    const g = await group();
+    await expect(finishTeaching(people.alpha.id, at('2026-11-23T05:00:00Z'))).rejects.toMatchObject({ code: 'NOT_YET' });
+    await send(people.alpha.id, g.id, '2026-11-23T04:50:00Z');
+    expect(await finishTeaching(people.alpha.id, at('2026-11-23T05:20:00Z'))).toEqual({ posted: true });
+    expect(await cardsIn(g.id)).toHaveLength(1);
   });
 
   it('suggests the group called Leadership Development when the plan is loaded', async () => {

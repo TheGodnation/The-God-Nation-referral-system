@@ -98,11 +98,11 @@ describe('A teacher on the weekly rota sends their voice notes', () => {
     expect(await bells(listener.id)).toHaveLength(1);
   });
 
-  it('counts audios from half an hour before the slot until six hours after it, and not outside that', async () => {
+  it('counts audios from two hours before the slot (a teacher who starts early) until six hours after it, and not outside that', async () => {
     const { alpha, g, listener } = await setUp();
     const ok = (iso: string) => announceTeachingAudio(input(alpha, g, [listener.id], at(iso)));
-    expect(await ok('2026-11-23T05:29:00Z')).toBe(false); // 31 minutes before
-    expect(await ok('2026-11-23T05:30:00Z')).toBe(true); // 30 minutes before
+    expect(await ok('2026-11-23T03:59:00Z')).toBe(false); // 2 hours 1 minute before
+    expect(await ok('2026-11-23T04:00:00Z')).toBe(true); // 2 hours before
     expect(await ok('2026-11-23T11:59:00Z')).toBe(true); // just under 6 hours after
     expect(await ok('2026-11-23T12:00:00Z')).toBe(false); // 6 hours after
     // The next week's slot is announced again (a new teaching).
