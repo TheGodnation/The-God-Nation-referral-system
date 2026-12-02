@@ -173,7 +173,7 @@
     "in_progress": "In progress",
     "your_history": "Your Attempts",
     "attempt_number": "Attempt {{number}}",
-    "back_to_learn": "← Back to Exam World",
+    "back_to_learn": "← Back to Learn",
     "first_try_counts": "Only your first try counts. Any later try is for practice.",
     "thank_you": "Thank you! Your answers were submitted.",
     "practice_note": "This was a practice try. Your first try is your score.",
@@ -1598,7 +1598,8 @@
     "loading": "Loading…",
     "show_password": "Show password",
     "hide_password": "Hide password",
-    "opening_app": "Opening your community…"
+    "opening_app": "Opening your community…",
+    "more_info": "More information"
   },
   "bilingual": {
     "open": "Voice message in two languages",
@@ -1848,7 +1849,9 @@
     "test_failed": "Could not send. Try again.",
     "gift_order_new": "{{name}} wrote about their support: please answer.",
     "gift_order_message": "{{name}} wrote about their support.",
-    "gift_order_open": "Open the chat"
+    "gift_order_open": "Open the chat",
+    "training_grace_requested": "{{name}} asks to continue studying and pay later.",
+    "training_grace_requested_book": "{{name}} asks to continue to Book {{number}} and pay later."
   },
   "memberHome": {
     "title": "Home",
@@ -2234,7 +2237,7 @@
     "post_removed": "The post has been removed."
   },
   "learn": {
-    "title": "Exam World",
+    "title": "Learn",
     "loading": "Loading…",
     "load_failed": "Could not load. Please try again.",
     "failed": "Something went wrong. Please try again.",
@@ -2270,7 +2273,7 @@
     "exam_retake_requested": "Retake requested",
     "exam_retake_granted": "Retake granted",
     "training_begin": "Begin my training",
-    "training_payment_rule": "Book 1 opens straight away. Each book costs {{price}} FCFA, paid before the next book opens. You can also ask to study now and pay later.",
+    "training_payment_rule": "Book 1 opens straight away. You read first, then you pay: each book costs {{price}} FCFA, paid when you finish it, before the next book opens. Not ready to pay? You can ask to study now and pay later.",
     "training_stopped": "Your training is paused. Please contact the central admin.",
     "owed_one": "To pay: {{amount}} FCFA ({{count}} book)",
     "owed_other": "To pay: {{amount}} FCFA ({{count}} books)",
@@ -2281,9 +2284,25 @@
     "locked_payment": "Opens when Book {{number}} is paid",
     "credited_whatsapp": "Completed on WhatsApp",
     "clinic_today": "Today's teaching",
-    "clinic_more": "Details",
-    "clinic_less": "Hide",
-    "offering_after": "After giving, write to a representative"
+    "clinic_more": "Exams",
+    "clinic_less": "Hide exams",
+    "offering_after": "After giving, write to a representative",
+    "academy_intro": "A {{count}}-book course that trains you, step by step, to lead in the Kingdom of God.",
+    "academy_info": "You study at your own pace, one book after another, on your phone. Your progress and your exam scores are kept in your account.",
+    "how_it_works": "How it works",
+    "step_1": "Book 1 is open to everyone. Start reading now, and pay for it after you finish.",
+    "step_2": "When you finish a book, write its exam here in the app. You need 70% to pass.",
+    "step_2_info": "Open the book in the Academy and tap its exam when you have finished reading. You have one try; if you score below 70%, read the book again and ask for a retake (you get different questions).",
+    "step_3": "Pass the exam, and the next book opens.",
+    "step_4_price": "You read first, then you pay: each book is {{price}} FCFA.",
+    "pay_now": "Pay now",
+    "step_4_now": " when you finish a book, and the next one opens. Or",
+    "pay_later": "Study now, pay later",
+    "step_4_later": ": ask the leadership for permission, and once approved you keep studying and pay later (up to 5 books).",
+    "step_4_info": "After each exam you pass, the app asks you to choose: \"Pay now\" (Mobile Money) to open the next book, or \"Study now, pay later\", which sends your request to the leadership. You can read up to 5 books before paying.",
+    "clinic_info": "The Dominion Clinic is our book of the month, read one day at a time. Each morning the day's teaching is posted in the HQ chat.",
+    "clinic_intro": "One short teaching every day of the month, with 5 questions. Answer them and earn King's Tokens.",
+    "clinic_book": "This month's book"
   },
   "reader": {
     "language": "Language of the book",
@@ -2874,16 +2893,17 @@
     "failed": "Something went wrong. Please try again.",
     "grace_active_one": "Grace granted: you may owe up to {{count}} book before paying.",
     "grace_active_other": "Grace granted: you may owe up to {{count}} books before paying.",
-    "grace_requested_one": "Your request to study {{count}} book before paying was sent to the central admin.",
-    "grace_requested_other": "Your request to study {{count}} books before paying was sent to the central admin.",
-    "grace_explain": "Study now, pay later: ask the central admin to let you read several books before paying them all at once (up to {{max}} books).",
+    "grace_requested_one": "Your request to study {{count}} book before paying was sent to the leadership.",
+    "grace_requested_other": "Your request to study {{count}} books before paying was sent to the leadership.",
+    "grace_explain": "Study now, pay later: ask the leadership for permission to read several books before paying for them all at once (up to {{max}} books).",
     "grace_how_many": "How many books would you like to read before paying?",
     "grace_books_one": "{{count}} book",
     "grace_books_other": "{{count}} books",
     "grace_send": "Send my request",
     "grace_ask": "Study now, pay later",
     "grace_change": "Ask for a different number of books",
-    "grace_declined": "Your last request to study now and pay later was not granted."
+    "grace_declined": "Your last request to study now and pay later was not granted.",
+    "grace_info": "Ask the leadership for permission to keep studying before you pay. Once approved, you read the next books and pay for them later."
   },
   "school": {
     "name": "The God Nation Leadership Academy",
@@ -3560,7 +3580,7 @@
     "choose_another": "Choose another representative"
   },
   "payMany": {
-    "open": "Pay for several books",
+    "open": "Pay now",
     "title": "Pay for several books",
     "how_many": "How many books do you want to pay for?",
     "books_one": "{{count}} book",
@@ -3570,7 +3590,8 @@
     "all_remaining": "All {{count}} remaining",
     "total": "{{count}} books · {{amount}}",
     "ahead_note": "The books are paid in order, starting with the first one not yet paid. You can pay ahead for books that are not open yet.",
-    "hint": "You can pay for 2, 3 or more books at the same time — even ahead of time."
+    "hint": "You can pay for 2, 3 or more books at the same time — even ahead of time.",
+    "open_several": "Pay for several books"
   },
   "payPrompt": {
     "next_waits": "Your next book is waiting for payment.",
@@ -6692,5 +6713,22 @@
     "record_done": "Recorded. Thank you!",
     "admin_gifts": "Also confirms support (the support page)",
     "admin_gifts_waiting": "{{count}} waiting"
+  },
+  "next": {
+    "book_one": "Book {{number}}",
+    "book_other": "Books {{list}}",
+    "and": "and",
+    "well_done": "Well done! You passed Book {{number}}.",
+    "title": "Book {{number}} is waiting for you",
+    "rule": "At the Academy, you read first, then you pay. To open Book {{number}}, choose one of these:",
+    "read_first": "Book 1 is open: read it first, then pay for it when you finish. You can also pay now, ahead of time.",
+    "pay_button": "Pay now and continue to Book {{number}}",
+    "pay_note": "Pay for what you have already read ({{books}}, {{amount}} FCFA), and Book {{number}} opens.",
+    "later_button": "Continue studying, pay later",
+    "later_note": "Send a request to the leadership. Once they approve, Book {{number}} opens, and you pay for it later together with {{books}}.",
+    "later_note_plain": "Send a request to the leadership. Once they approve, Book {{number}} opens, and you pay for it later.",
+    "later_info": "Not ready to pay yet? The leadership can let you keep studying. You can read up to {{max}} books before paying; then you pay for all of them to continue.",
+    "later_requested": "Your request was sent to the leadership. You will be told as soon as Book {{number}} opens.",
+    "later_limit": "You have read {{max}} books without paying, which is the most allowed. Please pay to continue."
   }
 }

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
 import { GraceBox, PayManyPanel } from './TrainingPayments';
+import { AskToContinue, PayNowNote, waitingBook } from './NextBookChoice';
 import { useStoreApp } from '../../lib/storeApp';
 
 // Shared by the Leadership Academy page, each book's page and the Learn page.
@@ -214,13 +215,26 @@ function TrainingStatusCardWithPrices({ summary, onChanged }: { summary: SchoolS
       </div>
     );
   }
+  // You read first, then you pay. When the next book waits, the two choices come first: pay for what has been read, or
+  // continue studying and pay later (a request to the leadership). "Study now, pay later" for several books shows only once
+  // Book 1 is passed — before that there is nothing to ask for.
+  const next = waitingBook(summary);
+  const passedOne = summary.books.some((b) => b.exam?.passed || b.credited);
+  const arrivedToPay = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('pay') === '1';
   return (
-    <div className="card space-y-2 text-sm">
+    <div className="card space-y-3 text-sm" data-testid="school-payments">
       {(summary.owed?.books ?? 0) > 0 ? (
         <p className="font-medium text-slate-800">{t('learn.owed', { count: summary.owed!.books, amount: summary.owed!.amount.toLocaleString('fr-FR') })}</p>
       ) : (
         <p className="font-medium text-green-700">{t('learn.all_paid')}</p>
       )}
+      {next && (
+        <div className="space-y-1" data-testid="next-waits">
+          <p className="text-base font-semibold text-brand-900">{t('next.title', { number: next.trainingOrder })}</p>
+          <p className="text-slate-700">{t('next.rule', { number: next.trainingOrder })}</p>
+        </div>
+      )}
+      {!next && !passedOne && <p className="text-slate-600">{t('next.read_first')}</p>}
       {(summary.payableCount ?? 0) > 0 && (
         <PayManyPanel
           price={summary.price ?? 1200}
@@ -228,9 +242,18 @@ function TrainingStatusCardWithPrices({ summary, onChanged }: { summary: SchoolS
           payable={summary.payableCount ?? 0}
           instructions={tr(summary.paymentInstructionsEn ?? '', summary.paymentInstructionsFr) || null}
           onDone={onChanged}
+          label={next ? t('next.pay_button', { number: next.trainingOrder }) : undefined}
+          note={next ? <PayNowNote summary={summary} next={next} /> : undefined}
+          startOpen={arrivedToPay}
         />
       )}
-      <GraceBox graceBooks={summary.graceBooks ?? 0} maxGraceBooks={summary.maxGraceBooks ?? 5} request={summary.graceRequest ?? null} onDone={onChanged} />
+      {next ? (
+        <AskToContinue summary={summary} next={next} onDone={onChanged} />
+      ) : (
+        (passedOne || (summary.graceBooks ?? 0) > 0 || summary.graceRequest) && (
+          <GraceBox graceBooks={summary.graceBooks ?? 0} maxGraceBooks={summary.maxGraceBooks ?? 5} request={summary.graceRequest ?? null} onDone={onChanged} />
+        )
+      )}
     </div>
   );
 }

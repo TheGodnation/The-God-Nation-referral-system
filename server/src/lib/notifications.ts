@@ -44,6 +44,7 @@ interface CreateNotificationParams {
     | 'CERTIFICATE_REQUESTED'
     | 'CERTIFICATE_ISSUED'
     | 'TRAINING_GRACE_DECLINED'
+    | 'TRAINING_GRACE_REQUESTED'
     | 'REFERRAL_EARNING'
     | 'REFERRAL_PAYOUT_PAID'
     | 'REFERRAL_PAYOUT_REJECTED'
@@ -238,6 +239,20 @@ export async function notifyReadRequested(person: { id: string; name: string }) 
     { targetType: 'Person', targetId: person.id },
     { personName: person.name },
     { title: 'Request to read', body: `${person.name} asked to start reading. Approve it in the Library tab.`, url: '/member/me' },
+  );
+}
+
+/** A student asked to continue studying and pay later ("study now, pay later"): tell the central admin to answer it. */
+export async function notifyTrainingGraceRequested(request: { id: string; books: number }, person: { id: string; name: string }, nextBook: number | null) {
+  await notifyCentralAdmins(
+    'TRAINING_GRACE_REQUESTED',
+    { targetType: 'TrainingGraceRequest', targetId: request.id },
+    { personName: person.name, books: request.books, nextBook },
+    {
+      title: 'Study now, pay later',
+      body: `${person.name} asks to continue studying${nextBook ? ` (Book ${nextBook})` : ''} and pay later. Answer it in the Library tab.`,
+      url: '/admin',
+    },
   );
 }
 
@@ -971,7 +986,7 @@ export async function notifyWeeklyReport(personId: string, kind: 'REPORT_REMINDE
 
 /** A notification to the central admin: to their member profile, or to their admin account when it has none. */
 async function notifyCentralAdmins(
-  type: 'ESCALATION_RECEIVED' | 'ESCALATION_ANSWERED' | 'ESCALATION_BYPASSED' | 'READ_REQUESTED' | 'REMOVAL_REQUESTED' | 'CERTIFICATE_REQUESTED',
+  type: 'ESCALATION_RECEIVED' | 'ESCALATION_ANSWERED' | 'ESCALATION_BYPASSED' | 'READ_REQUESTED' | 'REMOVAL_REQUESTED' | 'CERTIFICATE_REQUESTED' | 'TRAINING_GRACE_REQUESTED',
   target: { targetType: string; targetId: string },
   metadata: Record<string, unknown>,
   push: PushPayload,

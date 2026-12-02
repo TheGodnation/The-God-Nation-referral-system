@@ -198,7 +198,7 @@ describe('Leadership Academy page', () => {
       },
     });
     renderAt('/member/school');
-    expect(await screen.findByText(/Each book costs 1\s100 FCFA, paid before the next book opens/)).toBeInTheDocument();
+    expect(await screen.findByText(/You read first, then you pay: each book costs 1\s100 FCFA, paid when you finish it, before the next book opens/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Begin my training' }));
     await waitFor(() => expect(calls.some((c) => c.url === '/api/member/training/request')).toBe(true));
     expect(await screen.findByText(/of 3 books passed/)).toBeInTheDocument();

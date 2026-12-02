@@ -293,6 +293,8 @@ describe('Paying for leadership books', () => {
     const { a, m, books } = await setup(4);
     expect((await post(m, '/api/member/training/grace', { books: 6 })).status).toBe(400);
     expect((await post(m, '/api/member/training/grace', { books: 2 })).status).toBe(201);
+    // The leadership is alerted at once.
+    await vi.waitFor(async () => expect(await prisma.notification.count({ where: { type: 'TRAINING_GRACE_REQUESTED', metadata: { path: ['books'], equals: 2 } } })).toBeGreaterThan(0));
     const pending = await a.agent.get('/api/admin/library/grace');
     expect(pending.body.items).toEqual([expect.objectContaining({ books: 2, currentGraceBooks: 0 })]);
     await post(a, `/api/admin/library/grace/${pending.body.items[0].id}`, { decision: 'GRANT' });

@@ -75,13 +75,28 @@ function renderLearn() {
   );
 }
 
-describe('Exam World (Learn page)', () => {
-  it('shows the Leadership Academy first, and the Dominion Clinic as one short line with its details a tap away', async () => {
+describe('The Learn page', () => {
+  it('shows the Leadership Academy first (how it works in four steps), then the Dominion Clinic with its exams a tap away', async () => {
     mockFetch({ 'GET /api/member/auth/me': () => ({ body: ME }), 'GET /api/member/exam-world': () => ({ body: WORLD }) });
     renderLearn();
     const schoolCard = await screen.findByTestId('learn-school');
     const clinic = screen.getByTestId('learn-clinic');
     expect(schoolCard.compareDocumentPosition(clinic) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Learn' })).toBeInTheDocument();
+    expect(screen.queryByText(/Exam World/)).toBeNull();
+    const steps = within(screen.getByTestId('learn-steps')).getAllByRole('listitem');
+    expect(steps).toHaveLength(4);
+    expect(steps[0]).toHaveTextContent('Book 1 is open to everyone. Start reading now, and pay for it after you finish.');
+    expect(steps[1]).toHaveTextContent('You need 70% to pass.');
+    expect(steps[3]).toHaveTextContent('You read first, then you pay');
+    expect(steps[3]).toHaveTextContent('Pay now when you finish a book, and the next one opens. Or Study now, pay later: ask the leadership for permission');
+    // The ⓘ sign opens a short explanation.
+    fireEvent.click(within(steps[3]).getByTestId('info-tip'));
+    expect(within(steps[3]).getByRole('note')).toHaveTextContent('After each exam you pass, the app asks you to choose');
+    expect(within(schoolCard).getByTestId('learn-progress')).toHaveTextContent('1 of 3 books passed');
+    expect(within(schoolCard).getByRole('link', { name: 'Open the Academy' })).toHaveAttribute('href', '/member/school');
+    expect(clinic).toHaveTextContent('One short teaching every day of the month, with 5 questions.');
+    expect(within(clinic).getByRole('link', { name: "This month's book" })).toHaveAttribute('href', '/member/read/book-d1');
     expect(clinic).toHaveTextContent('Walking in faith');
     expect(within(clinic).getByRole('link', { name: "Today's teaching" })).toHaveAttribute('href', '/member/daily');
     expect(screen.queryByRole('article', { name: 'Walking in faith' })).toBeNull();
@@ -90,10 +105,6 @@ describe('Exam World (Learn page)', () => {
     expect(within(devotional).getByRole('link', { name: 'Read' })).toHaveAttribute('href', '/member/read/book-d1');
     expect(within(devotional).getByText('80%')).toBeInTheDocument();
     expect(within(devotional).getByRole('link', { name: 'Take exam' })).toHaveAttribute('href', '/member/assessments/w2');
-
-    const school = screen.getByRole('link', { name: /The God Nation Leadership Academy/ });
-    expect(school).toHaveAttribute('href', '/member/school');
-    expect(within(school).getByText('1 of 3 books passed')).toBeInTheDocument();
   });
 
   it('shows the free-will offering numbers in the details, with the way to write to a representative after giving', async () => {
@@ -110,8 +121,10 @@ describe('Exam World (Learn page)', () => {
       'GET /api/member/exam-world': () => ({ body: { ...WORLD, training: { enrollment: 'NONE', books: [], price: 1100 } } }),
     });
     renderLearn();
-    expect(await screen.findByText('Study at The God Nation Leadership Academy and grow as a leader. Book 1 opens as soon as you begin.')).toBeInTheDocument();
-    expect(screen.getByText('Open the Academy')).toBeInTheDocument();
+    expect(await screen.findByText('Book 1 is open to everyone. Start reading now, and pay for it after you finish.')).toBeInTheDocument();
+    expect(screen.getByTestId('learn-steps')).toHaveTextContent(/each book is 1.100 FCFA\./);
+    expect(screen.queryByTestId('learn-progress')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open the Academy' })).toHaveAttribute('href', '/member/school');
   });
 });
 
@@ -163,3 +176,52 @@ describe('Exam page: thank you, score and right answers', () => {
     expect(screen.getByText(/✗ Moses/)).toBeInTheDocument();
   });
 });
+
+describe('Exam page: passing a leadership book', () => {
+  it('says "Well done!" and offers to pay now and continue, or continue studying and pay later', async () => {
+    mockFetch({
+      'GET /api/member/auth/me': () => ({ body: ME }),
+      'GET /api/member/assessments/e1/my-attempts': () => ({ body: { items: [] } }),
+      'GET /api/member/assessments/e1': () => ({ body: { id: 'e1', titleEn: 'Book 1 exam', titleFr: null, passMark: 70, maxAttempts: null, firstTryCounts: true, open: true } }),
+      'POST /api/member/assessments/e1/attempts': () => ({ status: 201, body: { id: 'att9' } }),
+      'GET /api/member/attempts/att9/questions': () => ({
+        body: { status: 'IN_PROGRESS', questions: [{ id: 'q1', textEn: 'Who leads?', textFr: null, points: 1, options: [{ id: 'o1', textEn: 'A servant', textFr: null }, { id: 'o2', textEn: 'A boss', textFr: null }], selectedOptionId: null }] },
+      }),
+      'POST /api/member/attempts/att9/answers': () => ({ body: {} }),
+      'POST /api/member/attempts/att9/submit': () => ({
+        body: { id: 'att9', attemptNumber: 1, status: 'SUBMITTED', score: 1, maxScore: 1, percentage: 100, passed: true, submittedAt: 'x', payPrompt: { bookNumber: 1, payableCount: 2, nextWaitsForPayment: true } },
+      }),
+      'GET /api/member/school': () => ({
+        body: {
+          enrollment: 'ACTIVE',
+          price: 1200,
+          owed: { books: 1, amount: 1200 },
+          maxGraceBooks: 5,
+          graceRequest: null,
+          books: [
+            { id: 'b1', trainingOrder: 1, titleEn: 'Vision', titleFr: null, unlocked: true, canRead: true, payment: null, lockedBecause: null, exam: { id: 'e1', passMark: 70, bestPercentage: 100, passed: true } },
+            { id: 'b2', trainingOrder: 2, titleEn: 'Character', titleFr: null, unlocked: false, canRead: false, payment: null, lockedBecause: 'PAYMENT', exam: null },
+          ],
+        },
+      }),
+    });
+    render(
+      <MemoryRouter initialEntries={['/member/assessments/e1']}>
+        <MemberAuthProvider>
+          <Routes>
+            <Route path="/member/assessments/:id" element={<MemberAssessmentPage />} />
+          </Routes>
+        </MemberAuthProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /start/i }));
+    fireEvent.click(await screen.findByLabelText('A servant'));
+    fireEvent.click(screen.getByRole('button', { name: /submit/i }));
+    expect(await screen.findByTestId('well-done')).toHaveTextContent('Well done! You passed Book 1.');
+    const choice = screen.getByTestId('next-book-choice');
+    expect(within(choice).getByRole('link', { name: 'Pay now and continue to Book 2' })).toHaveAttribute('href', '/member/school?pay=1');
+    expect(within(choice).getByRole('button', { name: 'Continue studying, pay later' })).toBeInTheDocument();
+    expect(choice).toHaveTextContent('you pay for it later together with Book 1');
+  });
+});
+

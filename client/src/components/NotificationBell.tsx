@@ -24,6 +24,7 @@ type NotificationType =
   | 'BOOK_PASSED_PAY'
   | 'PAYMENT_ORDER_MESSAGE'
   | 'TRAINING_GRACE_GRANTED'
+  | 'TRAINING_GRACE_REQUESTED'
   | 'READ_REQUESTED'
   | 'READ_APPROVED'
   | 'CERTIFICATE_REQUESTED'
@@ -339,6 +340,10 @@ export function NotificationBell() {
         return t('notifications.training_grace_granted', { count: Number(metadata.books ?? 0) });
       case 'TRAINING_GRACE_DECLINED':
         return t('notifications.training_grace_declined');
+      case 'TRAINING_GRACE_REQUESTED':
+        return metadata.nextBook
+          ? t('notifications.training_grace_requested_book', { name: metadata.personName ?? '', number: Number(metadata.nextBook) })
+          : t('notifications.training_grace_requested', { name: metadata.personName ?? '' });
       case 'REFERRAL_EARNING':
         return t('notifications.referral_earning', { amount: Number(metadata.amount ?? 0).toLocaleString('fr-FR') });
       case 'REFERRAL_PAYOUT_PAID':
