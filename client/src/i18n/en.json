@@ -3938,7 +3938,19 @@
     "send_to_people_one": "Send to {{count}} person",
     "send_to_people_other": "Send to {{count}} people",
     "auto_off": "Automatic sending is off: only the people you choose get the book. Tick to send it by itself (to leaders at once, to everyone else two days after it opens).",
-    "auto_on": "Automatic sending is on: leaders get the book at once and everyone else two days after it opens. Untick to choose yourself."
+    "auto_on": "Automatic sending is on: leaders get the book at once and everyone else two days after it opens. Untick to choose yourself.",
+    "message_title": "Message sent with the book",
+    "message_help": "Each member receives this message from you as a private message, in their language, with the link that opens the book.",
+    "message_none": "No message yet: the book goes with a short line. Write a message to send with it.",
+    "message_show": "See or edit the message",
+    "message_hide": "Hide the message",
+    "message_save": "Save the message",
+    "message_saved": "Message saved. It goes with the book from now on.",
+    "message_send_one": "Send the message to the {{count}} member who already has the book",
+    "message_send_other": "Send the message to the {{count}} members who already have the book",
+    "message_send_confirm": "Send this message now, as a private message, to the {{count}} member(s) who already have the book?",
+    "message_sent_one": "Message sent to {{count}} member.",
+    "message_sent_other": "Message sent to {{count}} members."
   },
   "clinicPage": {
     "tokens_earned": "{{count}} tokens earned",

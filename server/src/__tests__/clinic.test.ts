@@ -208,6 +208,50 @@ describe('the central admin sends it to everyone, and the fallback sends it afte
   });
 });
 
+describe('the central admin\'s message goes with the book', () => {
+  it('goes with the book in each member\'s language (the one ready for December 2026), with the link; a leader keeps the short line', async () => {
+    const w = await world();
+    const en = await w.member('English Reader');
+    const fr = await w.member('Lecteur Français', 'fr');
+    const { agent, csrf } = await login('clinic-admin@test.local', 'AdminPass123!');
+    const status = (await agent.get('/api/admin/cells/clinic')).body;
+    expect(status.message).toMatchObject({ saved: false });
+    expect(status.message.en).toContain('DOMINION CLINIC');
+    expect(status.message.fr).toContain('CLINIQUE DE LA DOMINATION');
+    await agent.post('/api/admin/cells/clinic/send-all').set('X-CSRF-Token', csrf).send({});
+    const bodyOf = async (personId: string) => (await prisma.privateConversation.findFirstOrThrow({ where: { memberPersonId: personId, initiatorUserId: w.admin.id }, include: { messages: true } })).messages[0].body;
+    const enBody = await bodyOf(en.id);
+    expect(enBody).toContain('What if every morning began with a word from God');
+    expect(enBody).toContain(`Open the book:* `);
+    expect(enBody).toContain(`/member/read/${w.book.id}`);
+    expect(await bodyOf(fr.id)).toContain('Et si chaque matin commençait');
+    expect((await prisma.bookDelivery.findFirstOrThrow({ where: { personId: en.id } })).announcedAt).not.toBeNull();
+    expect((await agent.get('/api/admin/cells/clinic')).body.messageWaiting).toBe(0);
+  });
+
+  it('the central admin edits it, and sends it once to those who had the book without it', async () => {
+    const w = await world();
+    const early = await w.member('Early Reader');
+    const fresh = await w.member('Fresh Reader');
+    // The book reached this member before the message existed (or from their leader).
+    await prisma.bookDelivery.create({ data: { personId: early.id, bookId: w.book.id, via: 'LEADER' } });
+    const { agent, csrf } = await login('clinic-admin@test.local', 'AdminPass123!');
+    const saved = await agent.put('/api/admin/cells/clinic/message').set('X-CSRF-Token', csrf).send({ en: '*Hello family*', fr: '*Bonjour la famille*' });
+    expect(saved.status).toBe(200);
+    expect(saved.body).toMatchObject({ message: { en: '*Hello family*', fr: '*Bonjour la famille*', saved: true }, messageWaiting: 1 });
+    await agent.post('/api/admin/cells/clinic/send-all').set('X-CSRF-Token', csrf).send({});
+    const freshChat = await prisma.privateConversation.findFirstOrThrow({ where: { memberPersonId: fresh.id, initiatorUserId: w.admin.id }, include: { messages: true } });
+    expect(freshChat.messages[0].body).toMatch(/^\*Hello family\*\n\n📖 \*Open the book:\* /);
+    const sent = await agent.post('/api/admin/cells/clinic/message/send').set('X-CSRF-Token', csrf).send({});
+    expect(sent.body).toEqual({ sent: 1 });
+    const earlyChat = await prisma.privateConversation.findFirstOrThrow({ where: { memberPersonId: early.id, initiatorUserId: w.admin.id }, include: { messages: true } });
+    expect(earlyChat.messages).toHaveLength(1);
+    expect(earlyChat.messages[0].body).toContain('*Hello family*');
+    // Never twice.
+    expect((await agent.post('/api/admin/cells/clinic/message/send').set('X-CSRF-Token', csrf).send({})).body).toEqual({ sent: 0 });
+  });
+});
+
 describe('a member can unsubscribe from the monthly book', () => {
   it('is not sent it by the admin, the fallback or a leader, and is not counted as waiting; subscribing again includes them', async () => {
     const w = await world(60); // opened 60 hours ago: the fallback is due

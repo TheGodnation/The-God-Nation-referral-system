@@ -61,6 +61,31 @@ describe('ClinicBookCard', () => {
     expect(await screen.findByText(/Sent to 30 members/)).toBeInTheDocument();
   });
 
+  it('shows the message that goes with the book, lets the central admin edit it, and send it once to those who already have the book', async () => {
+    let waiting = 12;
+    mockFetch({
+      '/api/admin/cells/clinic/message/send': () => {
+        waiting = 0;
+        return { sent: 12 };
+      },
+      '/api/admin/cells/clinic/message': () => ({ book: { id: 'b1', titleEn: 'December', titleFr: null }, members: 50, sent: 50, waiting: 0, message: { en: 'New EN', fr: 'Nouveau FR', saved: true }, messageWaiting: waiting }),
+      '/api/admin/cells/clinic': () => ({ book: { id: 'b1', titleEn: 'December', titleFr: null }, members: 50, sent: 50, waiting: 0, message: { en: 'Shalom EN', fr: 'Shalom FR', saved: false }, messageWaiting: waiting }),
+    });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<ClinicBookCard mode="central" statusUrl="/api/admin/cells/clinic" sendUrl="/api/admin/cells/clinic/send-all" />);
+    expect(await screen.findByText(/Each member receives this message from you as a private message, in their language/)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('clinic-message-toggle'));
+    expect(screen.getByTestId('clinic-message-en')).toHaveValue('Shalom EN');
+    expect(screen.getByTestId('clinic-message-fr')).toHaveValue('Shalom FR');
+    fireEvent.change(screen.getByTestId('clinic-message-en'), { target: { value: 'New EN' } });
+    fireEvent.click(screen.getByTestId('clinic-message-save'));
+    expect(await screen.findByText(/Message saved/)).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'PUT' && c.url.endsWith('/clinic/message'))!.body).toEqual({ en: 'New EN', fr: 'Shalom FR' });
+    fireEvent.click(screen.getByRole('button', { name: 'Send the message to the 12 members who already have the book' }));
+    expect(await screen.findByText('Message sent to 12 members.')).toBeInTheDocument();
+    expect(screen.queryByTestId('clinic-message-send')).not.toBeInTheDocument();
+  });
+
   it('lets the central admin pick members by name, send to them, and see that automatic sending is off', async () => {
     mockFetch({
       '/api/admin/cells/clinic/people': () => ({ items: [{ id: 'p1', name: 'Grace Ngwa', hasBook: false }, { id: 'p2', name: 'Grace Tabi', hasBook: true }] }),

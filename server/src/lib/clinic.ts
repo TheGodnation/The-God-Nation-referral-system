@@ -4,6 +4,7 @@ import { isCentralAdminPerson } from './centralAdmin';
 import { getOrCreatePrivateConversation } from './privateMessaging';
 import { notifyPrivateMessageReceived } from './notifications';
 import { CLIENT_URL } from './env';
+import { readyMessageFor, type BookMessage } from './clinicBookMessage';
 
 // ---------------------------------------------------------------------------
 // Dominion Clinic delivery. The monthly book is SENT to each member: by their
@@ -74,10 +75,42 @@ export const sentMessage = (title: { en: string; fr: string }, language: 'en' | 
 
 export type Sender = { kind: 'LEADER'; personId: string } | { kind: 'ADMIN'; userId: string; via: 'ADMIN' | 'AUTO' };
 
+/**
+ * The central admin's message for this book (English and French): the one saved in the app for it, or else the one ready for its
+ * month. Null when there is none: the book then goes with the short line.
+ */
+export async function bookMessage(book: ClinicBook): Promise<(BookMessage & { saved: boolean }) | null> {
+  const s = await prisma.settings.findUnique({ where: { id: 'singleton' }, select: { clinicBookMessageEn: true, clinicBookMessageFr: true, clinicBookMessageBookId: true } });
+  if (s?.clinicBookMessageBookId === book.bookId && (s.clinicBookMessageEn?.trim() || s.clinicBookMessageFr?.trim())) {
+    const en = s.clinicBookMessageEn?.trim() || s.clinicBookMessageFr!.trim();
+    const fr = s.clinicBookMessageFr?.trim() || en;
+    return { en, fr, saved: true };
+  }
+  const ready = readyMessageFor(book.startDate);
+  return ready ? { ...ready, saved: false } : null;
+}
+
+/** The private message that carries the book: the central admin's message in the member's language, then the link to the book. */
+function announcement(message: BookMessage, language: 'en' | 'fr', bookId: string): string {
+  const open = language === 'fr' ? '*Ouvrir le livre :*' : '*Open the book:*';
+  return `${message[language]}\n\n📖 ${open} ${bookLink(bookId)}`;
+}
+
+/** The central admin saves the message that goes with this month's book (English and French). */
+export async function saveBookMessage(input: { en: string; fr: string }, now = new Date()): Promise<boolean> {
+  const book = await currentClinicBook(now);
+  if (!book) return false;
+  const data = { clinicBookMessageEn: input.en.trim() || null, clinicBookMessageFr: input.fr.trim() || null, clinicBookMessageBookId: book.bookId };
+  await prisma.settings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', ...data }, update: data });
+  return true;
+}
+
 /** Sends the book to these people (skipping those who already have it), each as a private message. */
 export async function deliverBook(book: ClinicBook, personIds: string[], sender: Sender): Promise<{ sent: number; alreadyHad: number }> {
   const have = await deliveredPersonIds(book.bookId);
   const people = await prisma.person.findMany({ where: { id: { in: personIds } }, select: { id: true, preferredLanguage: true } });
+  // From the central admin, the book goes with their message; a leader sends it with the short line in their own name.
+  const message = sender.kind === 'ADMIN' ? await bookMessage(book) : null;
   let sent = 0;
   let alreadyHad = 0;
   for (const p of people) {
@@ -87,13 +120,14 @@ export async function deliverBook(book: ClinicBook, personIds: string[], sender:
     }
     try {
       await prisma.bookDelivery.create({
-        data: { personId: p.id, bookId: book.bookId, via: sender.kind === 'LEADER' ? 'LEADER' : sender.via, sentByPersonId: sender.kind === 'LEADER' ? sender.personId : null },
+        data: { personId: p.id, bookId: book.bookId, via: sender.kind === 'LEADER' ? 'LEADER' : sender.via, sentByPersonId: sender.kind === 'LEADER' ? sender.personId : null, announcedAt: message ? new Date() : null },
       });
     } catch {
       alreadyHad += 1; // someone sent it at the same moment
       continue;
     }
-    const body = sentMessage({ en: book.titleEn, fr: book.titleFr ?? book.titleEn }, p.preferredLanguage === 'fr' ? 'fr' : 'en', book.bookId);
+    const language = p.preferredLanguage === 'fr' ? 'fr' : 'en';
+    const body = message ? announcement(message, language, book.bookId) : sentMessage({ en: book.titleEn, fr: book.titleFr ?? book.titleEn }, language, book.bookId);
     if (sender.kind === 'LEADER') {
       const conversation = await getOrCreatePrivateConversation(p.id, { type: 'PERSON', personId: sender.personId });
       await prisma.privateMessage.create({ data: { conversationId: conversation.id, senderPersonId: sender.personId, body } });
@@ -143,6 +177,10 @@ export interface AdminClinicStatus {
   members: number;
   sent: number;
   waiting: number;
+  /** The message that goes with the book (saved in the app, or ready for the month), if any. */
+  message?: (BookMessage & { saved: boolean }) | null;
+  /** Members who have the book but not yet the message (sent before it, or by their leader). */
+  messageWaiting?: number;
 }
 
 export async function adminClinicStatus(now = new Date()): Promise<AdminClinicStatus> {
@@ -151,7 +189,40 @@ export async function adminClinicStatus(now = new Date()): Promise<AdminClinicSt
   const members = await eligibleMembers(book);
   const have = await deliveredPersonIds(book.bookId);
   const sent = members.filter((m) => have.has(m.personId)).length;
-  return { book: { id: book.bookId, titleEn: book.titleEn, titleFr: book.titleFr }, members: members.length, sent, waiting: members.length - sent };
+  const message = await bookMessage(book);
+  const messageWaiting = message ? (await notYetAnnounced(book, members.map((m) => m.personId))).length : 0;
+  return { book: { id: book.bookId, titleEn: book.titleEn, titleFr: book.titleFr }, members: members.length, sent, waiting: members.length - sent, message, messageWaiting };
+}
+
+/** Of these members, those who have the book but have not received the central admin's message with it. */
+async function notYetAnnounced(book: ClinicBook, personIds: string[]): Promise<string[]> {
+  const rows = await prisma.bookDelivery.findMany({ where: { bookId: book.bookId, announcedAt: null, personId: { in: personIds } }, select: { personId: true } });
+  return rows.map((r) => r.personId);
+}
+
+/**
+ * The central admin sends the message to everyone who already has the book without it (it reached them before the message, or
+ * from their leader): one private message each, with the link to the book. Never twice.
+ */
+export async function adminSendsMessageToHolders(actorUserId: string, now = new Date()): Promise<{ sent: number } | null> {
+  const book = await currentClinicBook(now);
+  if (!book) return null;
+  const message = await bookMessage(book);
+  if (!message) return { sent: 0 };
+  const members = await eligibleMembers(book);
+  const ids = await notYetAnnounced(book, members.map((m) => m.personId));
+  const people = await prisma.person.findMany({ where: { id: { in: ids } }, select: { id: true, preferredLanguage: true } });
+  let sent = 0;
+  for (const p of people) {
+    // Claim it first, so two taps never send it twice.
+    const claim = await prisma.bookDelivery.updateMany({ where: { personId: p.id, bookId: book.bookId, announcedAt: null }, data: { announcedAt: new Date() } });
+    if (claim.count === 0) continue;
+    const conversation = await getOrCreatePrivateConversation(p.id, { type: 'USER', userId: actorUserId });
+    await prisma.privateMessage.create({ data: { conversationId: conversation.id, senderUserId: actorUserId, body: announcement(message, p.preferredLanguage === 'fr' ? 'fr' : 'en', book.bookId) } });
+    await notifyPrivateMessageReceived(conversation, { type: 'USER', userId: actorUserId }).catch(() => {});
+    sent += 1;
+  }
+  return { sent };
 }
 
 async function firstAdminUserId(): Promise<string | null> {

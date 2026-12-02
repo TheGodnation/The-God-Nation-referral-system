@@ -10,7 +10,7 @@ import { asyncHandler } from '../lib/asyncHandler';
 import { recordAudit } from '../lib/audit';
 import { findSplitChats, joinChats } from '../lib/joinChats';
 import { dismissSuspect, findDuplicateSuspects } from '../lib/duplicateSuspects';
-import { adminClinicStatus, adminSendsBookTo, adminSendsBookToAll, clinicAutoSendOn, clinicCommunities, clinicPeopleSearch, setClinicAutoSend } from '../lib/clinic';
+import { adminClinicStatus, adminSendsBookTo, adminSendsBookToAll, adminSendsMessageToHolders, clinicAutoSendOn, clinicCommunities, clinicPeopleSearch, saveBookMessage, setClinicAutoSend } from '../lib/clinic';
 import { clinicRhythm } from '../lib/examWorld';
 import { assemblyHealth, leadersHealthIn } from '../lib/assemblyHealth';
 import { adminReadsEnabled, chatsOfLeader, readLeaderChat, setAdminReads } from '../lib/chatOversight';
@@ -320,6 +320,25 @@ function buildCellsRouter(resolveActor: (req: Request) => Promise<Actor | null>)
     const result = await adminSendsBookToAll(actor.id);
     if (!result) return res.status(404).json({ error: 'There is no Dominion Clinic book open right now.' });
     await recordAudit({ actorId: actor.id, actorEmail: actor.email, action: 'CLINIC_BOOK_SENT_TO_ALL', targetType: 'Settings', targetId: 'singleton', metadata: { ...result } });
+    res.json(result);
+  }));
+
+  // The message that goes with this month's book (English and French), and sending it to those who already have the book.
+  router.put('/clinic/message', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+    const actor = await resolveActor(req);
+    if (!actor) return res.status(403).json({ error: 'Forbidden.' });
+    const parsed = z.object({ en: z.string().max(20000), fr: z.string().max(20000) }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'The message is too long.' });
+    if (!(await saveBookMessage(parsed.data))) return res.status(404).json({ error: 'There is no Dominion Clinic book open right now.' });
+    await recordAudit({ actorId: actor.id, actorEmail: actor.email, action: 'CLINIC_BOOK_MESSAGE_SAVED', targetType: 'Settings', targetId: 'singleton', metadata: { en: parsed.data.en.length, fr: parsed.data.fr.length } });
+    res.json({ ...(await adminClinicStatus()), autoSend: await clinicAutoSendOn() });
+  }));
+  router.post('/clinic/message/send', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+    const actor = await resolveActor(req);
+    if (!actor) return res.status(403).json({ error: 'Forbidden.' });
+    const result = await adminSendsMessageToHolders(actor.id);
+    if (!result) return res.status(404).json({ error: 'There is no Dominion Clinic book open right now.' });
+    await recordAudit({ actorId: actor.id, actorEmail: actor.email, action: 'CLINIC_BOOK_MESSAGE_SENT', targetType: 'Settings', targetId: 'singleton', metadata: { ...result } });
     res.json(result);
   }));
 

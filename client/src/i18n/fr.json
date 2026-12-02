@@ -3938,7 +3938,19 @@
     "send_to_people_one": "Envoyer à {{count}} personne",
     "send_to_people_other": "Envoyer à {{count}} personnes",
     "auto_off": "L’envoi automatique est désactivé : seules les personnes que vous choisissez reçoivent le livre. Cochez pour l’envoyer automatiquement (aux responsables tout de suite, aux autres deux jours après l’ouverture).",
-    "auto_on": "L’envoi automatique est activé : les responsables reçoivent le livre tout de suite, les autres deux jours après l’ouverture. Décochez pour choisir vous-même."
+    "auto_on": "L’envoi automatique est activé : les responsables reçoivent le livre tout de suite, les autres deux jours après l’ouverture. Décochez pour choisir vous-même.",
+    "message_title": "Message envoyé avec le livre",
+    "message_help": "Chaque membre reçoit ce message de votre part en message privé, dans sa langue, avec le lien qui ouvre le livre.",
+    "message_none": "Pas encore de message : le livre part avec une courte phrase. Écrivez un message à envoyer avec lui.",
+    "message_show": "Voir ou modifier le message",
+    "message_hide": "Masquer le message",
+    "message_save": "Enregistrer le message",
+    "message_saved": "Message enregistré. Il accompagne désormais le livre.",
+    "message_send_one": "Envoyer le message au {{count}} membre qui a déjà le livre",
+    "message_send_other": "Envoyer le message aux {{count}} membres qui ont déjà le livre",
+    "message_send_confirm": "Envoyer ce message maintenant, en message privé, au(x) {{count}} membre(s) qui ont déjà le livre ?",
+    "message_sent_one": "Message envoyé à {{count}} membre.",
+    "message_sent_other": "Message envoyé à {{count}} membres."
   },
   "clinicPage": {
     "tokens_earned": "{{count}} jetons gagnés",
