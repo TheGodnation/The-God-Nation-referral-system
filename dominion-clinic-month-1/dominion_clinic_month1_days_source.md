@@ -2435,7 +2435,7 @@ Each of these battles is a place where the wall of the heart has been broken, an
 
 > Take the five questions above to The God Nation Digital Home and answer them there. Your score is recorded every day. King's Tokens, our blockchain project, are coming, and being early and faithful from the first day is an advantage.
 
-*Answers: 1 B, 2 A, 3 A, 4 B, 5 C.*
+*Answers: 1 A, 2 A, 3 A, 4 B, 5 C.*
 *Why: 1. Many battles are inside the heart. 2. Talk to your soul and hope in God. 3. Guilt is about what I did, shame is about who I am. 4. Grieve, and reach out. 5. A soft answer turns away wrath.*
 
 **DAY 29 | TUESDAY, 29 DECEMBER 2026**

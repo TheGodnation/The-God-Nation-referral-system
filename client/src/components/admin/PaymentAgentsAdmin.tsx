@@ -13,6 +13,8 @@ interface AgentRow {
   name: string;
   whatsappNumber: string;
   active: boolean;
+  gifts?: boolean;
+  giftsWaiting?: number;
   label: string | null;
   dailyLimit: number;
   instructions: string | null;
@@ -91,6 +93,11 @@ function AgentCard({ a, onChanged }: { a: AgentRow; onChanged: () => void }) {
         </button>
       </div>
       <p className="text-xs text-slate-500">{t('payAgents.admin_stats', { today: a.confirmedToday, total: a.confirmedTotal, waiting: a.waiting })}</p>
+      <label className="flex items-center gap-2 text-sm text-slate-700">
+        <input type="checkbox" checked={a.gifts !== false} onChange={() => void patch({ gifts: a.gifts === false })} data-testid={`agent-gifts-${a.id}`} />
+        {t('give.admin_gifts')}
+        {a.giftsWaiting ? <span className="text-xs text-slate-500">({t('give.admin_gifts_waiting', { count: a.giftsWaiting })})</span> : null}
+      </label>
       <div className="grid gap-2 sm:grid-cols-2">
         <input className="input" aria-label={t('payAgents.admin_label') ?? ''} placeholder={t('payAgents.admin_label') ?? ''} value={label} onChange={(e) => setLabel(e.target.value)} />
         <input className="input" type="number" min={1} aria-label={t('payAgents.admin_limit') ?? ''} value={limit} onChange={(e) => setLimit(e.target.value)} />
@@ -146,7 +153,7 @@ export function PaymentAgentsAdmin() {
       {agents && agents.length === 0 && <p className="text-sm text-slate-500">{t('payAgents.admin_none')}</p>}
       <ul className="divide-y divide-slate-100">
         {agents?.map((a) => (
-          <AgentCard key={`${a.id}-${a.active}-${a.dailyLimit}-${a.label}`} a={a} onChanged={load} />
+          <AgentCard key={`${a.id}-${a.active}-${a.gifts}-${a.dailyLimit}-${a.label}`} a={a} onChanged={load} />
         ))}
       </ul>
 

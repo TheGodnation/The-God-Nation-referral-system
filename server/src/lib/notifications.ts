@@ -52,6 +52,8 @@ interface CreateNotificationParams {
     | 'EVENT_NEW'
     | 'EVENT_REMINDER'
     | 'PAYMENT_ORDER_MESSAGE'
+    | 'GIFT_ORDER_NEW'
+    | 'GIFT_ORDER_MESSAGE'
     | 'MEMBER_REPORT_REVIEWED'
     | 'POST_PUBLISHED'
     | 'POST_LIKED'
@@ -571,6 +573,30 @@ export async function notifyPaymentOrderMessage(order: { id: string }, recipient
     targetType: 'PaymentOrder',
     targetId: order.id,
     push: { title: senderName, body: 'New message about a book payment.', url: `/member/payment-orders/${order.id}` },
+  });
+}
+
+/** Someone wants to give through this representative (also sent to the central admin). */
+export async function notifyGiftOrderNew(order: { id: string; code: string }, recipientPersonId: string, giverName: string) {
+  await createNotification({
+    recipientPersonId,
+    type: 'GIFT_ORDER_NEW',
+    metadata: { name: giverName, code: order.code, url: `/member/gift-orders/${order.id}` },
+    targetType: 'GiftOrder',
+    targetId: order.id,
+    push: { title: `New gift ${order.code}`, body: `${giverName} wants to give. Please contact them now.`, url: `/member/gift-orders/${order.id}` },
+  });
+}
+
+/** A new message about a gift, for the other side. */
+export async function notifyGiftOrderMessage(order: { id: string; code: string }, recipientPersonId: string, senderName: string) {
+  await createNotification({
+    recipientPersonId,
+    type: 'GIFT_ORDER_MESSAGE',
+    metadata: { name: senderName, code: order.code, url: `/member/gift-orders/${order.id}` },
+    targetType: 'GiftOrder',
+    targetId: order.id,
+    push: { title: senderName, body: `New message about gift ${order.code}.`, url: `/member/gift-orders/${order.id}` },
   });
 }
 

@@ -126,6 +126,9 @@ describe('Sending', () => {
     const never = await ready(null);
     expect(await sendAdEvent(base(never.id))).toEqual([]);
     const no = await ready(true);
+    // The withdrawal comes after the agreement: a few milliseconds apart, so "the latest choice" is never a tie on the clock
+    // (both rows written in the same millisecond made this test pass or fail by chance).
+    await new Promise((r) => setTimeout(r, 5));
     await recordConsent(prisma, { personId: no.id }, 'ADS', false, 'profile', 'en');
     expect(await sendAdEvent(base(no.id))).toEqual([]);
     expect(calls).toHaveLength(0);
@@ -251,6 +254,7 @@ describe('Hashed member lists', () => {
     const active = await consented('active@example.com', { lastSeenAgoDays: 1 });
     const quiet = await consented('quiet@example.com', { lastSeenAgoDays: 30 });
     const withdrew = await consented('withdrew@example.com', { lastSeenAgoDays: 30 });
+    await new Promise((r) => setTimeout(r, 5)); // the withdrawal is the later choice, never a tie on the clock
     await recordConsent(prisma, { personId: withdrew.id }, 'ADS', false, 'profile', 'en');
     await consented('refused@example.com', { granted: false });
     await consented('test@example.com', { test: true });

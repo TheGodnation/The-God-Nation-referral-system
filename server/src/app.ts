@@ -67,6 +67,8 @@ import { adminCellsRoutes, memberCentralCellsRoutes } from './routes/adminCells'
 import { adminTeachingRotaRoutes, memberCentralTeachingRotaRoutes, memberTeachingRotaRoutes } from './routes/teachingRota';
 import dailyReadingRoutes from './routes/dailyReadings';
 import dailyShareRoutes from './routes/dailyShare';
+import giveRoutes from './routes/give';
+import memberGiftOrderRoutes from './routes/memberGiftOrders';
 import { dailyPreview } from './lib/dailyReadings';
 import { adminDailyRecordsRoutes, memberCentralDailyRecordsRoutes } from './routes/adminDailyReadings';
 import { adminCelebrationRoutes, memberCentralCelebrationRoutes, publicCelebrationRoutes } from './routes/celebration';
@@ -293,6 +295,8 @@ export function createApp() {
   app.use('/api/member/teaching-rota', memberTeachingRotaRoutes);
   app.use('/api/member/daily-readings', dailyReadingRoutes);
   app.use('/api/daily-share', dailyShareRoutes);
+  app.use('/api/give', giveRoutes);
+  app.use('/api/member/gift-orders', memberGiftOrderRoutes);
   app.use('/api/admin/daily-records', adminDailyRecordsRoutes);
   app.use('/api/member/central-daily-records', memberCentralDailyRecordsRoutes);
   app.use('/api/member/scheduled-teachings', memberScheduledTeachingsRoutes);

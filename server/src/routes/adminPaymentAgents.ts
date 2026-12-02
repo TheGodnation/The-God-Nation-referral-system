@@ -28,6 +28,8 @@ router.get('/payment-agents', asyncHandler(async (_req, res) => {
       name: a.person.name,
       whatsappNumber: a.person.whatsappNumber,
       active: a.active,
+      gifts: a.gifts,
+      giftsWaiting: await prisma.giftOrder.count({ where: { agentId: a.id, status: 'OPEN' } }),
       label: a.label,
       dailyLimit: a.dailyLimit,
       instructions: a.instructions,
@@ -64,6 +66,7 @@ router.post('/payment-agents', leadershipMutationLimiter, requireCsrf, asyncHand
 
 const updateSchema = z.object({
   active: z.boolean().optional(),
+  gifts: z.boolean().optional(),
   label: z.string().trim().max(60).nullable().optional(),
   dailyLimit: z.number().int().min(1).max(500).optional(),
   instructions: z.string().trim().max(1000).nullable().optional(),
@@ -79,6 +82,7 @@ router.patch('/payment-agents/:id', leadershipMutationLimiter, requireCsrf, asyn
     where: { id: req.params.id },
     data: {
       ...(d.active !== undefined ? { active: d.active } : {}),
+      ...(d.gifts !== undefined ? { gifts: d.gifts } : {}),
       ...(d.label !== undefined ? { label: d.label || null } : {}),
       ...(d.dailyLimit !== undefined ? { dailyLimit: d.dailyLimit } : {}),
       ...(d.instructions !== undefined ? { instructions: d.instructions || null } : {}),

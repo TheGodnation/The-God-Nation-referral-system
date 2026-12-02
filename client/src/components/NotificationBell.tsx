@@ -64,7 +64,9 @@ type NotificationType =
   | 'LEADER_ASSIGNED'
   | 'MEMBER_NUDGE'
   | 'LEADERSHIP_ROOM_MESSAGE'
-  | 'TEACHING_ROTA';
+  | 'TEACHING_ROTA'
+  | 'GIFT_ORDER_NEW'
+  | 'GIFT_ORDER_MESSAGE';
 
 // The Google Play version shows nothing about payments or earnings of money: these kinds are left out there.
 const STORE_HIDDEN_TYPES = new Set<string>([
@@ -72,6 +74,8 @@ const STORE_HIDDEN_TYPES = new Set<string>([
   'BOOK_PAYMENT_REJECTED',
   'PAYMENT_ORDER_NEW',
   'PAYMENT_ORDER_MESSAGE',
+  'GIFT_ORDER_NEW',
+  'GIFT_ORDER_MESSAGE',
   'TRAINING_GRACE_GRANTED',
   'TRAINING_GRACE_DECLINED',
   'REFERRAL_EARNING',
@@ -241,6 +245,10 @@ export function NotificationBell() {
           : t('notifications.payment_order_new', { name: metadata.name ?? '', number: metadata.bookNumber ?? '' });
       case 'PAYMENT_ORDER_MESSAGE':
         return metadata.reminder ? t('notifications.payment_order_reminder', { name: metadata.name ?? '' }) : t('notifications.payment_order_message', { name: metadata.name ?? '' });
+      case 'GIFT_ORDER_NEW':
+        return t('notifications.gift_order_new', { name: metadata.name ?? '', code: metadata.code ?? '' });
+      case 'GIFT_ORDER_MESSAGE':
+        return t('notifications.gift_order_message', { name: metadata.name ?? '', code: metadata.code ?? '' });
       case 'BOOK_PASSED_PAY':
         return t(isStoreApp() ? 'notifications.book_passed_store' : 'notifications.book_passed_pay', { number: metadata.bookNumber ?? '' });
       case 'MEMBER_REPORT_REVIEWED': {
@@ -380,6 +388,11 @@ export function NotificationBell() {
                   {n.type === 'LEADER_ASSIGNED' && n.targetId && (
                     <a href={`/member/people/${n.targetId}`} className="text-xs font-semibold text-brand-700 underline">
                       {t('myLeader.message')}
+                    </a>
+                  )}
+                  {(n.type === 'GIFT_ORDER_NEW' || n.type === 'GIFT_ORDER_MESSAGE') && typeof n.metadata?.url === 'string' && (
+                    <a href={String(n.metadata.url)} className="text-xs font-semibold text-brand-700 underline" data-testid="gift-order-open">
+                      {t('notifications.gift_order_open')}
                     </a>
                   )}
                   {n.type === 'MEMBER_NUDGE' && typeof n.metadata?.url === 'string' && (

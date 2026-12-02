@@ -10,6 +10,7 @@ import { AfterInstallPushAsk } from '../components/member/AfterInstallPushAsk';
 import { NotificationsAskScreen } from '../components/member/NotificationsAskScreen';
 import { Avatar } from '../components/Avatar';
 import { PaymentDeskCard } from '../components/member/PaymentDeskCard';
+import { GiftDeskCard } from './MemberGiftOrderPage';
 import { EventsCard } from '../components/member/EventsCard';
 import { LeadershipCard } from '../components/member/LeadershipCard';
 import { TeachingStrip } from '../components/teaching/TeachingStrip';
@@ -225,6 +226,7 @@ export function MemberChatsPage() {
             in the founder's welcome message, so a new member's first screen is not crowded. */}
         <EnableNotificationsBanner />
         <PaymentDeskCard />
+        <GiftDeskCard />
         {cards}
         <div role="tablist" className="mb-4 flex rounded-xl bg-slate-100 p-1 text-sm font-semibold">
           {(['assemblies', 'private'] as const).map((k) => {

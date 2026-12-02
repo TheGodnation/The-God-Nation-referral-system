@@ -259,6 +259,9 @@ enum NotificationType {
   EVENT_NEW
   EVENT_REMINDER
   PAYMENT_ORDER_MESSAGE
+  // Giving through a representative: a new gift to look after, and a message about it.
+  GIFT_ORDER_NEW
+  GIFT_ORDER_MESSAGE
   // The reviewer's answer to a member's report (what was found, and a note).
   MEMBER_REPORT_REVIEWED
   // Posts: a new post in the Updates feed (from the central admin: to everyone;
@@ -1019,6 +1022,8 @@ model Person {
   eventAttendances                         EventAttendance[]
   paymentOrdersBought                      PaymentOrder[]                            @relation("PaymentOrderBuyer")
   paymentOrderMessages                     PaymentOrderMessage[]
+  giftOrders                               GiftOrder[]
+  giftOrderMessages                        GiftOrderMessage[]
   trainingBookOpens                        TrainingBookOpen[]
   readingProgress                          ReadingProgress[]
   trainingGraceRequests                    TrainingGraceRequest[]
@@ -3600,10 +3605,13 @@ model PaymentAgent {
   // Sent to the member as the agent's first message; empty = the ministry's
   // payment instructions from the settings.
   instructions String?
+  // Also looks after free-will gifts (the public giving page). The central admin can switch this off for one representative.
+  gifts        Boolean  @default(true)
   createdAt    DateTime @default(now())
 
-  person Person         @relation(fields: [personId], references: [id], onDelete: Cascade)
-  orders PaymentOrder[]
+  person     Person         @relation(fields: [personId], references: [id], onDelete: Cascade)
+  orders     PaymentOrder[]
+  giftOrders GiftOrder[]
 }
 
 enum PaymentOrderStatus {
@@ -3861,6 +3869,63 @@ model Gift {
   @@index([personId, createdAt])
   @@index([communityId, status])
   @@index([campaignId, status])
+}
+
+// ---------------------------------------------------------------------------
+// Giving through a representative. Anyone (a member, or a visitor with only a name and a WhatsApp number) chooses one of the
+// online representatives; the representative tells them how to give (on WhatsApp, or in the app's chat for a member) and taps
+// "Gift received" once the money has reached the ministry, with the amount. That records the gift (a confirmed Gift) in the
+// giving totals and thanks the giver. The representative is the ministry's staff: the money is the ministry's, never theirs.
+// ---------------------------------------------------------------------------
+enum GiftOrderStatus {
+  OPEN
+  RECEIVED
+  CANCELLED
+}
+
+model GiftOrder {
+  id            String          @id @default(uuid())
+  // Short number the giver quotes on WhatsApp, e.g. "G-4821".
+  code          String          @unique
+  agentId       String
+  // A member giving from the app; null for a visitor.
+  personId      String?
+  visitorName   String?
+  visitorPhone  String?
+  // The visitor's own key to see what became of their gift (kept in their browser), never shown to anyone else.
+  visitorToken  String?         @unique
+  language      String          @default("en")
+  kind          GiftKind        @default(FREE_WILL)
+  campaignId    String?
+  // Campaign gifts only: show the giver as "Anonymous" in the campaign's public report.
+  anonymous     Boolean         @default(false)
+  // What the giver said they would give (optional); the representative confirms the amount that arrived.
+  amountPlanned Int?
+  status        GiftOrderStatus @default(OPEN)
+  giftId        String?         @unique
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  decidedAt     DateTime?
+
+  agent    PaymentAgent       @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  person   Person?            @relation(fields: [personId], references: [id], onDelete: SetNull)
+  messages GiftOrderMessage[]
+
+  @@index([agentId, status, createdAt])
+  @@index([personId, createdAt])
+}
+
+model GiftOrderMessage {
+  id             String   @id @default(uuid())
+  orderId        String
+  senderPersonId String
+  body           String
+  createdAt      DateTime @default(now())
+
+  order  GiftOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  sender Person    @relation(fields: [senderPersonId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
 }
 
 // ---------------------------------------------------------------------------
