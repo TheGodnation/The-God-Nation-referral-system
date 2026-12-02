@@ -277,6 +277,15 @@ describe('the month\'s book ships with the app', () => {
     expect(d.book?.storageKey).toMatch(/^library\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.pdf$/);
     expect(d.book?.byteSize).toBeGreaterThan(100000);
     expect(put).toHaveBeenCalledTimes(1);
+    // It carries the book's cover picture in the app.
+    const cover = await prisma.libraryBookCover.findUniqueOrThrow({ where: { bookId: d.book!.id } });
+    expect(cover).toMatchObject({ mimeType: 'image/jpeg', source: 'MANUAL' });
+    expect(d.book?.coverVersion).toMatch(/^shipped-/);
+    // A cover the central admin chose by hand is never replaced.
+    await prisma.libraryBookCover.update({ where: { bookId: d.book!.id }, data: { data: Buffer.from('admin-picture') } });
+    await prisma.libraryBook.update({ where: { id: d.book!.id }, data: { coverVersion: 'admin1' } });
+    await ensureShippedClinicBooks();
+    expect(Buffer.from((await prisma.libraryBookCover.findUniqueOrThrow({ where: { bookId: d.book!.id } })).data).toString()).toBe('admin-picture');
     // A corrected edition (a different file) replaces the pages of the same book; the book itself stays, so deliveries stay.
     await prisma.libraryBook.update({ where: { id: d.book!.id }, data: { byteSize: 123 } });
     expect(await ensureShippedClinicBooks()).toBe(1);

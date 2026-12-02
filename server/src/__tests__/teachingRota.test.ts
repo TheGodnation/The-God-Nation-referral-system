@@ -7,7 +7,7 @@ import { getOrCreateConversation } from '../lib/communityConversation';
 import { EmailService } from '../lib/email';
 import { bootstrap } from './testUtils';
 import { sendAssignmentsNow, sendHowToNow, sendRotaReminders } from '../lib/teachingReminders';
-import { finishState, finishTeaching, postDueRatingCards, rate, ratingCardInfos } from '../lib/teachingCards';
+import { finishState, finishTeaching, keepCardAfterTeaching, postDueRatingCards, rate, ratingCardInfos, repairCardOrder } from '../lib/teachingCards';
 import { RotaError, saveTopic, topicPreview, addTeacher, ratingDetail, ratingSummaries, resolveBook, isRater, adminOverview, loadPlan, matchTeachers, slotStart, teacherView, topicNumberFor, updateSettings, updateTeacher, weekNumber } from '../lib/teachingRota';
 
 // The weekly teaching rota: the same slot every week, the topic moving on by one each week, a teacher seeing only their
@@ -448,6 +448,29 @@ describe('the rating card in the group', () => {
     if (voice) await prisma.messageAttachment.create({ data: { messageId: m.id, storageKey: `voice-${m.id}`, originalFilename: 'voice.webm', mimeType: 'audio/webm', byteSize: 10, uploadedByPersonId: personId } });
     return m;
   }
+
+  it('keeps the card after the teaching when a voice note arrives after the teacher tapped "I have finished"', async () => {
+    const { people } = await setUp();
+    const g = await group();
+    await send(people.alpha.id, g.id, '2026-11-23T06:05:00Z');
+    await finishTeaching(people.alpha.id, at('2026-11-23T06:12:00Z'));
+    const card = (await cardsIn(g.id))[0];
+    await prisma.message.update({ where: { id: card.id }, data: { createdAt: at('2026-11-23T06:12:00Z') } });
+    // The last part was still sending on a slow network: it reaches the group after the card.
+    const late = await send(people.alpha.id, g.id, '2026-11-23T06:14:00Z');
+    expect(await keepCardAfterTeaching(people.alpha.id, g.id, late.createdAt, at('2026-11-23T06:14:01Z'))).toBe(true);
+    const moved = await prisma.message.findUniqueOrThrow({ where: { id: card.id } });
+    expect(moved.createdAt.getTime()).toBeGreaterThan(late.createdAt.getTime());
+    // Someone else's voice note, or one already before the card, changes nothing.
+    expect(await keepCardAfterTeaching(people.beta.id, g.id, at('2026-11-23T06:20:00Z'), at('2026-11-23T06:20:01Z'))).toBe(false);
+    expect(await keepCardAfterTeaching(people.alpha.id, g.id, at('2026-11-23T06:13:00Z'), at('2026-11-23T06:20:01Z'))).toBe(false);
+
+    // A card that was left before part of its teaching (before this fix) is put back after it at start-up.
+    await prisma.message.update({ where: { id: card.id }, data: { createdAt: at('2026-11-23T06:12:00Z') } });
+    await send(people.alpha.id, g.id, '2026-11-23T06:30:00Z');
+    expect(await repairCardOrder(at('2026-11-23T08:00:00Z'))).toBeGreaterThanOrEqual(1);
+    expect((await prisma.message.findUniqueOrThrow({ where: { id: card.id } })).createdAt.toISOString()).toBe('2026-11-23T06:30:00.001Z');
+  });
 
   it('posts the card by itself 25 minutes after the teacher’s last voice note, unless the teacher already did or it is very late', async () => {
     const { people } = await setUp();

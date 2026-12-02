@@ -6145,7 +6145,8 @@
     "recording_TEXT_READY": "Recorded · text waiting to be corrected",
     "recording_FAILED": "Recorded · text could not be written",
     "recording_APPROVED": "Recorded · text corrected · approved",
-    "recording_POSTED": "Recorded · approved · posted in the group"
+    "recording_POSTED": "Recorded · approved · posted in the group",
+    "finish_wait": "Wait: your voice notes are still sending. You can tap this once they have all arrived."
   },
   "celebration": {
     "tab": "Congratulations page",

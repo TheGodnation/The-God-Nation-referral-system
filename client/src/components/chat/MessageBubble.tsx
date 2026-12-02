@@ -29,7 +29,10 @@ const LONG_MESSAGE_CHARS = 300;
 const COMFORT_MIN_CHARS = 400;
 // A pasted teaching (a heading line or a table) is shown with the roomy layout; ordinary messages stay compact.
 const STRUCTURED = /^(#{1,3}\s+\S|\|.*\|\s*$)/m;
-const LONG_MESSAGE_LINES = 7;
+const LONG_MESSAGE_LINES = 5;
+// A voice note's written text (and its translation) folds sooner: a teaching's text is long, and the voice note is the main thing.
+const LONG_TRANSCRIPT_CHARS = 220;
+const LONG_TRANSCRIPT_LINES = 4;
 // In a one-to-one chat a long message is usually one that was written to you to be read (the founder's welcome, an
 // instruction): it is shown in full, and only an extremely long one is cut with "Read more".
 const LONG_PRIVATE_CHARS = 3000;
@@ -304,6 +307,11 @@ export function MessageBubble({ m, mediaBase, showSender: showSenderProp, highli
   // applies to whichever text is actually showing, not always m.body.
   const [showOriginal, setShowOriginal] = useState(false);
   const [showOriginalTranscript, setShowOriginalTranscript] = useState(false);
+  // A voice note's written text (and its translation) shows only its first lines, with "Read more", so a long teaching does not
+  // fill the whole chat.
+  const [transcriptExpanded, setTranscriptExpanded] = useState(false);
+  const transcriptText = m.transcript ? (showOriginalTranscript && m.transcript.original ? m.transcript.original : m.transcript.text) : '';
+  const isLongTranscript = !privateChat && (transcriptText.length > LONG_TRANSCRIPT_CHARS || transcriptText.split('\n').length > LONG_TRANSCRIPT_LINES);
   const displayBody = m.translation && !showOriginal ? m.translation.translatedBody : m.body;
   const longChars = privateChat ? LONG_PRIVATE_CHARS : LONG_MESSAGE_CHARS;
   const longLines = privateChat ? LONG_PRIVATE_LINES : LONG_MESSAGE_LINES;
@@ -495,11 +503,25 @@ export function MessageBubble({ m, mediaBase, showSender: showSenderProp, highli
               {m.transcript && (
                 <div className="mb-1 rounded-md bg-slate-900/5 px-2 py-1.5">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{t('translation.transcript_label')}</p>
-                  {(showOriginalTranscript && m.transcript.original ? m.transcript.original : m.transcript.text).length > COMFORT_MIN_CHARS && (
-                    <ComfortButton onClick={() => setComfort(showOriginalTranscript && m.transcript!.original ? m.transcript!.original : m.transcript!.text)} />
-                  )}
-                  <RichText className="break-words text-sm text-slate-800" text={showOriginalTranscript && m.transcript.original ? m.transcript.original : m.transcript.text} headings />
+                  {transcriptText.length > COMFORT_MIN_CHARS && <ComfortButton onClick={() => setComfort(transcriptText)} />}
+                  <div className={isLongTranscript && !transcriptExpanded ? 'relative max-h-[5.25rem] overflow-hidden' : undefined} data-testid={`transcript-${m.id}`}>
+                    <RichText className="break-words text-sm text-slate-800" text={transcriptText} headings />
+                    {isLongTranscript && !transcriptExpanded && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-white/90 to-transparent" aria-hidden />}
+                  </div>
                   <div className="mt-1 flex flex-col items-start gap-1">
+                    {isLongTranscript && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setTranscriptExpanded((v) => !v);
+                        }}
+                        className="text-sm font-semibold text-emerald-700"
+                        data-testid={`transcript-more-${m.id}`}
+                      >
+                        {transcriptExpanded ? t('groupChat.read_less') : t('groupChat.read_more')}
+                      </button>
+                    )}
                     {m.transcript.translated && (
                       <TranslationNote
                         sourceLanguage={m.transcript.sourceLanguage}
@@ -524,7 +546,7 @@ export function MessageBubble({ m, mediaBase, showSender: showSenderProp, highli
                       <ComfortButton onClick={() => setComfort(displayBody)} />
                     </div>
                   )}
-                  <RichText className={`whitespace-pre-wrap break-words text-slate-900 ${isLongBody && !expanded ? 'line-clamp-6' : ''}`} text={displayBody} headings comfort={STRUCTURED.test(displayBody)} />
+                  <RichText className={`whitespace-pre-wrap break-words text-slate-900 ${isLongBody && !expanded ? 'line-clamp-4' : ''}`} text={displayBody} headings comfort={STRUCTURED.test(displayBody)} />
                   {/* In an assembly or group, a link to one of our own posts is a bold card that opens the post over the chat. */}
                   {!privateChat && sharedPostLink(firstUrl(displayBody)) ? (
                     <SharedPostChatCard url={firstUrl(displayBody)!} fallback={<LinkPreviewCard text={displayBody} />} />

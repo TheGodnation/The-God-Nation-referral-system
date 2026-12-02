@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { prisma } from './prisma';
 import { isStorageConfigured, putObject } from './storage';
+import { newCoverVersion } from './bookCovers';
 
 // The month's Dominion Clinic book ships with the app (the reader's PDF, with no answers), so the central admin never has to
 // upload it: at start-up it becomes the month's book in the library (a published monthly devotional with its PDF), ready to be
@@ -10,6 +11,8 @@ import { isStorageConfigured, putObject } from './storage';
 
 export interface ShippedBook {
   pdf: string;
+  /** The cover picture (small JPEG) shown for the book in the app. */
+  cover?: string;
   titleEn: string;
   descriptionEn: string;
   /** Midnight at the start of the first day and the last moment of the last day, Cameroon time (UTC+1). */
@@ -21,13 +24,38 @@ export interface ShippedBook {
 export const SHIPPED_BOOKS: ShippedBook[] = [
   {
     pdf: 'dominion-clinic-month-1/Dominion_Clinic_December_2026.pdf',
+    cover: 'dominion-clinic-month-1/Dominion_Clinic_December_2026_cover_small.jpg',
     titleEn: 'Dominion Clinic, Month 1: You Were Made to Rule',
     descriptionEn: '31 daily teachings, 1 to 31 December 2026.',
     startDate: new Date('2026-11-30T23:00:00Z'),
     endDate: new Date('2026-12-31T22:59:59Z'),
-    pageCount: 400,
+    pageCount: 401,
   },
 ];
+
+/**
+ * Gives the shipped book its cover in the app (the Library and the book's card), unless the central admin already chose another
+ * picture for it.
+ */
+async function ensureShippedCover(bookId: string, relative: string | undefined): Promise<void> {
+  if (!relative) return;
+  const file = findFile(relative);
+  if (!file) return;
+  const data = fs.readFileSync(file);
+  const existing = await prisma.libraryBookCover.findUnique({ where: { bookId }, select: { source: true, data: true } });
+  if (existing && Buffer.from(existing.data).length === data.length) return; // already this cover
+  if (existing?.source === 'MANUAL') {
+    // A picture chosen by hand: replaced only when it is the cover of an earlier shipped edition, never the admin's own.
+    const book = await prisma.libraryBook.findUnique({ where: { id: bookId }, select: { coverVersion: true } });
+    if (!book?.coverVersion?.startsWith('shipped-')) return;
+  }
+  const row = { mimeType: 'image/jpeg', data, source: 'MANUAL' as const };
+  await prisma.$transaction([
+    prisma.libraryBookCover.upsert({ where: { bookId }, create: { bookId, ...row }, update: row }),
+    prisma.libraryBook.update({ where: { id: bookId }, data: { coverVersion: `shipped-${newCoverVersion()}` } }),
+  ]);
+  console.log('[clinic-book] cover set', { bookId });
+}
 
 function findFile(relative: string): string | null {
   const candidates = [path.resolve(process.cwd(), relative), path.resolve(process.cwd(), '..', relative), path.resolve(__dirname, '../../..', relative), path.resolve(__dirname, '../../../..', relative)];
@@ -45,6 +73,7 @@ export async function ensureShippedClinicBooks(): Promise<number> {
       // A corrected edition of the same book (a different file): its new pages replace the old ones, so everyone it was
       // already sent to opens the corrected book.
       const file = findFile(b.pdf);
+      if (already.book) await ensureShippedCover(already.book.id, b.cover).catch((err) => console.warn('[clinic-book] cover not set', err));
       if (file && already.book) {
         const body = fs.readFileSync(file);
         if (body.length !== already.book.byteSize) {
@@ -75,6 +104,7 @@ export async function ensureShippedClinicBooks(): Promise<number> {
     const storageKey = `library/${book.id}/${crypto.randomUUID()}.pdf`;
     await putObject({ storageKey, body, mimeType: 'application/pdf' });
     await prisma.libraryBook.update({ where: { id: book.id }, data: { storageKey, byteSize: body.length, pageCount: b.pageCount } });
+    await ensureShippedCover(book.id, b.cover).catch((err) => console.warn('[clinic-book] cover not set', err));
     // Published only once the file is in place, so nobody is ever sent a book without its pages.
     await prisma.monthlyDevotional.update({ where: { id: devotional.id }, data: { status: 'PUBLISHED' } });
     created++;

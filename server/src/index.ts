@@ -18,6 +18,7 @@ import { startWeeklyReportLoop } from './lib/weeklyReports';
 import { startTeachingReminderLoop } from './lib/teachingReminders';
 import { startDailyReadingLoop } from './lib/dailyReadings';
 import { ensureCentralAdminRepresentative } from './lib/giftOrders';
+import { repairCardOrder } from './lib/teachingCards';
 import { startScheduledTeachingLoop } from './lib/scheduledTeachings';
 
 // Last-resort safety net. Every route handler is wrapped in asyncHandler
@@ -58,5 +59,7 @@ startWeeklyReportLoop();
 startTeachingReminderLoop();
 startDailyReadingLoop();
 // The central admin is always the first support representative (people giving are directed to them).
+// A teaching's rating card that landed before some of its voice notes is put back after them.
+void repairCardOrder().catch((err) => console.error('[teaching-rota] could not check the rating cards order', err));
 void ensureCentralAdminRepresentative().catch((err) => console.error('[support] could not set up the central admin as representative', err));
 startScheduledTeachingLoop();
