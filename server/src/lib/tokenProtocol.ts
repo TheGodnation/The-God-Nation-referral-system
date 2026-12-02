@@ -1,0 +1,192 @@
+import { Prisma } from '@prisma/client';
+
+// ---------------------------------------------------------------------------
+// The King's Token protocol: "Proof of Faithfulness" (decided by the central admin on 2 December 2026).
+//
+// Like Bitcoin, time is counted in blocks: one block per day (the Cameroon calendar day), block 1 being 1 December 2026,
+// and every 1,461 blocks (4 years) the rewards halve. At most 1,000,000,000 tokens will ever exist.
+//
+// Unlike Bitcoin, a block is not shared out among whoever is there: each correct answer earns a fixed reward (a faithful
+// member knows what an answer is worth, and nobody gets thousands of tokens just for being early). Each block also has a
+// ceiling: members together can never earn more than 70% of the block's subsidy in one block (the treasury's 30 per 70
+// comes on top), so the 1 billion can never be passed however large the community grows. What a block does not give out
+// is never created, by anyone, not even the treasury: the real total ends below 1 billion.
+//
+// Amounts have 6 decimals; once a halved reward is smaller than 0.000001 it is 0, and mining ends (about 2110).
+// ---------------------------------------------------------------------------
+
+/** Block 1: 1 December 2026 (midnight UTC of the Cameroon date, like DailyReading.date). */
+export const GENESIS_DAY = new Date(Date.UTC(2026, 11, 1));
+export const BLOCKS_PER_HALVING = 1461;
+export const MAX_SUPPLY = 1_000_000_000;
+/** The members' part of a block; the treasury gets 30 for every 70 members earn. */
+export const MEMBER_PERCENT = 70;
+
+/** The reward for one correct answer in the first 4 years (blocks 1 to 1,461); it halves with every halving. */
+export const BASE_REWARDS = {
+  /** A daily teaching answered within 72 hours. */
+  DAILY_EARLY: 2,
+  /** A daily teaching answered from day 4 to day 7. */
+  DAILY_NORMAL: 1,
+  /** A Dominion Clinic exam, or the quiz of a teaching taught from the month's book. */
+  EXAM: 1,
+} as const;
+export type RewardKind = keyof typeof BASE_REWARDS;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const CAMEROON_OFFSET_MS = 60 * 60 * 1000;
+const MICRO = 1e6;
+/** The whole subsidy of a block in the first era, in millionths: half of the supply spread over 1,461 blocks. */
+const FIRST_SUBSIDY_MICRO = Math.floor((MAX_SUPPLY * MICRO) / 2 / BLOCKS_PER_HALVING);
+
+const halve = (micro: number, era: number) => Math.floor(micro / 2 ** era);
+export const round6 = (n: number) => Math.round(n * MICRO) / MICRO;
+
+/** The Cameroon calendar day of a moment (midnight UTC of that date). */
+export function cameroonDate(at: Date): Date {
+  const local = new Date(at.getTime() + CAMEROON_OFFSET_MS);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()));
+}
+
+/** The block of a calendar day (midnight UTC of the date); null before 1 December 2026. */
+export function blockOfDay(day: Date): number | null {
+  const n = Math.floor((day.getTime() - GENESIS_DAY.getTime()) / DAY_MS) + 1;
+  return n >= 1 ? n : null;
+}
+
+/** The block a moment falls in (by the Cameroon date); null before 1 December 2026. */
+export function blockAt(at: Date): number | null {
+  return blockOfDay(cameroonDate(at));
+}
+
+/** The calendar day of a block (midnight UTC of the date). */
+export function dayOfBlock(block: number): Date {
+  return new Date(GENESIS_DAY.getTime() + (block - 1) * DAY_MS);
+}
+
+/** 0 for blocks 1 to 1,461, 1 after the first halving, and so on. Days before block 1 count as the first era. */
+export function eraOf(block: number | null): number {
+  return block === null ? 0 : Math.floor((block - 1) / BLOCKS_PER_HALVING);
+}
+
+/** What one correct answer earns in this block (0 once mining has ended). */
+export function rewardPerAnswer(kind: RewardKind, block: number | null): number {
+  return halve(BASE_REWARDS[kind] * MICRO, eraOf(block)) / MICRO;
+}
+
+/** The whole subsidy of a block (members and treasury together). */
+export function blockSubsidy(block: number | null): number {
+  return halve(FIRST_SUBSIDY_MICRO, eraOf(block)) / MICRO;
+}
+
+/** The most members together can earn in one block. */
+export function memberCeiling(block: number | null): number {
+  return Math.floor((halve(FIRST_SUBSIDY_MICRO, eraOf(block)) * MEMBER_PERCENT) / 100) / MICRO;
+}
+
+/** The first era in which no answer earns anything any more. */
+function endEra(): number {
+  let era = 0;
+  while (Object.values(BASE_REWARDS).some((r) => halve(r * MICRO, era) > 0)) era += 1;
+  return era;
+}
+/** The last block in which tokens can be mined. */
+export const LAST_BLOCK = endEra() * BLOCKS_PER_HALVING;
+
+export interface EraRow {
+  era: number;
+  fromBlock: number;
+  toBlock: number;
+  from: string;
+  to: string;
+  dailyEarly: number;
+  dailyNormal: number;
+  exam: number;
+  memberCeiling: number;
+}
+
+/** The published schedule, era by era (the first `count` eras). */
+export function protocolSchedule(count = 6): EraRow[] {
+  const rows: EraRow[] = [];
+  for (let era = 0; era < count; era += 1) {
+    const fromBlock = era * BLOCKS_PER_HALVING + 1;
+    const toBlock = (era + 1) * BLOCKS_PER_HALVING;
+    rows.push({
+      era: era + 1,
+      fromBlock,
+      toBlock,
+      from: dayOfBlock(fromBlock).toISOString(),
+      to: dayOfBlock(toBlock).toISOString(),
+      dailyEarly: rewardPerAnswer('DAILY_EARLY', fromBlock),
+      dailyNormal: rewardPerAnswer('DAILY_NORMAL', fromBlock),
+      exam: rewardPerAnswer('EXAM', fromBlock),
+      memberCeiling: memberCeiling(fromBlock),
+    });
+  }
+  return rows;
+}
+
+export interface ProtocolStatus {
+  /** Today's block, or null before 1 December 2026. */
+  block: number | null;
+  genesis: string;
+  blocksPerHalving: number;
+  /** Halvings so far (0 in the first 4 years). */
+  halvings: number;
+  /** Where today is inside its 4 years: 1 to 1,461. */
+  blockInEra: number | null;
+  rates: { dailyEarly: number; dailyNormal: number; exam: number };
+  memberCeiling: number;
+  nextHalving: { block: number; on: string; rates: { dailyEarly: number; dailyNormal: number; exam: number } } | null;
+  maxSupply: number;
+  memberPercent: number;
+  lastBlock: number;
+  endsOn: string;
+}
+
+/** Where the protocol stands on `now`: block, rewards, ceiling and the next halving. */
+export function protocolStatus(now = new Date()): ProtocolStatus {
+  const block = blockAt(now);
+  const era = eraOf(block);
+  const ratesFor = (b: number | null) => ({ dailyEarly: rewardPerAnswer('DAILY_EARLY', b), dailyNormal: rewardPerAnswer('DAILY_NORMAL', b), exam: rewardPerAnswer('EXAM', b) });
+  const nextBlock = (era + 1) * BLOCKS_PER_HALVING + 1;
+  return {
+    block,
+    genesis: GENESIS_DAY.toISOString(),
+    blocksPerHalving: BLOCKS_PER_HALVING,
+    halvings: era,
+    blockInEra: block === null ? null : ((block - 1) % BLOCKS_PER_HALVING) + 1,
+    rates: ratesFor(block),
+    memberCeiling: memberCeiling(block),
+    nextHalving: nextBlock > LAST_BLOCK ? null : { block: nextBlock, on: dayOfBlock(nextBlock).toISOString(), rates: ratesFor(nextBlock) },
+    maxSupply: MAX_SUPPLY,
+    memberPercent: MEMBER_PERCENT,
+    lastBlock: LAST_BLOCK,
+    endsOn: dayOfBlock(LAST_BLOCK).toISOString(),
+  };
+}
+
+const MEMBER_REASONS: ('CLINIC_EXAM' | 'DAILY_READING')[] = ['CLINIC_EXAM', 'DAILY_READING'];
+
+/**
+ * Inside the transaction that credits a member: how much of `wanted` the block can still give. Members' rewards in one block
+ * never pass its ceiling; a lock per block keeps two answers at the same moment from both taking the last tokens.
+ */
+export async function capToBlock(tx: Prisma.TransactionClient, block: number | null, wanted: number): Promise<number> {
+  if (block === null || wanted <= 0) return Math.max(0, wanted);
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(${BigInt(7_340_000_000 + block)})::text AS locked`;
+  const given = await tx.tokenEntry.aggregate({ where: { blockNumber: block, personId: { not: null }, kind: 'EARNED', reason: { in: MEMBER_REASONS } }, _sum: { amount: true } });
+  const left = round6(memberCeiling(block) - (given._sum.amount ? given._sum.amount.toNumber() : 0));
+  return Math.max(0, Math.min(wanted, left));
+}
+
+/** Tokens mined so far (members and treasury) and what members have earned in today's block. */
+export async function minedSoFar(client: Prisma.TransactionClient | { tokenEntry: Prisma.TransactionClient['tokenEntry'] }, block: number | null) {
+  const [all, today] = await Promise.all([
+    client.tokenEntry.aggregate({ where: { kind: 'EARNED', reason: { in: [...MEMBER_REASONS, 'FOUNDATION_SHARE'] } }, _sum: { amount: true } }),
+    block === null
+      ? Promise.resolve(null)
+      : client.tokenEntry.aggregate({ where: { blockNumber: block, personId: { not: null }, kind: 'EARNED', reason: { in: MEMBER_REASONS } }, _sum: { amount: true } }),
+  ]);
+  return { total: round6(all._sum.amount?.toNumber() ?? 0), thisBlock: round6(today?._sum.amount?.toNumber() ?? 0) };
+}

@@ -5,6 +5,7 @@ import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { createApp } from '../app';
 import { prisma } from '../lib/prisma';
+import { blockOfDay } from '../lib/tokenProtocol';
 import { EmailService } from '../lib/email';
 import { getOrCreateConversation } from '../lib/communityConversation';
 import { bootstrap } from './testUtils';
@@ -206,6 +207,9 @@ describe('reading and answering', () => {
       expect((await reader.post(`/api/member/daily-readings/${day1.id}/answers`, { choices: ['B', 'A', 'B', 'A', 'A'] })).status).toBe(409);
       const entries = await prisma.tokenEntry.findMany({ where: { reason: 'DAILY_READING', personId: reader.person.id } });
       expect(entries.map((e) => e.amount.toNumber())).toEqual([8]);
+      // The reward belongs to the block of the teaching's day (King's Token protocol), and the page says what an answer earns.
+      expect(entries[0].blockNumber).toBe(blockOfDay(day1.date));
+      expect(answered.body.rates).toMatchObject({ early: 2, normal: 1 });
       expect(await prisma.tokenEntry.count({ where: { reason: 'FOUNDATION_SHARE', sourceEntryId: entries[0].id } })).toBe(1);
 
       // The card shows who answered, with the rating and the tokens.

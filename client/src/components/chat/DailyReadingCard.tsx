@@ -23,6 +23,7 @@ export function DailyReadingCard({ messageId, initial }: { messageId: string; in
   const doubleNow = now < new Date(info.doubleUntil).getTime();
   const open = now < new Date(info.openUntil).getTime();
   const list = showAll ? info.answerers : info.answerers.slice(0, SHOWN);
+  const rates = { early: tokenText(info.rates?.early ?? 2), normal: tokenText(info.rates?.normal ?? 1) };
 
   return (
     <div className="mx-auto my-3 w-[94%] max-w-md overflow-hidden rounded-2xl border border-amber-200 bg-white text-sm shadow-sm" data-testid={`daily-card-${messageId}`}>
@@ -40,10 +41,10 @@ export function DailyReadingCard({ messageId, initial }: { messageId: string; in
         )}
         {open && doubleNow && (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900" data-testid="daily-double">
-            ⚡ {t('daily.double_until', { when: whenText(info.doubleUntil, i18n.language) })}
+            ⚡ {t('daily.double_until', { ...rates, when: whenText(info.doubleUntil, i18n.language) })}
           </p>
         )}
-        {open && !doubleNow && <p className="text-xs text-slate-600">{t('daily.single_until', { when: whenText(info.openUntil, i18n.language) })}</p>}
+        {open && !doubleNow && <p className="text-xs text-slate-600">{t('daily.single_until', { ...rates, when: whenText(info.openUntil, i18n.language) })}</p>}
         {!open && <p className="text-xs text-slate-600">{t('daily.closed')}</p>}
 
         {info.mine.answered ? (

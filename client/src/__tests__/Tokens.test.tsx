@@ -26,11 +26,25 @@ afterEach(() => {
 });
 
 const schedule = [
-  { fromYear: 1, toYear: 4, clinic: 1, book: 16 },
-  { fromYear: 5, toYear: 8, clinic: 1, book: 8 },
-  { fromYear: 9, toYear: 12, clinic: 1, book: 4 },
-  { fromYear: 13, toYear: null, clinic: 1, book: 2 },
+  { era: 1, fromBlock: 1, toBlock: 1461, from: '2026-12-01T00:00:00.000Z', to: '2030-11-30T00:00:00.000Z', dailyEarly: 2, dailyNormal: 1, exam: 1, memberCeiling: 239561.943873 },
+  { era: 2, fromBlock: 1462, toBlock: 2922, from: '2030-12-01T00:00:00.000Z', to: '2034-11-30T00:00:00.000Z', dailyEarly: 1, dailyNormal: 0.5, exam: 0.5, memberCeiling: 119780.971936 },
 ];
+const protocol = {
+  block: 2,
+  genesis: '2026-12-01T00:00:00.000Z',
+  blocksPerHalving: 1461,
+  halvings: 0,
+  blockInEra: 2,
+  rates: { dailyEarly: 2, dailyNormal: 1, exam: 1 },
+  memberCeiling: 239561.943873,
+  nextHalving: { block: 1462, on: '2030-12-01T00:00:00.000Z', rates: { dailyEarly: 1, dailyNormal: 0.5, exam: 0.5 } },
+  maxSupply: 1_000_000_000,
+  memberPercent: 70,
+  lastBlock: 30681,
+  endsOn: '2110-11-30T00:00:00.000Z',
+  mined: 1430,
+  minedThisBlock: 120,
+};
 const started = {
   started: true,
   startsAt: '2026-11-15T00:00:00Z',
@@ -38,7 +52,8 @@ const started = {
   balance: { earned: 7, bought: 0, total: 7 },
   foundation: { total: 3 },
   clinicRate: 1,
-  nextHalving: null,
+  nextHalving: { at: '2030-12-01T00:00:00.000Z', rate: 0.5 },
+  protocol,
   schedule,
   history: [
     { id: 'h1', at: '2026-11-20T10:00:00Z', reason: 'CLINIC_EXAM', kind: 'EARNED', amount: 7, correctAnswers: 7, ratePerAnswer: 1, examNumber: 1, monthTitleEn: 'November', monthTitleFr: 'Novembre' },
@@ -84,11 +99,19 @@ describe('MemberTokensPage', () => {
     const balance = await screen.findByTestId('tokens-balance');
     expect(balance).toHaveTextContent('7');
     expect(balance).toHaveTextContent('You cannot use them yet');
-    expect(screen.getByTestId('tokens-rate')).toHaveTextContent('each correct answer in a Dominion Clinic exam or in a teaching quiz earns 1 token.');
-    expect(screen.getByTestId('tokens-rate')).toHaveTextContent('This is the lowest rate'); // one rate, it never halves
-    // the years with the same rate are one line, not four
-    expect(screen.getByTestId('tokens-rate')).toHaveTextContent('Year 1 and after, for ever');
-    expect(screen.getByTestId('tokens-rate')).not.toHaveTextContent('Years 1 to 4');
+    // The Block Explorer: today's block, the rewards now, the next halving, what is mined out of 1 billion, and the schedule.
+    expect(screen.getByTestId('explorer-block')).toHaveTextContent('#2');
+    expect(screen.getByTestId('block-explorer')).toHaveTextContent('2 of 1,461 blocks before the next halving');
+    expect(screen.getByTestId('explorer-daily')).toHaveTextContent('2 early · 1 after');
+    expect(screen.getByTestId('explorer-exam')).toHaveTextContent('1');
+    expect(screen.getByTestId('explorer-halving')).toHaveTextContent('Block 1,462 · 1 December 2030');
+    expect(screen.getByTestId('explorer-halving')).toHaveTextContent('Then: 1 early · 0.5 after · exams 0.5');
+    expect(screen.getByTestId('explorer-mined')).toHaveTextContent('1,430 of 1,000,000,000');
+    expect(screen.getByTestId('explorer-mined')).toHaveTextContent('members have earned 120 (the ceiling is 239,562)');
+    expect(screen.getByTestId('explorer-how')).toHaveTextContent('no more than 1,000,000,000 tokens will ever exist');
+    expect(screen.getByTestId('explorer-how')).toHaveTextContent('mining ends, around 2110');
+    expect(screen.getByTestId('explorer-schedule')).toHaveTextContent('Era 1 · 2026 – 2030');
+    expect(screen.getByTestId('explorer-schedule')).toHaveTextContent('Daily 1 / 0.5 · exams 0.5');
     expect(screen.getByTestId('tokens-history')).toHaveTextContent('Dominion Clinic, exam 1 (November): 7 correct × 1');
     expect(screen.getByTestId('tokens-history')).toHaveTextContent('+7');
     expect(screen.getByTestId('tokens-foundation')).toHaveTextContent('The foundation holds 3 tokens');
@@ -97,7 +120,7 @@ describe('MemberTokensPage', () => {
   it('says how tokens are earned, and what they will be used for: Bible study tools, a share of materials, helping one another', async () => {
     mockFetch({ '/api/member/tokens': () => started });
     render(<MemoryRouter><MemberTokensPage /></MemoryRouter>);
-    expect(await screen.findByText(/You earn King's Tokens by answering correctly in Dominion Clinic examinations and in the quizzes of the teachings taught from the book: one token for each correct answer/)).toBeInTheDocument();
+    expect(await screen.findByText(/You earn King's Tokens by answering correctly: the Dominion Clinic daily teaching, the Dominion Clinic exams and the quizzes of the teachings taught from the book/)).toBeInTheDocument();
     const uses = screen.getByTestId('tokens-uses');
     expect(uses).toHaveTextContent('What they will be used for');
     expect(uses).toHaveTextContent('They will be used to access tools that will be made available to the community, especially Bible study tools. These will include all the concordances and different versions of the Bible, making it easy for anybody to study the Bible. These tools will be made available within the community.');

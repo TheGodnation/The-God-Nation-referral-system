@@ -3,7 +3,8 @@ import request from 'supertest';
 import { createApp } from '../app';
 import { prisma } from '../lib/prisma';
 import { EmailService } from '../lib/email';
-import { addYears, nextHalving, rateAt, rateSchedule, yearsElapsed, awardClinicTokens } from '../lib/tokens';
+import { addYears, awardClinicTokens } from '../lib/tokens';
+import { BLOCKS_PER_HALVING, LAST_BLOCK, MAX_SUPPLY, blockAt, blockOfDay, blockSubsidy, dayOfBlock, memberCeiling, protocolSchedule, protocolStatus, rewardPerAnswer } from '../lib/tokenProtocol';
 import { createAdmin } from './helpers';
 import { bootstrap } from './testUtils';
 
@@ -72,34 +73,39 @@ async function take(m: Awaited<ReturnType<typeof member>>, e: Awaited<ReturnType
 }
 const startNow = (days = 0) => prisma.settings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', tokensStartAt: new Date(Date.now() - days * DAY) }, update: { tokensStartAt: new Date(Date.now() - days * DAY) } });
 
-describe('the rate schedule', () => {
-  const start = new Date('2027-01-15T00:00:00Z');
-  it('pays 1 per correct answer in the Dominion Clinic for ever, and the books start at 16, halving every 4 years to 2', () => {
-    const at = (years: number, extraDays = 1) => new Date(addYears(start, years).getTime() + extraDays * DAY);
-    expect([0, 3, 4, 7, 8, 11, 12, 13, 40].map((y) => rateAt('CLINIC', start, at(y)))).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1]);
-    expect([0, 4, 8, 12, 30].map((y) => rateAt('BOOK', start, at(y)))).toEqual([16, 8, 4, 2, 2]);
-    // The books' last day of year 4 is still the old rate; the first day of year 5 is the new one.
-    expect(rateAt('BOOK', start, new Date(addYears(start, 4).getTime() - 1))).toBe(16);
-    expect(rateAt('BOOK', start, addYears(start, 4))).toBe(8);
+describe('the King\'s Token protocol (Proof of Faithfulness)', () => {
+  it('counts one block per Cameroon day from 1 December 2026', () => {
+    expect(blockAt(new Date('2026-11-30T22:59:59Z'))).toBeNull(); // still 30 November in Cameroon
+    expect(blockAt(new Date('2026-11-30T23:00:00Z'))).toBe(1); // midnight in Cameroon
+    expect(blockAt(new Date('2026-12-02T12:00:00Z'))).toBe(2);
+    expect(blockOfDay(new Date('2030-11-30T00:00:00Z'))).toBe(1461);
+    expect(blockOfDay(new Date('2030-12-01T00:00:00Z'))).toBe(1462);
+    expect(dayOfBlock(1462).toISOString()).toBe('2030-12-01T00:00:00.000Z');
   });
-  it('has no rate before the start day or when it has not been set', () => {
-    expect(rateAt('CLINIC', start, new Date(start.getTime() - 1))).toBeNull();
-    expect(rateAt('CLINIC', null, new Date())).toBeNull();
-    expect(yearsElapsed(start, new Date(start.getTime() - 1))).toBeNull();
+  it('pays 2 early / 1 normal for the daily teaching and 1 for an exam, halving every 1,461 blocks', () => {
+    expect([1, 1461, 1462, 2923, 4384].map((b) => rewardPerAnswer('DAILY_EARLY', b))).toEqual([2, 2, 1, 0.5, 0.25]);
+    expect([1, 1462, 2923].map((b) => rewardPerAnswer('DAILY_NORMAL', b))).toEqual([1, 0.5, 0.25]);
+    expect([1, 1462, 2923].map((b) => rewardPerAnswer('EXAM', b))).toEqual([1, 0.5, 0.25]);
+    expect(rewardPerAnswer('EXAM', null)).toBe(1); // before block 1: the first era's reward
   });
-  it('says when the reward next halves: never for the Dominion Clinic (already at 1), and for the books until they reach 2', () => {
-    expect(nextHalving('CLINIC', start, new Date(start.getTime() + DAY))).toBeNull();
-    expect(nextHalving('BOOK', start, new Date(start.getTime() + DAY))).toEqual({ at: addYears(start, 4).toISOString(), rate: 8 });
-    expect(nextHalving('BOOK', start, addYears(start, 9))).toEqual({ at: addYears(start, 12).toISOString(), rate: 2 });
-    expect(nextHalving('BOOK', start, addYears(start, 13))).toBeNull();
+  it('gives each block a ceiling (70% of its subsidy) that halves too, so the 1 billion can never be passed', () => {
+    expect(blockSubsidy(1)).toBeCloseTo(342231.348391, 6);
+    expect(memberCeiling(1)).toBeCloseTo(239561.943873, 6);
+    expect(memberCeiling(1462)).toBeCloseTo(119780.971937, 5);
+    // Every block's subsidy added up stays within the supply.
+    let total = 0;
+    for (let era = 0; era < 60; era += 1) total += blockSubsidy(era * BLOCKS_PER_HALVING + 1) * BLOCKS_PER_HALVING;
+    expect(total).toBeLessThanOrEqual(MAX_SUPPLY);
   });
-  it('publishes the schedule: the Dominion Clinic stays at 1, the books go 16, 8, 4, then 2 for ever', () => {
-    expect(rateSchedule()).toEqual([
-      { fromYear: 1, toYear: 4, clinic: 1, book: 16 },
-      { fromYear: 5, toYear: 8, clinic: 1, book: 8 },
-      { fromYear: 9, toYear: 12, clinic: 1, book: 4 },
-      { fromYear: 13, toYear: null, clinic: 1, book: 2 },
-    ]);
+  it('ends mining once a halved reward is below 0.000001, and says when the next halving comes', () => {
+    expect(rewardPerAnswer('DAILY_EARLY', LAST_BLOCK)).toBeGreaterThan(0);
+    expect(rewardPerAnswer('DAILY_EARLY', LAST_BLOCK + 1)).toBe(0);
+    expect(rewardPerAnswer('EXAM', LAST_BLOCK + 1)).toBe(0);
+    const status = protocolStatus(new Date('2026-12-02T12:00:00Z'));
+    expect(status).toMatchObject({ block: 2, halvings: 0, blockInEra: 2, rates: { dailyEarly: 2, dailyNormal: 1, exam: 1 }, maxSupply: MAX_SUPPLY });
+    expect(status.nextHalving).toEqual({ block: 1462, on: '2030-12-01T00:00:00.000Z', rates: { dailyEarly: 1, dailyNormal: 0.5, exam: 0.5 } });
+    expect(protocolStatus(new Date('2031-01-01T12:00:00Z'))).toMatchObject({ halvings: 1, rates: { dailyEarly: 1, dailyNormal: 0.5, exam: 0.5 } });
+    expect(protocolSchedule(3).map((r) => [r.era, r.fromBlock, r.toBlock, r.dailyEarly, r.dailyNormal])).toEqual([[1, 1, 1461, 2, 1], [2, 1462, 2922, 1, 0.5], [3, 2923, 4383, 0.5, 0.25]]);
   });
   it('moves 29 February to 28 February in a year that has none', () => {
     expect(addYears(new Date('2028-02-29T00:00:00Z'), 1).toISOString()).toBe('2029-02-28T00:00:00.000Z');
@@ -136,7 +142,27 @@ describe('earning in a Dominion Clinic exam', () => {
     expect(view).toMatchObject({ started: true, usable: false, clinicRate: 1, balance: { earned: 7, bought: 0, total: 7 }, foundation: { total: 3 } });
     expect(view.history).toHaveLength(1);
     expect(view.history[0]).toMatchObject({ reason: 'CLINIC_EXAM', amount: 7, correctAnswers: 7, examNumber: 1, monthTitleEn: 'November' });
-    expect(view.nextHalving).toBeNull(); // already at the one rate it stays at
+    expect(view.nextHalving).toEqual({ at: '2030-12-01T00:00:00.000Z', rate: 0.5 }); // the first halving, at block 1,462
+    expect(view.protocol).toMatchObject({ halvings: 0, rates: { dailyEarly: 2, dailyNormal: 1, exam: 1 }, mined: 10 });
+  });
+
+  it('never gives more than the block\'s ceiling: the last answers get only what is left, then nothing', async () => {
+    await startNow();
+    const block = blockAt(new Date())!;
+    const other = await prisma.person.create({ data: { name: 'Earlier Earner', whatsappNumber: '+237699999901' } });
+    await prisma.tokenEntry.create({ data: { personId: other.id, kind: 'EARNED', reason: 'DAILY_READING', amount: memberCeiling(block) - 2, blockNumber: block, correctAnswers: 5, ratePerAnswer: 2 } });
+    const e = await clinicExam();
+    const m = await member('Student Sam');
+    const { res } = await take(m, e, 7);
+    expect(res.body.tokensEarned).toBe(2);
+    const entry = await prisma.tokenEntry.findFirstOrThrow({ where: { personId: m.person.id } });
+    expect(entry.amount.toNumber()).toBe(2);
+    expect(entry.blockNumber).toBe(block);
+    expect((await prisma.tokenEntry.findFirstOrThrow({ where: { personId: null } })).blockNumber).toBe(block);
+    const e2 = await clinicExam();
+    const { res: second } = await take(m, e2, 10);
+    expect(second.body.tokensEarned ?? 0).toBe(0);
+    expect(await prisma.tokenEntry.count({ where: { personId: m.person.id } })).toBe(1);
   });
 
   it('earns nothing for a try with no correct answer', async () => {
@@ -258,7 +284,8 @@ describe('the central admin starts the count', () => {
     const admin = await adminLogin();
     const before = (await admin.agent.get('/api/admin/tokens/summary')).body;
     expect(before).toMatchObject({ started: false, startsAt: null, earnedTotal: 0, foundationTotal: 0 });
-    expect(before.schedule).toHaveLength(4);
+    expect(before.schedule).toHaveLength(6);
+    expect(before.protocol).toMatchObject({ blocksPerHalving: 1461, maxSupply: 1_000_000_000, memberPercent: 70 });
 
     const started = await admin.agent.put('/api/admin/tokens/start').set('X-CSRF-Token', admin.csrf).send({ now: true });
     expect(started.status).toBe(200);

@@ -4013,6 +4013,9 @@ model TokenEntry {
   bookPaymentId  String?
   // A daily teaching reward points at the member's answers to that day.
   dailyAttemptId String?     @unique
+  // The King's Token block this reward belongs to (one block per day from 1 December 2026; see lib/tokenProtocol.ts).
+  // A daily teaching's reward belongs to the teaching's day; an exam's to the day it was taken. A foundation share has its source's.
+  blockNumber    Int?
   createdAt      DateTime    @default(now())
 
   person Person? @relation(fields: [personId], references: [id], onDelete: Cascade)
@@ -4022,6 +4025,7 @@ model TokenEntry {
   @@unique([bookPaymentId, reason])
   @@index([personId, createdAt])
   @@index([reason, createdAt])
+  @@index([blockNumber])
 }
 
 // ---------------------------------------------------------------------------

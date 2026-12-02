@@ -32,11 +32,15 @@ export interface DailyReading {
   openUntil: string;
   canAnswer: boolean;
   doubleNow: boolean;
+  /** What one correct answer earns (King's Token protocol): early (first 72 hours) and normal. */
+  rates?: { block: number | null; early: number; normal: number };
   result: Result | null;
   images?: ShareImages;
 }
 
 const CHOICES: Choice[] = ['A', 'B', 'C'];
+/** The day's rewards as text ("2", "0.5"), 2 and 1 when the server did not say. */
+const dayRates = (r: DailyReading) => ({ early: tokenText(r.rates?.early ?? 2), normal: tokenText(r.rates?.normal ?? 1) });
 
 // ---------------------------------------------------------------- the teaching, as written in the book
 // The book is written in simple Markdown: "## " headings, numbered steps, "- " points, **bold** and *italic*. It is drawn as React
@@ -169,11 +173,11 @@ export function MemberDailyReadingPage() {
                 <>
                   <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="daily-token-rule">
                     {reading.doubleNow ? (
-                      <p className="font-semibold">⚡ {t('daily.rule_double', { when: whenText(reading.doubleUntil, i18n.language) })}</p>
+                      <p className="font-semibold">⚡ {t('daily.rule_double', { ...dayRates(reading), when: whenText(reading.doubleUntil, i18n.language) })}</p>
                     ) : (
-                      <p className="font-semibold">👑 {t('daily.rule_single')}</p>
+                      <p className="font-semibold">👑 {t('daily.rule_single', dayRates(reading))}</p>
                     )}
-                    <p className="mt-0.5 text-xs">{t('daily.rule_explain', { until: whenText(reading.openUntil, i18n.language) })}</p>
+                    <p className="mt-0.5 text-xs">{t('daily.rule_explain', { ...dayRates(reading), until: whenText(reading.openUntil, i18n.language) })}</p>
                   </div>
                   {reading.questions.map((q, qi) => (
                     <fieldset key={qi} className="space-y-2" data-testid={`daily-q-${qi + 1}`}>

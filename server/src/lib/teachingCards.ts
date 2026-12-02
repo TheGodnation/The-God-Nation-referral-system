@@ -7,7 +7,7 @@ import { isFrench } from './privateNotice';
 import { DAY, MIN, LEVELS, RotaError, emptyCounts, isRater, loadBase, pickText, slotStart, topicNumberFor, weekNumber, type Level } from './teachingRota';
 
 // The rating card in the teaching group's chat. When a teacher has finished (they tap "I have finished my teaching", or it
-// happens by itself 25 minutes after their last voice note of that teaching) a card is posted in the group, right after their voice notes:
+// happens by itself 25 minutes after their last voice note of that teaching, which may start up to two hours early) a card is posted in the group, right after their voice notes:
 // "{Name} has finished teaching {topic}. Listen to the teaching, then rate it." Members tap one of four levels, at any time,
 // and can change their mind. The group sees how many gave each level and who rated, each with their name, photo and the level
 // they gave. The National Coordinator counts as a rater, listed first. The teacher is told when someone
@@ -19,8 +19,13 @@ import { DAY, MIN, LEVELS, RotaError, emptyCounts, isRater, loadBase, pickText, 
  * starts the wait again. A teacher who sends no voice note gets no automatic card.
  */
 export const AUTO_CARD_AFTER_MIN = 25;
-/** Voice notes from this long before the slot starts until this long after it count as that slot's teaching. */
-const AUTO_CARD_EARLY_MIN = 30;
+/**
+ * Voice notes from this long before the slot starts until this long after it count as that slot's teaching: a teacher who starts
+ * early (decided by the central admin on 2 December 2026, after a teacher started before the half hour and got no card) still gets
+ * the card, the "teaching now" alert and the "I have finished" button.
+ */
+export const EARLY_START_MIN = 120;
+const AUTO_CARD_EARLY_MIN = EARLY_START_MIN;
 const AUTO_CARD_WINDOW_HOURS = 24;
 /** A card that is overdue by more than this is not posted any more (the server was down for days). */
 const AUTO_CARD_CUTOFF_DAYS = 3;
@@ -120,19 +125,28 @@ async function postCard(teacherId: string, monday: Date): Promise<boolean> {
   return true;
 }
 
-/** The slot of this teacher that the "I have finished" button is about right now (the latest one that has started), if any. */
+/**
+ * The slot of this teacher that the "I have finished" button is about right now (the latest one that has started, or one starting
+ * within two hours), if any.
+ */
 function currentSlot(teacher: { dayOfWeek: number; startMinute: number }, now: Date, startDate: Date) {
   const thisMonday = weekStartOf(now);
-  for (const monday of [thisMonday, addDays(thisMonday, -7)]) {
+  for (const monday of [addDays(thisMonday, 7), thisMonday, addDays(thisMonday, -7)]) {
     if (monday.getTime() < startDate.getTime()) continue; // before the first week there is no teaching to finish
     const startsAt = slotStart(monday, teacher.dayOfWeek, teacher.startMinute);
-    if (startsAt.getTime() <= now.getTime() && now.getTime() < startsAt.getTime() + FINISH_WINDOW_HOURS * 60 * MIN) return { monday, startsAt };
+    if (startsAt.getTime() - EARLY_START_MIN * MIN <= now.getTime() && now.getTime() < startsAt.getTime() + FINISH_WINDOW_HOURS * 60 * MIN) return { monday, startsAt };
   }
   return null;
 }
 
+/** Has the teaching of this slot begun? From its start time, or earlier once the teacher has sent a voice note of it in the group. */
+async function teachingBegun(communityId: string, personId: string, startsAt: Date, now: Date): Promise<boolean> {
+  if (now.getTime() >= startsAt.getTime()) return true;
+  return Boolean(await lastTeachingVoiceAt(communityId, personId, startsAt, now));
+}
+
 /** Voice notes sent from this long before a teacher's slot starts, until this long after, count as "teaching now". */
-const LIVE_EARLY_MIN = 30;
+const LIVE_EARLY_MIN = EARLY_START_MIN;
 const LIVE_LATE_HOURS = 6;
 
 export interface RotaLiveWindow {
@@ -179,42 +193,50 @@ export async function rotaLiveWindows(communityId: string, now = new Date()): Pr
   return out;
 }
 
+/** A teacher's voice notes up to this long after their card count as part of that teaching: the card is kept after them. */
+export const KEEP_AFTER_HOURS = 12;
+
 /**
- * The rating card always comes after the teaching. When a teacher's voice note of this slot reaches the group after their card
- * (they tapped "I have finished" while the voice notes were still sending on a slow network), the card is moved down to just
- * after it.
+ * The rating card always comes after the teaching. When a teacher's voice note reaches the group after their card (they tapped
+ * "I have finished" too soon, the voice notes were still sending on a slow network, or a recorded teaching was posted after the
+ * card), the card is moved down to just after it. It follows the teacher's own card in that group from the last 12 hours, whatever
+ * the slot time, so a teacher who starts early or late is followed too.
  */
 export async function keepCardAfterTeaching(personId: string, communityId: string, voiceAt: Date, now = new Date()): Promise<boolean> {
-  const w = (await rotaLiveWindows(communityId, now)).find((x) => x.personId === personId);
-  if (!w) return false;
-  const card = await prisma.teachingRatingCard.findUnique({ where: { teacherId_weekStart: { teacherId: w.teacherId, weekStart: w.monday } }, select: { messageId: true } });
+  void now;
+  const conversation = await prisma.conversation.findFirst({ where: { communityId }, select: { id: true } });
+  if (!conversation) return false;
+  const card = await prisma.message.findFirst({
+    where: { conversationId: conversation.id, senderPersonId: personId, kind: 'TEACHING_RATING', deletedAt: null, createdAt: { gte: new Date(voiceAt.getTime() - KEEP_AFTER_HOURS * 60 * MIN), lte: voiceAt } },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true },
+  });
   if (!card) return false;
-  const message = await prisma.message.findUnique({ where: { id: card.messageId }, select: { id: true, createdAt: true } });
-  if (!message || message.createdAt.getTime() > voiceAt.getTime()) return false;
-  await prisma.message.update({ where: { id: message.id }, data: { createdAt: new Date(voiceAt.getTime() + 1) } });
+  await prisma.message.update({ where: { id: card.id }, data: { createdAt: new Date(voiceAt.getTime() + 1) } });
   return true;
 }
 
 /**
- * Once at start-up: any card of the last week that sits before some of its teacher's voice notes of that teaching (sent while the
- * card was already posted) is moved to just after the last of them.
+ * At start-up and every few minutes: any recent card that sits before some of its teacher's voice notes of that teaching (sent
+ * within 12 hours after the card) is moved to just after the last of them.
  */
-export async function repairCardOrder(now = new Date()): Promise<number> {
-  const recent = await prisma.teachingRatingCard.findMany({ where: { createdAt: { gte: new Date(now.getTime() - 8 * DAY) } }, select: { messageId: true, teacherId: true } });
+export async function repairCardOrder(now = new Date(), days = 8): Promise<number> {
+  const recent = await prisma.teachingRatingCard.findMany({ where: { createdAt: { gte: new Date(now.getTime() - days * DAY) } }, select: { messageId: true, teacherId: true } });
   let moved = 0;
   for (const c of recent) {
     const [teacher, message] = await Promise.all([
       prisma.teachingTeacher.findUnique({ where: { id: c.teacherId }, select: { personId: true } }),
-      prisma.message.findUnique({ where: { id: c.messageId }, select: { id: true, createdAt: true, conversationId: true } }),
+      prisma.message.findUnique({ where: { id: c.messageId }, select: { id: true, createdAt: true, conversationId: true, senderPersonId: true } }),
     ]);
-    if (!teacher?.personId || !message) continue;
+    const personId = message?.senderPersonId ?? teacher?.personId;
+    if (!personId || !message) continue;
     const later = await prisma.message.findFirst({
       where: {
         conversationId: message.conversationId,
-        senderPersonId: teacher.personId,
+        senderPersonId: personId,
         kind: 'USER',
         deletedAt: null,
-        createdAt: { gt: message.createdAt, lt: new Date(message.createdAt.getTime() + LIVE_LATE_HOURS * 60 * MIN) },
+        createdAt: { gt: message.createdAt, lt: new Date(message.createdAt.getTime() + KEEP_AFTER_HOURS * 60 * MIN) },
         attachments: { some: { mimeType: { startsWith: 'audio/' } } },
       },
       orderBy: { createdAt: 'desc' },
@@ -241,7 +263,7 @@ export async function finishState(personId: string, communityId: string, lang: '
   const teacher = await prisma.teachingTeacher.findFirst({ where: { personId, active: true } });
   if (!teacher) return { available: false };
   const slot = currentSlot(teacher, now, settings.startDate);
-  if (!slot || now.getTime() < slot.startsAt.getTime()) return { available: false };
+  if (!slot || !(await teachingBegun(communityId, personId, slot.startsAt, now))) return { available: false };
   if (await prisma.teachingRatingCard.findUnique({ where: { teacherId_weekStart: { teacherId: teacher.id, weekStart: slot.monday } } })) return { available: false };
   const topic = topics.find((t) => t.number === topicNumberFor(teacher.startTopic, topics.map((x) => x.number), weekNumber(settings.startDate, slot.monday)));
   return { available: true, topic: topic ? pickText(lang, topic).text.topic : undefined };
@@ -255,7 +277,7 @@ export async function finishTeaching(personId: string, now = new Date()) {
   if (!settings?.enabled) throw new RotaError('The weekly teaching is not open.', 409, 'OFF');
   if (!settings.ratersCommunityId) throw new RotaError('No group is chosen for the teachings yet.', 409, 'NO_GROUP');
   const slot = currentSlot(teacher, now, settings.startDate);
-  if (!slot || now.getTime() < slot.startsAt.getTime()) throw new RotaError('Your teaching time has not started yet.', 409, 'NOT_YET');
+  if (!slot || !(await teachingBegun(settings.ratersCommunityId, personId, slot.startsAt, now))) throw new RotaError('Your teaching time has not started yet.', 409, 'NOT_YET');
   const posted = await postCard(teacher.id, slot.monday);
   return { posted };
 }
@@ -287,11 +309,11 @@ export async function postDueRatingCards(now = new Date()): Promise<number> {
   const teachers = await prisma.teachingTeacher.findMany({ where: { active: true, personId: { not: null } } });
   const thisMonday = weekStartOf(now);
   let posted = 0;
-  for (const monday of [thisMonday, addDays(thisMonday, -7)]) {
+  for (const monday of [addDays(thisMonday, 7), thisMonday, addDays(thisMonday, -7)]) {
     if (monday.getTime() < settings.startDate.getTime()) continue;
     for (const t of teachers) {
       const startsAt = slotStart(monday, t.dayOfWeek, t.startMinute);
-      if (now.getTime() < startsAt.getTime()) continue;
+      if (now.getTime() < startsAt.getTime() - AUTO_CARD_EARLY_MIN * MIN) continue;
       const lastVoice = await lastTeachingVoiceAt(settings.ratersCommunityId, t.personId!, startsAt, now);
       if (!lastVoice) continue; // no teaching sent (yet): no automatic card
       const due = lastVoice.getTime() + AUTO_CARD_AFTER_MIN * MIN;
