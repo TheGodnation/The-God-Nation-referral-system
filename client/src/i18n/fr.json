@@ -1851,7 +1851,9 @@
     "gift_order_message": "{{name}} a écrit au sujet de son soutien.",
     "gift_order_open": "Ouvrir la discussion",
     "training_grace_requested": "{{name}} demande à continuer d'étudier et payer plus tard.",
-    "training_grace_requested_book": "{{name}} demande à passer au livre {{number}} et payer plus tard."
+    "training_grace_requested_book": "{{name}} demande à passer au livre {{number}} et payer plus tard.",
+    "contact_message_new": "{{name}} a écrit à l’équipe de direction ({{topic}}).",
+    "contact_message_open": "Ouvrir les messages"
   },
   "memberHome": {
     "title": "Accueil",
@@ -6733,5 +6735,40 @@
     "later_info": "Pas encore prêt à payer ? La direction peut vous permettre de continuer d'étudier. Vous pouvez lire jusqu'à {{max}} livres avant de payer ; ensuite, vous les payez tous pour continuer.",
     "later_requested": "Votre demande a été envoyée à la direction. Vous serez prévenu dès que le livre {{number}} s'ouvrira.",
     "later_limit": "Vous avez lu {{max}} livres sans payer, c'est le maximum permis. Veuillez payer pour continuer."
+  },
+  "contactLeaders": {
+    "title": "Contacter l’équipe de direction de The God Nation",
+    "subtitle": "Une question sur le soutien, l’Académie de leadership, l’adhésion à The God Nation, ou autre chose ? Écrivez-nous et nous vous répondrons.",
+    "link": "Contacter l’équipe de direction de The God Nation",
+    "questions": "Des questions ?",
+    "me_help": "Une question ou un besoin ? Écrivez à l’équipe de direction dans un chat privé.",
+    "member_text": "Vous êtes connecté : écrivez à l’équipe de direction dans un chat privé. On vous répondra là.",
+    "member_button": "Écrire à l’équipe de direction",
+    "whatsapp_label": "Numéro WhatsApp",
+    "email_label": "E-mail (facultatif)",
+    "topic_label": "C’est à quel sujet ?",
+    "topic_SUPPORT": "Soutien",
+    "topic_ACADEMY": "Académie de leadership",
+    "topic_JOINING": "Rejoindre The God Nation",
+    "topic_OTHER": "Autre",
+    "need_reach": "Veuillez donner votre numéro WhatsApp (ou un e-mail) pour que l’équipe de direction puisse vous répondre.",
+    "success": "Merci. L’équipe de direction vous répondra bientôt sur WhatsApp.",
+    "failed": "Une erreur s’est produite. Veuillez réessayer.",
+    "you_are_leader": "Vous êtes l’équipe de direction : les membres vous écrivent ici.",
+    "only_leaders": "Seule l’équipe de direction peut voir ces messages.",
+    "back": "Moi",
+    "inbox_title": "Messages des visiteurs",
+    "inbox_help": "Messages envoyés depuis la page Contact par des personnes sans compte. Répondez-leur sur WhatsApp, puis touchez « Répondu ».",
+    "inbox_waiting_one": "{{count}} message en attente",
+    "inbox_waiting_other": "{{count}} messages en attente",
+    "inbox_none": "Aucun message en attente. Ouvrir la liste",
+    "tab_waiting": "En attente ({{count}})",
+    "tab_answered": "Répondus ({{count}})",
+    "none_waiting": "Aucun message en attente.",
+    "none_answered": "Rien de répondu pour l’instant.",
+    "send_signup": "Envoyer le lien d’inscription",
+    "email_button": "E-mail",
+    "mark_answered": "Répondu",
+    "mark_waiting": "Remettre en attente"
   }
 }

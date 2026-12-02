@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { NotificationBell } from '../components/NotificationBell';
 import { MemberNav } from '../components/member/MemberNav';
+import { ContactLeadershipLink } from '../components/contact/ContactLeadership';
 import { api } from '../lib/api';
 import { GiveWithRepresentative, type Representative } from '../components/give/GiveWithRepresentative';
 
@@ -171,6 +172,7 @@ export function MemberGivePage() {
           </>
         )}
 
+        <div className="my-4"><ContactLeadershipLink topic="SUPPORT" /></div>
         <p className="text-center text-sm">
           <Link to="/member/me" className="text-brand-700 underline">{t('giving.back')}</Link>
         </p>

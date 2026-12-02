@@ -1851,7 +1851,9 @@
     "gift_order_message": "{{name}} wrote about their support.",
     "gift_order_open": "Open the chat",
     "training_grace_requested": "{{name}} asks to continue studying and pay later.",
-    "training_grace_requested_book": "{{name}} asks to continue to Book {{number}} and pay later."
+    "training_grace_requested_book": "{{name}} asks to continue to Book {{number}} and pay later.",
+    "contact_message_new": "{{name}} wrote to the leadership team ({{topic}}).",
+    "contact_message_open": "Open the messages"
   },
   "memberHome": {
     "title": "Home",
@@ -6733,5 +6735,40 @@
     "later_info": "Not ready to pay yet? The leadership can let you keep studying. You can read up to {{max}} books before paying; then you pay for all of them to continue.",
     "later_requested": "Your request was sent to the leadership. You will be told as soon as Book {{number}} opens.",
     "later_limit": "You have read {{max}} books without paying, which is the most allowed. Please pay to continue."
+  },
+  "contactLeaders": {
+    "title": "Contact The God Nation leadership team",
+    "subtitle": "A question about support, the Leadership Academy, joining The God Nation, or anything else? Write to us and we will answer you.",
+    "link": "Contact The God Nation leadership team",
+    "questions": "Questions?",
+    "me_help": "A question or a need? Write to the leadership team in a private chat.",
+    "member_text": "You are signed in: write to the leadership team in a private chat. You will be answered there.",
+    "member_button": "Write to the leadership team",
+    "whatsapp_label": "WhatsApp number",
+    "email_label": "Email (optional)",
+    "topic_label": "What is it about?",
+    "topic_SUPPORT": "Support",
+    "topic_ACADEMY": "Leadership Academy",
+    "topic_JOINING": "Joining The God Nation",
+    "topic_OTHER": "Other",
+    "need_reach": "Please give your WhatsApp number (or an email) so the leadership team can answer you.",
+    "success": "Thank you. The leadership team will answer you on WhatsApp soon.",
+    "failed": "Something went wrong. Please try again.",
+    "you_are_leader": "You are the leadership team: members write to you here.",
+    "only_leaders": "Only the leadership team can see these messages.",
+    "back": "Me",
+    "inbox_title": "Messages from visitors",
+    "inbox_help": "Messages sent from the Contact page by people without an account. Answer them on WhatsApp, then tap \"Answered\".",
+    "inbox_waiting_one": "{{count}} message waiting",
+    "inbox_waiting_other": "{{count}} messages waiting",
+    "inbox_none": "No message waiting. Open the list",
+    "tab_waiting": "Waiting ({{count}})",
+    "tab_answered": "Answered ({{count}})",
+    "none_waiting": "No message waiting.",
+    "none_answered": "Nothing answered yet.",
+    "send_signup": "Send the sign-up link",
+    "email_button": "Email",
+    "mark_answered": "Answered",
+    "mark_waiting": "Back to waiting"
   }
 }
