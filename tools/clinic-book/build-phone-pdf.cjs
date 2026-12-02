@@ -2,15 +2,16 @@
 // Builds the phone edition of a Dominion Clinic month's book: small pages, large clear text, one column, so it reads like the
 // Leadership Academy books on a phone (about four phone pages to one normal page) — no zooming, no scrolling sideways.
 //
-//   node tools/clinic-book/build-phone-pdf.cjs <book.docx> <out.pdf>
+//   node tools/clinic-book/build-phone-pdf.cjs <book.docx> <out.pdf> [cover.jpg]
 //
-// Needs pandoc (Word -> HTML) and the pre-installed Playwright Chromium (HTML -> PDF).
+// With a cover picture, it becomes the first page (the whole page, never stretched; the rest of the page in the cover's navy).
+// Needs pandoc (Word -> HTML), the pre-installed Playwright Chromium (HTML -> PDF) and pdfunite (to put the cover first).
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
-const [, , input, output] = process.argv;
+const [, , input, output, cover] = process.argv;
 if (!input || !output) {
   console.error('usage: build-phone-pdf.cjs <book.docx> <out.pdf>');
   process.exit(1);
@@ -60,8 +61,9 @@ fs.writeFileSync(output.replace(/\.pdf$/, '.html'), html);
   const browser = await chromium.launch();
   const page = await browser.newPage();
   await page.setContent(html, { waitUntil: 'load' });
+  const bodyPdf = cover ? output.replace(/\.pdf$/, '.body.pdf') : output;
   await page.pdf({
-    path: output,
+    path: bodyPdf,
     width: '108mm',
     height: '192mm',
     printBackground: true,
@@ -70,6 +72,16 @@ fs.writeFileSync(output.replace(/\.pdf$/, '.html'), html);
     footerTemplate: '<div style="width:100%;font-family:Carlito,sans-serif;font-size:7.5pt;color:#8a94a6;text-align:center;"><span class="pageNumber"></span></div>',
     margin: { top: '9mm', bottom: '11mm', left: '8mm', right: '8mm' },
   });
+  if (cover) {
+    const coverPdf = output.replace(/\.pdf$/, '.cover.pdf');
+    const img = `data:image/jpeg;base64,${fs.readFileSync(cover).toString('base64')}`;
+    const coverPage = await browser.newPage();
+    await coverPage.setContent(`<!doctype html><html><head><style>@page{margin:0}html,body{margin:0;height:100%;background:#0b1a45}body{display:flex;align-items:center;justify-content:center}img{width:100%;height:100%;object-fit:contain;display:block}</style></head><body><img src="${img}"/></body></html>`, { waitUntil: 'load' });
+    await coverPage.pdf({ path: coverPdf, width: '108mm', height: '192mm', printBackground: true, margin: { top: 0, bottom: 0, left: 0, right: 0 } });
+    execFileSync('pdfunite', [coverPdf, bodyPdf, output]);
+    fs.unlinkSync(coverPdf);
+    fs.unlinkSync(bodyPdf);
+  }
   await browser.close();
   console.log('written', output);
 })();
