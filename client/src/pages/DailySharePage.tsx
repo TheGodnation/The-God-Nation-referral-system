@@ -86,6 +86,11 @@ export function DailySharePage() {
               <ReadingText body={day.body} />
               {!wantsShare && member && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} />}
 
+              {/* Whoever opens a shared day (from the app, the book or a post) first learns who The God Nation is. */}
+              <section className="rounded-2xl bg-brand-50 p-5" data-testid="daily-public-about">
+                <h2 className="text-lg font-bold text-brand-900">{t('dailyShare.about_title')}</h2>
+                <p className="mt-1 text-[15px] leading-relaxed text-slate-800">{t('dailyShare.about')}</p>
+              </section>
               <section className="rounded-2xl border-2 border-gold-400 bg-white p-6 text-center shadow-lg" data-testid="daily-public-join">
                 <p className="text-3xl" aria-hidden>👑</p>
                 <p className="mx-auto mt-2 max-w-prose text-left text-[15px] leading-relaxed text-slate-800" data-testid="daily-public-tokens">{t('dailyShare.visitor_block')}</p>

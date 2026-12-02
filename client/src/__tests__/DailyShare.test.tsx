@@ -81,6 +81,8 @@ describe('the shared day for a visitor', () => {
     expect(screen.getByTestId('daily-body')).toHaveTextContent('God made you to rule.');
     expect(screen.getByTestId('daily-public-tokens')).toHaveTextContent("Join The God Nation to answer today's 5 questions and earn King's Tokens. King's Token is The God Nation's coming blockchain reward.");
     expect(screen.queryByTestId('daily-questions')).toBeNull();
+    expect(screen.getByTestId('daily-public-about')).toHaveTextContent('Who is The God Nation?');
+    expect(screen.getByTestId('daily-public-about')).toHaveTextContent('brings born-again Christians across Cameroon together as one family');
     fireEvent.click(screen.getByTestId('daily-public-cta'));
     expect(await screen.findByText('join page')).toBeInTheDocument();
     expect(takePostToReturnTo()).toBe('/member/daily/d1');
