@@ -20,6 +20,8 @@ export function PdfPage({ pdf, number, width, aspect }: { pdf: any; number: numb
   // to try again, instead of staying blank for good.
   const [attempt, setAttempt] = useState(0);
   const [gaveUp, setGaveUp] = useState(false);
+  // The links printed in the page (a book's "Share on WhatsApp", the giving page): tappable spots laid over the drawn page.
+  const [links, setLinks] = useState<{ url: string; left: number; top: number; width: number; height: number }[]>([]);
   useEffect(() => {
     if (!near) {
       setAttempt(0);
@@ -52,6 +54,19 @@ export function PdfPage({ pdf, number, width, aspect }: { pdf: any; number: numb
         task = page.render({ canvasContext: canvas.getContext('2d')!, viewport });
         await task.promise;
         if (!cancelled) setGaveUp(false);
+        try {
+          const css = page.getViewport({ scale: width / base.width });
+          const annots: any[] = (await page.getAnnotations?.({ intent: 'display' })) ?? [];
+          const found = annots
+            .filter((a) => a?.subtype === 'Link' && typeof a.url === 'string' && /^(https?:|mailto:)/i.test(a.url))
+            .map((a) => {
+              const [x1, y1, x2, y2] = css.convertToViewportRectangle(a.rect);
+              return { url: a.url as string, left: Math.min(x1, x2), top: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) };
+            });
+          if (!cancelled) setLinks(found);
+        } catch {
+          /* no links on this page */
+        }
       } catch {
         // The other pages still show. This one is tried again (after 1 s, 2 s, 4 s), then waits for a tap.
         if (cancelled) return;
@@ -70,8 +85,21 @@ export function PdfPage({ pdf, number, width, aspect }: { pdf: any; number: numb
   }, [near, pdf, number, width, attempt]);
 
   return (
-    <div ref={holderRef} className="mx-auto bg-white shadow" style={{ width, height: Math.round(width * aspect) }}>
+    <div ref={holderRef} className="relative mx-auto bg-white shadow" style={{ width, height: Math.round(width * aspect) }}>
       <canvas ref={canvasRef} aria-label={t('reader.page', { number }) ?? ''} className="h-full w-full" />
+      {near &&
+        links.map((l, i) => (
+          <a
+            key={`${l.url}-${i}`}
+            href={l.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="absolute block rounded-sm"
+            style={{ left: l.left, top: l.top, width: l.width, height: l.height }}
+            aria-label={l.url}
+            data-testid="pdf-link"
+          />
+        ))}
       {gaveUp && (
         <button
           type="button"

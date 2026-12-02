@@ -341,6 +341,12 @@ describe('sharing a day', () => {
     expect(open.body.body.length).toBeGreaterThan(200);
     expect(JSON.stringify(open.body)).not.toMatch(/questions|answers|reason/i);
     expect((await visitor.get(`/api/daily-share/${day2.id}`)).status).toBe(404);
+    // The share buttons printed in the book use the day's date: it opens even before the day is posted (it is in the book).
+    expect((await visitor.get('/api/daily-share/2026-12-01')).body).toMatchObject({ id: day1.id, dayNumber: 1 });
+    expect((await visitor.get('/api/daily-share/2026-12-02')).body).toMatchObject({ id: day2.id, dayNumber: 2 });
+    expect(JSON.stringify((await visitor.get('/api/daily-share/2026-12-02')).body)).not.toMatch(/questions|answers|reason/i);
+    expect((await visitor.get('/api/daily-share/2026-13-45')).status).toBe(404);
+    expect((await visitor.get('/api/daily-share/2026-12-01/square.jpg')).headers.location).toBe('/daily-images/day-1-square.jpg');
 
     const pic = await visitor.get(`/api/daily-share/${day1.id}/wide.jpg`);
     expect(pic.status).toBe(302);

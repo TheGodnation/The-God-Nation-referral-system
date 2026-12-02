@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { api } from '../lib/api';
@@ -8,6 +8,7 @@ import { useMemberAuth } from '../lib/MemberAuthContext';
 import { rememberPostToReturnTo } from '../lib/sharedPreview';
 import { openInChromeLink } from './SharedPostPage';
 import { ReadingText } from './MemberDailyReadingPage';
+import { ShareDay } from '../components/daily/ShareDay';
 
 interface PublicDay {
   id: string;
@@ -18,6 +19,7 @@ interface PublicDay {
   body: string;
   excerpt: string;
   images: { square: string; wide: string };
+  posted?: boolean;
 }
 
 // A day of the Dominion Clinic shared by a member (https://thegodnationacademy.org/daily/<id>?ref=CODE). Anyone reads the whole
@@ -28,6 +30,9 @@ export function DailySharePage() {
   const { id = '' } = useParams();
   const { t, i18n } = useTranslation();
   const { member } = useMemberAuth();
+  // ?share=1: opened from a "Share this teaching" button printed in the month's book — the share buttons come first.
+  const [params] = useSearchParams();
+  const wantsShare = params.get('share') === '1';
   const lang: 'en' | 'fr' = i18n.language.startsWith('fr') ? 'fr' : 'en';
   const [day, setDay] = useState<PublicDay | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'closed'>('loading');
@@ -50,8 +55,10 @@ export function DailySharePage() {
 
   useDocumentMeta(day ? day.hookTitle : t('dailyShare.page_title'), day ? day.excerpt : '');
 
-  if (member) return <Navigate to={`/member/daily/${encodeURIComponent(id)}`} replace />;
-  const back = `/member/daily/${id}`;
+  // A member goes to the day in the app (with its questions) once it is posted; a day from the book that is not posted yet is read
+  // and shared here.
+  if (member && day && day.posted !== false) return <Navigate to={`/member/daily/${encodeURIComponent(day.id)}${wantsShare ? '#daily-share' : ''}`} replace />;
+  const back = `/member/daily/${day?.id ?? id}`;
   const chromeLink = openInChromeLink();
 
   return (
@@ -75,7 +82,9 @@ export function DailySharePage() {
                 <p className="text-sm font-semibold text-slate-600">{day.dateLine}</p>
                 <h1 className="text-3xl font-extrabold leading-tight text-brand-900" data-testid="daily-public-title">{day.hookTitle}</h1>
               </header>
+              {wantsShare && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} />}
               <ReadingText body={day.body} />
+              {!wantsShare && member && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} />}
 
               <section className="rounded-2xl border-2 border-gold-400 bg-white p-6 text-center shadow-lg" data-testid="daily-public-join">
                 <p className="text-3xl" aria-hidden>👑</p>

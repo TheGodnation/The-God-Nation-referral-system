@@ -29,7 +29,7 @@ export const SHIPPED_BOOKS: ShippedBook[] = [
     descriptionEn: '31 daily teachings, 1 to 31 December 2026.',
     startDate: new Date('2026-11-30T23:00:00Z'),
     endDate: new Date('2026-12-31T22:59:59Z'),
-    pageCount: 401,
+    pageCount: 423,
   },
 ];
 
