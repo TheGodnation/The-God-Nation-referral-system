@@ -64,6 +64,7 @@ describe('ClinicBookCard', () => {
   it('shows the message that goes with the book, lets the central admin edit it, and send it once to those who already have the book', async () => {
     let waiting = 12;
     mockFetch({
+      '/api/admin/cells/clinic/message/test': () => ({ sent: 2 }),
       '/api/admin/cells/clinic/message/send': () => {
         waiting = 0;
         return { sent: 12 };
@@ -81,6 +82,9 @@ describe('ClinicBookCard', () => {
     fireEvent.click(screen.getByTestId('clinic-message-save'));
     expect(await screen.findByText(/Message saved/)).toBeInTheDocument();
     expect(calls.find((c) => c.method === 'PUT' && c.url.endsWith('/clinic/message'))!.body).toEqual({ en: 'New EN', fr: 'Shalom FR' });
+    fireEvent.click(screen.getByTestId('clinic-message-test'));
+    expect(await screen.findByText(/Sent to you only/)).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/clinic/message/test'))).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Send the message to the 12 members who already have the book' }));
     expect(await screen.findByText('Message sent to 12 members.')).toBeInTheDocument();
     expect(screen.queryByTestId('clinic-message-send')).not.toBeInTheDocument();

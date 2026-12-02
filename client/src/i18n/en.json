@@ -3950,7 +3950,9 @@
     "message_send_other": "Send the message to the {{count}} members who already have the book",
     "message_send_confirm": "Send this message now, as a private message, to the {{count}} member(s) who already have the book?",
     "message_sent_one": "Message sent to {{count}} member.",
-    "message_sent_other": "Message sent to {{count}} members."
+    "message_sent_other": "Message sent to {{count}} members.",
+    "message_test": "Send me a test (English and French)",
+    "message_test_sent": "Sent to you only: open your private chats to see the message in English and in French, with the book link."
   },
   "clinicPage": {
     "tokens_earned": "{{count}} tokens earned",

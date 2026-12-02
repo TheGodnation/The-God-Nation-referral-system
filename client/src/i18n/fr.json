@@ -3950,7 +3950,9 @@
     "message_send_other": "Envoyer le message aux {{count}} membres qui ont déjà le livre",
     "message_send_confirm": "Envoyer ce message maintenant, en message privé, au(x) {{count}} membre(s) qui ont déjà le livre ?",
     "message_sent_one": "Message envoyé à {{count}} membre.",
-    "message_sent_other": "Message envoyé à {{count}} membres."
+    "message_sent_other": "Message envoyé à {{count}} membres.",
+    "message_test": "M'envoyer un test (anglais et français)",
+    "message_test_sent": "Envoyé à vous seul : ouvrez vos messages privés pour voir le message en anglais et en français, avec le lien du livre."
   },
   "clinicPage": {
     "tokens_earned": "{{count}} jetons gagnés",

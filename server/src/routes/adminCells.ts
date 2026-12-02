@@ -10,7 +10,7 @@ import { asyncHandler } from '../lib/asyncHandler';
 import { recordAudit } from '../lib/audit';
 import { findSplitChats, joinChats } from '../lib/joinChats';
 import { dismissSuspect, findDuplicateSuspects } from '../lib/duplicateSuspects';
-import { adminClinicStatus, adminSendsBookTo, adminSendsBookToAll, adminSendsMessageToHolders, clinicAutoSendOn, clinicCommunities, clinicPeopleSearch, saveBookMessage, setClinicAutoSend } from '../lib/clinic';
+import { adminClinicStatus, adminSendsBookTo, adminSendsBookToAll, adminSendsMessageToHolders, adminSendsTestMessage, clinicAutoSendOn, clinicCommunities, clinicPeopleSearch, saveBookMessage, setClinicAutoSend } from '../lib/clinic';
 import { clinicRhythm } from '../lib/examWorld';
 import { assemblyHealth, leadersHealthIn } from '../lib/assemblyHealth';
 import { adminReadsEnabled, chatsOfLeader, readLeaderChat, setAdminReads } from '../lib/chatOversight';
@@ -332,6 +332,15 @@ function buildCellsRouter(resolveActor: (req: Request) => Promise<Actor | null>)
     if (!(await saveBookMessage(parsed.data))) return res.status(404).json({ error: 'There is no Dominion Clinic book open right now.' });
     await recordAudit({ actorId: actor.id, actorEmail: actor.email, action: 'CLINIC_BOOK_MESSAGE_SAVED', targetType: 'Settings', targetId: 'singleton', metadata: { en: parsed.data.en.length, fr: parsed.data.fr.length } });
     res.json({ ...(await adminClinicStatus()), autoSend: await clinicAutoSendOn() });
+  }));
+  // A test of the message to the central admin only (English and French), before sending it to everyone.
+  router.post('/clinic/message/test', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+    const actor = await resolveActor(req);
+    if (!actor) return res.status(403).json({ error: 'Forbidden.' });
+    const result = await adminSendsTestMessage(actor.id);
+    if (!result) return res.status(404).json({ error: 'There is no Dominion Clinic book open right now.' });
+    if ('error' in result) return res.status(409).json({ error: result.error });
+    res.json(result);
   }));
   router.post('/clinic/message/send', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
     const actor = await resolveActor(req);

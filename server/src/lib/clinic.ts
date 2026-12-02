@@ -201,6 +201,24 @@ async function notYetAnnounced(book: ClinicBook, personIds: string[]): Promise<s
 }
 
 /**
+ * A test for the central admin only: the message as members will receive it (English, then French), with the link to the book, in
+ * their own private chat from the central administration. Nobody else receives anything, and no delivery is recorded.
+ */
+export async function adminSendsTestMessage(actorUserId: string, now = new Date()): Promise<{ sent: number } | { error: string } | null> {
+  const book = await currentClinicBook(now);
+  if (!book) return null;
+  const message = await bookMessage(book);
+  if (!message) return { error: 'There is no message for this book yet.' };
+  const user = await prisma.user.findUnique({ where: { id: actorUserId }, select: { personId: true } });
+  if (!user?.personId) return { error: 'Your account is not linked to a member profile, so the test cannot reach your chats.' };
+  const conversation = await getOrCreatePrivateConversation(user.personId, { type: 'USER', userId: actorUserId });
+  for (const language of ['en', 'fr'] as const) {
+    await prisma.privateMessage.create({ data: { conversationId: conversation.id, senderUserId: actorUserId, body: announcement(message, language, book.bookId) } });
+  }
+  return { sent: 2 };
+}
+
+/**
  * The central admin sends the message to everyone who already has the book without it (it reached them before the message, or
  * from their leader): one private message each, with the link to the book. Never twice.
  */

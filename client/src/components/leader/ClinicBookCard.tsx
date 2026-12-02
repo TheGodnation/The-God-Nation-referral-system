@@ -104,6 +104,19 @@ function BookMessageBox({ base, status, onChange }: { base: string; status: Stat
     }
   }
 
+  async function sendTest() {
+    setBusy(true);
+    setNote(null);
+    try {
+      await api.post<{ sent: number }>(`${base}/message/test`, {});
+      setNote({ kind: 'ok', text: t('clinic.message_test_sent') });
+    } catch (err) {
+      setNote({ kind: 'error', text: err instanceof ApiError ? err.message : t('clinic.send_failed') });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function sendToHolders() {
     if (!window.confirm(t('clinic.message_send_confirm', { count: status.messageWaiting ?? 0 }))) return;
     setBusy(true);
@@ -140,6 +153,11 @@ function BookMessageBox({ base, status, onChange }: { base: string; status: Stat
             {t('clinic.message_save')}
           </button>
         </div>
+      )}
+      {status.message && (
+        <button type="button" className="btn-secondary w-full" disabled={busy} onClick={() => void sendTest()} data-testid="clinic-message-test">
+          🧪 {t('clinic.message_test')}
+        </button>
       )}
       {status.message && (status.messageWaiting ?? 0) > 0 && (
         <button type="button" className="btn-primary w-full" disabled={busy} onClick={() => void sendToHolders()} data-testid="clinic-message-send">

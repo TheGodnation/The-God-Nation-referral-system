@@ -229,6 +229,21 @@ describe('the central admin\'s message goes with the book', () => {
     expect((await agent.get('/api/admin/cells/clinic')).body.messageWaiting).toBe(0);
   });
 
+  it('sends a test to the central admin only (English then French), records no delivery and reaches nobody else', async () => {
+    const w = await world();
+    const other = await w.member('Other Member');
+    const adminPerson = await person('Founder Person');
+    await prisma.user.update({ where: { id: w.admin.id }, data: { personId: adminPerson.id } });
+    const { agent, csrf } = await login('clinic-admin@test.local', 'AdminPass123!');
+    const res = await agent.post('/api/admin/cells/clinic/message/test').set('X-CSRF-Token', csrf).send({});
+    expect(res.body).toEqual({ sent: 2 });
+    const chat = await prisma.privateConversation.findFirstOrThrow({ where: { memberPersonId: adminPerson.id, initiatorUserId: w.admin.id }, include: { messages: { orderBy: { createdAt: 'asc' } } } });
+    expect(chat.messages.map((m) => m.body.slice(0, 40))).toEqual([expect.stringContaining('DOMINION CLINIC'), expect.stringContaining('CLINIQUE DE LA DOMINATION')]);
+    expect(chat.messages[1].body).toContain(`/member/read/${w.book.id}`);
+    expect(await prisma.bookDelivery.count()).toBe(0);
+    expect(await prisma.privateConversation.count({ where: { memberPersonId: other.id } })).toBe(0);
+  });
+
   it('the central admin edits it, and sends it once to those who had the book without it', async () => {
     const w = await world();
     const early = await w.member('Early Reader');
