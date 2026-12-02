@@ -39,7 +39,7 @@ describe('MessageBubble — one-to-one chats show a long written message in full
     render(<MessageBubble m={baseMessage({ body: founderWelcome })} {...bubbleHandlers} privateChat />);
     expect(screen.queryByRole('button', { name: 'Read more' })).toBeNull();
     const text = screen.getByText((_, el) => el?.tagName === 'DIV' && el.className.includes('text-slate-900') && el.textContent === founderWelcome);
-    expect(text.className).not.toContain('line-clamp-6');
+    expect(text.className).not.toContain('line-clamp-4');
   });
 
   it('still cuts an extremely long private message, and long messages in a group are cut as before', () => {
@@ -66,13 +66,13 @@ describe('MessageBubble — long message truncation', () => {
 
     // The message text sits in one block that carries the clamp.
     const text = () => screen.getByText((_, el) => el?.getAttribute('data-testid') === null && el.textContent === longBody && el.tagName === 'DIV' && el.className.includes('text-slate-900'));
-    expect(text().className).toContain('line-clamp-6');
+    expect(text().className).toContain('line-clamp-4');
     expect(container.querySelector('a')).toHaveAttribute('href', 'https://example.com/plan');
 
     const readMore = screen.getByRole('button', { name: 'Read more' });
     fireEvent.click(readMore);
 
-    expect(text().className).not.toContain('line-clamp-6');
+    expect(text().className).not.toContain('line-clamp-4');
     expect(text().textContent).toBe(longBody);
     expect(screen.getByRole('button', { name: 'Read less' })).toBeInTheDocument();
   });
@@ -85,7 +85,7 @@ describe('MessageBubble — long message truncation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Read less' }));
 
     const text = screen.getByText((_, el) => el?.tagName === 'DIV' && el.textContent === longBody && el.className.includes('text-slate-900'));
-    expect(text.className).toContain('line-clamp-6');
+    expect(text.className).toContain('line-clamp-4');
   });
 
   it('a message with many short lines (over 7) is also treated as long, even under the character threshold', () => {
@@ -126,3 +126,20 @@ describe('MessageBubble — the controls on a long translated message', () => {
     expect(more.parentElement?.className).toContain('flex-col');
   });
 });
+
+describe('MessageBubble — a voice note\'s long written text', () => {
+  it('in a group, shows only its first lines with "Read more"; in a private chat, in full', () => {
+    const long = `Beloved, today we talk about prayer. ${'Prayer opens the gates of Heaven. '.repeat(20)}`;
+    const m = baseMessage({ body: null, transcript: { sourceLanguage: 'en', text: long, translated: false, original: null } } as any);
+    const { unmount } = render(<MessageBubble m={m} {...bubbleHandlers} />);
+    const box = screen.getByTestId(`transcript-${m.id}`);
+    expect(box.className).toContain('max-h-[5.25rem]');
+    fireEvent.click(screen.getByTestId(`transcript-more-${m.id}`));
+    expect(screen.getByTestId(`transcript-${m.id}`).className ?? '').not.toContain('max-h');
+    expect(screen.getByTestId(`transcript-more-${m.id}`)).toHaveTextContent('Read less');
+    unmount();
+    render(<MessageBubble m={m} {...bubbleHandlers} privateChat />);
+    expect(screen.queryByTestId(`transcript-more-${m.id}`)).toBeNull();
+  });
+});
+
