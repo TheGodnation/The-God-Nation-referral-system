@@ -90,15 +90,14 @@ export function MemberGivePage() {
         {info && (
           <>
             <section className="space-y-3" data-testid="give-with-reps">
-              <p className="card bg-brand-50 text-center font-semibold text-brand-900">{t('give.lead')}</p>
-              {reps ? <GiveWithRepresentative mode="member" representatives={reps.representatives} campaigns={info.campaigns} /> : <p className="py-4 text-center text-sm text-slate-400">{t('common.loading')}</p>}
+              {reps ? <GiveWithRepresentative mode="member" instructions={info.instructions} representatives={reps.representatives} /> : <p className="py-4 text-center text-sm text-slate-400">{t('common.loading')}</p>}
               {reps && reps.mine.filter((o) => o.status === 'OPEN').length > 0 && (
                 <div className="card space-y-1">
                   <p className="text-sm font-semibold text-slate-800">{t('give.in_progress')}</p>
                   <ul className="space-y-1 text-sm">
                     {reps.mine.filter((o) => o.status === 'OPEN').map((o) => (
                       <li key={o.id}>
-                        <Link to={`/member/gift-orders/${o.id}`} className="text-brand-700 underline">{o.code} · {o.agentName}</Link>
+                        <Link to={`/member/gift-orders/${o.id}`} className="text-brand-700 underline">{t('give.chat_with', { name: o.agentName })}</Link>
                       </li>
                     ))}
                   </ul>

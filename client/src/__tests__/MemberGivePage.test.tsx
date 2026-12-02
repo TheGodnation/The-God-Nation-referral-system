@@ -52,24 +52,14 @@ const base = () => ({
 });
 
 describe('MemberGivePage — what it says', () => {
-  it('describes giving as weekly freewill offerings and others for the work in the media, with the call to help; no word about leaders', async () => {
+  it('shows how to give first (the numbers), then "After giving, write to one of our online representatives. They will confirm once they have received it."', async () => {
     mockFetch(base());
     const { container } = show();
-    await screen.findByText('Rita Representative');
-    expect(screen.getByText(/Giving consists of weekly freewill offerings, and others given to support the work we are doing in reaching people with the Gospel through the media\./)).toBeInTheDocument();
-    expect(screen.getByText('Help us penetrate the digital media space, make disciples and take the Gospel to the ends of the earth.')).toBeInTheDocument();
-    expect(screen.getByText('Choose one of our online representatives. They will tell you how to give, and confirm when your gift has reached the ministry.')).toBeInTheDocument();
-    const text = container.textContent ?? '';
-    expect(text).not.toMatch(/leaders do not see/i);
-    expect(text).not.toMatch(/Send Mobile Money/);
-  });
-
-  it('lists the categories after choosing a representative: the freewill gift first, then offering, tithes, seed faith, thanksgiving, first fruits, other, then help one another', async () => {
-    mockFetch(base());
-    show();
-    fireEvent.click(await screen.findByTestId('give-rep-a1'));
-    const select = screen.getByLabelText('What is it for?') as HTMLSelectElement;
-    expect([...select.options].map((o) => o.value)).toEqual(['FREE_WILL', 'OFFERING', 'TITHE', 'SEED_FAITH', 'THANKSGIVING', 'FIRST_FRUITS', 'OTHER', 'CAMPAIGN']);
+    expect(await screen.findByTestId('give-how')).toHaveTextContent('Send Mobile Money to 6xx xx xx xx.');
+    expect(screen.getByTestId('give-lead')).toHaveTextContent('After giving, write to one of our online representatives. They will confirm once they have received it.');
+    expect(screen.getByText(/Giving consists of weekly freewill offerings/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Support', level: 1 })).toBeInTheDocument();
+    expect(container.textContent ?? '').not.toMatch(/gift number/i);
   });
 
   it('is in French too', async () => {
@@ -77,45 +67,29 @@ describe('MemberGivePage — what it says', () => {
     const { default: i18n } = await import('../i18n');
     await i18n.changeLanguage('fr');
     show();
-    expect(await screen.findByText(/Choisissez l'un de nos représentants en ligne/)).toBeInTheDocument();
-    expect(screen.getByText(/Donner, ce sont les offrandes volontaires de chaque semaine/)).toBeInTheDocument();
+    expect(await screen.findByTestId('give-lead')).toHaveTextContent("Après avoir donné, écrivez à l'un de nos représentants en ligne. Il confirmera dès qu'il l'aura reçu.");
     await i18n.changeLanguage('en');
   });
 });
 
 describe('MemberGivePage', () => {
-  it('shows the representatives (online first), the gifts in progress, the campaigns and my gifts with their status', async () => {
+  it('shows the representatives (online first), the chats in progress, the campaigns and my gifts with their status', async () => {
     mockFetch(base());
     show();
-    expect(await screen.findByText('Rita Representative')).toBeInTheDocument();
+    expect(await screen.findByTestId('give-rep-a1')).toHaveTextContent('Rita Representative');
     expect(screen.getByTestId('give-rep-a1')).toHaveTextContent('Online');
     expect(screen.getByTestId('give-rep-a2')).toHaveTextContent('Offline');
-    expect(screen.getByText('G-1234 · Rita Representative')).toBeInTheDocument();
+    expect(screen.getByText('Chat with Rita Representative')).toBeInTheDocument();
     expect(screen.getByText('Help Brother Paul')).toBeInTheDocument();
     expect(screen.getByText('Received, thank you')).toBeInTheDocument();
   });
 
-  it('starts a gift with the chosen representative and opens its page', async () => {
-    mockFetch({ ...base(), '/api/member/gift-orders': () => ({ status: 201, body: { id: 'o9', code: 'G-9999', whatsappUrl: 'https://wa.me/237600' } }) });
-    show();
-    fireEvent.click(await screen.findByTestId('give-rep-a1'));
-    fireEvent.change(screen.getByLabelText('What is it for?'), { target: { value: 'TITHE' } });
-    fireEvent.change(screen.getByLabelText('Amount you plan to give, in FCFA (optional)'), { target: { value: '5000' } });
-    fireEvent.click(screen.getByTestId('give-start'));
-    expect(await screen.findByText('gift page')).toBeInTheDocument();
-    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ agentId: 'a1', kind: 'TITHE', amount: 5000 });
-  });
-
-  it('gives to a campaign and can ask to appear as Anonymous', async () => {
+  it('a tap on a representative opens the chat with them, with nothing to fill in', async () => {
     mockFetch({ ...base(), '/api/member/gift-orders': () => ({ status: 201, body: { id: 'o9' } }) });
     show();
     fireEvent.click(await screen.findByTestId('give-rep-a1'));
-    fireEvent.change(screen.getByLabelText('What is it for?'), { target: { value: 'CAMPAIGN' } });
-    fireEvent.change(screen.getByLabelText('Which campaign?'), { target: { value: 'c1' } });
-    fireEvent.click(screen.getByLabelText('Show me as Anonymous in the public report'));
-    fireEvent.click(screen.getByTestId('give-start'));
-    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
-    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ agentId: 'a1', kind: 'CAMPAIGN', campaignId: 'c1', anonymous: true });
+    expect(await screen.findByText('gift page')).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ agentId: 'a1' });
   });
 
   it('opens a campaign report: names, and Anonymous for those who asked', async () => {

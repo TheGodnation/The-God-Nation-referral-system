@@ -76,9 +76,16 @@ function renderLearn() {
 }
 
 describe('Exam World (Learn page)', () => {
-  it('shows the devotional with Read, weekly exam scores, and the way into the Leadership Academy', async () => {
+  it('shows the Leadership Academy first, and the Dominion Clinic as one short line with its details a tap away', async () => {
     mockFetch({ 'GET /api/member/auth/me': () => ({ body: ME }), 'GET /api/member/exam-world': () => ({ body: WORLD }) });
     renderLearn();
+    const schoolCard = await screen.findByTestId('learn-school');
+    const clinic = screen.getByTestId('learn-clinic');
+    expect(schoolCard.compareDocumentPosition(clinic) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(clinic).toHaveTextContent('Walking in faith');
+    expect(within(clinic).getByRole('link', { name: "Today's teaching" })).toHaveAttribute('href', '/member/daily');
+    expect(screen.queryByRole('article', { name: 'Walking in faith' })).toBeNull();
+    fireEvent.click(screen.getByTestId('learn-clinic-toggle'));
     const devotional = await screen.findByRole('article', { name: 'Walking in faith' });
     expect(within(devotional).getByRole('link', { name: 'Read' })).toHaveAttribute('href', '/member/read/book-d1');
     expect(within(devotional).getByText('80%')).toBeInTheDocument();
@@ -89,19 +96,12 @@ describe('Exam World (Learn page)', () => {
     expect(within(school).getByText('1 of 3 books passed')).toBeInTheDocument();
   });
 
-  it('records a free-will offering with an optional amount', async () => {
-    mockFetch({
-      'GET /api/member/auth/me': () => ({ body: ME }),
-      'GET /api/member/exam-world': () => ({ body: WORLD }),
-      'POST /api/member/devotionals/d1/offering': () => ({ status: 201, body: { id: 'o1' } }),
-    });
+  it('shows the free-will offering numbers in the details, with the way to write to a representative after giving', async () => {
+    mockFetch({ 'GET /api/member/auth/me': () => ({ body: ME }), 'GET /api/member/exam-world': () => ({ body: WORLD }) });
     renderLearn();
+    fireEvent.click(await screen.findByTestId('learn-clinic-toggle'));
     expect(await screen.findByText('Give by MoMo to 6XX')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'I have given' }));
-    fireEvent.change(screen.getByLabelText('Amount (optional)'), { target: { value: '2 000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-    expect(await screen.findByText('✓ Thank you for your offering. God bless you!')).toBeInTheDocument();
-    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ amount: 2000 });
+    expect(screen.getByTestId('learn-offering-support')).toHaveAttribute('href', '/member/give');
   });
 
   it('invites a non-trainee into the Leadership Academy', async () => {

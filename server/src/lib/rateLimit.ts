@@ -82,15 +82,6 @@ export const contactFormLimiter = rateLimit({
   message: { error: 'Too many messages sent. Please try again later.' },
 });
 
-// The public giving page: starting a gift with a representative (each one alerts a representative and the central admin).
-export const giftStartLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 8,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Too many gifts started. Please try again later.' },
-});
-
 // Member magic-link request (Phase 3C) — a WhatsApp/email enumeration
 // surface, same threat model as passwordResetRequestLimiter, so equally tight.
 export const memberLoginRequestLimiter = rateLimit({

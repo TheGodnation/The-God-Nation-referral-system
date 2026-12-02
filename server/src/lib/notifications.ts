@@ -576,7 +576,7 @@ export async function notifyPaymentOrderMessage(order: { id: string }, recipient
   });
 }
 
-/** Someone wants to give through this representative (also sent to the central admin). */
+/** A member wrote to this representative about their support (also sent to the central admin). */
 export async function notifyGiftOrderNew(order: { id: string; code: string }, recipientPersonId: string, giverName: string) {
   await createNotification({
     recipientPersonId,
@@ -584,11 +584,11 @@ export async function notifyGiftOrderNew(order: { id: string; code: string }, re
     metadata: { name: giverName, code: order.code, url: `/member/gift-orders/${order.id}` },
     targetType: 'GiftOrder',
     targetId: order.id,
-    push: { title: `New gift ${order.code}`, body: `${giverName} wants to give. Please contact them now.`, url: `/member/gift-orders/${order.id}` },
+    push: { title: `Support from ${giverName}`, body: `${giverName} wrote about their support. Please answer and confirm once received.`, url: `/member/gift-orders/${order.id}` },
   });
 }
 
-/** A new message about a gift, for the other side. */
+/** A new message about support, for the other side. */
 export async function notifyGiftOrderMessage(order: { id: string; code: string }, recipientPersonId: string, senderName: string) {
   await createNotification({
     recipientPersonId,
@@ -596,7 +596,7 @@ export async function notifyGiftOrderMessage(order: { id: string; code: string }
     metadata: { name: senderName, code: order.code, url: `/member/gift-orders/${order.id}` },
     targetType: 'GiftOrder',
     targetId: order.id,
-    push: { title: senderName, body: `New message about gift ${order.code}.`, url: `/member/gift-orders/${order.id}` },
+    push: { title: senderName, body: 'New message about support.', url: `/member/gift-orders/${order.id}` },
   });
 }
 
