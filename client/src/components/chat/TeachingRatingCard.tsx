@@ -104,7 +104,7 @@ export function TeachingRatingCard({ messageId, initial, onRemove }: { messageId
 
 // For the teacher, inside the teaching group, from the start of their slot: one tap says "I have finished", and the rating
 // card appears in the group. Anyone else sees nothing.
-export function TeachingFinishButton({ communityId, onPosted }: { communityId: string; onPosted: () => void }) {
+export function TeachingFinishButton({ communityId, onPosted, sending = false }: { communityId: string; onPosted: () => void; sending?: boolean }) {
   const { t } = useTranslation();
   const [state, setState] = useState<{ available: boolean; topic?: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -143,9 +143,11 @@ export function TeachingFinishButton({ communityId, onPosted }: { communityId: s
 
   return (
     <div className="border-t border-slate-200 bg-white px-4 py-2" data-testid="finish-teaching">
-      <button type="button" className="btn-primary w-full" disabled={busy} onClick={() => void finish()}>
+      {/* While a voice note is still sending, the card waits: it must come after the whole teaching. */}
+      <button type="button" className="btn-primary w-full" disabled={busy || sending} onClick={() => void finish()}>
         ✅ {t('teachingRota.finish_button')}
       </button>
+      {sending && <p className="mt-1 text-center text-xs font-medium text-amber-800" data-testid="finish-wait">{t('teachingRota.finish_wait')}</p>}
       {state.topic && <p className="mt-1 text-center text-xs text-slate-500">{state.topic}</p>}
       {error && <p role="alert" className="mt-1 text-center text-xs text-red-700">{error}</p>}
     </div>

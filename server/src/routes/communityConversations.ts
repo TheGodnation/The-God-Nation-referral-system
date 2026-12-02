@@ -56,7 +56,7 @@ import { pushToPerson, pushToPersons } from '../lib/push';
 import { announceTeachingAudio, liveTeachings } from '../lib/teachingLive';
 import { MAX_PINS_PER_REQUEST, markPinSeen, pinFull, pinMessage, pinMessages, pinsFor, unpinMessage, unpinMessages } from '../lib/messagePins';
 import { translateAndStoreMessage, transcribeAndStoreMessageAudio } from '../lib/translation';
-import { ratingCardInfos } from '../lib/teachingCards';
+import { keepCardAfterTeaching, ratingCardInfos } from '../lib/teachingCards';
 import { dailyCardInfos } from '../lib/dailyReadings';
 import type { Language } from '@prisma/client';
 
@@ -698,6 +698,8 @@ router.post(
         }),
       ]);
       const hasVoice = attachmentDescriptors.some((a) => a.mimeType.startsWith('audio/'));
+      // The teacher's "finished" rating card always stays after their teaching, even when a voice note arrives after it.
+      if (hasVoice) await keepCardAfterTeaching(personId, communityId, created.createdAt).catch(() => false);
       // A teacher's voice note during their teaching (weekly rota slot, or a group teacher's teaching day): the whole group is told
       // "{Name} is teaching now" (loud phone alert and a bell entry, once per teaching), then quietly for each further audio. That
       // replaces the ordinary alert below.

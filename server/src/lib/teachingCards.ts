@@ -179,6 +179,55 @@ export async function rotaLiveWindows(communityId: string, now = new Date()): Pr
   return out;
 }
 
+/**
+ * The rating card always comes after the teaching. When a teacher's voice note of this slot reaches the group after their card
+ * (they tapped "I have finished" while the voice notes were still sending on a slow network), the card is moved down to just
+ * after it.
+ */
+export async function keepCardAfterTeaching(personId: string, communityId: string, voiceAt: Date, now = new Date()): Promise<boolean> {
+  const w = (await rotaLiveWindows(communityId, now)).find((x) => x.personId === personId);
+  if (!w) return false;
+  const card = await prisma.teachingRatingCard.findUnique({ where: { teacherId_weekStart: { teacherId: w.teacherId, weekStart: w.monday } }, select: { messageId: true } });
+  if (!card) return false;
+  const message = await prisma.message.findUnique({ where: { id: card.messageId }, select: { id: true, createdAt: true } });
+  if (!message || message.createdAt.getTime() > voiceAt.getTime()) return false;
+  await prisma.message.update({ where: { id: message.id }, data: { createdAt: new Date(voiceAt.getTime() + 1) } });
+  return true;
+}
+
+/**
+ * Once at start-up: any card of the last week that sits before some of its teacher's voice notes of that teaching (sent while the
+ * card was already posted) is moved to just after the last of them.
+ */
+export async function repairCardOrder(now = new Date()): Promise<number> {
+  const recent = await prisma.teachingRatingCard.findMany({ where: { createdAt: { gte: new Date(now.getTime() - 8 * DAY) } }, select: { messageId: true, teacherId: true } });
+  let moved = 0;
+  for (const c of recent) {
+    const [teacher, message] = await Promise.all([
+      prisma.teachingTeacher.findUnique({ where: { id: c.teacherId }, select: { personId: true } }),
+      prisma.message.findUnique({ where: { id: c.messageId }, select: { id: true, createdAt: true, conversationId: true } }),
+    ]);
+    if (!teacher?.personId || !message) continue;
+    const later = await prisma.message.findFirst({
+      where: {
+        conversationId: message.conversationId,
+        senderPersonId: teacher.personId,
+        kind: 'USER',
+        deletedAt: null,
+        createdAt: { gt: message.createdAt, lt: new Date(message.createdAt.getTime() + LIVE_LATE_HOURS * 60 * MIN) },
+        attachments: { some: { mimeType: { startsWith: 'audio/' } } },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    });
+    if (!later) continue;
+    await prisma.message.update({ where: { id: message.id }, data: { createdAt: new Date(later.createdAt.getTime() + 1) } });
+    moved++;
+  }
+  if (moved > 0) console.log(`[teaching-rota] moved ${moved} rating card(s) after their teaching`);
+  return moved;
+}
+
 /** Is this member teaching right now in the teaching group? (See rotaLiveWindows.) */
 export async function rotaTeachingNow(personId: string, communityId: string, now = new Date()): Promise<{ key: string; topicEn: string | null; topicFr: string | null } | null> {
   const w = (await rotaLiveWindows(communityId, now)).find((x) => x.personId === personId);

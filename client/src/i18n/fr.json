@@ -6145,7 +6145,8 @@
     "recording_TEXT_READY": "Enregistré · texte à corriger",
     "recording_FAILED": "Enregistré · texte non écrit",
     "recording_APPROVED": "Enregistré · texte corrigé · approuvé",
-    "recording_POSTED": "Enregistré · approuvé · publié dans le groupe"
+    "recording_POSTED": "Enregistré · approuvé · publié dans le groupe",
+    "finish_wait": "Patientez : vos notes vocales sont encore en cours d’envoi. Vous pourrez toucher ce bouton quand elles seront toutes arrivées."
   },
   "celebration": {
     "tab": "Page de félicitations",

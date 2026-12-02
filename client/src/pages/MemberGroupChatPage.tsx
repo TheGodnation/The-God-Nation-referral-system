@@ -922,7 +922,7 @@ export function MemberGroupChatPage() {
         </div>
       )}
 
-      {!notAllowed && <TeachingFinishButton communityId={communityId} onPosted={() => void fetchLatest(false)} />}
+      {!notAllowed && <TeachingFinishButton communityId={communityId} onPosted={() => void fetchLatest(false)} sending={media.jobs.some((j) => j.status !== 'failed')} />}
       {!notAllowed && <DailyReadingPostButton communityId={communityId} onPosted={() => void fetchLatest(false)} />}
 
       {!notAllowed &&

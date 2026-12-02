@@ -317,6 +317,16 @@ describe('"I have finished my teaching" in the group', () => {
     expect(screen.queryByTestId('finish-teaching')).toBeNull();
   });
 
+  it('waits while a voice note is still sending, so the card always comes after the teaching', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => json({ available: true, topic: 'Key 9, Prayer' })));
+    const { rerender } = render(<TeachingFinishButton communityId="g1" onPosted={() => {}} sending />);
+    expect(await screen.findByRole('button', { name: /I have finished my teaching/ })).toBeDisabled();
+    expect(screen.getByTestId('finish-wait')).toHaveTextContent('your voice notes are still sending');
+    rerender(<TeachingFinishButton communityId="g1" onPosted={() => {}} sending={false} />);
+    expect(screen.getByRole('button', { name: /I have finished my teaching/ })).toBeEnabled();
+    expect(screen.queryByTestId('finish-wait')).toBeNull();
+  });
+
   it('shows nothing to anyone else', async () => {
     vi.stubGlobal('fetch', vi.fn(() => json({ available: false })));
     render(<TeachingFinishButton communityId="g1" onPosted={() => {}} />);
