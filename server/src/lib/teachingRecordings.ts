@@ -6,6 +6,7 @@ import { generateStorageKey, isStorageKeyForCommunity } from './attachmentPolicy
 import { createDownloadUrl, createUploadUrl, deleteObject, getObjectStream, headObject, isStorageConfigured } from './storage';
 import { isTranslationConfigured, transcribeAndStoreMessageAudio, transcribeAudioOnly, translateText } from './translation';
 import { getOrCreateConversation } from './communityConversation';
+import { keepCardAfterTeaching } from './teachingCards';
 import { pushToPersons } from './push';
 import { isFrench } from './privateNotice';
 
@@ -431,6 +432,8 @@ export async function postDueRecordings(now = new Date()): Promise<number> {
         if (!hasText && !('inFirstPart' in piece && piece.inFirstPart)) void transcribeAndStoreMessageAudio(message.id, piece.storageKey, piece.mimeType).catch(() => {});
       }
       await prisma.teachingRecording.update({ where: { id: rec.id }, data: { messageId: firstMessageId } });
+      // A card already posted for this teaching stays after it.
+      await keepCardAfterTeaching(teacherPersonId, communityId, new Date(now.getTime() + pieces.length - 1)).catch(() => false);
       void pushToGroup(communityId, teacher.personId).catch(() => {});
       posted++;
     } catch (err) {

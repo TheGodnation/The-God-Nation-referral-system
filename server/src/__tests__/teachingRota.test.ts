@@ -470,6 +470,17 @@ describe('the rating card in the group', () => {
     await send(people.alpha.id, g.id, '2026-11-23T06:30:00Z');
     expect(await repairCardOrder(at('2026-11-23T08:00:00Z'))).toBeGreaterThanOrEqual(1);
     expect((await prisma.message.findUniqueOrThrow({ where: { id: card.id } })).createdAt.toISOString()).toBe('2026-11-23T06:30:00.001Z');
+
+    // A teacher whose teaching comes long after the slot (or after a card posted too soon) is followed too: up to 12 hours.
+    const farLate = await send(people.alpha.id, g.id, '2026-11-23T14:00:00Z');
+    expect(await keepCardAfterTeaching(people.alpha.id, g.id, farLate.createdAt)).toBe(true);
+    expect((await prisma.message.findUniqueOrThrow({ where: { id: card.id } })).createdAt.toISOString()).toBe('2026-11-23T14:00:00.001Z');
+    // Not a voice note the next day, more than 12 hours later.
+    expect(await keepCardAfterTeaching(people.alpha.id, g.id, at('2026-11-24T03:00:00Z'))).toBe(false);
+    // The check every few minutes puts back a card left before its teaching.
+    await prisma.message.update({ where: { id: card.id }, data: { createdAt: at('2026-11-23T13:00:00Z') } });
+    expect(await repairCardOrder(at('2026-11-23T15:00:00Z'), 2)).toBe(1);
+    expect((await prisma.message.findUniqueOrThrow({ where: { id: card.id } })).createdAt.toISOString()).toBe('2026-11-23T14:00:00.001Z');
   });
 
   it('posts the card by itself 25 minutes after the teacher’s last voice note, unless the teacher already did or it is very late', async () => {

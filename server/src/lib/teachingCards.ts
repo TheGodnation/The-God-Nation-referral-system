@@ -193,42 +193,50 @@ export async function rotaLiveWindows(communityId: string, now = new Date()): Pr
   return out;
 }
 
+/** A teacher's voice notes up to this long after their card count as part of that teaching: the card is kept after them. */
+export const KEEP_AFTER_HOURS = 12;
+
 /**
- * The rating card always comes after the teaching. When a teacher's voice note of this slot reaches the group after their card
- * (they tapped "I have finished" while the voice notes were still sending on a slow network), the card is moved down to just
- * after it.
+ * The rating card always comes after the teaching. When a teacher's voice note reaches the group after their card (they tapped
+ * "I have finished" too soon, the voice notes were still sending on a slow network, or a recorded teaching was posted after the
+ * card), the card is moved down to just after it. It follows the teacher's own card in that group from the last 12 hours, whatever
+ * the slot time, so a teacher who starts early or late is followed too.
  */
 export async function keepCardAfterTeaching(personId: string, communityId: string, voiceAt: Date, now = new Date()): Promise<boolean> {
-  const w = (await rotaLiveWindows(communityId, now)).find((x) => x.personId === personId);
-  if (!w) return false;
-  const card = await prisma.teachingRatingCard.findUnique({ where: { teacherId_weekStart: { teacherId: w.teacherId, weekStart: w.monday } }, select: { messageId: true } });
+  void now;
+  const conversation = await prisma.conversation.findFirst({ where: { communityId }, select: { id: true } });
+  if (!conversation) return false;
+  const card = await prisma.message.findFirst({
+    where: { conversationId: conversation.id, senderPersonId: personId, kind: 'TEACHING_RATING', deletedAt: null, createdAt: { gte: new Date(voiceAt.getTime() - KEEP_AFTER_HOURS * 60 * MIN), lte: voiceAt } },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true },
+  });
   if (!card) return false;
-  const message = await prisma.message.findUnique({ where: { id: card.messageId }, select: { id: true, createdAt: true } });
-  if (!message || message.createdAt.getTime() > voiceAt.getTime()) return false;
-  await prisma.message.update({ where: { id: message.id }, data: { createdAt: new Date(voiceAt.getTime() + 1) } });
+  await prisma.message.update({ where: { id: card.id }, data: { createdAt: new Date(voiceAt.getTime() + 1) } });
   return true;
 }
 
 /**
- * Once at start-up: any card of the last week that sits before some of its teacher's voice notes of that teaching (sent while the
- * card was already posted) is moved to just after the last of them.
+ * At start-up and every few minutes: any recent card that sits before some of its teacher's voice notes of that teaching (sent
+ * within 12 hours after the card) is moved to just after the last of them.
  */
-export async function repairCardOrder(now = new Date()): Promise<number> {
-  const recent = await prisma.teachingRatingCard.findMany({ where: { createdAt: { gte: new Date(now.getTime() - 8 * DAY) } }, select: { messageId: true, teacherId: true } });
+export async function repairCardOrder(now = new Date(), days = 8): Promise<number> {
+  const recent = await prisma.teachingRatingCard.findMany({ where: { createdAt: { gte: new Date(now.getTime() - days * DAY) } }, select: { messageId: true, teacherId: true } });
   let moved = 0;
   for (const c of recent) {
     const [teacher, message] = await Promise.all([
       prisma.teachingTeacher.findUnique({ where: { id: c.teacherId }, select: { personId: true } }),
-      prisma.message.findUnique({ where: { id: c.messageId }, select: { id: true, createdAt: true, conversationId: true } }),
+      prisma.message.findUnique({ where: { id: c.messageId }, select: { id: true, createdAt: true, conversationId: true, senderPersonId: true } }),
     ]);
-    if (!teacher?.personId || !message) continue;
+    const personId = message?.senderPersonId ?? teacher?.personId;
+    if (!personId || !message) continue;
     const later = await prisma.message.findFirst({
       where: {
         conversationId: message.conversationId,
-        senderPersonId: teacher.personId,
+        senderPersonId: personId,
         kind: 'USER',
         deletedAt: null,
-        createdAt: { gt: message.createdAt, lt: new Date(message.createdAt.getTime() + LIVE_LATE_HOURS * 60 * MIN) },
+        createdAt: { gt: message.createdAt, lt: new Date(message.createdAt.getTime() + KEEP_AFTER_HOURS * 60 * MIN) },
         attachments: { some: { mimeType: { startsWith: 'audio/' } } },
       },
       orderBy: { createdAt: 'desc' },

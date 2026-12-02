@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import type { Language, ScheduledTeaching, ScheduledTeachingClip } from '@prisma/client';
 import { prisma } from './prisma';
+import { keepCardAfterTeaching } from './teachingCards';
 import { canTeachIn, teachesAnywhere } from './groupTeachers';
 import { isCentralAdminPerson } from './centralAdmin';
 import { createTeachingWithQuiz, type TeachingQuestionInput } from './teachingCreate';
@@ -447,6 +448,8 @@ async function postOne(id: string, now: Date): Promise<boolean> {
     }
     const message = await prisma.message.create({ data });
     await prisma.scheduledTeaching.update({ where: { id }, data: { messageId: message.id } });
+    // A rating card the author already has in this group stays after their teaching.
+    await keepCardAfterTeaching(t.authorPersonId, community.id, message.createdAt).catch(() => false);
     // With no words of the author's own, the usual automatic writer does it, as for any voice note.
     if (!pair && !(spoken === 'fr' ? fr : en)) void transcribeAndStoreMessageAudio(message.id, t.clips[0]!.storageKey, t.clips[0]!.mimeType).catch(() => {});
     if (needsBodyTranslation && data.body) void translateAndStoreMessage(message.id, data.body).catch(() => {});

@@ -3,7 +3,7 @@ import { weekStartOf, addDays, dayKey } from './weeklyReports';
 import { pushToPerson, type PushPayload } from './push';
 import { isFrench, sendPrivateNoticeId } from './privateNotice';
 import { DAY, MIN, TZ_MS, loadBase, pickText, slotStart, topicNumberFor, weekNumber } from './teachingRota';
-import { postDueRatingCards } from './teachingCards';
+import { postDueRatingCards, repairCardOrder } from './teachingCards';
 import { postDueRecordings, retryPendingRecordings } from './teachingRecordings';
 import { CLIENT_URL } from './env';
 import { sendTeachingDayReminders } from './groupTeachers';
@@ -225,7 +225,7 @@ export async function sendAssignmentsNow(now = new Date()): Promise<{ sent: numb
 }
 
 export function startTeachingReminderLoop(): void {
-  const run = () => Promise.all([sendRotaReminders(), postDueRecordings().then(() => retryPendingRecordings()), postDueRatingCards(), sendTeachingDayReminders()]).catch((err) => console.error('[teaching-rota] reminders failed', { error: err instanceof Error ? err.message : String(err) }));
+  const run = () => Promise.all([sendRotaReminders(), postDueRecordings().then(() => retryPendingRecordings()), postDueRatingCards().then(() => repairCardOrder(new Date(), 2)), sendTeachingDayReminders()]).catch((err) => console.error('[teaching-rota] reminders failed', { error: err instanceof Error ? err.message : String(err) }));
   setTimeout(run, 3 * 60 * 1000).unref();
   setInterval(run, 5 * 60 * 1000).unref();
 }
