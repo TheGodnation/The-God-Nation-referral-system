@@ -280,7 +280,12 @@ describe('the month\'s book ships with the app', () => {
     expect(d.status).toBe('PUBLISHED');
     expect(d.book?.storageKey).toMatch(/^library\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.pdf$/);
     expect(d.book?.byteSize).toBeGreaterThan(100000);
-    expect(put).toHaveBeenCalledTimes(1);
+    // The French edition goes in with it: its own PDF and title, for French speakers.
+    expect(d.book?.storageKeyFr).toMatch(/^library\/[0-9a-f-]{36}\/fr-[0-9a-f-]{36}\.pdf$/);
+    expect(d.book?.byteSizeFr).toBeGreaterThan(100000);
+    expect(d.book?.titleFr).toBe('Clinique de la Domination, Mois 1 : Vous avez été créé pour régner');
+    expect(d.titleFr).toBe('Clinique de la Domination, Mois 1 : Vous avez été créé pour régner');
+    expect(put).toHaveBeenCalledTimes(2);
     // It carries the book's cover picture in the app.
     const cover = await prisma.libraryBookCover.findUniqueOrThrow({ where: { bookId: d.book!.id } });
     expect(cover).toMatchObject({ mimeType: 'image/jpeg', source: 'MANUAL' });
@@ -296,7 +301,7 @@ describe('the month\'s book ships with the app', () => {
     const after = await prisma.libraryBook.findUniqueOrThrow({ where: { id: d.book!.id } });
     expect(after.storageKey).not.toBe(d.book?.storageKey);
     expect(after.byteSize).toBe(d.book?.byteSize);
-    expect(put).toHaveBeenCalledTimes(2);
+    expect(put).toHaveBeenCalledTimes(3);
     await prisma.monthlyDevotional.delete({ where: { id: d.id } });
   });
 });

@@ -19,6 +19,10 @@ export interface ShippedBook {
   startDate: Date;
   endDate: Date;
   pageCount: number;
+  /** The French edition of the same book (built with tools/clinic-book/build-phone-pdf.cjs --lang fr), its title and pages. */
+  pdfFr?: string;
+  titleFr?: string;
+  pageCountFr?: number;
 }
 
 export const SHIPPED_BOOKS: ShippedBook[] = [
@@ -30,6 +34,9 @@ export const SHIPPED_BOOKS: ShippedBook[] = [
     startDate: new Date('2026-11-30T23:00:00Z'),
     endDate: new Date('2026-12-31T22:59:59Z'),
     pageCount: 423,
+    pdfFr: 'dominion-clinic-month-1/Dominion_Clinic_December_2026_FR.pdf',
+    titleFr: 'Clinique de la Domination, Mois 1 : Vous avez été créé pour régner',
+    pageCountFr: 479,
   },
 ];
 
@@ -55,6 +62,28 @@ async function ensureShippedCover(bookId: string, relative: string | undefined):
     prisma.libraryBook.update({ where: { id: bookId }, data: { coverVersion: `shipped-${newCoverVersion()}` } }),
   ]);
   console.log('[clinic-book] cover set', { bookId });
+}
+
+/**
+ * Puts in the French edition of a shipped book (its own PDF, title and page count) when it is new or has changed, so French
+ * speakers read and receive the book in French. Returns whether it changed anything.
+ */
+async function ensureShippedFrench(bookId: string, devotionalId: string, b: ShippedBook): Promise<boolean> {
+  if (!b.pdfFr) return false;
+  const file = findFile(b.pdfFr);
+  if (!file) {
+    console.warn('[clinic-book] French PDF not found', { file: b.pdfFr });
+    return false;
+  }
+  const body = fs.readFileSync(file);
+  const current = await prisma.libraryBook.findUnique({ where: { id: bookId }, select: { byteSizeFr: true, titleFr: true } });
+  if (current?.byteSizeFr === body.length && (current.titleFr || !b.titleFr)) return false;
+  const storageKeyFr = `library/${bookId}/fr-${crypto.randomUUID()}.pdf`;
+  await putObject({ storageKey: storageKeyFr, body, mimeType: 'application/pdf' });
+  await prisma.libraryBook.update({ where: { id: bookId }, data: { storageKeyFr, byteSizeFr: body.length, pageCountFr: b.pageCountFr ?? null, ...(b.titleFr ? { titleFr: b.titleFr } : {}) } });
+  if (b.titleFr) await prisma.monthlyDevotional.updateMany({ where: { id: devotionalId, titleFr: null }, data: { titleFr: b.titleFr } });
+  console.log('[clinic-book] French edition ready', { bookId, pages: b.pageCountFr });
+  return true;
 }
 
 function findFile(relative: string): string | null {
@@ -83,6 +112,7 @@ export async function ensureShippedClinicBooks(): Promise<number> {
           updated++;
         }
       }
+      if (already.book && (await ensureShippedFrench(already.book.id, already.id, b))) updated++;
       continue;
     }
     // The central admin already set up a book for this month: theirs is the one.
@@ -105,6 +135,7 @@ export async function ensureShippedClinicBooks(): Promise<number> {
     await putObject({ storageKey, body, mimeType: 'application/pdf' });
     await prisma.libraryBook.update({ where: { id: book.id }, data: { storageKey, byteSize: body.length, pageCount: b.pageCount } });
     await ensureShippedCover(book.id, b.cover).catch((err) => console.warn('[clinic-book] cover not set', err));
+    await ensureShippedFrench(book.id, devotional.id, b);
     // Published only once the file is in place, so nobody is ever sent a book without its pages.
     await prisma.monthlyDevotional.update({ where: { id: devotional.id }, data: { status: 'PUBLISHED' } });
     created++;

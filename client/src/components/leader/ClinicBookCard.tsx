@@ -12,6 +12,9 @@ interface Status {
   waiting: number;
   /** Central view: whether the book goes out by itself. */
   autoSend?: boolean;
+  /** Central view: the message that goes with the book (saved, or ready for the month), and who has the book without it. */
+  message?: { en: string; fr: string; saved: boolean } | null;
+  messageWaiting?: number;
 }
 
 // The monthly Dominion Clinic book: how many have it, and one tap to send it to
@@ -57,6 +60,7 @@ export function ClinicBookCard({ statusUrl, sendUrl, mode }: { statusUrl: string
           ? t('clinic.leader_help', { title, sent: status.sent, people: total })
           : t('clinic.admin_help', { title, sent: status.sent, members: total })}
       </p>
+      {mode === 'central' && <BookMessageBox base={sendUrl.replace(/\/send-all$/, '')} status={status} onChange={setStatus} />}
       {status.waiting > 0 && (
         <button type="button" className="btn-primary" disabled={busy} onClick={send}>
           {mode === 'leader' ? t('clinic.send_button', { count: status.waiting }) : t('clinic.admin_send_all', { count: status.waiting })}
@@ -69,6 +73,103 @@ export function ClinicBookCard({ statusUrl, sendUrl, mode }: { statusUrl: string
         </p>
       )}
     </section>
+  );
+}
+
+// The central admin's message that goes with the book: each member receives it as a private message from them, in their language,
+// with the link that opens the book. Editable (English and French) before sending; members who already have the book can be sent
+// it once.
+function BookMessageBox({ base, status, onChange }: { base: string; status: Status; onChange: (s: Status) => void }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [en, setEn] = useState(status.message?.en ?? '');
+  const [fr, setFr] = useState(status.message?.fr ?? '');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  useEffect(() => {
+    setEn(status.message?.en ?? '');
+    setFr(status.message?.fr ?? '');
+  }, [status.message?.en, status.message?.fr]);
+
+  async function save() {
+    setBusy(true);
+    setNote(null);
+    try {
+      onChange(await api.put<Status>(`${base}/message`, { en, fr }));
+      setNote({ kind: 'ok', text: t('clinic.message_saved') });
+    } catch (err) {
+      setNote({ kind: 'error', text: err instanceof ApiError ? err.message : t('clinic.send_failed') });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendTest() {
+    setBusy(true);
+    setNote(null);
+    try {
+      await api.post<{ sent: number }>(`${base}/message/test`, {});
+      setNote({ kind: 'ok', text: t('clinic.message_test_sent') });
+    } catch (err) {
+      setNote({ kind: 'error', text: err instanceof ApiError ? err.message : t('clinic.send_failed') });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendToHolders() {
+    if (!window.confirm(t('clinic.message_send_confirm', { count: status.messageWaiting ?? 0 }))) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      const r = await api.post<{ sent: number }>(`${base}/message/send`, {});
+      setNote({ kind: 'ok', text: t('clinic.message_sent', { count: r.sent }) });
+      onChange({ ...status, messageWaiting: Math.max(0, (status.messageWaiting ?? 0) - r.sent) });
+    } catch (err) {
+      setNote({ kind: 'error', text: err instanceof ApiError ? err.message : t('clinic.send_failed') });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3" data-testid="clinic-message">
+      <p className="text-sm font-semibold text-brand-900">✉️ {t('clinic.message_title')}</p>
+      <p className="text-xs text-slate-700">{status.message ? t('clinic.message_help') : t('clinic.message_none')}</p>
+      <button type="button" className="btn-secondary" onClick={() => setOpen(!open)} data-testid="clinic-message-toggle">
+        {open ? t('clinic.message_hide') : t('clinic.message_show')}
+      </button>
+      {open && (
+        <div className="space-y-2">
+          <label className="block text-xs font-semibold text-slate-700">
+            English
+            <textarea className="input mt-1 h-64 font-normal" value={en} onChange={(e) => setEn(e.target.value)} data-testid="clinic-message-en" />
+          </label>
+          <label className="block text-xs font-semibold text-slate-700">
+            Français
+            <textarea className="input mt-1 h-64 font-normal" value={fr} onChange={(e) => setFr(e.target.value)} data-testid="clinic-message-fr" />
+          </label>
+          <button type="button" className="btn-primary w-full" disabled={busy} onClick={() => void save()} data-testid="clinic-message-save">
+            {t('clinic.message_save')}
+          </button>
+        </div>
+      )}
+      {status.message && (
+        <button type="button" className="btn-secondary w-full" disabled={busy} onClick={() => void sendTest()} data-testid="clinic-message-test">
+          🧪 {t('clinic.message_test')}
+        </button>
+      )}
+      {status.message && (status.messageWaiting ?? 0) > 0 && (
+        <button type="button" className="btn-primary w-full" disabled={busy} onClick={() => void sendToHolders()} data-testid="clinic-message-send">
+          {t('clinic.message_send', { count: status.messageWaiting })}
+        </button>
+      )}
+      {note && (
+        <p role={note.kind === 'error' ? 'alert' : 'status'} className={`rounded-lg px-3 py-2 text-sm ${note.kind === 'error' ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}`}>
+          {note.text}
+        </p>
+      )}
+    </div>
   );
 }
 

@@ -7,6 +7,19 @@ import { currentClinicBook, processClinicAutoSend, setClinicAutoSend } from '../
 import { createAdmin, createLeader } from './helpers';
 import { bootstrap } from './testUtils';
 
+// Storage is off in tests, except where a test switches it on to see the book attached to the message.
+const storage = vi.hoisted(() => ({ on: false, copies: [] as { sourceKey: string; destKey: string }[] }));
+vi.mock('../lib/storage', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../lib/storage')>();
+  return {
+    ...real,
+    isStorageConfigured: () => storage.on || real.isStorageConfigured(),
+    copyObject: async (p: { sourceKey: string; destKey: string }) => {
+      storage.copies.push(p);
+    },
+  };
+});
+
 // Dominion Clinic: the monthly book is SENT to members — by their leader in one
 // tap, by the central admin to everyone, or automatically after two days — and
 // only a member it was sent to can open it. A teaching can point at the part of
@@ -205,6 +218,86 @@ describe('the central admin sends it to everyone, and the fallback sends it afte
     expect((await agent.put('/api/admin/cells/clinic/auto-send').set('X-CSRF-Token', csrf).send({ on: true })).body).toEqual({ autoSend: true });
     expect((await agent.get('/api/admin/cells/clinic')).body.autoSend).toBe(true);
     await setClinicAutoSend(false);
+  });
+});
+
+describe('the central admin\'s message goes with the book', () => {
+  it('goes with the book in each member\'s language (the one ready for December 2026), with the link; a leader keeps the short line', async () => {
+    const w = await world();
+    const en = await w.member('English Reader');
+    const fr = await w.member('Lecteur Français', 'fr');
+    const { agent, csrf } = await login('clinic-admin@test.local', 'AdminPass123!');
+    const status = (await agent.get('/api/admin/cells/clinic')).body;
+    expect(status.message).toMatchObject({ saved: false });
+    expect(status.message.en).toContain('DOMINION CLINIC');
+    expect(status.message.fr).toContain('CLINIQUE DE LA DOMINATION');
+    await agent.post('/api/admin/cells/clinic/send-all').set('X-CSRF-Token', csrf).send({});
+    const bodyOf = async (personId: string) => (await prisma.privateConversation.findFirstOrThrow({ where: { memberPersonId: personId, initiatorUserId: w.admin.id }, include: { messages: true } })).messages[0].body;
+    const enBody = await bodyOf(en.id);
+    expect(enBody).toContain('What if every morning began with a word from God');
+    expect(enBody).toContain(`Open the book:* `);
+    expect(enBody).toContain(`/member/read/${w.book.id}`);
+    expect(await bodyOf(fr.id)).toContain('Et si chaque matin commençait');
+    expect((await prisma.bookDelivery.findFirstOrThrow({ where: { personId: en.id } })).announcedAt).not.toBeNull();
+    expect((await agent.get('/api/admin/cells/clinic')).body.messageWaiting).toBe(0);
+  });
+
+  it('sends a test to the central admin only (English then French), records no delivery and reaches nobody else', async () => {
+    const w = await world();
+    const other = await w.member('Other Member');
+    const adminPerson = await person('Founder Person');
+    await prisma.user.update({ where: { id: w.admin.id }, data: { personId: adminPerson.id } });
+    const { agent, csrf } = await login('clinic-admin@test.local', 'AdminPass123!');
+    const res = await agent.post('/api/admin/cells/clinic/message/test').set('X-CSRF-Token', csrf).send({});
+    expect(res.body).toEqual({ sent: 2 });
+    const chat = await prisma.privateConversation.findFirstOrThrow({ where: { memberPersonId: adminPerson.id, initiatorUserId: w.admin.id }, include: { messages: { orderBy: { createdAt: 'asc' } } } });
+    expect(chat.messages.map((m) => m.body.slice(0, 40))).toEqual([expect.stringContaining('DOMINION CLINIC'), expect.stringContaining('CLINIQUE DE LA DOMINATION')]);
+    expect(chat.messages[1].body).toContain(`/member/read/${w.book.id}`);
+    expect(await prisma.bookDelivery.count()).toBe(0);
+    expect(await prisma.privateConversation.count({ where: { memberPersonId: other.id } })).toBe(0);
+  });
+
+  it('attaches the book itself (a copy of the PDF in each private chat) instead of a link, when storage is on', async () => {
+    storage.on = true;
+    storage.copies.length = 0;
+    try {
+      const w = await world();
+      const reader = await w.member('Book Reader');
+      const { agent, csrf } = await login('clinic-admin@test.local', 'AdminPass123!');
+      await agent.post('/api/admin/cells/clinic/send-all').set('X-CSRF-Token', csrf).send({});
+      const chat = await prisma.privateConversation.findFirstOrThrow({ where: { memberPersonId: reader.id, initiatorUserId: w.admin.id }, include: { messages: { include: { attachments: true } } } });
+      const m = chat.messages[0];
+      expect(m.body).toContain('is attached to this message');
+      expect(m.body).not.toContain('/member/read/');
+      expect(m.attachments).toHaveLength(1);
+      expect(m.attachments[0]).toMatchObject({ mimeType: 'application/pdf', originalFilename: 'Kingdom_Secrets.pdf', byteSize: 10, pageCount: 40 });
+      expect(m.attachments[0].storageKey).toMatch(new RegExp(`^private-conversations/${chat.id}/attachments/`));
+      expect(storage.copies).toEqual([{ sourceKey: 'books/k.pdf', destKey: m.attachments[0].storageKey }]);
+    } finally {
+      storage.on = false;
+    }
+  });
+
+  it('the central admin edits it, and sends it once to those who had the book without it', async () => {
+    const w = await world();
+    const early = await w.member('Early Reader');
+    const fresh = await w.member('Fresh Reader');
+    // The book reached this member before the message existed (or from their leader).
+    await prisma.bookDelivery.create({ data: { personId: early.id, bookId: w.book.id, via: 'LEADER' } });
+    const { agent, csrf } = await login('clinic-admin@test.local', 'AdminPass123!');
+    const saved = await agent.put('/api/admin/cells/clinic/message').set('X-CSRF-Token', csrf).send({ en: '*Hello family*', fr: '*Bonjour la famille*' });
+    expect(saved.status).toBe(200);
+    expect(saved.body).toMatchObject({ message: { en: '*Hello family*', fr: '*Bonjour la famille*', saved: true }, messageWaiting: 1 });
+    await agent.post('/api/admin/cells/clinic/send-all').set('X-CSRF-Token', csrf).send({});
+    const freshChat = await prisma.privateConversation.findFirstOrThrow({ where: { memberPersonId: fresh.id, initiatorUserId: w.admin.id }, include: { messages: true } });
+    expect(freshChat.messages[0].body).toMatch(/^\*Hello family\*\n\n📖 \*Open the book:\* /);
+    const sent = await agent.post('/api/admin/cells/clinic/message/send').set('X-CSRF-Token', csrf).send({});
+    expect(sent.body).toEqual({ sent: 1 });
+    const earlyChat = await prisma.privateConversation.findFirstOrThrow({ where: { memberPersonId: early.id, initiatorUserId: w.admin.id }, include: { messages: true } });
+    expect(earlyChat.messages).toHaveLength(1);
+    expect(earlyChat.messages[0].body).toContain('*Hello family*');
+    // Never twice.
+    expect((await agent.post('/api/admin/cells/clinic/message/send').set('X-CSRF-Token', csrf).send({})).body).toEqual({ sent: 0 });
   });
 });
 

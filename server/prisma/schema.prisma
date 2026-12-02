@@ -721,6 +721,10 @@ model Settings {
   clinicExamQuestions           Int               @default(10)
   // Whether the monthly book goes out by itself (to everyone two days after it opens, to leaders at once). Off: the central admin sends it.
   clinicAutoSend                Boolean           @default(false)
+  // The message from the central admin that goes with the month's Dominion Clinic book (English and French), and the book it is for.
+  clinicBookMessageEn           String?           @db.Text
+  clinicBookMessageFr           String?           @db.Text
+  clinicBookMessageBookId       String?
   // King's Token: the day tokens start counting (year 1 of the rate schedule).
   // Null = not started. Set once from the central admin's panel; locked once it has arrived.
   tokensStartAt                 DateTime?
@@ -3958,6 +3962,8 @@ model BookDelivery {
   // LEADER, ADMIN, AUTO (the fallback), or BACKFILL (books that were open to everyone before deliveries existed).
   via            String
   sentByPersonId String?
+  // When the central admin's message for this book reached the member (with the book, or sent afterwards to those who had it).
+  announcedAt    DateTime?
   createdAt      DateTime @default(now())
 
   person Person      @relation(fields: [personId], references: [id], onDelete: Cascade)
