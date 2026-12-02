@@ -320,17 +320,35 @@ export function GiftDeskCard() {
       window.clearInterval(timer);
     };
   }, []);
-  if (!state?.isDesk) return null;
+  // Only when someone is waiting, as one thin line, so it never pushes the chats down. The desk itself is on the Me page.
+  if (!state?.isDesk || state.open.length === 0) return null;
   const waiting = state.open.length;
   return (
-    <Link to="/member/gift-desk" className="card mb-4 flex items-center gap-3 border-gold-400 no-underline" data-testid="gift-desk-card">
-      <span aria-hidden className="text-2xl">🎁</span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold text-brand-900">{t('give.desk_title')}</span>
-        <span className="block truncate text-sm text-slate-600">{waiting > 0 ? t('give.desk_card_waiting', { count: waiting }) : t('give.desk_card_none')}</span>
-      </span>
-      {waiting > 0 && <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white">{waiting}</span>}
+    <Link to="/member/gift-desk" className="mb-3 flex items-center gap-2 rounded-lg border border-gold-400 bg-amber-50 px-3 py-1.5 text-sm no-underline" data-testid="gift-desk-card">
+      <span aria-hidden>🎁</span>
+      <span className="min-w-0 flex-1 truncate font-medium text-brand-900">{t('give.desk_strip', { count: waiting })}</span>
       <span aria-hidden className="text-brand-700">›</span>
     </Link>
   );
 }
+
+// On the Me page, for representatives and the central admin: the way into the Support desk at any time (to record support
+// received on WhatsApp, and to see recent ones), with how many members are waiting.
+export function GiftDeskMeLink() {
+  const { t } = useTranslation();
+  const [state, setState] = useState<{ isDesk: boolean; open: unknown[] } | null>(null);
+  useEffect(() => {
+    api.get<{ isDesk: boolean; open: unknown[] }>('/api/member/gift-orders/desk').then(setState).catch(() => {});
+  }, []);
+  if (!state?.isDesk) return null;
+  const waiting = state.open.length;
+  return (
+    <section className="card" data-testid="gift-desk-me">
+      <h2 className="mb-2 font-semibold text-brand-900">🎁 {t('give.desk_title')}</h2>
+      <Link to="/member/gift-desk" className="text-sm font-medium text-brand-700 underline">
+        {waiting > 0 ? t('give.desk_card_waiting', { count: waiting }) : t('give.desk_me_link')}
+      </Link>
+    </section>
+  );
+}
+

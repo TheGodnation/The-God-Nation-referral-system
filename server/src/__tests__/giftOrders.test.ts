@@ -88,7 +88,10 @@ describe('a representative records support from WhatsApp', () => {
     const desk = await rep.c.get('/api/member/gift-orders/desk');
     expect(desk.body).toMatchObject({ isDesk: true, canRecord: true, allRepresentatives: false });
     expect(desk.body.recent.map((o: any) => [o.giverName, o.amountReceived])).toEqual([['Victor Visitor', 7500]]);
-    expect((await admin.c.get('/api/member/gift-orders/desk')).body).toMatchObject({ isDesk: true, allRepresentatives: true, canRecord: false });
+    // The central admin is the first representative: they can always record support received on WhatsApp too.
+    expect((await admin.c.get('/api/member/gift-orders/desk')).body).toMatchObject({ isDesk: true, allRepresentatives: true, canRecord: true });
+    expect((await admin.c.post('/api/member/gift-orders/record').set('X-CSRF-Token', admin.csrf).send({ name: 'Wendy WhatsApp', amount: 2000 })).status).toBe(201);
+    expect(await prisma.paymentAgent.findUnique({ where: { personId: admin.person.id } })).toMatchObject({ active: true, gifts: true });
   });
 });
 

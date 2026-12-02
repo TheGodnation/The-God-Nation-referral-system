@@ -1,3 +1,4 @@
+import { GiftDeskMeLink } from './MemberGiftOrderPage';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -207,6 +208,8 @@ function Progress({ groups }: { groups: MembershipRow[] }) {
 
       {!store && (
         <>
+          <GiftDeskMeLink />
+
           <section className="card">
             <h2 className="mb-2 font-semibold text-brand-900">🙏 {t('giving.link_title')}</h2>
             <Link to="/member/give" className="text-sm font-medium text-brand-700 underline">

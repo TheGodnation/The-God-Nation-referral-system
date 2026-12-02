@@ -6712,7 +6712,10 @@
     "record_phone": "Son numéro WhatsApp (facultatif)",
     "record_done": "Enregistré. Merci !",
     "admin_gifts": "Confirme aussi le soutien (la page Soutenir)",
-    "admin_gifts_waiting": "{{count}} en attente"
+    "admin_gifts_waiting": "{{count}} en attente",
+    "desk_strip_one": "{{count}} membre attend la confirmation de son soutien",
+    "desk_strip_other": "{{count}} membres attendent la confirmation de leur soutien",
+    "desk_me_link": "Ouvrir le bureau : enregistrer un soutien reçu sur WhatsApp, et voir les soutiens récents"
   },
   "next": {
     "book_one": "le livre {{number}}",

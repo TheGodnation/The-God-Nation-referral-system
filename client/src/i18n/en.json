@@ -6712,7 +6712,10 @@
     "record_phone": "Their WhatsApp number (optional)",
     "record_done": "Recorded. Thank you!",
     "admin_gifts": "Also confirms support (the support page)",
-    "admin_gifts_waiting": "{{count}} waiting"
+    "admin_gifts_waiting": "{{count}} waiting",
+    "desk_strip_one": "{{count}} member waiting for support confirmation",
+    "desk_strip_other": "{{count}} members waiting for support confirmation",
+    "desk_me_link": "Open the desk: record support received on WhatsApp, and see recent support"
   },
   "next": {
     "book_one": "Book {{number}}",

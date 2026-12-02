@@ -17,6 +17,7 @@ import { startSanctionLoop } from './lib/sanctions';
 import { startWeeklyReportLoop } from './lib/weeklyReports';
 import { startTeachingReminderLoop } from './lib/teachingReminders';
 import { startDailyReadingLoop } from './lib/dailyReadings';
+import { ensureCentralAdminRepresentative } from './lib/giftOrders';
 import { startScheduledTeachingLoop } from './lib/scheduledTeachings';
 
 // Last-resort safety net. Every route handler is wrapped in asyncHandler
@@ -56,4 +57,6 @@ startSanctionLoop();
 startWeeklyReportLoop();
 startTeachingReminderLoop();
 startDailyReadingLoop();
+// The central admin is always the first support representative (people giving are directed to them).
+void ensureCentralAdminRepresentative().catch((err) => console.error('[support] could not set up the central admin as representative', err));
 startScheduledTeachingLoop();
