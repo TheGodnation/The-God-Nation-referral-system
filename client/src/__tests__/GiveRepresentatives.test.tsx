@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { GivePage } from '../pages/GivePage';
-import { MemberGiftDeskPage, MemberGiftOrderPage } from '../pages/MemberGiftOrderPage';
+import { GiftDeskCard, GiftDeskMeLink, MemberGiftDeskPage, MemberGiftOrderPage } from '../pages/MemberGiftOrderPage';
 
 // Giving through a representative: the public page (a visitor gives a name and a WhatsApp number, then opens WhatsApp with the
 // representative; their gift is shown back to them), the gift's page where the representative taps "Gift received", and the desk.
@@ -120,3 +120,25 @@ describe('the gift page and the desk', () => {
     expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ name: 'Paul Visitor', amount: 3000, kind: 'FREE_WILL' });
   });
 });
+
+describe('the Support desk on the Chats and Me pages', () => {
+  const desk = (open: number) => ({ isDesk: true, allRepresentatives: true, canRecord: true, open: Array.from({ length: open }, (_, i) => ({ id: `o${i}` })), recent: [] });
+
+  it('on Chats: nothing when nobody is waiting; one thin line when members are waiting', async () => {
+    mockFetch({ '/api/member/gift-orders/desk': () => ({ status: 200, body: desk(0) }) });
+    const { unmount } = render(<MemoryRouter><GiftDeskCard /></MemoryRouter>);
+    await waitFor(() => expect(calls.some((c) => c.url.includes('/desk'))).toBe(true));
+    expect(screen.queryByTestId('gift-desk-card')).toBeNull();
+    unmount();
+    mockFetch({ '/api/member/gift-orders/desk': () => ({ status: 200, body: desk(2) }) });
+    render(<MemoryRouter><GiftDeskCard /></MemoryRouter>);
+    expect(await screen.findByTestId('gift-desk-card')).toHaveTextContent('2 members waiting for support confirmation');
+  });
+
+  it('on Me: always the way into the desk for a representative', async () => {
+    mockFetch({ '/api/member/gift-orders/desk': () => ({ status: 200, body: desk(0) }) });
+    render(<MemoryRouter><GiftDeskMeLink /></MemoryRouter>);
+    expect(await screen.findByTestId('gift-desk-me')).toHaveTextContent('Open the desk: record support received on WhatsApp');
+  });
+});
+

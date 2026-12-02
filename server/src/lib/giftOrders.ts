@@ -290,8 +290,23 @@ export async function cancelGift(personId: string, id: string) {
 }
 
 /** The representative's gifts (the central admin sees everyone's): open ones first, then the latest closed ones. */
+/**
+ * The central admin is the first support representative: make sure they have a representative entry (shown on the Support
+ * page, with WhatsApp, and able to record support received on WhatsApp). Only creates one when missing — a switch the
+ * central admin changed on their own entry is kept.
+ */
+export async function ensureCentralAdminRepresentative(personId?: string): Promise<void> {
+  const adminId = personId ?? (await centralAdminPerson())?.id;
+  if (!adminId) return;
+  const existing = await prisma.paymentAgent.findUnique({ where: { personId: adminId }, select: { id: true } });
+  if (existing) return;
+  await prisma.paymentAgent.create({ data: { personId: adminId, gifts: true } });
+  console.log('[support] central admin set up as the first support representative');
+}
+
 export async function giftDesk(personId: string) {
   const admin = await isCentralAdminPerson(personId);
+  if (admin) await ensureCentralAdminRepresentative(personId).catch(() => {});
   const agent = await prisma.paymentAgent.findUnique({ where: { personId }, select: { id: true, active: true } });
   if (!admin && !agent) return { isDesk: false, canRecord: false, open: [], recent: [] };
   const where = admin ? {} : { agentId: agent!.id };
@@ -335,6 +350,7 @@ export async function myGiftOrders(personId: string) {
  * at once as received, in the giving totals.
  */
 export async function recordSupport(personId: string, input: { name: string; phone?: string | null; amount: number; kind?: GiftKindName; campaignId?: string | null; reference?: string | null }) {
+  if (await isCentralAdminPerson(personId)) await ensureCentralAdminRepresentative(personId).catch(() => {});
   const agent = await prisma.paymentAgent.findUnique({ where: { personId }, include: { person: { select: { name: true } } } });
   if (!agent || !agent.active) throw new GiftOrderError('Only a representative can record support.', 403);
   if (!Number.isInteger(input.amount) || input.amount < MIN_GIFT || input.amount > MAX_GIFT) throw new GiftOrderError(`The amount must be from ${MIN_GIFT} to ${MAX_GIFT.toLocaleString('en-US')} FCFA.`, 400);
