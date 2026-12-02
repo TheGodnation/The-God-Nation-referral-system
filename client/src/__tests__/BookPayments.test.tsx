@@ -142,7 +142,12 @@ describe('Paying for leadership books', () => {
   it('asks to study now and pay later, for a chosen number of books', async () => {
     let asked = false;
     mockFetch({
-      ...schoolRoutes(() => summary({ graceRequest: asked ? { status: 'REQUESTED', books: 3 } : null, books: [book(1, { unlocked: true, canRead: true, lockedBecause: null })] })),
+      ...schoolRoutes(() =>
+        summary({
+          graceRequest: asked ? { status: 'REQUESTED', books: 3 } : null,
+          books: [book(1, { unlocked: true, canRead: true, lockedBecause: null, exam: { id: 'e1', passMark: 70, bestPercentage: 90, passed: true } }), book(2, { unlocked: true, canRead: true, lockedBecause: null })],
+        }),
+      ),
       'POST /api/member/training/grace': () => {
         asked = true;
         return { status: 201, body: { status: 'REQUESTED', books: 3 } };
@@ -165,6 +170,55 @@ describe('Paying for leadership books', () => {
     cleanupAndRender('/member/school/b1');
     expect(await screen.findByText(/✓ Paid/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Pay 1\s100 FCFA/ })).not.toBeInTheDocument();
+  });
+});
+
+const passed1 = { id: 'e1', passMark: 70, bestPercentage: 90, passed: true };
+
+describe('You read first, then you pay: the next book waiting', () => {
+  it('while reading Book 1: says read first and pay after; no "study now, pay later" yet', async () => {
+    mockFetch(schoolRoutes(() => summary({ payableCount: 2, books: [book(1, { unlocked: true, canRead: true, lockedBecause: null }), book(2)] })));
+    renderAt('/member/school');
+    expect(await screen.findByText('Book 1 is open: read it first, then pay for it when you finish. You can also pay now, ahead of time.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pay now' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /pay later/ })).toBeNull();
+  });
+
+  it('after passing Book 1: "Pay now and continue to Book 2" or "Continue studying, pay later" (a request to the leadership for one more book)', async () => {
+    let asked = false;
+    mockFetch({
+      ...schoolRoutes(() =>
+        summary({ payableCount: 2, graceRequest: asked ? { status: 'REQUESTED', books: 2 } : null, books: [book(1, { unlocked: true, canRead: true, lockedBecause: null, exam: passed1 }), book(2, { lockedBecause: 'PAYMENT' })] }),
+      ),
+      'POST /api/member/training/grace': () => {
+        asked = true;
+        return { status: 201, body: { status: 'REQUESTED', books: 2 } };
+      },
+    });
+    renderAt('/member/school');
+    expect(await screen.findByText('Book 2 is waiting for you')).toBeInTheDocument();
+    expect(screen.getByText('At the Academy, you read first, then you pay. To open Book 2, choose one of these:')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pay now and continue to Book 2' })).toBeInTheDocument();
+    expect(screen.getByTestId('pay-now-note')).toHaveTextContent(/Pay for what you have already read \(Book 1, 1.100 FCFA\), and Book 2 opens\./);
+    expect(screen.getByText('Send a request to the leadership. Once they approve, Book 2 opens, and you pay for it later together with Book 1.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue studying, pay later' }));
+    expect(await screen.findByText(/Your request was sent to the leadership\. You will be told as soon as Book 2 opens\./)).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith('/training/grace'))?.body).toEqual({ books: 2 });
+
+    // The closed book's own page offers the same two choices, right under the book.
+    cleanupAndRender('/member/school/b2');
+    expect(await screen.findByTestId('next-book-choice')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Pay now and continue to Book 2' })).toHaveAttribute('href', '/member/school?pay=1');
+  });
+
+  it('after five books read without paying: pay to continue', async () => {
+    const five = [1, 2, 3, 4, 5].map((n) => book(n, { unlocked: true, canRead: true, lockedBecause: null, exam: passed1 }));
+    mockFetch(schoolRoutes(() => summary({ payableCount: 6, owed: { books: 5, amount: 5500 }, graceBooks: 5, books: [...five, book(6, { lockedBecause: 'PAYMENT' })] })));
+    renderAt('/member/school');
+    expect(await screen.findByText('Book 6 is waiting for you')).toBeInTheDocument();
+    expect(screen.getByTestId('later-limit')).toHaveTextContent('You have read 5 books without paying, which is the most allowed. Please pay to continue.');
+    expect(screen.queryByRole('button', { name: 'Continue studying, pay later' })).toBeNull();
+    expect(screen.getByTestId('pay-now-note')).toHaveTextContent('Books 1, 2, 3, 4 and 5');
   });
 });
 

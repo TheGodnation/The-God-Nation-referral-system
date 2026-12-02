@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { api, ApiError } from '../lib/api';
 import { useStoreApp } from '../lib/storeApp';
+import { NextBookChoice, waitingBook } from '../components/learn/NextBookChoice';
+import type { SchoolSummary } from '../components/learn/schoolBits';
 import { PersonalSection, missingPersonal, type PersonalAnswers, type PersonalQuestion } from '../components/faith/PersonalSection';
 
 const BACK_AFTER_SECONDS = 30;
@@ -336,14 +338,19 @@ export function MemberAssessmentPage() {
               </p>
             )}
             {lastResult.payPrompt && !store && (
-              <div className="mt-3 space-y-2 rounded-lg bg-amber-50 px-3 py-3 text-amber-900" data-testid="pay-prompt">
-                <p className="font-semibold">{t('memberAssessment.pay_prompt_title', { number: lastResult.payPrompt.bookNumber })}</p>
-                <p>{t(lastResult.payPrompt.nextWaitsForPayment ? 'memberAssessment.pay_prompt_next' : 'memberAssessment.pay_prompt_owed')}</p>
-                <p className="text-xs">{t('payMany.hint')}</p>
-                <Link to="/member/school" className="btn-primary inline-block">
-                  {t('memberAssessment.pay_prompt_button')}
-                </Link>
-              </div>
+              <PassedNextStep
+                bookNumber={lastResult.payPrompt.bookNumber}
+                fallback={
+                  <div className="mt-3 space-y-2 rounded-lg bg-amber-50 px-3 py-3 text-amber-900" data-testid="pay-prompt">
+                    <p className="font-semibold">{t('memberAssessment.pay_prompt_title', { number: lastResult.payPrompt.bookNumber })}</p>
+                    <p>{t(lastResult.payPrompt.nextWaitsForPayment ? 'memberAssessment.pay_prompt_next' : 'memberAssessment.pay_prompt_owed')}</p>
+                    <p className="text-xs">{t('payMany.hint')}</p>
+                    <Link to="/member/school" className="btn-primary inline-block">
+                      {t('memberAssessment.pay_prompt_button')}
+                    </Link>
+                  </div>
+                }
+              />
             )}
           </div>
         )}
@@ -492,5 +499,27 @@ export function MemberAssessmentPage() {
         )}
       </section>
     </PageShell>
+  );
+}
+
+// Right after passing a leadership book's exam, when the next book waits for payment: "Well done!", then the two choices
+// (pay now and continue, or continue studying and pay later). Anything else keeps the plain "time to pay" box.
+function PassedNextStep({ bookNumber, fallback }: { bookNumber: number; fallback: React.ReactNode }) {
+  const { t } = useTranslation();
+  const [summary, setSummary] = useState<SchoolSummary | null | 'failed'>(null);
+  function load() {
+    api.get<SchoolSummary>('/api/member/school').then(setSummary).catch(() => setSummary('failed'));
+  }
+  useEffect(load, []);
+  if (summary === null) return null;
+  if (summary === 'failed' || !waitingBook(summary)) return <>{fallback}</>;
+  return (
+    <div className="mt-3">
+      <NextBookChoice
+        summary={summary}
+        onDone={load}
+        heading={<p className="text-lg font-bold text-green-700" data-testid="well-done">🎉 {t('next.well_done', { number: bookNumber })}</p>}
+      />
+    </div>
   );
 }

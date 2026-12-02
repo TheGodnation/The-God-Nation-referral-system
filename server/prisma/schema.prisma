@@ -249,6 +249,7 @@ enum NotificationType {
   BOOK_PAYMENT_REJECTED
   TRAINING_GRACE_GRANTED
   TRAINING_GRACE_DECLINED
+  TRAINING_GRACE_REQUESTED
   // Referral earnings: someone you invited paid for a book; a payout request
   // was paid or could not be paid.
   REFERRAL_EARNING

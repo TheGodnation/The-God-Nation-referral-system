@@ -11,6 +11,7 @@ import { BookPageBody } from '../components/learn/BookPageBody';
 import { PayBookPanel, PayManyPanel } from '../components/learn/TrainingPayments';
 import { WaitingOrderLink } from '../components/learn/PayWithAgent';
 import { BookStatusLines, SchoolBook, SchoolSummary, TrainingStatusCard, useTr } from '../components/learn/schoolBits';
+import { NextBookChoice, waitingBook } from '../components/learn/NextBookChoice';
 import { ApiError } from '../lib/api';
 import { cachedGet } from '../lib/cachedGet';
 import { useMemberAuth } from '../lib/MemberAuthContext';
@@ -147,6 +148,7 @@ export function MemberSchoolBookPage() {
                     payable={data.payableCount ?? 0}
                     instructions={tr(data.paymentInstructionsEn ?? '', data.paymentInstructionsFr) || null}
                     onDone={load}
+                    small
                   />
                 )}
                 {!store && !b.payment && !fromCache && (
@@ -160,8 +162,11 @@ export function MemberSchoolBookPage() {
                   />
                 )}
               </div>
+            ) : b.lockedBecause === 'NOT_STARTED' ? (
+              <TrainingStatusCard summary={data} onChanged={load} />
             ) : (
-              b.lockedBecause === 'NOT_STARTED' && <TrainingStatusCard summary={data} onChanged={load} />
+              // Closed until the books already read are paid for: right here, pay now or continue studying and pay later.
+              b.lockedBecause === 'PAYMENT' && !fromCache && waitingBook(data)?.id === b.id && <NextBookChoice summary={data} onDone={load} />
             )}
 
             {/* What the student becomes after reading this book: one short description per book (the Academy page carries the introduction). */}

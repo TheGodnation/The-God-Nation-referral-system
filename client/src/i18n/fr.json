@@ -1849,7 +1849,9 @@
     "test_failed": "Envoi impossible. Réessayez.",
     "gift_order_new": "{{name}} a écrit au sujet de son soutien : veuillez répondre.",
     "gift_order_message": "{{name}} a écrit au sujet de son soutien.",
-    "gift_order_open": "Ouvrir la discussion"
+    "gift_order_open": "Ouvrir la discussion",
+    "training_grace_requested": "{{name}} demande à continuer d'étudier et payer plus tard.",
+    "training_grace_requested_book": "{{name}} demande à passer au livre {{number}} et payer plus tard."
   },
   "memberHome": {
     "title": "Accueil",
@@ -2271,7 +2273,7 @@
     "exam_retake_requested": "Reprise demandée",
     "exam_retake_granted": "Reprise accordée",
     "training_begin": "Commencer ma formation",
-    "training_payment_rule": "Le livre 1 s’ouvre tout de suite. Chaque livre coûte {{price}} FCFA, à payer avant l’ouverture du livre suivant. Vous pouvez aussi demander à étudier maintenant et payer plus tard.",
+    "training_payment_rule": "Le livre 1 s’ouvre tout de suite. Vous lisez d’abord, puis vous payez : chaque livre coûte {{price}} FCFA, à payer une fois terminé, avant l’ouverture du livre suivant. Pas encore prêt à payer ? Vous pouvez demander à étudier maintenant et payer plus tard.",
     "training_stopped": "Votre formation est en pause. Veuillez contacter l’administration centrale.",
     "owed_one": "À payer : {{amount}} FCFA ({{count}} livre)",
     "owed_other": "À payer : {{amount}} FCFA ({{count}} livres)",
@@ -2288,16 +2290,16 @@
     "academy_intro": "Un parcours de {{count}} livres qui vous forme, pas à pas, à diriger dans le Royaume de Dieu.",
     "academy_info": "Vous étudiez à votre rythme, un livre après l'autre, sur votre téléphone. Votre progression et vos notes d'examen sont gardées dans votre compte.",
     "how_it_works": "Comment ça marche",
-    "step_1": "Le livre 1 est ouvert à tous. Commencez à lire maintenant.",
+    "step_1": "Le livre 1 est ouvert à tous. Commencez à lire maintenant, et payez-le une fois terminé.",
     "step_2": "Quand vous finissez un livre, passez son examen ici dans l'application. Il faut 70 % pour réussir.",
     "step_2_info": "Ouvrez le livre dans l'Académie et touchez son examen une fois la lecture terminée. Vous avez un seul essai ; en dessous de 70 %, relisez le livre et demandez à le repasser (avec d'autres questions).",
     "step_3": "Réussissez l'examen, et le livre suivant s'ouvre.",
-    "step_4_price": "Chaque livre coûte {{price}} FCFA.",
+    "step_4_price": "Vous lisez d'abord, puis vous payez : chaque livre coûte {{price}} FCFA.",
     "pay_now": "Payer maintenant",
-    "step_4_now": ", pour un livre ou plusieurs à la fois. Ou",
+    "step_4_now": " quand vous finissez un livre, et le suivant s'ouvre. Ou",
     "pay_later": "Étudier maintenant, payer plus tard",
-    "step_4_later": " : demandez la permission à la direction ; une fois accordée, vous continuez d'étudier et payez plus tard.",
-    "step_4_info": "Les deux boutons sont sur la page de l'Académie. « Payer maintenant » se fait par Mobile Money. « Étudier maintenant, payer plus tard » envoie votre demande à la direction, qui vous répondra dans l'application.",
+    "step_4_later": " : demandez la permission à la direction ; une fois accordée, vous continuez d'étudier et payez plus tard (jusqu'à 5 livres).",
+    "step_4_info": "Après chaque examen réussi, l'application vous propose : « Payer maintenant » (Mobile Money) pour ouvrir le livre suivant, ou « Étudier maintenant, payer plus tard », qui envoie votre demande à la direction. Vous pouvez lire jusqu'à 5 livres avant de payer.",
     "clinic_info": "La Clinique de la Domination est notre livre du mois, lu un jour à la fois. Chaque matin, l'enseignement du jour est publié dans le chat du QG.",
     "clinic_intro": "Un court enseignement chaque jour du mois, avec 5 questions. Répondez-y et gagnez des King's Tokens.",
     "clinic_book": "Le livre du mois"
@@ -3588,7 +3590,8 @@
     "all_remaining": "Les {{count}} restants",
     "total": "{{count}} livres · {{amount}}",
     "ahead_note": "Les livres sont payés dans l'ordre, en commençant par le premier pas encore payé. Vous pouvez payer d'avance des livres qui ne sont pas encore ouverts.",
-    "hint": "Vous pouvez payer 2, 3 livres ou plus en même temps — même à l'avance."
+    "hint": "Vous pouvez payer 2, 3 livres ou plus en même temps — même à l'avance.",
+    "open_several": "Payer plusieurs livres"
   },
   "payPrompt": {
     "next_waits": "Votre prochain livre attend le paiement.",
@@ -6710,5 +6713,22 @@
     "record_done": "Enregistré. Merci !",
     "admin_gifts": "Confirme aussi le soutien (la page Soutenir)",
     "admin_gifts_waiting": "{{count}} en attente"
+  },
+  "next": {
+    "book_one": "le livre {{number}}",
+    "book_other": "les livres {{list}}",
+    "and": "et",
+    "well_done": "Bravo ! Vous avez réussi le livre {{number}}.",
+    "title": "Le livre {{number}} vous attend",
+    "rule": "À l'Académie, vous lisez d'abord, puis vous payez. Pour ouvrir le livre {{number}}, choisissez :",
+    "read_first": "Le livre 1 est ouvert : lisez-le d'abord, puis payez-le une fois terminé. Vous pouvez aussi payer maintenant, à l'avance.",
+    "pay_button": "Payer maintenant et passer au livre {{number}}",
+    "pay_note": "Payez ce que vous avez déjà lu ({{books}}, {{amount}} FCFA), et le livre {{number}} s’ouvre.",
+    "later_button": "Continuer d'étudier, payer plus tard",
+    "later_note": "Envoyez une demande à la direction. Une fois accordée, le livre {{number}} s'ouvre, et vous le payez plus tard avec {{books}}.",
+    "later_note_plain": "Envoyez une demande à la direction. Une fois accordée, le livre {{number}} s'ouvre, et vous le payez plus tard.",
+    "later_info": "Pas encore prêt à payer ? La direction peut vous permettre de continuer d'étudier. Vous pouvez lire jusqu'à {{max}} livres avant de payer ; ensuite, vous les payez tous pour continuer.",
+    "later_requested": "Votre demande a été envoyée à la direction. Vous serez prévenu dès que le livre {{number}} s'ouvrira.",
+    "later_limit": "Vous avez lu {{max}} livres sans payer, c'est le maximum permis. Veuillez payer pour continuer."
   }
 }

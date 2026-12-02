@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { InfoTip } from '../InfoTip';
 import { api, ApiError } from '../../lib/api';
@@ -122,15 +122,31 @@ export function PayManyPanel({
   payable,
   instructions,
   onDone,
+  label,
+  note,
+  startOpen = false,
+  small = false,
 }: {
   price: number;
   owedBooks: number;
   payable: number;
   instructions: string | null;
   onDone: () => void;
+  /** The big button's words (default "Pay now"). */
+  label?: string;
+  /** A line under the button saying what paying now covers. */
+  note?: ReactNode;
+  /** Opened straight away (arriving from "Pay now" elsewhere). */
+  startOpen?: boolean;
+  /** The quiet look, on a book's own page beside "Pay for this book". */
+  small?: boolean;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (startOpen) box.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  }, [startOpen]);
   const [count, setCount] = useState(Math.min(Math.max(owedBooks, 1), payable));
   const [reference, setReference] = useState('');
   const [phone, setPhone] = useState('');
@@ -141,12 +157,25 @@ export function PayManyPanel({
 
   if (payable < 1) return null;
   if (!open) {
+    if (small) {
+      return (
+        <div className="space-y-1" data-testid="pay-many-hint">
+          <p className="text-sm text-slate-700">{t('payMany.hint')}</p>
+          <button type="button" className="btn-secondary px-3 py-1.5 text-sm" onClick={() => setOpen(true)}>
+            {t('payMany.open_several')}
+          </button>
+        </div>
+      );
+    }
     return (
-      <div className="flex flex-wrap items-center gap-2" data-testid="pay-many-hint">
-        <button type="button" className="btn-primary flex-1 px-4 py-3 text-lg font-bold" onClick={() => setOpen(true)} data-testid="pay-now">
-          <span aria-hidden="true">💳</span> {t('payMany.open')}
-        </button>
-        <InfoTip>{t('payMany.hint')}</InfoTip>
+      <div className="space-y-1" data-testid="pay-many-hint">
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn-primary flex-1 px-4 py-3 text-lg font-bold" onClick={() => setOpen(true)} data-testid="pay-now">
+            <span aria-hidden="true">💳</span> {label ?? t('payMany.open')}
+          </button>
+          <InfoTip>{t('payMany.hint')}</InfoTip>
+        </div>
+        {note}
       </div>
     );
   }
@@ -168,7 +197,7 @@ export function PayManyPanel({
   }
 
   return (
-    <div className="space-y-3 rounded-lg border border-brand-100 bg-brand-50 p-3" data-testid="pay-many">
+    <div ref={box} className="space-y-3 rounded-lg border border-brand-100 bg-brand-50 p-3" data-testid="pay-many">
       <p className="font-semibold text-brand-900">{t('payMany.title')}</p>
       <label className="label" htmlFor="pay-many-count">
         {t('payMany.how_many')}

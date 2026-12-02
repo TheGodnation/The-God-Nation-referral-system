@@ -15,7 +15,7 @@ import { canReadBook, canSeeDevotional, clinicRhythm, examAccess, getTrainingBoo
 import { activePaymentProvider } from '../lib/payments';
 import { trainingExamState } from '../lib/trainingExam';
 import { coverFrUrl, coverUrl, sendCover } from '../lib/bookCovers';
-import { notifyReadRequested } from '../lib/notifications';
+import { notifyReadRequested, notifyTrainingGraceRequested } from '../lib/notifications';
 import { sendTrainingWelcome } from '../lib/trainingWelcome';
 import { getCurriculumIntro } from '../lib/curriculumIntro';
 import { DEFAULT_BOOKS_TOTAL } from '../lib/trainingTotal';
@@ -437,6 +437,12 @@ router.post('/training/grace', socialMutationLimiter, requireCsrf, requireMember
   if (open) return res.json({ status: open.status, books: open.books });
   const created = await prisma.trainingGraceRequest.create({ data: { personId, books: parsed.data.books }, select: { id: true, status: true, books: true } });
   await recordAudit({ action: 'TRAINING_GRACE_REQUESTED', targetType: 'TrainingGraceRequest', targetId: created.id, metadata: { personId, books: parsed.data.books } });
+  // The leadership is told at once (bell and phone), with the book the student wants to open next.
+  void (async () => {
+    const person = await prisma.person.findUnique({ where: { id: personId }, select: { id: true, name: true } });
+    const next = (await getTrainingBooksFor(personId)).find((b) => b.lockedBecause === 'PAYMENT');
+    if (person) await notifyTrainingGraceRequested(created, person, next?.trainingOrder ?? null);
+  })().catch(() => {});
   res.status(201).json({ status: created.status, books: created.books });
 }));
 
