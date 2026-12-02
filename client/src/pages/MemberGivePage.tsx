@@ -4,12 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { NotificationBell } from '../components/NotificationBell';
 import { MemberNav } from '../components/member/MemberNav';
-import { api, ApiError } from '../lib/api';
+import { api } from '../lib/api';
+import { GiveWithRepresentative, type Representative } from '../components/give/GiveWithRepresentative';
 
 type Kind = 'OFFERING' | 'TITHE' | 'FREE_WILL' | 'CAMPAIGN' | 'SEED_FAITH' | 'THANKSGIVING' | 'FIRST_FRUITS' | 'OTHER';
 
-// What a gift can be for, in the order they are listed (a campaign is added when one is open).
-const KINDS: Kind[] = ['OFFERING', 'TITHE', 'SEED_FAITH', 'THANKSGIVING', 'FIRST_FRUITS', 'FREE_WILL', 'OTHER'];
 
 interface Campaign {
   id: string;
@@ -35,21 +34,14 @@ interface Report {
 
 const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
 
-// "Give": how to give, "Contact to Receive Confirmation" once a gift has been
-// made, the help-one-another campaigns with their public reports, and the
-// member's own gifts.
+// "Give": choose one of the online representatives (they say how to give and confirm when the gift has reached the ministry),
+// the help-one-another campaigns with their public reports, and the member's own gifts.
 export function MemberGivePage() {
   const { t, i18n } = useTranslation();
   const isFr = i18n.language.startsWith('fr');
   const [info, setInfo] = useState<Info | null>(null);
   const [failed, setFailed] = useState(false);
-  const [kind, setKind] = useState<Kind>('OFFERING');
-  const [campaignId, setCampaignId] = useState('');
-  const [amount, setAmount] = useState('');
-  const [reference, setReference] = useState('');
-  const [phone, setPhone] = useState('');
-  const [anonymous, setAnonymous] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [reps, setReps] = useState<{ representatives: Representative[]; mine: { id: string; code: string; status: string; agentName: string }[] } | null>(null);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [report, setReport] = useState<Report | null>(null);
 
@@ -63,33 +55,12 @@ export function MemberGivePage() {
       .catch(() => setFailed(true));
   }
   useEffect(load, []);
+  useEffect(() => {
+    api.get<NonNullable<typeof reps>>('/api/member/gift-orders/representatives').then(setReps).catch(() => setReps({ representatives: [], mine: [] }));
+  }, []);
 
   const title = (c: { titleEn: string; titleFr: string | null }) => (isFr ? c.titleFr || c.titleEn : c.titleEn);
   const describe = (c: Campaign) => (isFr ? c.descriptionFr || c.descriptionEn : c.descriptionEn);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setMessage(null);
-    try {
-      await api.post('/api/member/giving/gifts', {
-        kind,
-        ...(kind === 'CAMPAIGN' ? { campaignId, anonymous } : {}),
-        amount: Number(amount),
-        reference: reference.trim(),
-        ...(phone.trim() ? { payerPhone: phone.trim() } : {}),
-      });
-      setMessage({ kind: 'ok', text: t('giving.sent') });
-      setAmount('');
-      setReference('');
-      setPhone('');
-      load();
-    } catch (err) {
-      setMessage({ kind: 'error', text: err instanceof ApiError ? err.message : t('giving.failed') });
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function openReport(id: string) {
     setReport(null);
@@ -118,63 +89,25 @@ export function MemberGivePage() {
 
         {info && (
           <>
-            <section className="card space-y-2">
-              <h2 className="font-semibold text-brand-900">{t('giving.how_title')}</h2>
-              <p className="text-sm text-slate-600">{t('giving.how_intro')}</p>
-              {info.instructions ? <p className="whitespace-pre-line text-slate-800">{info.instructions}</p> : <p className="text-sm text-slate-500">{t('giving.no_instructions')}</p>}
+            <section className="space-y-3" data-testid="give-with-reps">
+              <p className="card bg-brand-50 text-center font-semibold text-brand-900">{t('give.lead')}</p>
+              {reps ? <GiveWithRepresentative mode="member" representatives={reps.representatives} campaigns={info.campaigns} /> : <p className="py-4 text-center text-sm text-slate-400">{t('common.loading')}</p>}
+              {reps && reps.mine.filter((o) => o.status === 'OPEN').length > 0 && (
+                <div className="card space-y-1">
+                  <p className="text-sm font-semibold text-slate-800">{t('give.in_progress')}</p>
+                  <ul className="space-y-1 text-sm">
+                    {reps.mine.filter((o) => o.status === 'OPEN').map((o) => (
+                      <li key={o.id}>
+                        <Link to={`/member/gift-orders/${o.id}`} className="text-brand-700 underline">{o.code} · {o.agentName}</Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <p className="text-xs text-slate-500">{t('giving.privacy_note')}</p>
             </section>
 
-            <form onSubmit={submit} className="card space-y-3">
-              <h2 className="font-semibold text-brand-900">{t('giving.said_title')}</h2>
-              <div>
-                <label className="label" htmlFor="gift-kind">{t('giving.what_for')}</label>
-                <select id="gift-kind" className="input" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
-                  {KINDS.map((k) => (
-                    <option key={k} value={k}>{kindLabel(k)}</option>
-                  ))}
-                  {info.campaigns.length > 0 && <option value="CAMPAIGN">{kindLabel('CAMPAIGN')}</option>}
-                </select>
-                {kind === 'FREE_WILL' && <p className="mt-1 text-xs text-slate-500">{t('giving.free_will_help')}</p>}
-              </div>
-              {kind === 'CAMPAIGN' && (
-                <div>
-                  <label className="label" htmlFor="gift-campaign">{t('giving.which_campaign')}</label>
-                  <select id="gift-campaign" className="input" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} required>
-                    <option value="">{t('giving.choose')}</option>
-                    {info.campaigns.map((c) => (
-                      <option key={c.id} value={c.id}>{title(c)}</option>
-                    ))}
-                  </select>
-                  <label className="mt-2 flex items-center gap-2 text-sm text-slate-700">
-                    <input type="checkbox" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} />
-                    {t('giving.anonymous')}
-                  </label>
-                  <p className="text-xs text-slate-500">{t('giving.anonymous_help')}</p>
-                </div>
-              )}
-              <div>
-                <label className="label" htmlFor="gift-amount">{t('giving.amount')}</label>
-                <input id="gift-amount" className="input" type="number" inputMode="numeric" min={info.minimum} max={info.maximum} required value={amount} onChange={(e) => setAmount(e.target.value)} />
-              </div>
-              <div>
-                <label className="label" htmlFor="gift-reference">{t('giving.reference')}</label>
-                <input id="gift-reference" className="input" required minLength={3} maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} />
-              </div>
-              <div>
-                <label className="label" htmlFor="gift-phone">{t('giving.phone')}</label>
-                <input id="gift-phone" className="input" inputMode="tel" maxLength={30} value={phone} onChange={(e) => setPhone(e.target.value)} />
-              </div>
-              {message && (
-                <p role={message.kind === 'error' ? 'alert' : 'status'} className={`rounded-lg px-3 py-2 text-sm ${message.kind === 'error' ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}`}>
-                  {message.text}
-                </p>
-              )}
-              <button className="btn-primary" disabled={busy || (kind === 'CAMPAIGN' && !campaignId)}>
-                {t('giving.send')}
-              </button>
-              <p className="text-xs text-slate-500">{t('giving.send_help')}</p>
-            </form>
+            {message && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{message.text}</p>}
 
             {info.campaigns.length > 0 && (
               <section className="card space-y-3">

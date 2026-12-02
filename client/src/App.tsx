@@ -78,6 +78,9 @@ const MemberPinnedPage = lazy(() => import('./pages/MemberPinnedPage').then((m) 
 const MemberTeachingPage = lazy(() => import('./pages/MemberTeachingPage').then((m) => (m ? { default: m.MemberTeachingPage } : waitForReload())));
 const SharedPostPage = lazy(() => import('./pages/SharedPostPage').then((m) => (m ? { default: m.SharedPostPage } : waitForReload())));
 const DailySharePage = lazy(() => import('./pages/DailySharePage').then((m) => (m ? { default: m.DailySharePage } : waitForReload())));
+const GivePage = lazy(() => import('./pages/GivePage').then((m) => (m ? { default: m.GivePage } : waitForReload())));
+const MemberGiftOrderPage = lazy(() => import('./pages/MemberGiftOrderPage').then((m) => (m ? { default: m.MemberGiftOrderPage } : waitForReload())));
+const MemberGiftDeskPage = lazy(() => import('./pages/MemberGiftOrderPage').then((m) => (m ? { default: m.MemberGiftDeskPage } : waitForReload())));
 const CelebrationPage = lazy(() => import('./pages/CelebrationPage').then((m) => (m ? { default: m.CelebrationPage } : waitForReload())));
 const MemberMyTeachingPage = lazy(() => import('./pages/MemberMyTeachingPage').then((m) => (m ? { default: m.MemberMyTeachingPage } : waitForReload())));
 const MemberTeachingComposePage = lazy(() => import('./pages/MemberTeachingComposePage').then((m) => (m ? { default: m.MemberTeachingComposePage } : waitForReload())));
@@ -132,7 +135,7 @@ export default function App() {
             <Route path="/welcome" element={<JoinPage />} />
             <Route path="/register" element={<Navigate to="/member/join" replace />} />
             {/* The short giving link printed in the Dominion Clinic book: the giving page (step 5 makes it open to visitors too). */}
-            <Route path="/give" element={<Navigate to="/member/give" replace />} />
+            <Route path="/give" element={<StoreHidden><GivePage /></StoreHidden>} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -451,6 +454,26 @@ export default function App() {
               element={
                 <RequireMember>
                   <MemberClinicPage />
+                </RequireMember>
+              }
+            />
+            <Route
+              path="/member/gift-orders/:id"
+              element={
+                <RequireMember>
+                  <StoreHidden>
+                    <MemberGiftOrderPage />
+                  </StoreHidden>
+                </RequireMember>
+              }
+            />
+            <Route
+              path="/member/gift-desk"
+              element={
+                <RequireMember>
+                  <StoreHidden>
+                    <MemberGiftDeskPage />
+                  </StoreHidden>
                 </RequireMember>
               }
             />
