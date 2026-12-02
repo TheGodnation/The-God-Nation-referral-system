@@ -152,7 +152,7 @@ describe('Paying for leadership books', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Study now, pay later' }));
     fireEvent.change(screen.getByLabelText('How many books would you like to read before paying?'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send my request' }));
-    expect(await screen.findByText('Your request to study 3 books before paying was sent to the central admin.')).toBeInTheDocument();
+    expect(await screen.findByText('Your request to study 3 books before paying was sent to the leadership.')).toBeInTheDocument();
     expect(calls.find((c) => c.url.endsWith('/training/grace'))?.body).toEqual({ books: 3 });
   });
 

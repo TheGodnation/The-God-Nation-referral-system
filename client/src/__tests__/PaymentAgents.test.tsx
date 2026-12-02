@@ -291,7 +291,7 @@ describe('Paying for several books', () => {
         <PayManyPanel price={1200} owedBooks={5} payable={15} instructions="Pay to MTN 670 000 000." onDone={done} />
       </MemoryRouter>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Pay for several books' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pay now' }));
     const panel = screen.getByTestId('pay-many');
     // What is owed is already chosen: 5 books = 6,000 FCFA.
     expect(within(panel).getByTestId('pay-many-total')).toHaveTextContent('5 books · 6 000 FCFA');
@@ -322,7 +322,7 @@ describe('Paying for several books', () => {
         </Routes>
       </MemoryRouter>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Pay for several books' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pay now' }));
     fireEvent.change(screen.getByLabelText('How many books do you want to pay for?'), { target: { value: '3' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Pay through them' }));
     expect(await screen.findByText('The order chat')).toBeInTheDocument();

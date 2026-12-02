@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { InfoTip } from '../InfoTip';
 import { api, ApiError } from '../../lib/api';
 import { AgentPicker } from './PayWithAgent';
 import { UseTokensBox, useSpendQuote } from './UseTokens';
@@ -141,11 +142,11 @@ export function PayManyPanel({
   if (payable < 1) return null;
   if (!open) {
     return (
-      <div className="space-y-1" data-testid="pay-many-hint">
-        <p className="text-sm text-slate-700">{t('payMany.hint')}</p>
-        <button type="button" className="btn-secondary px-3 py-1.5 text-sm" onClick={() => setOpen(true)}>
-          {t('payMany.open')}
+      <div className="flex flex-wrap items-center gap-2" data-testid="pay-many-hint">
+        <button type="button" className="btn-primary flex-1 px-4 py-3 text-lg font-bold" onClick={() => setOpen(true)} data-testid="pay-now">
+          <span aria-hidden="true">💳</span> {t('payMany.open')}
         </button>
+        <InfoTip>{t('payMany.hint')}</InfoTip>
       </div>
     );
   }
@@ -286,9 +287,12 @@ export function GraceBox({
       ) : (
         <>
           {request?.status === 'DECLINED' && <p className="text-slate-600">{t('payments.grace_declined')}</p>}
-          <button type="button" className="text-brand-700 underline" onClick={() => setOpen(true)}>
-            {graceBooks > 0 ? t('payments.grace_change') : t('payments.grace_ask')}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="btn-primary flex-1 px-4 py-3 text-lg font-bold" onClick={() => setOpen(true)} data-testid="study-now-pay-later">
+              <span aria-hidden="true">📖</span> {graceBooks > 0 ? t('payments.grace_change') : t('payments.grace_ask')}
+            </button>
+            <InfoTip>{t('payments.grace_info')}</InfoTip>
+          </div>
         </>
       )}
     </div>

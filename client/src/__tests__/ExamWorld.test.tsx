@@ -75,13 +75,27 @@ function renderLearn() {
   );
 }
 
-describe('Exam World (Learn page)', () => {
-  it('shows the Leadership Academy first, and the Dominion Clinic as one short line with its details a tap away', async () => {
+describe('The Learn page', () => {
+  it('shows the Leadership Academy first (how it works in four steps), then the Dominion Clinic with its exams a tap away', async () => {
     mockFetch({ 'GET /api/member/auth/me': () => ({ body: ME }), 'GET /api/member/exam-world': () => ({ body: WORLD }) });
     renderLearn();
     const schoolCard = await screen.findByTestId('learn-school');
     const clinic = screen.getByTestId('learn-clinic');
     expect(schoolCard.compareDocumentPosition(clinic) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Learn' })).toBeInTheDocument();
+    expect(screen.queryByText(/Exam World/)).toBeNull();
+    const steps = within(screen.getByTestId('learn-steps')).getAllByRole('listitem');
+    expect(steps).toHaveLength(4);
+    expect(steps[0]).toHaveTextContent('Book 1 is open to everyone. Start reading now.');
+    expect(steps[1]).toHaveTextContent('You need 70% to pass.');
+    expect(steps[3]).toHaveTextContent('Pay now, for one book or several at once. Or Study now, pay later: ask the leadership for permission');
+    // The ⓘ sign opens a short explanation.
+    fireEvent.click(within(steps[3]).getByTestId('info-tip'));
+    expect(within(steps[3]).getByRole('note')).toHaveTextContent('Both buttons are on the Academy page.');
+    expect(within(schoolCard).getByTestId('learn-progress')).toHaveTextContent('1 of 3 books passed');
+    expect(within(schoolCard).getByRole('link', { name: 'Open the Academy' })).toHaveAttribute('href', '/member/school');
+    expect(clinic).toHaveTextContent('One short teaching every day of the month, with 5 questions.');
+    expect(within(clinic).getByRole('link', { name: "This month's book" })).toHaveAttribute('href', '/member/read/book-d1');
     expect(clinic).toHaveTextContent('Walking in faith');
     expect(within(clinic).getByRole('link', { name: "Today's teaching" })).toHaveAttribute('href', '/member/daily');
     expect(screen.queryByRole('article', { name: 'Walking in faith' })).toBeNull();
@@ -90,10 +104,6 @@ describe('Exam World (Learn page)', () => {
     expect(within(devotional).getByRole('link', { name: 'Read' })).toHaveAttribute('href', '/member/read/book-d1');
     expect(within(devotional).getByText('80%')).toBeInTheDocument();
     expect(within(devotional).getByRole('link', { name: 'Take exam' })).toHaveAttribute('href', '/member/assessments/w2');
-
-    const school = screen.getByRole('link', { name: /The God Nation Leadership Academy/ });
-    expect(school).toHaveAttribute('href', '/member/school');
-    expect(within(school).getByText('1 of 3 books passed')).toBeInTheDocument();
   });
 
   it('shows the free-will offering numbers in the details, with the way to write to a representative after giving', async () => {
@@ -110,8 +120,10 @@ describe('Exam World (Learn page)', () => {
       'GET /api/member/exam-world': () => ({ body: { ...WORLD, training: { enrollment: 'NONE', books: [], price: 1100 } } }),
     });
     renderLearn();
-    expect(await screen.findByText('Study at The God Nation Leadership Academy and grow as a leader. Book 1 opens as soon as you begin.')).toBeInTheDocument();
-    expect(screen.getByText('Open the Academy')).toBeInTheDocument();
+    expect(await screen.findByText('Book 1 is open to everyone. Start reading now.')).toBeInTheDocument();
+    expect(screen.getByTestId('learn-steps')).toHaveTextContent(/Each book is 1.100 FCFA./);
+    expect(screen.queryByTestId('learn-progress')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open the Academy' })).toHaveAttribute('href', '/member/school');
   });
 });
 

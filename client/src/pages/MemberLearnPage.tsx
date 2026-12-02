@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { BookCover } from '../components/learn/BookCover';
-import { PayPromptCard, SchoolSummary, programmeTotal } from '../components/learn/schoolBits';
+import { SchoolSummary, programmeTotal } from '../components/learn/schoolBits';
+import { InfoTip } from '../components/InfoTip';
 import { NotificationBell } from '../components/NotificationBell';
 import { MemberNav } from '../components/member/MemberNav';
 import { cachedGet } from '../lib/cachedGet';
@@ -76,6 +77,7 @@ export function MemberLearnPage() {
   // True when there is no internet and what is shown is the last copy kept on this phone.
   const [fromCache, setFromCache] = useState(false);
   const [clinicOpen, setClinicOpen] = useState(false);
+  const store = useStoreApp();
 
   function load() {
     cachedGet<ExamWorld>('/api/member/exam-world', `exam-world:${member?.personId ?? ''}`)
@@ -107,45 +109,71 @@ export function MemberLearnPage() {
 
         {data && (
           <div className="space-y-6">
-            <PayPromptCard summary={data.training} />
-            <section className="space-y-3">
-              <h2 className="text-lg font-semibold text-brand-900">🎓 {t('learn.training_heading')}</h2>
-              <Link to="/member/school" className="card block space-y-3 border-2 border-brand-200 hover:bg-brand-50" data-testid="learn-school">
-                <span className="flex gap-2" aria-hidden="true">
-                  {data.training.books.slice(0, 5).map((b) => (
-                    <span key={b.id} className="w-16">
-                      <BookCover compact number={b.trainingOrder} title={tr(b.titleEn, b.titleFr)} coverUrl={b.coverUrl ?? null} coverUrlFr={b.coverUrlFr ?? null} />
-                    </span>
-                  ))}
-                </span>
-                <span className="block text-xl font-bold text-brand-900">{t('school.title')}</span>
-                <span className="block text-sm text-slate-700">
-                  {data.training.enrollment === 'ACTIVE'
-                    ? t('school.progress', { passed: data.training.books.filter((b) => b.exam?.passed).length, total: programmeTotal(data.training) })
-                    : data.training.enrollment === 'REVOKED'
-                      ? t('learn.training_stopped')
-                      : t('school.teaser', { count: data.training.books.length })}
-                </span>
-                <span className="btn-primary inline-block px-6 py-2.5 text-base">{t('school.open')}</span>
-              </Link>
+            {/* 1. The Leadership Academy: what it is, how it works in four steps, and one button. */}
+            <section className="card space-y-4 border-2 border-brand-200" data-testid="learn-school">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xl font-bold text-brand-900">🎓 {t('school.title')}</h2>
+                <InfoTip>{t('learn.academy_info')}</InfoTip>
+              </div>
+              <p className="text-slate-700">{t('learn.academy_intro', { count: programmeTotal(data.training) || data.training.books.length })}</p>
+              <span className="flex gap-2" aria-hidden="true">
+                {data.training.books.slice(0, 5).map((b) => (
+                  <span key={b.id} className="w-14">
+                    <BookCover compact number={b.trainingOrder} title={tr(b.titleEn, b.titleFr)} coverUrl={b.coverUrl ?? null} coverUrlFr={b.coverUrlFr ?? null} />
+                  </span>
+                ))}
+              </span>
+              <div>
+                <h3 className="mb-2 font-semibold text-slate-800">{t('learn.how_it_works')}</h3>
+                <ol className="space-y-2 text-[15px] text-slate-800" data-testid="learn-steps">
+                  <li className="flex flex-wrap items-start gap-2"><span className="font-bold text-brand-700">1.</span><span className="min-w-0 flex-1">{t('learn.step_1')}</span></li>
+                  <li className="flex flex-wrap items-start gap-2">
+                    <span className="font-bold text-brand-700">2.</span>
+                    <span className="min-w-0 flex-1">{t('learn.step_2')}</span>
+                    <InfoTip>{t('learn.step_2_info')}</InfoTip>
+                  </li>
+                  <li className="flex flex-wrap items-start gap-2"><span className="font-bold text-brand-700">3.</span><span className="min-w-0 flex-1">{t('learn.step_3')}</span></li>
+                  {!store && (
+                    <li className="flex flex-wrap items-start gap-2">
+                      <span className="font-bold text-brand-700">4.</span>
+                      <span className="min-w-0 flex-1">
+                        {t('learn.step_4_price', { price: (data.training.price ?? 1200).toLocaleString('fr-FR') })} <strong>{t('learn.pay_now')}</strong>{t('learn.step_4_now')} <strong>{t('learn.pay_later')}</strong>{t('learn.step_4_later')}
+                      </span>
+                      <InfoTip>{t('learn.step_4_info')}</InfoTip>
+                    </li>
+                  )}
+                </ol>
+              </div>
+              {data.training.enrollment === 'ACTIVE' && (
+                <p className="font-semibold text-brand-900" data-testid="learn-progress">{t('school.progress', { passed: data.training.books.filter((b) => b.exam?.passed).length, total: programmeTotal(data.training) })}</p>
+              )}
+              {data.training.enrollment === 'REVOKED' && <p className="font-medium text-amber-800">{t('learn.training_stopped')}</p>}
+              <Link to="/member/school" className="btn-primary block px-6 py-3 text-center text-lg no-underline" data-testid="learn-school-open">{t('school.open')}</Link>
             </section>
-            {/* Dominion Clinic: one short line, with the details (the book, support and the exams) a tap away, so the
-                school above stays the first thing members see. */}
-            <section className="space-y-2" data-testid="learn-clinic">
-              <div className="card flex flex-wrap items-center gap-3">
-                <span aria-hidden className="text-2xl">📖</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold text-brand-900">{t('learn.devotional_heading')}</span>
-                  <span className="block truncate text-sm text-slate-600">{data.devotionals[0] ? tr(data.devotionals[0].titleEn, data.devotionals[0].titleFr) : t('learn.no_devotional')}</span>
-                </span>
-                <Link to="/member/daily" className="btn-secondary px-3 py-1.5 text-sm">{t('learn.clinic_today')}</Link>
-                {data.devotionals.length > 0 && (
-                  <button type="button" className="text-sm font-medium text-brand-700 underline" onClick={() => setClinicOpen((o) => !o)} aria-expanded={clinicOpen} data-testid="learn-clinic-toggle">
-                    {clinicOpen ? t('learn.clinic_less') : t('learn.clinic_more')}
-                  </button>
+
+            {/* 2. The Dominion Clinic: its own heading, a few words, and two buttons; the monthly exams a tap away. */}
+            <section className="card space-y-3" data-testid="learn-clinic">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-bold text-brand-900">📖 {t('learn.devotional_heading')}</h2>
+                <InfoTip>{t('learn.clinic_info')}</InfoTip>
+              </div>
+              <p className="text-slate-700">{t('learn.clinic_intro')}</p>
+              {data.devotionals[0] && <p className="text-sm font-medium text-slate-600">{tr(data.devotionals[0].titleEn, data.devotionals[0].titleFr)}</p>}
+              <div className="grid grid-cols-2 gap-2">
+                <Link to="/member/daily" className="btn-primary px-3 py-2 text-center no-underline" data-testid="learn-clinic-today">{t('learn.clinic_today')}</Link>
+                {data.devotionals[0]?.bookId && data.devotionals[0].bookSent !== false ? (
+                  <Link to={`/member/read/${data.devotionals[0].bookId}`} className="btn-secondary px-3 py-2 text-center no-underline">{t('learn.clinic_book')}</Link>
+                ) : (
+                  <span className="rounded-lg bg-slate-50 px-3 py-2 text-center text-xs text-slate-500">{data.devotionals[0]?.bookId ? t('clinic.not_sent_yet') : t('learn.no_devotional')}</span>
                 )}
               </div>
-              {clinicOpen && data.devotionals.map((d, index) => (
+              {data.devotionals.length > 0 && (
+                <button type="button" className="text-sm font-medium text-brand-700 underline" onClick={() => setClinicOpen((o) => !o)} aria-expanded={clinicOpen} data-testid="learn-clinic-toggle">
+                  {clinicOpen ? t('learn.clinic_less') : t('learn.clinic_more')}
+                </button>
+              )}
+            </section>
+            {clinicOpen && data.devotionals.map((d, index) => (
                 <article key={d.id} className="card space-y-3" aria-label={tr(d.titleEn, d.titleFr)}>
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
@@ -196,8 +224,6 @@ export function MemberLearnPage() {
                   </div>
                 </article>
               ))}
-            </section>
-
           </div>
         )}
         <MemberNav />

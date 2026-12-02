@@ -173,7 +173,7 @@
     "in_progress": "In progress",
     "your_history": "Your Attempts",
     "attempt_number": "Attempt {{number}}",
-    "back_to_learn": "← Back to Exam World",
+    "back_to_learn": "← Back to Learn",
     "first_try_counts": "Only your first try counts. Any later try is for practice.",
     "thank_you": "Thank you! Your answers were submitted.",
     "practice_note": "This was a practice try. Your first try is your score.",
@@ -1598,7 +1598,8 @@
     "loading": "Loading…",
     "show_password": "Show password",
     "hide_password": "Hide password",
-    "opening_app": "Opening your community…"
+    "opening_app": "Opening your community…",
+    "more_info": "More information"
   },
   "bilingual": {
     "open": "Voice message in two languages",
@@ -2234,7 +2235,7 @@
     "post_removed": "The post has been removed."
   },
   "learn": {
-    "title": "Exam World",
+    "title": "Learn",
     "loading": "Loading…",
     "load_failed": "Could not load. Please try again.",
     "failed": "Something went wrong. Please try again.",
@@ -2281,9 +2282,25 @@
     "locked_payment": "Opens when Book {{number}} is paid",
     "credited_whatsapp": "Completed on WhatsApp",
     "clinic_today": "Today's teaching",
-    "clinic_more": "Details",
-    "clinic_less": "Hide",
-    "offering_after": "After giving, write to a representative"
+    "clinic_more": "Exams",
+    "clinic_less": "Hide exams",
+    "offering_after": "After giving, write to a representative",
+    "academy_intro": "A {{count}}-book course that trains you, step by step, to lead in the Kingdom of God.",
+    "academy_info": "You study at your own pace, one book after another, on your phone. Your progress and your exam scores are kept in your account.",
+    "how_it_works": "How it works",
+    "step_1": "Book 1 is open to everyone. Start reading now.",
+    "step_2": "When you finish a book, write its exam here in the app. You need 70% to pass.",
+    "step_2_info": "Open the book in the Academy and tap its exam when you have finished reading. You have one try; if you score below 70%, read the book again and ask for a retake (you get different questions).",
+    "step_3": "Pass the exam, and the next book opens.",
+    "step_4_price": "Each book is {{price}} FCFA.",
+    "pay_now": "Pay now",
+    "step_4_now": ", for one book or several at once. Or",
+    "pay_later": "Study now, pay later",
+    "step_4_later": ": ask the leadership for permission, and once approved you keep studying and pay later.",
+    "step_4_info": "Both buttons are on the Academy page. \"Pay now\" uses Mobile Money. \"Study now, pay later\" sends your request to the leadership, who will answer you in the app.",
+    "clinic_info": "The Dominion Clinic is our book of the month, read one day at a time. Each morning the day's teaching is posted in the HQ chat.",
+    "clinic_intro": "One short teaching every day of the month, with 5 questions. Answer them and earn King's Tokens.",
+    "clinic_book": "This month's book"
   },
   "reader": {
     "language": "Language of the book",
@@ -2874,16 +2891,17 @@
     "failed": "Something went wrong. Please try again.",
     "grace_active_one": "Grace granted: you may owe up to {{count}} book before paying.",
     "grace_active_other": "Grace granted: you may owe up to {{count}} books before paying.",
-    "grace_requested_one": "Your request to study {{count}} book before paying was sent to the central admin.",
-    "grace_requested_other": "Your request to study {{count}} books before paying was sent to the central admin.",
-    "grace_explain": "Study now, pay later: ask the central admin to let you read several books before paying them all at once (up to {{max}} books).",
+    "grace_requested_one": "Your request to study {{count}} book before paying was sent to the leadership.",
+    "grace_requested_other": "Your request to study {{count}} books before paying was sent to the leadership.",
+    "grace_explain": "Study now, pay later: ask the leadership for permission to read several books before paying for them all at once (up to {{max}} books).",
     "grace_how_many": "How many books would you like to read before paying?",
     "grace_books_one": "{{count}} book",
     "grace_books_other": "{{count}} books",
     "grace_send": "Send my request",
     "grace_ask": "Study now, pay later",
     "grace_change": "Ask for a different number of books",
-    "grace_declined": "Your last request to study now and pay later was not granted."
+    "grace_declined": "Your last request to study now and pay later was not granted.",
+    "grace_info": "Ask the leadership for permission to keep studying before you pay. Once approved, you read the next books and pay for them later."
   },
   "school": {
     "name": "The God Nation Leadership Academy",
@@ -3560,7 +3578,7 @@
     "choose_another": "Choose another representative"
   },
   "payMany": {
-    "open": "Pay for several books",
+    "open": "Pay now",
     "title": "Pay for several books",
     "how_many": "How many books do you want to pay for?",
     "books_one": "{{count}} book",
