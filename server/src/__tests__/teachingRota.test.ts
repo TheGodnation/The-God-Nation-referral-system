@@ -481,6 +481,13 @@ describe('the rating card in the group', () => {
     await prisma.message.update({ where: { id: card.id }, data: { createdAt: at('2026-11-23T13:00:00Z') } });
     expect(await repairCardOrder(at('2026-11-23T15:00:00Z'), 2)).toBe(1);
     expect((await prisma.message.findUniqueOrThrow({ where: { id: card.id } })).createdAt.toISOString()).toBe('2026-11-23T14:00:00.001Z');
+
+    // A card deleted because it came before the teaching comes back right after it.
+    await prisma.message.update({ where: { id: card.id }, data: { createdAt: at('2026-11-23T13:00:00Z'), deletedAt: at('2026-11-23T13:30:00Z'), deletedByPersonId: people.alpha.id } });
+    expect(await repairCardOrder(at('2026-11-23T15:00:00Z'), 2)).toBe(1);
+    const back = await prisma.message.findUniqueOrThrow({ where: { id: card.id } });
+    expect(back.deletedAt).toBeNull();
+    expect(back.createdAt.toISOString()).toBe('2026-11-23T14:00:00.001Z');
   });
 
   it('posts the card by itself 25 minutes after the teacher’s last voice note, unless the teacher already did or it is very late', async () => {
@@ -522,8 +529,8 @@ describe('the rating card in the group', () => {
     await prisma.message.update({ where: { id: removed.id }, data: { deletedAt: new Date() } }); // a deleted one does not count
     expect(await postDueRatingCards(at('2026-11-23T07:00:00Z'))).toBe(0);
     await send(people.alpha.id, g.id, '2026-11-23T05:45:00Z'); // a quarter of an hour early counts (up to two hours early does)
-    expect(await postDueRatingCards(at('2026-11-23T06:09:00Z'))).toBe(0); // the slot itself started at 06:00Z, last voice 05:45: due 06:10
-    expect(await postDueRatingCards(at('2026-11-23T06:11:00Z'))).toBe(1);
+    expect(await postDueRatingCards(at('2026-11-23T06:24:00Z'))).toBe(0); // last voice 05:45, but never before 25 minutes after the slot (06:00Z)
+    expect(await postDueRatingCards(at('2026-11-23T06:26:00Z'))).toBe(1);
   });
 
   it('follows a teacher who starts early (up to two hours before the slot): the button shows and the card comes', async () => {
@@ -534,12 +541,14 @@ describe('the rating card in the group', () => {
     await send(people.alpha.id, g.id, '2026-11-23T04:40:00Z'); // 1 hour 20 early
     await send(people.alpha.id, g.id, '2026-11-23T05:05:00Z'); // the last voice note, 55 minutes before the slot
     expect((await finishState(people.alpha.id, g.id, 'en', at('2026-11-23T05:10:00Z'))).available).toBe(true);
-    // Not tapped: the card comes 25 minutes after the last voice note, before the slot time itself.
-    expect(await postDueRatingCards(at('2026-11-23T05:29:00Z'))).toBe(0);
-    expect(await postDueRatingCards(at('2026-11-23T05:31:00Z'))).toBe(1);
+    // Not tapped: the card comes by itself, but never before 25 minutes after the slot time (a greeting sent early never brings it
+    // before the teaching).
+    expect(await postDueRatingCards(at('2026-11-23T05:31:00Z'))).toBe(0);
+    expect(await postDueRatingCards(at('2026-11-23T06:24:00Z'))).toBe(0);
+    expect(await postDueRatingCards(at('2026-11-23T06:26:00Z'))).toBe(1);
     const cards = await cardsIn(g.id);
     expect(cards).toHaveLength(1);
-    expect((await finishState(people.alpha.id, g.id, 'en', at('2026-11-23T05:32:00Z'))).available).toBe(false);
+    expect((await finishState(people.alpha.id, g.id, 'en', at('2026-11-23T06:27:00Z'))).available).toBe(false);
   });
 
   it('lets an early teacher tap "I have finished" before the slot time', async () => {

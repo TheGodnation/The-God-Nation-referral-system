@@ -218,7 +218,8 @@ export async function keepCardAfterTeaching(personId: string, communityId: strin
 
 /**
  * At start-up and every few minutes: any recent card that sits before some of its teacher's voice notes of that teaching (sent
- * within 12 hours after the card) is moved to just after the last of them.
+ * within 12 hours after the card) is moved to just after the last of them. A card that was deleted because it stood before the
+ * teaching is brought back there.
  */
 export async function repairCardOrder(now = new Date(), days = 8): Promise<number> {
   const recent = await prisma.teachingRatingCard.findMany({ where: { createdAt: { gte: new Date(now.getTime() - days * DAY) } }, select: { messageId: true, teacherId: true } });
@@ -226,7 +227,7 @@ export async function repairCardOrder(now = new Date(), days = 8): Promise<numbe
   for (const c of recent) {
     const [teacher, message] = await Promise.all([
       prisma.teachingTeacher.findUnique({ where: { id: c.teacherId }, select: { personId: true } }),
-      prisma.message.findUnique({ where: { id: c.messageId }, select: { id: true, createdAt: true, conversationId: true, senderPersonId: true } }),
+      prisma.message.findUnique({ where: { id: c.messageId }, select: { id: true, createdAt: true, conversationId: true, senderPersonId: true, deletedAt: true } }),
     ]);
     const personId = message?.senderPersonId ?? teacher?.personId;
     if (!personId || !message) continue;
@@ -243,7 +244,11 @@ export async function repairCardOrder(now = new Date(), days = 8): Promise<numbe
       select: { createdAt: true },
     });
     if (!later) continue;
-    await prisma.message.update({ where: { id: message.id }, data: { createdAt: new Date(later.createdAt.getTime() + 1) } });
+    // A card deleted because it came before the teaching (decided by the central admin on 2 December 2026) comes back after it.
+    await prisma.message.update({
+      where: { id: message.id },
+      data: { createdAt: new Date(later.createdAt.getTime() + 1), ...(message.deletedAt ? { deletedAt: null, deletedByPersonId: null } : {}) },
+    });
     moved++;
   }
   if (moved > 0) console.log(`[teaching-rota] moved ${moved} rating card(s) after their teaching`);
@@ -316,7 +321,9 @@ export async function postDueRatingCards(now = new Date()): Promise<number> {
       if (now.getTime() < startsAt.getTime() - AUTO_CARD_EARLY_MIN * MIN) continue;
       const lastVoice = await lastTeachingVoiceAt(settings.ratersCommunityId, t.personId!, startsAt, now);
       if (!lastVoice) continue; // no teaching sent (yet): no automatic card
-      const due = lastVoice.getTime() + AUTO_CARD_AFTER_MIN * MIN;
+      // 25 minutes after the last voice note, and never before 25 minutes after the slot starts: a greeting or a word sent before the
+      // teaching (up to two hours early) does not bring the card before the teaching itself.
+      const due = Math.max(lastVoice.getTime(), startsAt.getTime()) + AUTO_CARD_AFTER_MIN * MIN;
       if (now.getTime() < due || now.getTime() > due + AUTO_CARD_CUTOFF_DAYS * DAY) continue;
       if (await postCard(t.id, monday)) posted++;
     }
