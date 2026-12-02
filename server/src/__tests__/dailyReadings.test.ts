@@ -388,7 +388,7 @@ describe('the French edition', () => {
   it('has, for every French day, the same date and the same correct letters as the English day', () => {
     const en = parseBook(fs.readFileSync(BOOK, 'utf8'));
     const fr = parseBook(fs.readFileSync(FR, 'utf8'));
-    expect(fr.length).toBeGreaterThan(0);
+    expect(fr.map((d) => d.dayNumber)).toEqual(en.map((d) => d.dayNumber)); // all 31 days
     for (const d of fr) {
       const e = en.find((x) => x.dayNumber === d.dayNumber)!;
       expect(d.date).toEqual(e.date);
