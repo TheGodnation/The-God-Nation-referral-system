@@ -156,6 +156,21 @@ describe('posting the card in Headquarters', () => {
     }
   });
 
+  it('shows nobody the button before the teaching starts at 6:45, not even the central admin', async () => {
+    const admin = await member('Early Admin', { admin: true });
+    await loadShippedBooks();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(at('2026-12-01T05:04:00Z')); // 6:04
+      expect((await admin.get('/api/member/daily-readings/today')).body).toMatchObject({ canPost: false, reading: { dayNumber: 1, posted: false } });
+      expect((await admin.post('/api/member/daily-readings/today/post')).status).toBe(403);
+      vi.setSystemTime(at('2026-12-01T05:45:00Z')); // 6:45
+      expect((await admin.get('/api/member/daily-readings/today')).body.canPost).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('posts a past day that was never posted', async () => {
     await member('Central Poster', { admin: true });
     await loadShippedBooks();

@@ -270,8 +270,10 @@ export async function postDueReadings(now = new Date()): Promise<number> {
   return posted;
 }
 
-/** Who may tap "Teaching finished: post today's reading": the central admin, a Headquarters administrator, or whoever taught this morning. */
+/** Who may tap "Teaching finished: post today's reading" (from 6:45 only): the central admin, a Headquarters administrator, or whoever taught this morning. */
 export async function canPostToday(personId: string, now = new Date()): Promise<boolean> {
+  // Nobody can post the day before the morning teaching has started (6:45), so it is never posted early by mistake.
+  if (now.getTime() < cameroonTime(cameroonDay(now), TEACHING_FROM_MINUTE).getTime()) return false;
   const hq = await headquartersConversation();
   if (!hq) return false;
   if (await isCentralAdminPerson(personId)) return true;
