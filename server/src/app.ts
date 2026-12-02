@@ -32,6 +32,7 @@ import adminMemberBridgeRoutes from './routes/adminMemberBridge';
 import publicSettingsRoutes from './routes/publicSettings';
 import contentPagesRoutes from './routes/contentPages';
 import contactRoutes from './routes/contact';
+import memberContactRoutes from './routes/memberContact';
 import adminPeopleRoutes from './routes/adminPeople';
 import adminSignInTroubleRoutes from './routes/adminSignInTrouble';
 import teachingsRoutes from './routes/teachings';
@@ -226,6 +227,7 @@ export function createApp() {
   app.use('/api/client-errors', clientErrorsRoutes);
   app.use('/api/content-pages', contentPagesRoutes);
   app.use('/api/contact', contactRoutes);
+  app.use('/api/member/contact', memberContactRoutes);
   // Phase 3A: adminPeopleRoutes defines its own '/people' and
   // '/community-memberships' sub-paths, so it mounts at the '/api/admin'
   // root rather than a specific sub-path — matching adminRoutes above.

@@ -1,4 +1,6 @@
 import { GiftDeskMeLink } from './MemberGiftOrderPage';
+import { ContactMessagesMeLink } from './MemberContactMessagesPage';
+import { ContactLeadershipLink } from '../components/contact/ContactLeadership';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -225,6 +227,10 @@ function Progress({ groups }: { groups: MembershipRow[] }) {
           </section>
         </>
       )}
+
+      <ContactMessagesMeLink />
+
+      <ContactLeadershipLink card />
 
       <section className="card">
         <h2 className="mb-2 font-semibold text-brand-900">📥 {t('downloads.title')}</h2>

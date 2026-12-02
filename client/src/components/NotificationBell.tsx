@@ -25,6 +25,7 @@ type NotificationType =
   | 'PAYMENT_ORDER_MESSAGE'
   | 'TRAINING_GRACE_GRANTED'
   | 'TRAINING_GRACE_REQUESTED'
+  | 'CONTACT_MESSAGE_NEW'
   | 'READ_REQUESTED'
   | 'READ_APPROVED'
   | 'CERTIFICATE_REQUESTED'
@@ -340,6 +341,8 @@ export function NotificationBell() {
         return t('notifications.training_grace_granted', { count: Number(metadata.books ?? 0) });
       case 'TRAINING_GRACE_DECLINED':
         return t('notifications.training_grace_declined');
+      case 'CONTACT_MESSAGE_NEW':
+        return t('notifications.contact_message_new', { name: metadata.personName ?? '', topic: t(`contactLeaders.topic_${String(metadata.topic ?? 'OTHER')}`) });
       case 'TRAINING_GRACE_REQUESTED':
         return metadata.nextBook
           ? t('notifications.training_grace_requested_book', { name: metadata.personName ?? '', number: Number(metadata.nextBook) })
@@ -398,6 +401,11 @@ export function NotificationBell() {
                   {(n.type === 'GIFT_ORDER_NEW' || n.type === 'GIFT_ORDER_MESSAGE') && typeof n.metadata?.url === 'string' && (
                     <a href={String(n.metadata.url)} className="text-xs font-semibold text-brand-700 underline" data-testid="gift-order-open">
                       {t('notifications.gift_order_open')}
+                    </a>
+                  )}
+                  {n.type === 'CONTACT_MESSAGE_NEW' && (
+                    <a href="/member/contact-messages" className="text-xs font-semibold text-brand-700 underline" data-testid="contact-message-open">
+                      {t('notifications.contact_message_open')}
                     </a>
                   )}
                   {n.type === 'MEMBER_NUDGE' && typeof n.metadata?.url === 'string' && (

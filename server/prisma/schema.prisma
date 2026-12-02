@@ -250,6 +250,7 @@ enum NotificationType {
   TRAINING_GRACE_GRANTED
   TRAINING_GRACE_DECLINED
   TRAINING_GRACE_REQUESTED
+  CONTACT_MESSAGE_NEW
   // Referral earnings: someone you invited paid for a book; a payout request
   // was paid or could not be paid.
   REFERRAL_EARNING
@@ -840,16 +841,31 @@ model ContentPage {
 // Submissions from the public Contact form (Phase 2). Stored durably even
 // if the notification email fails to send, consistent with the rest of the
 // app's "never lose data on email failure" approach.
+// What a visitor's message to the leadership team is about.
+enum ContactTopic {
+  SUPPORT
+  ACADEMY
+  JOINING
+  OTHER
+}
+
 model ContactMessage {
-  id          String    @id @default(uuid())
+  id          String       @id @default(uuid())
   name        String
-  email       String
+  // Email is optional now: most visitors give a WhatsApp number instead (at least one of the two).
+  email       String?
+  whatsapp    String?
+  topic       ContactTopic @default(OTHER)
   message     String
-  language    Language  @default(en)
+  language    Language     @default(en)
   emailSentAt DateTime?
-  createdAt   DateTime  @default(now())
+  // Marked "Answered" by the leadership once they have replied (on WhatsApp or by email).
+  answeredAt  DateTime?
+  answeredByPersonId String?
+  createdAt   DateTime     @default(now())
 
   @@index([createdAt])
+  @@index([answeredAt])
 }
 
 // ---------------------------------------------------------------------------

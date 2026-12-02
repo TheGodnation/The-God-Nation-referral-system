@@ -45,6 +45,7 @@ interface CreateNotificationParams {
     | 'CERTIFICATE_ISSUED'
     | 'TRAINING_GRACE_DECLINED'
     | 'TRAINING_GRACE_REQUESTED'
+    | 'CONTACT_MESSAGE_NEW'
     | 'REFERRAL_EARNING'
     | 'REFERRAL_PAYOUT_PAID'
     | 'REFERRAL_PAYOUT_REJECTED'
@@ -253,6 +254,17 @@ export async function notifyTrainingGraceRequested(request: { id: string; books:
       body: `${person.name} asks to continue studying${nextBook ? ` (Book ${nextBook})` : ''} and pay later. Answer it in the Library tab.`,
       url: '/admin',
     },
+  );
+}
+
+/** A visitor wrote to the leadership team from the Contact page: tell the central admin (bell and phone). */
+export async function notifyContactMessageNew(message: { id: string; name: string; topic: string }) {
+  const about: Record<string, string> = { SUPPORT: 'support', ACADEMY: 'the Leadership Academy', JOINING: 'joining The God Nation', OTHER: 'a question' };
+  await notifyCentralAdmins(
+    'CONTACT_MESSAGE_NEW',
+    { targetType: 'ContactMessage', targetId: message.id },
+    { personName: message.name, topic: message.topic, url: '/member/contact-messages' },
+    { title: 'New message to the leadership', body: `${message.name} wrote about ${about[message.topic] ?? 'a question'}. Answer them on WhatsApp.`, url: '/member/contact-messages' },
   );
 }
 
@@ -986,7 +998,7 @@ export async function notifyWeeklyReport(personId: string, kind: 'REPORT_REMINDE
 
 /** A notification to the central admin: to their member profile, or to their admin account when it has none. */
 async function notifyCentralAdmins(
-  type: 'ESCALATION_RECEIVED' | 'ESCALATION_ANSWERED' | 'ESCALATION_BYPASSED' | 'READ_REQUESTED' | 'REMOVAL_REQUESTED' | 'CERTIFICATE_REQUESTED' | 'TRAINING_GRACE_REQUESTED',
+  type: 'ESCALATION_RECEIVED' | 'ESCALATION_ANSWERED' | 'ESCALATION_BYPASSED' | 'READ_REQUESTED' | 'REMOVAL_REQUESTED' | 'CERTIFICATE_REQUESTED' | 'TRAINING_GRACE_REQUESTED' | 'CONTACT_MESSAGE_NEW',
   target: { targetType: string; targetId: string },
   metadata: Record<string, unknown>,
   push: PushPayload,

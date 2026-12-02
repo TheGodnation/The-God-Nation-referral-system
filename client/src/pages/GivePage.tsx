@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { useDocumentMeta } from '../lib/useDocumentMeta';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { GiveWithRepresentative, type Representative } from '../components/give/GiveWithRepresentative';
+import { ContactLeadershipLink } from '../components/contact/ContactLeadership';
 
 // thegodnationacademy.org/give: support The God Nation, for anyone, with or without an account. How to give (the ministry's
 // numbers), then "After giving, write to one of our online representatives. They will confirm once they have received it."
@@ -39,6 +40,7 @@ export function GivePage() {
           {data && <GiveWithRepresentative mode={member ? 'member' : 'visitor'} instructions={data.instructions} representatives={data.representatives} />}
 
           <p className="text-center text-xs text-slate-500">{t('give.privacy')}</p>
+          <ContactLeadershipLink topic="SUPPORT" />
           {!member && (
             <p className="text-center text-sm text-slate-600">
               {t('give.join_text')}{' '}

@@ -81,6 +81,7 @@ const DailySharePage = lazy(() => import('./pages/DailySharePage').then((m) => (
 const GivePage = lazy(() => import('./pages/GivePage').then((m) => (m ? { default: m.GivePage } : waitForReload())));
 const MemberGiftOrderPage = lazy(() => import('./pages/MemberGiftOrderPage').then((m) => (m ? { default: m.MemberGiftOrderPage } : waitForReload())));
 const MemberGiftDeskPage = lazy(() => import('./pages/MemberGiftOrderPage').then((m) => (m ? { default: m.MemberGiftDeskPage } : waitForReload())));
+const MemberContactMessagesPage = lazy(() => import('./pages/MemberContactMessagesPage').then((m) => (m ? { default: m.MemberContactMessagesPage } : waitForReload())));
 const CelebrationPage = lazy(() => import('./pages/CelebrationPage').then((m) => (m ? { default: m.CelebrationPage } : waitForReload())));
 const MemberMyTeachingPage = lazy(() => import('./pages/MemberMyTeachingPage').then((m) => (m ? { default: m.MemberMyTeachingPage } : waitForReload())));
 const MemberTeachingComposePage = lazy(() => import('./pages/MemberTeachingComposePage').then((m) => (m ? { default: m.MemberTeachingComposePage } : waitForReload())));
@@ -464,6 +465,14 @@ export default function App() {
                   <StoreHidden>
                     <MemberGiftOrderPage />
                   </StoreHidden>
+                </RequireMember>
+              }
+            />
+            <Route
+              path="/member/contact-messages"
+              element={
+                <RequireMember>
+                  <MemberContactMessagesPage />
                 </RequireMember>
               }
             />
