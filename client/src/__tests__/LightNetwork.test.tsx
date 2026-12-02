@@ -70,6 +70,15 @@ describe('Light syncing helpers', () => {
     expect(lastServerId(next)).toBe('c');
   });
 
+  it('moves a rating card the server put after the teacher\'s last voice note, and never asks for news after a card', () => {
+    const prev = [msg('a'), msg('card', { kind: 'TEACHING_RATING' })];
+    // Asking after the card would miss a voice note the server put just before it: ask after the message before the card.
+    expect(lastServerId(prev)).toBe('a');
+    const next = appendNew(prev, [msg('voice'), msg('card', { kind: 'TEACHING_RATING' })]);
+    expect(next.map((m) => m.id)).toEqual(['a', 'voice', 'card']);
+    expect(lastServerId(next)).toBe('voice');
+  });
+
   it('applies ticks, reactions and removals to recent messages', () => {
     const prev = [msg('a', { status: 'sent' }), msg('b')];
     const next = applyRecent(prev, [

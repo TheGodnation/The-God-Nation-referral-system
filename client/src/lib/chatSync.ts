@@ -23,12 +23,12 @@ export interface RecentChange {
 }
 
 /** Adds newly arrived messages after what we already have (no repeats);
- * messages still being sent stay at the end. */
+ * messages still being sent stay at the end. A message we already have that comes again among the new ones was moved later by
+ * the server (a teaching's rating card is kept after the teacher's last voice note): it moves to its new place. */
 export function appendNew(prev: ChatMessage[], items: ChatMessage[]): ChatMessage[] {
   const pending = prev.filter((m) => m.pending);
-  const known = new Set(prev.filter((m) => !m.pending).map((m) => m.id));
-  const fresh = items.filter((m) => !known.has(m.id));
-  return [...prev.filter((m) => !m.pending), ...fresh, ...pending];
+  const incoming = new Set(items.map((m) => m.id));
+  return [...prev.filter((m) => !m.pending && !incoming.has(m.id)), ...items, ...pending];
 }
 
 /** Applies ticks / reactions / removals reported for recent messages. */
@@ -66,8 +66,13 @@ export function applyRecent(prev: ChatMessage[], recent: RecentChange[] | undefi
   return changed ? next : prev;
 }
 
-/** The id of the newest message we have from the server (not a pending one). */
+/**
+ * The id of the newest message we have from the server (not a pending one), to ask for what came after it. A teaching's rating card
+ * is skipped: the server moves it later when a voice note of the teaching arrives, and asking "after the card" would then miss that
+ * voice note. Asking after the message before it brings the voice note and the card again, in their right order.
+ */
 export function lastServerId(messages: ChatMessage[]): string | null {
+  for (let i = messages.length - 1; i >= 0; i--) if (!messages[i].pending && messages[i].kind !== 'TEACHING_RATING') return messages[i].id;
   for (let i = messages.length - 1; i >= 0; i--) if (!messages[i].pending) return messages[i].id;
   return null;
 }

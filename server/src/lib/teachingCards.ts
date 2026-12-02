@@ -255,6 +255,35 @@ export async function repairCardOrder(now = new Date(), days = 8): Promise<numbe
   return moved;
 }
 
+/** Start-up check for the central admin's report: where each card of the last 2 days stands (ids shortened, no names). */
+export async function logRecentCards(now = new Date()): Promise<void> {
+  const recent = await prisma.teachingRatingCard.findMany({ where: { createdAt: { gte: new Date(now.getTime() - 2 * DAY) } }, orderBy: { createdAt: 'asc' } });
+  for (const c of recent) {
+    const message = await prisma.message.findUnique({ where: { id: c.messageId }, select: { createdAt: true, deletedAt: true, senderPersonId: true, conversationId: true } });
+    const teacher = await prisma.teachingTeacher.findUnique({ where: { id: c.teacherId }, select: { personId: true, dayOfWeek: true, startMinute: true } });
+    if (!message) {
+      console.log('[teaching-rota] card check', { card: c.id.slice(0, 8), message: 'missing' });
+      continue;
+    }
+    const around = (personId: string | null, from: Date, to: Date) =>
+      prisma.message.count({ where: { conversationId: message.conversationId, ...(personId ? { senderPersonId: personId } : {}), kind: 'USER', deletedAt: null, createdAt: { gt: from, lt: to }, attachments: { some: { mimeType: { startsWith: 'audio/' } } } } });
+    const t = message.createdAt;
+    const lastOwn = await prisma.message.findFirst({ where: { conversationId: message.conversationId, senderPersonId: message.senderPersonId, kind: 'USER', attachments: { some: { mimeType: { startsWith: 'audio/' } } } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
+    console.log('[teaching-rota] card check', {
+      card: c.id.slice(0, 8),
+      teacher: c.teacherId.slice(0, 8),
+      slot: teacher ? `${teacher.dayOfWeek}@${teacher.startMinute}` : null,
+      senderIsTeacher: teacher?.personId === message.senderPersonId,
+      cardAt: t.toISOString(),
+      deleted: Boolean(message.deletedAt),
+      ownVoiceBefore6h: await around(message.senderPersonId, new Date(t.getTime() - 6 * 60 * MIN), t),
+      ownVoiceAfter12h: await around(message.senderPersonId, t, new Date(t.getTime() + 12 * 60 * MIN)),
+      anyVoiceAfter3h: await around(null, t, new Date(t.getTime() + 3 * 60 * MIN)),
+      lastOwnVoiceAt: lastOwn?.createdAt.toISOString() ?? null,
+    });
+  }
+}
+
 /** Is this member teaching right now in the teaching group? (See rotaLiveWindows.) */
 export async function rotaTeachingNow(personId: string, communityId: string, now = new Date()): Promise<{ key: string; topicEn: string | null; topicFr: string | null } | null> {
   const w = (await rotaLiveWindows(communityId, now)).find((x) => x.personId === personId);
