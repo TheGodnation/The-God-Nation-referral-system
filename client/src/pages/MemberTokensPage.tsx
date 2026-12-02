@@ -6,6 +6,7 @@ import { NotificationBell } from '../components/NotificationBell';
 import { MemberNav } from '../components/member/MemberNav';
 import { api } from '../lib/api';
 import { useStoreApp } from '../lib/storeApp';
+import { BlockExplorer, type EraRow, type Protocol } from '../components/tokens/BlockExplorer';
 
 interface TokensData {
   started: boolean;
@@ -16,7 +17,9 @@ interface TokensData {
   foundation: { total: number };
   clinicRate: number | null;
   nextHalving: { at: string; rate: number } | null;
-  schedule: { fromYear: number; toYear: number | null; clinic: number; book: number }[];
+  /** The King's Token protocol (blocks, halving, ceiling, mined); absent from an older server. */
+  protocol?: Protocol;
+  schedule: EraRow[];
   history: {
     id: string;
     at: string;
@@ -84,8 +87,10 @@ export function MemberTokensPage() {
               )}
             </section>
 
+            {!store && data.protocol && <BlockExplorer protocol={data.protocol} schedule={data.schedule} />}
+
             <section className="card space-y-2" data-testid="tokens-rate">
-              {data.started && data.clinicRate !== null ? (
+              {!store && data.protocol && data.started ? null : data.started && data.clinicRate !== null ? (
                 <>
                   <p className="text-slate-800">{(store ? t('storePoints.rate_now', { count: data.clinicRate, rate: fmt(data.clinicRate, i18n.language) }) : t('tokens.rate_now', { count: data.clinicRate, rate: fmt(data.clinicRate, i18n.language) }))}</p>
                   {!store && (
@@ -102,24 +107,6 @@ export function MemberTokensPage() {
               )}
               <p className="text-sm text-slate-600">{t(store ? 'storePoints.first_try' : 'tokens.first_try')}</p>
               <p><Link to="/member/tokens/ranking" className="text-sm font-semibold underline" data-testid="ranking-link">{store ? '⭐' : '🏆'} {t(store ? 'tokenRanking.link_store' : 'tokenRanking.link')}</Link></p>
-              {!store && (
-                <>
-                  <h3 className="pt-2 text-sm font-semibold text-brand-900">{t('tokens.schedule')}</h3>
-                  <ul className="text-sm text-slate-700">
-                    {data.schedule.reduce<typeof data.schedule>((rows, r) => {
-                      // Stretches of years with the same rate are shown as one line.
-                      const last = rows[rows.length - 1];
-                      if (last && last.clinic === r.clinic) return [...rows.slice(0, -1), { ...last, toYear: r.toYear }];
-                      return [...rows, r];
-                    }, []).map((r) => (
-                      <li key={r.fromYear} className="flex justify-between gap-2 border-t border-slate-100 py-1">
-                        <span>{r.toYear === null ? t('tokens.years_after', { from: r.fromYear }) : t('tokens.years_range', { from: r.fromYear, to: r.toYear })}</span>
-                        <span>{t('tokens.per_answer', { rate: fmt(r.clinic, i18n.language) })}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
             </section>
 
             {!store && (

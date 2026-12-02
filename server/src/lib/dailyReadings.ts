@@ -11,7 +11,8 @@ import { profilePhotoPath } from './profilePhoto';
 import { communityAudience } from './presence';
 import { pushToPersonsLocalized } from './pushLocalized';
 import { ensureShippedClinicBooks } from './shippedClinicBook';
-import { addYears, FOUNDATION_LOCK_YEARS, FOUNDATION_SHARE_DENOMINATOR, FOUNDATION_SHARE_NUMERATOR, tokensStartAt } from './tokens';
+import { addYears, FOUNDATION_LOCK_YEARS, foundationShareOf, tokensStartAt } from './tokens';
+import { blockOfDay, capToBlock, rewardPerAnswer, round6 } from './tokenProtocol';
 
 // ---------------------------------------------------------------------------
 // Dominion Clinic daily teaching. The month's book has one teaching a day (hook title, teaching, steps, Today, Remember, Say,
@@ -20,7 +21,8 @@ import { addYears, FOUNDATION_LOCK_YEARS, FOUNDATION_SHARE_DENOMINATOR, FOUNDATI
 //  - at 7:20 am when nobody taught (no voice note in Headquarters since 6:45);
 //  - 20 minutes after the last voice note when the teacher forgot to tap (the safety net).
 // Members read it and answer the five questions ONCE, within 7 days of the card. There is no pass mark: the score becomes King's
-// Tokens, 2 per correct answer in the first 72 hours after the card, then 1. The answers and their reasons are never sent before
+// Tokens, by the King's Token protocol (lib/tokenProtocol.ts): in the block of the teaching's day, 2 per correct answer in the
+// first 72 hours after the card, then 1, both halving every 1,461 blocks. The answers and their reasons are never sent before
 // the person has answered. Wording is kept exactly as written in the book.
 // ---------------------------------------------------------------------------
 
@@ -396,6 +398,12 @@ const asQuestions = (v: Prisma.JsonValue) => v as unknown as ReadingQuestion[];
 const asAnswers = (v: Prisma.JsonValue) => v as unknown as ReadingAnswer[];
 const num = (d: Prisma.Decimal | null | undefined) => (d ? d.toNumber() : 0);
 
+/** What one correct answer to this day earns: early (first 72 hours) and normal, in the block of the teaching's day. */
+export function dayRates(date: Date) {
+  const block = blockOfDay(date);
+  return { block, early: rewardPerAnswer('DAILY_EARLY', block), normal: rewardPerAnswer('DAILY_NORMAL', block) };
+}
+
 function windows(postedAt: Date) {
   return { doubleUntil: new Date(postedAt.getTime() + DOUBLE_FOR_MS), openUntil: new Date(postedAt.getTime() + OPEN_FOR_MS) };
 }
@@ -428,6 +436,7 @@ export async function readingForMember(personId: string, readingId: string, lang
     openUntil: openUntil.toISOString(),
     canAnswer: !attempt && now.getTime() < openUntil.getTime(),
     doubleNow: now.getTime() < doubleUntil.getTime(),
+    rates: dayRates(reading.date),
     result: attempt ? resultOf(attempt, text) : null,
     excerpt: excerptOf(text.body),
     images: shareImagePaths(reading),
@@ -458,22 +467,25 @@ export async function answerReading(personId: string, readingId: string, choices
   const correct = answers.reduce((n, a, i) => n + (choices[i] === a.correct ? 1 : 0), 0);
   const doubled = now.getTime() < doubleUntil.getTime();
   const started = await tokensStartAt();
-  const rate = doubled ? 2 : 1;
-  const tokens = started && started.getTime() <= now.getTime() ? correct * rate : 0;
+  // The reward follows the King's Token protocol: the block of the teaching's day, early (first 72 hours) or normal.
+  const block = blockOfDay(reading.date);
+  const rate = rewardPerAnswer(doubled ? 'DAILY_EARLY' : 'DAILY_NORMAL', block);
+  const counting = Boolean(started && started.getTime() <= now.getTime());
 
   try {
     await prisma.$transaction(async (tx) => {
       await tx.dailyReadingRead.upsert({ where: { readingId_personId: { readingId, personId } }, create: { readingId, personId }, update: {} });
+      // Never more than the block can still give.
+      const tokens = counting ? await capToBlock(tx, block, round6(correct * rate)) : 0;
       const attempt = await tx.dailyReadingAttempt.create({
         data: { readingId, personId, choices: choices as unknown as Prisma.InputJsonValue, correct, tokens: new Prisma.Decimal(tokens), doubled, createdAt: now },
       });
       if (tokens > 0) {
         const entry = await tx.tokenEntry.create({
-          data: { personId, kind: 'EARNED', reason: 'DAILY_READING', amount: new Prisma.Decimal(tokens), dailyAttemptId: attempt.id, correctAnswers: correct, ratePerAnswer: new Prisma.Decimal(rate), createdAt: now },
+          data: { personId, kind: 'EARNED', reason: 'DAILY_READING', amount: new Prisma.Decimal(tokens), dailyAttemptId: attempt.id, correctAnswers: correct, ratePerAnswer: new Prisma.Decimal(rate), blockNumber: block, createdAt: now },
         });
-        const foundation = Math.round(((tokens * FOUNDATION_SHARE_NUMERATOR) / FOUNDATION_SHARE_DENOMINATOR) * 1e6) / 1e6;
         await tx.tokenEntry.create({
-          data: { personId: null, kind: 'EARNED', reason: 'FOUNDATION_SHARE', amount: new Prisma.Decimal(foundation), sourceEntryId: entry.id, lockedUntil: addYears(now, FOUNDATION_LOCK_YEARS), createdAt: now },
+          data: { personId: null, kind: 'EARNED', reason: 'FOUNDATION_SHARE', amount: new Prisma.Decimal(foundationShareOf(tokens)), sourceEntryId: entry.id, lockedUntil: addYears(now, FOUNDATION_LOCK_YEARS), blockNumber: block, createdAt: now },
         });
       }
     });
@@ -523,6 +535,8 @@ export interface DailyCardInfo {
   excerpt: string;
   doubleUntil: string;
   openUntil: string;
+  /** What one correct answer earns: early (first 72 hours) and normal, in the block of the day. */
+  rates: { block: number | null; early: number; normal: number };
   readCount: number;
   answeredCount: number;
   /** Everyone who answered: name, photo, score, rating and tokens; best first. */
@@ -564,6 +578,7 @@ export async function dailyCardInfos(viewerPersonId: string, messageIds: string[
       excerpt: excerptOf(lang === 'fr' && r.bodyFr && r.hookTitleFr ? r.bodyFr : r.body),
       doubleUntil: doubleUntil.toISOString(),
       openUntil: openUntil.toISOString(),
+      rates: dayRates(r.date),
       readCount: r._count.reads,
       answeredCount: r.attempts.length,
       answerers: r.attempts

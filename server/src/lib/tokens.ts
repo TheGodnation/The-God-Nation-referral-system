@@ -1,34 +1,26 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 import { reconcileHolds, spendSettings } from './tokenSpend';
+import { blockAt, capToBlock, minedSoFar, protocolSchedule, protocolStatus, rewardPerAnswer, round6 } from './tokenProtocol';
 
 // ---------------------------------------------------------------------------
-// King's Token — earning (Phase 5a).
+// King's Token — earning.
 //
 // Members earn tokens by answering correctly in a Dominion Clinic exam (or in the quiz of a teaching that is taught from a portion of
-// the month's book: the same quiz, one portion at a time, instead of a monthly exam; the central admin decided it earns the same): 1 per
-// correct answer (decided by the central admin on 22 November 2026: one correct answer, one token; before that the plan was 8,
-// halving every 4 years, and tokens already credited at 8 stay as they are in the permanent ledger). For every 70 tokens members earn, 30 more are credited
-// to the foundation account (locked for 4 years). Tokens only accumulate for
-// now: nothing can be spent until the central admin announces it. Every gain is
-// an entry in the permanent ledger (TokenEntry), which is only ever added to.
+// the month's book: the same quiz, one portion at a time, instead of a monthly exam) and in the daily teaching. What one correct
+// answer earns follows the King's Token protocol (lib/tokenProtocol.ts): blocks of one day from 1 December 2026, a halving every
+// 1,461 blocks, a ceiling per block and at most 1 billion tokens ever (decided by the central admin on 2 December 2026; before that
+// it was 1 per correct answer for ever, and before that 8 halving every 4 years: entries already credited stay as they are in the
+// permanent ledger). For every 70 tokens members earn, 30 more are credited to the foundation account (locked for 4 years). Every gain
+// is an entry in the permanent ledger (TokenEntry), which is only ever added to.
 //
-// The start day is set once by the central admin ("Start counting"); exams
-// taken before it earn nothing. The situation books use the same schedule at
-// double the rate (16 down to 2) and arrive in a later phase.
+// The start day is set once by the central admin ("Start counting"); exams taken before it earn nothing.
 // ---------------------------------------------------------------------------
 
-export const YEARS_PER_HALVING = 4;
-export const CLINIC_START_RATE = 1;
-export const CLINIC_FLOOR_RATE = 1;
-export const BOOK_START_RATE = 16;
-export const BOOK_FLOOR_RATE = 2;
 /** For every 70 tokens members earn, 30 more go to the foundation. */
 export const FOUNDATION_SHARE_NUMERATOR = 30;
 export const FOUNDATION_SHARE_DENOMINATOR = 70;
 export const FOUNDATION_LOCK_YEARS = 4;
-
-export type RateSource = 'CLINIC' | 'BOOK';
 
 /** The same calendar moment `years` later (UTC); 29 February falls back to 28 February. */
 export function addYears(date: Date, years: number): Date {
@@ -39,65 +31,15 @@ export function addYears(date: Date, years: number): Date {
   return d;
 }
 
-/** Whole years from `start` to `at`; null when `at` is before the start. */
-export function yearsElapsed(start: Date, at: Date): number | null {
-  if (at.getTime() < start.getTime()) return null;
-  let years = at.getUTCFullYear() - start.getUTCFullYear();
-  while (years > 0 && addYears(start, years).getTime() > at.getTime()) years -= 1;
-  return years;
-}
-
-function rateFor(source: RateSource, halvings: number): number {
-  const [startRate, floor] = source === 'CLINIC' ? [CLINIC_START_RATE, CLINIC_FLOOR_RATE] : [BOOK_START_RATE, BOOK_FLOOR_RATE];
-  return Math.max(floor, startRate / 2 ** halvings);
-}
-
-/** Tokens per correct answer on `at`, or null when tokens had not started yet. */
-export function rateAt(source: RateSource, start: Date | null, at: Date): number | null {
-  if (!start) return null;
-  const years = yearsElapsed(start, at);
-  if (years === null) return null;
-  return rateFor(source, Math.floor(years / YEARS_PER_HALVING));
-}
-
-/** When the reward next halves (null once it reached its floor), and the rate it halves to. */
-export function nextHalving(source: RateSource, start: Date | null, at: Date): { at: string; rate: number } | null {
-  if (!start) return null;
-  const years = yearsElapsed(start, at);
-  if (years === null) return null;
-  const halvings = Math.floor(years / YEARS_PER_HALVING);
-  const current = rateFor(source, halvings);
-  const next = rateFor(source, halvings + 1);
-  if (next === current) return null;
-  return { at: addYears(start, (halvings + 1) * YEARS_PER_HALVING).toISOString(), rate: next };
-}
-
-export interface ScheduleRow {
-  fromYear: number;
-  toYear: number | null;
-  clinic: number;
-  book: number;
-}
-
-/** The published schedule: the rate for each stretch of years, ending with the floor that stays for ever. */
-export function rateSchedule(): ScheduleRow[] {
-  const rows: ScheduleRow[] = [];
-  for (let h = 0; ; h += 1) {
-    const clinic = rateFor('CLINIC', h);
-    const book = rateFor('BOOK', h);
-    const last = rateFor('CLINIC', h + 1) === clinic && rateFor('BOOK', h + 1) === book;
-    rows.push({ fromYear: h * YEARS_PER_HALVING + 1, toYear: last ? null : (h + 1) * YEARS_PER_HALVING, clinic, book });
-    if (last) break;
-  }
-  return rows;
+/** The treasury's 30 for every 70 a member earned. */
+export function foundationShareOf(tokens: number): number {
+  return round6((tokens * FOUNDATION_SHARE_NUMERATOR) / FOUNDATION_SHARE_DENOMINATOR);
 }
 
 export async function tokensStartAt(): Promise<Date | null> {
   const s = await prisma.settings.findUnique({ where: { id: 'singleton' }, select: { tokensStartAt: true } });
   return s?.tokensStartAt ?? null;
 }
-
-const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
 export type AwardResult = { awarded: false } | { awarded: true; tokens: number; foundation: number };
 
@@ -120,8 +62,10 @@ export async function awardClinicTokens(attemptId: string): Promise<AwardResult>
   const monthlyExam = attempt.assessment.weekNumber !== null && Boolean(attempt.assessment.devotionalId);
   const bookTeaching = Boolean(attempt.assessment.teaching?.portionBookId);
   if (!monthlyExam && !bookTeaching) return none;
-  const rate = rateAt('CLINIC', start, attempt.submittedAt);
-  if (rate === null) return none;
+  if (attempt.submittedAt.getTime() < start.getTime()) return none;
+  const block = blockAt(attempt.submittedAt);
+  const rate = rewardPerAnswer('EXAM', block);
+  if (rate <= 0) return none;
 
   // First try only: it must be the earliest submitted try of this exam.
   const first = await prisma.attempt.findFirst({
@@ -140,10 +84,14 @@ export async function awardClinicTokens(attemptId: string): Promise<AwardResult>
   });
   if (already) return none;
 
-  const tokens = round6(correct * rate);
-  const foundation = round6((tokens * FOUNDATION_SHARE_NUMERATOR) / FOUNDATION_SHARE_DENOMINATOR);
+  let tokens = 0;
+  let foundation = 0;
   try {
     await prisma.$transaction(async (tx) => {
+      // Never more than the block can still give.
+      tokens = await capToBlock(tx, block, round6(correct * rate));
+      foundation = foundationShareOf(tokens);
+      if (tokens <= 0) return;
       const entry = await tx.tokenEntry.create({
         data: {
           personId: attempt.personId,
@@ -154,6 +102,7 @@ export async function awardClinicTokens(attemptId: string): Promise<AwardResult>
           attemptId: attempt.id,
           correctAnswers: correct,
           ratePerAnswer: new Prisma.Decimal(rate),
+          blockNumber: block,
           createdAt: attempt.submittedAt!,
         },
       });
@@ -166,6 +115,7 @@ export async function awardClinicTokens(attemptId: string): Promise<AwardResult>
           assessmentId: attempt.assessmentId,
           sourceEntryId: entry.id,
           lockedUntil: addYears(attempt.submittedAt!, FOUNDATION_LOCK_YEARS),
+          blockNumber: block,
           createdAt: attempt.submittedAt!,
         },
       });
@@ -175,6 +125,7 @@ export async function awardClinicTokens(attemptId: string): Promise<AwardResult>
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return none;
     throw err;
   }
+  if (tokens <= 0) return none;
   return { awarded: true, tokens, foundation };
 }
 
@@ -309,12 +260,24 @@ export async function tokenRanking(personId: string, take = 200) {
   };
 }
 
+/** The protocol as members and the central admin see it: the block, the rewards now, the next halving, the schedule and what is mined. */
+function protocolView(started: boolean, mined: { total: number; thisBlock: number }, now: Date) {
+  const protocol = protocolStatus(now);
+  return {
+    // Kept for older screens: what an exam answer earns now, and when that halves.
+    clinicRate: started ? protocol.rates.exam : null,
+    nextHalving: started && protocol.nextHalving ? { at: protocol.nextHalving.on, rate: protocol.nextHalving.rates.exam } : null,
+    protocol: { ...protocol, mined: mined.total, minedThisBlock: mined.thisBlock },
+    schedule: protocolSchedule(),
+  };
+}
+
 /** What the member sees: their own balance and history, the foundation's balance, the rate now and the next halving. */
 export async function memberTokenView(personId: string, now = new Date()) {
   await settleClinicTokens(personId);
   await reconcileHolds(personId);
   const start = await tokensStartAt();
-  const [balance, foundation, history, spend] = await Promise.all([balanceOf(personId), balanceOf(null), historyOf(personId), spendSettings()]);
+  const [balance, foundation, history, spend, mined] = await Promise.all([balanceOf(personId), balanceOf(null), historyOf(personId), spendSettings(), minedSoFar(prisma, blockAt(now))]);
   const started = Boolean(start && start.getTime() <= now.getTime());
   return {
     started,
@@ -324,9 +287,7 @@ export async function memberTokenView(personId: string, now = new Date()) {
     spend,
     balance,
     foundation: { total: foundation.total },
-    clinicRate: started ? rateAt('CLINIC', start, now) : null,
-    nextHalving: started ? nextHalving('CLINIC', start, now) : null,
-    schedule: rateSchedule(),
+    ...protocolView(started, mined, now),
     history,
   };
 }
@@ -340,17 +301,17 @@ export async function adminTokenSummary(now = new Date()) {
     prisma.tokenEntry.groupBy({ by: ['personId'], where: { personId: { not: null } } }),
     prisma.tokenEntry.count(),
   ]);
-  const [burned, spent, spend] = await Promise.all([
+  const [burned, spent, spend, mined] = await Promise.all([
     prisma.tokenEntry.aggregate({ where: { kind: 'BURNED' }, _sum: { amount: true } }),
     prisma.tokenEntry.aggregate({ where: { reason: 'SPEND_HOLD' }, _sum: { amount: true } }),
     spendSettings(),
+    minedSoFar(prisma, blockAt(now)),
   ]);
   const started = Boolean(start && start.getTime() <= now.getTime());
   return {
     started,
     startsAt: start ? start.toISOString() : null,
-    clinicRate: started ? rateAt('CLINIC', start, now) : null,
-    nextHalving: started ? nextHalving('CLINIC', start, now) : null,
+    ...protocolView(started, mined, now),
     spend,
     burnedTotal: num(burned._sum.amount),
     spentTotal: -num(spent._sum.amount),
@@ -358,7 +319,6 @@ export async function adminTokenSummary(now = new Date()) {
     foundationTotal: num(foundation._sum.amount),
     members: members.length,
     entries,
-    schedule: rateSchedule(),
   };
 }
 

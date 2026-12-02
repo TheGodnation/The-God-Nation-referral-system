@@ -12,6 +12,7 @@ interface Summary {
   burnedTotal: number;
   spentTotal: number;
   spend: { enabled: boolean; valueFcfa: number; maxPercent: number };
+  protocol?: { block: number | null; rates: { dailyEarly: number; dailyNormal: number; exam: number }; mined: number };
 }
 
 // The central admin starts the King's Token count: one tap to start now, or a
@@ -86,7 +87,13 @@ export function TokensCard({ base }: { base: string }) {
       </p>
       {s.started ? (
         <>
-          {s.clinicRate !== null && <p className="text-sm text-slate-600">{t('tokensAdmin.rate_now', { rate: nf(s.clinicRate) })}</p>}
+          {s.protocol && s.protocol.block !== null ? (
+            <p className="text-sm text-slate-600" data-testid="tokens-block-line">
+              {t('tokensAdmin.block_line', { block: s.protocol.block, early: nf(s.protocol.rates.dailyEarly), normal: nf(s.protocol.rates.dailyNormal), exam: nf(s.protocol.rates.exam), mined: nf(s.protocol.mined) })}
+            </p>
+          ) : (
+            s.clinicRate !== null && <p className="text-sm text-slate-600">{t('tokensAdmin.rate_now', { rate: nf(s.clinicRate) })}</p>
+          )}
           <dl className="grid gap-2 text-sm sm:grid-cols-3">
             <div><dt className="text-slate-500">{t('tokensAdmin.earned_total')}</dt><dd className="font-semibold text-slate-900">{nf(s.earnedTotal)}</dd></div>
             <div><dt className="text-slate-500">{t('tokensAdmin.foundation_total')}</dt><dd className="font-semibold text-slate-900">{nf(s.foundationTotal)}</dd></div>

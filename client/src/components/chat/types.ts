@@ -73,6 +73,8 @@ export interface DailyCardInfo {
   excerpt?: string;
   doubleUntil: string;
   openUntil: string;
+  /** What one correct answer earns (King's Token protocol): early (first 72 hours) and normal. */
+  rates?: { block: number | null; early: number; normal: number };
   readCount: number;
   answeredCount: number;
   answerers: { personId: string; name: string; photoUrl: string | null; correct: number; label: ScoreLabel; tokens: number }[];
