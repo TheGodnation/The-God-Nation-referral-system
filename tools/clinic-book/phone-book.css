@@ -1,45 +1,88 @@
-/* Phone edition of the Dominion Clinic book: one column, large clear text, the ministry's colours. */
-:root { --navy: #1b2a6b; --gold: #c9a227; --ink: #1f2430; --soft: #5b6475; }
+/* Phone edition of the Dominion Clinic book: one column, large clear text, in the cover's navy and gold. */
+:root { --navy: #14245e; --navy-deep: #0b1a45; --gold: #c9a227; --gold-soft: #f6ecd0; --cream: #fdf8ec; --ink: #1f2430; --soft: #5b6475; --sky: #eef2fb; }
 html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 body { font-family: Caladea, 'Liberation Serif', serif; font-size: 15pt; line-height: 1.5; color: var(--ink); margin: 0; hyphens: manual; }
 p { margin: 0 0 0.65em; text-align: left; orphans: 3; widows: 3; }
 strong { color: #111; }
 a { color: var(--navy); }
+.sans { font-family: Carlito, 'Liberation Sans', sans-serif; }
 
 /* Title page */
-.cover p { text-align: center; }
 .cover { height: 170mm; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; break-after: page; }
-.cover .brand { font-family: Carlito, 'Liberation Sans', sans-serif; font-weight: 800; letter-spacing: 0.18em; color: var(--navy); font-size: 11pt; margin: 0; }
+.cover p { text-align: center; }
+.cover .brand { font-family: Carlito, sans-serif; font-weight: 700; letter-spacing: 0.22em; color: var(--navy); font-size: 11pt; margin: 0; }
 .cover .rule { width: 34mm; height: 1.2mm; background: var(--gold); margin: 6mm 0; }
-.cover-title { font-family: Carlito, 'Liberation Sans', sans-serif; font-weight: 800; font-size: 34pt; line-height: 1.05; color: var(--navy); margin: 0; }
-.cover-month { font-family: Carlito, 'Liberation Sans', sans-serif; font-weight: 700; font-size: 13pt; color: var(--gold); margin: 4mm 0 1mm; text-transform: uppercase; letter-spacing: 0.08em; }
-.cover-sub { font-style: italic; font-size: 15pt; color: var(--ink); margin: 0; }
-.cover-dates { font-family: Carlito, 'Liberation Sans', sans-serif; font-size: 10.5pt; color: var(--soft); margin: 0 0 8mm; }
-.cover-author { font-family: Carlito, 'Liberation Sans', sans-serif; font-weight: 700; font-size: 12pt; color: var(--navy); margin: 0 0 1mm; }
-.cover-pub { font-family: Carlito, 'Liberation Sans', sans-serif; font-size: 9.5pt; color: var(--soft); margin: 0; }
-.rights { break-after: page; padding-top: 50mm; font-size: 9.5pt; color: var(--soft); }
+.cover-title { font-family: Caladea, serif; font-weight: 700; font-size: 36pt; line-height: 1.02; color: var(--navy); margin: 0; letter-spacing: 0.02em; }
+.cover-month { font-family: Carlito, sans-serif; font-weight: 700; font-size: 13pt; color: var(--gold); margin: 4mm 0 1mm; text-transform: uppercase; letter-spacing: 0.12em; }
+.cover-sub { font-style: italic; font-size: 16pt; color: var(--ink); margin: 0; }
+.cover-dates { font-family: Carlito, sans-serif; font-size: 11pt; color: var(--soft); margin: 0 0 8mm; }
+.cover-author { font-family: Carlito, sans-serif; font-weight: 700; font-size: 12.5pt; color: var(--navy); margin: 0 0 1mm; }
+.cover-pub { font-family: Carlito, sans-serif; font-size: 10pt; color: var(--soft); margin: 0; }
+.rights { break-after: page; padding-top: 50mm; font-size: 10pt; color: var(--soft); }
 
 /* Parts (Contents, A Word From the Author, How to Use This Book...) */
-h1.part { break-before: page; font-family: Carlito, 'Liberation Sans', sans-serif; font-size: 19pt; line-height: 1.2; color: var(--navy); margin: 0 0 5mm; padding-bottom: 2.5mm; border-bottom: 1mm solid var(--gold); }
+h1.part { break-before: page; font-family: Caladea, serif; font-size: 21pt; line-height: 1.2; color: var(--navy); margin: 4mm 0 6mm; text-align: center; }
+h1.part::before { content: '✦'; display: block; color: var(--gold); font-size: 12pt; margin-bottom: 2mm; }
+h1.part::after { content: ''; display: block; width: 24mm; height: 0.9mm; background: var(--gold); margin: 3mm auto 0; }
 h1 strong, h2 strong { color: inherit; }
 
-/* Each day */
-.day-head { break-before: page; display: flex; justify-content: space-between; align-items: baseline; font-family: Carlito, 'Liberation Sans', sans-serif; border-bottom: 0.4mm solid #d8dce6; padding-bottom: 1.5mm; margin-bottom: 4mm; }
-.day-no { background: var(--navy); color: #fff; font-weight: 800; font-size: 10pt; letter-spacing: 0.08em; padding: 1mm 3mm; border-radius: 1.5mm; }
-.day-date { color: var(--soft); font-size: 8.5pt; font-weight: 600; letter-spacing: 0.03em; }
-h1.day-title { font-family: Carlito, 'Liberation Sans', sans-serif; font-size: 22pt; line-height: 1.18; color: var(--navy); margin: 0 0 5mm; }
-h2 { font-family: Carlito, 'Liberation Sans', sans-serif; font-size: 12.5pt; letter-spacing: 0.06em; color: var(--navy); margin: 6mm 0 2.5mm; padding-left: 2.5mm; border-left: 1.2mm solid var(--gold); break-after: avoid; }
-h3 { font-family: Carlito, 'Liberation Sans', sans-serif; font-size: 11.5pt; color: var(--navy); margin: 4mm 0 2mm; break-after: avoid; }
+/* Each day opens with a navy banner */
+.day-banner { break-before: page; background: linear-gradient(160deg, var(--navy) 0%, var(--navy-deep) 100%); color: #fff; border-radius: 3mm; padding: 4.5mm 5mm 5mm; margin: 0 0 6mm; break-inside: avoid; }
+.day-top { display: flex; justify-content: space-between; align-items: center; font-family: Carlito, sans-serif; margin-bottom: 3.5mm; }
+.day-no { background: var(--gold); color: var(--navy-deep); font-weight: 700; font-size: 10.5pt; letter-spacing: 0.14em; padding: 0.8mm 3mm; border-radius: 10mm; }
+.day-date { color: #c9d3ef; font-size: 8.5pt; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+h1.day-title { font-family: Caladea, serif; font-size: 22pt; line-height: 1.15; color: #fff; margin: 0; }
+.day-rule { width: 22mm; height: 0.9mm; background: var(--gold); margin-top: 4mm; }
+p.lead::first-letter { float: left; font-family: Caladea, serif; font-weight: 700; font-size: 44pt; line-height: 0.82; color: var(--gold); padding: 1.5mm 2mm 0 0; }
+
+/* Section headings inside the teaching */
+h2 { font-family: Carlito, 'Liberation Sans', sans-serif; font-size: 12.5pt; letter-spacing: 0.1em; color: var(--navy); margin: 7mm 0 3mm; break-after: avoid; display: flex; align-items: center; gap: 2.5mm; }
+h2::before { content: ''; flex: none; width: 2.2mm; height: 2.2mm; background: var(--gold); transform: rotate(45deg); }
+h2::after { content: ''; flex: 1; height: 0.3mm; background: #d9deea; }
+h3 { font-family: Carlito, sans-serif; font-size: 12.5pt; color: var(--navy); margin: 4mm 0 2mm; break-after: avoid; }
 ul, ol { margin: 0 0 0.7em; padding-left: 6mm; }
 li { margin-bottom: 0.3em; }
 
+/* A prayer or declaration inside the teaching */
+p.prayer { background: var(--cream); border-left: 1.2mm solid var(--gold); border-radius: 0 2mm 2mm 0; padding: 3mm 3.5mm; color: #3a2f12; }
+
+/* The day's practice */
+.practice { margin-top: 6mm; }
+.card { border-radius: 2.5mm; padding: 3.5mm 4mm 2mm; margin: 0 0 4mm; break-inside: avoid; }
+.card-label { font-family: Carlito, sans-serif; font-weight: 700; font-size: 10pt; letter-spacing: 0.14em; text-transform: uppercase; margin: 0 0 2.5mm; }
+.card.start { background: var(--cream); border: 0.4mm solid #ead9a6; }
+.card.start .card-label { color: #9a7a14; }
+ol.steps { list-style: none; counter-reset: step; padding: 0; margin: 0 0 2mm; }
+ol.steps li { counter-increment: step; position: relative; padding-left: 9mm; margin-bottom: 2.5mm; }
+ol.steps li::before { content: counter(step); position: absolute; left: 0; top: 0.4mm; width: 6.5mm; height: 6.5mm; border-radius: 50%; background: var(--gold); color: var(--navy-deep); font-family: Carlito, sans-serif; font-weight: 700; font-size: 10pt; display: flex; align-items: center; justify-content: center; }
+p.today { background: #fff; border-radius: 2mm; padding: 2.5mm 3mm; margin: 0 0 2mm; }
+p.today span { font-family: Carlito, sans-serif; font-weight: 700; color: var(--navy); letter-spacing: 0.1em; text-transform: uppercase; font-size: 10pt; margin-right: 1mm; }
+.card.remember { background: var(--sky); border: 0.4mm solid #d3dcf2; }
+.card.remember .card-label { color: var(--navy); }
+ul.checks { list-style: none; padding: 0; margin: 0 0 1mm; }
+ul.checks li { position: relative; padding-left: 7.5mm; margin-bottom: 2.2mm; }
+ul.checks li::before { content: '✓'; position: absolute; left: 0; top: 0; color: #fff; background: var(--navy); width: 5mm; height: 5mm; border-radius: 50%; font-family: Carlito, sans-serif; font-weight: 700; font-size: 9pt; display: flex; align-items: center; justify-content: center; margin-top: 0.8mm; }
+.card.say { background: linear-gradient(160deg, var(--navy) 0%, var(--navy-deep) 100%); color: #fff; padding-bottom: 3mm; }
+.card.say .card-label { color: var(--gold); }
+.card.say .say-text { color: #fff; font-size: 15.5pt; line-height: 1.45; margin: 0; }
+.card.say em { color: #fff; }
+.card.share { background: #eef7f1; border: 0.4mm solid #cfe8d8; }
+.card.share .card-label { color: #1f7a45; }
+.card.share p { font-size: 13.5pt; }
+p.source { font-size: 12pt; color: var(--soft); border-top: 0.3mm solid #e1e5ee; padding-top: 2.5mm; margin-bottom: 4mm; }
+p.source strong { color: var(--navy); }
+
 /* The five questions */
-.q { break-inside: avoid; }
-.options { margin: 0 0 4mm; padding: 2.5mm 3mm 0.5mm; background: #f3f5fa; border-radius: 2mm; break-inside: avoid; }
-.options p { margin: 0 0 2mm; }
-.options p em { display: block; margin-top: 3mm; color: var(--soft); font-size: 12pt; }
+.questions { margin-top: 2mm; }
+.q-banner { break-after: avoid; font-family: Carlito, sans-serif; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; font-size: 11pt; color: #fff; background: var(--navy); border-radius: 2mm; padding: 2.2mm 4mm; margin: 2mm 0 4mm; text-align: center; }
+.q-card { break-inside: avoid; border: 0.4mm solid #dde2ee; border-radius: 2.5mm; padding: 2.5mm 3mm 0.5mm; margin: 0 0 3mm; }
+.q-text { font-weight: 700; color: #111; display: flex; gap: 2.5mm; margin-bottom: 2mm; font-size: 14.5pt; line-height: 1.35; }
+.q-n { flex: none; width: 6.5mm; height: 6.5mm; border-radius: 1.5mm; background: var(--navy); color: #fff; font-family: Carlito, sans-serif; font-size: 10pt; display: flex; align-items: center; justify-content: center; margin-top: 0.6mm; }
+.q-option { display: flex; gap: 2.5mm; align-items: flex-start; background: #f6f7fb; border-radius: 2mm; padding: 1.5mm 2.5mm; margin: 0 0 1.8mm; font-size: 14pt; line-height: 1.35; }
+.q-letter { flex: none; width: 6mm; height: 6mm; border-radius: 50%; border: 0.4mm solid var(--gold); color: #9a7a14; font-family: Carlito, sans-serif; font-weight: 700; font-size: 9.5pt; display: flex; align-items: center; justify-content: center; margin-top: 0.5mm; }
+.home-note { break-inside: avoid; background: var(--gold-soft); border-radius: 2.5mm; padding: 3mm 3.5mm 1mm; font-size: 13pt; color: #4a3b0c; }
 
 /* Contents */
-.toc { display: flex; gap: 3mm; margin: 0 0 2.6mm; break-inside: avoid; font-size: 12.5pt; line-height: 1.3; }
-.toc-n { flex: none; width: 7mm; height: 7mm; border-radius: 50%; background: var(--navy); color: #fff; font-family: Carlito, 'Liberation Sans', sans-serif; font-weight: 700; font-size: 8.5pt; display: flex; align-items: center; justify-content: center; }
-.toc-t em { display: block; font-style: normal; font-family: Carlito, 'Liberation Sans', sans-serif; color: var(--soft); font-size: 8pt; letter-spacing: 0.04em; margin-top: 0.5mm; }
+.toc { display: flex; gap: 3mm; margin: 0 0 2.8mm; break-inside: avoid; font-size: 12.5pt; line-height: 1.3; }
+.toc-n { flex: none; width: 7mm; height: 7mm; border-radius: 50%; background: var(--navy); color: #fff; font-family: Carlito, sans-serif; font-weight: 700; font-size: 9pt; display: flex; align-items: center; justify-content: center; }
+.toc-t em { display: block; font-style: normal; font-family: Carlito, sans-serif; color: var(--gold); font-size: 8.5pt; letter-spacing: 0.06em; text-transform: uppercase; margin-top: 0.6mm; }
