@@ -9,7 +9,7 @@ import { isCommunityAdministrator } from './leadership';
 import { centralAdminPerson } from './trainingWelcome';
 import { profilePhotoPath } from './profilePhoto';
 import { communityAudience } from './presence';
-import { pushToPersons } from './push';
+import { pushToPersonsLocalized } from './pushLocalized';
 import { ensureShippedClinicBooks } from './shippedClinicBook';
 import { addYears, FOUNDATION_LOCK_YEARS, FOUNDATION_SHARE_DENOMINATOR, FOUNDATION_SHARE_NUMERATOR, tokensStartAt } from './tokens';
 
@@ -129,7 +129,34 @@ const cap = (w: string) => w.charAt(0) + w.slice(1).toLowerCase();
 // ---------------------------------------------------------------- loading the book
 
 /** The months' books shipped with the app: the file, and the name of the book. */
-export const BOOKS = [{ file: 'dominion-clinic-month-1/dominion_clinic_month1_days_source.md', bookTitle: 'Dominion Clinic, December 2026' }];
+export const BOOKS = [
+  {
+    file: 'dominion-clinic-month-1/dominion_clinic_month1_days_source.md',
+    bookTitle: 'Dominion Clinic, December 2026',
+    // The French edition: the same days, in the same layout (the day headers and the "Five questions", "Answers" and "Why"
+    // markers stay as in the English file), with the same correct letters.
+    frFile: 'dominion-clinic-month-1/dominion_clinic_month1_days_source_fr.md',
+    bookTitleFr: 'Dominion Clinic, décembre 2026',
+  },
+];
+
+const FR_DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const FR_MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+/** "Jour 2 | Mercredi 2 décembre 2026" for a French reader; the English line otherwise. */
+export function dateLineFor(r: { dayNumber: number; date: Date; dateLine: string }, lang: 'en' | 'fr'): string {
+  if (lang !== 'fr') return r.dateLine;
+  const d = r.date;
+  const day = d.getUTCDate();
+  const weekday = FR_DAYS[d.getUTCDay()];
+  return `Jour ${r.dayNumber} | ${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${day === 1 ? '1er' : day} ${FR_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+/** The book's name in the reader's language. */
+export function bookTitleFor(bookTitle: string, lang: 'en' | 'fr'): string {
+  if (lang !== 'fr') return bookTitle;
+  return BOOKS.find((b) => b.bookTitle === bookTitle)?.bookTitleFr ?? bookTitle;
+}
 
 function findFile(relative: string): string | null {
   const candidates = [
@@ -153,7 +180,8 @@ export async function loadShippedBooks(): Promise<number> {
       console.warn('[daily-readings] book file not found', { file: book.file });
       continue;
     }
-    for (const day of parseBook(fs.readFileSync(file, 'utf8'))) {
+    const english = parseBook(fs.readFileSync(file, 'utf8'));
+    for (const day of english) {
       const data = {
         dayNumber: day.dayNumber,
         bookTitle: book.bookTitle,
@@ -173,8 +201,45 @@ export async function loadShippedBooks(): Promise<number> {
         await prisma.dailyReading.update({ where: { id: existing.id }, data });
       }
     }
+    if (book.frFile) await loadFrench(book.frFile, english);
   }
   return loaded;
+}
+
+/**
+ * Puts the French edition next to the English one (also on days already posted: the English stays as it is). A French day is
+ * used only when its correct letters are the same as the English day's, since the score is counted on the English answers.
+ */
+async function loadFrench(relative: string, english: ParsedDay[]): Promise<number> {
+  const file = findFile(relative);
+  if (!file) return 0;
+  let days: ParsedDay[];
+  try {
+    days = parseBook(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    console.error('[daily-readings] the French edition could not be read', { error: err instanceof Error ? err.message : String(err) });
+    return 0;
+  }
+  let done = 0;
+  for (const fr of days) {
+    const en = english.find((d) => d.dayNumber === fr.dayNumber && d.date.getTime() === fr.date.getTime());
+    if (!en || en.answers.some((a, i) => a.correct !== fr.answers[i].correct)) {
+      console.warn('[daily-readings] French day left out: its date or correct answers differ from the English', { day: fr.dayNumber });
+      continue;
+    }
+    const updated = await prisma.dailyReading.updateMany({
+      where: { date: fr.date },
+      data: {
+        hookTitleFr: fr.hookTitle,
+        bodyFr: fr.body,
+        questionsFr: fr.questions as unknown as Prisma.InputJsonValue,
+        answersFr: fr.answers as unknown as Prisma.InputJsonValue,
+      },
+    });
+    done += updated.count;
+  }
+  if (done > 0) console.info('[daily-readings] French days ready', { count: done });
+  return done;
 }
 
 // ---------------------------------------------------------------- posting the card
@@ -233,12 +298,22 @@ export async function postReading(readingId: string, via: PostVia, byPersonId: s
     throw err;
   }
   const audience = await communityAudience(hq.communityId);
-  pushToPersons(audience.map((a) => a.personId).filter((id) => id !== byPersonId), {
-    title: `📖 Day ${reading.dayNumber}: ${reading.hookTitle}`,
-    body: 'Today\'s teaching is here. Read it and answer the 5 questions: double King\'s Tokens for the first 72 hours.',
-    url: `/member/daily/${reading.id}`,
-    tag: `daily-${reading.id}`,
-  }).catch(() => {});
+  // Each member's phone alert in their own language (the French title once the French edition is in).
+  void pushToPersonsLocalized(audience.map((a) => a.personId).filter((id) => id !== byPersonId), (french) =>
+    french
+      ? {
+          title: `📖 Jour ${reading.dayNumber} : ${reading.hookTitleFr ?? reading.hookTitle}`,
+          body: 'L\'enseignement du jour est là. Lisez-le et répondez aux 5 questions : King\'s Tokens doublés pendant les 72 premières heures.',
+          url: `/member/daily/${reading.id}`,
+          tag: `daily-${reading.id}`,
+        }
+      : {
+          title: `📖 Day ${reading.dayNumber}: ${reading.hookTitle}`,
+          body: 'Today\'s teaching is here. Read it and answer the 5 questions: double King\'s Tokens for the first 72 hours.',
+          url: `/member/daily/${reading.id}`,
+          tag: `daily-${reading.id}`,
+        },
+  );
   return true;
 }
 
@@ -342,9 +417,9 @@ export async function readingForMember(personId: string, readingId: string, lang
   const { doubleUntil, openUntil } = windows(reading.postedAt);
   return {
     id: reading.id,
-    bookTitle: reading.bookTitle,
+    bookTitle: bookTitleFor(reading.bookTitle, lang),
     dayNumber: reading.dayNumber,
-    dateLine: reading.dateLine,
+    dateLine: dateLineFor(reading, lang),
     hookTitle: text.hookTitle,
     body: text.body,
     questions: text.questions,
@@ -414,7 +489,7 @@ export async function readingsForMember(personId: string, lang: 'en' | 'fr', now
   const rows = await prisma.dailyReading.findMany({
     where: { postedAt: { not: null } },
     orderBy: { date: 'desc' },
-    select: { id: true, dayNumber: true, dateLine: true, hookTitle: true, hookTitleFr: true, postedAt: true, reads: { where: { personId }, select: { id: true } }, attempts: { where: { personId }, select: { correct: true, tokens: true } } },
+    select: { id: true, dayNumber: true, date: true, dateLine: true, hookTitle: true, hookTitleFr: true, postedAt: true, reads: { where: { personId }, select: { id: true } }, attempts: { where: { personId }, select: { correct: true, tokens: true } } },
   });
   return rows.map((r) => {
     const { doubleUntil, openUntil } = windows(r.postedAt!);
@@ -422,7 +497,7 @@ export async function readingsForMember(personId: string, lang: 'en' | 'fr', now
     return {
       id: r.id,
       dayNumber: r.dayNumber,
-      dateLine: r.dateLine,
+      dateLine: dateLineFor(r, lang),
       hookTitle: lang === 'fr' && r.hookTitleFr ? r.hookTitleFr : r.hookTitle,
       read: r.reads.length > 0,
       answered: Boolean(a),
@@ -471,7 +546,7 @@ export async function dailyCardInfos(viewerPersonId: string, messageIds: string[
   const readings = await prisma.dailyReading.findMany({
     where: { messageId: { in: messageIds } },
     select: {
-      id: true, messageId: true, dayNumber: true, dateLine: true, hookTitle: true, hookTitleFr: true, body: true, bodyFr: true, postedAt: true,
+      id: true, messageId: true, dayNumber: true, date: true, dateLine: true, hookTitle: true, hookTitleFr: true, body: true, bodyFr: true, postedAt: true,
       _count: { select: { reads: true } },
       reads: { where: { personId: viewerPersonId }, select: { id: true } },
       attempts: { orderBy: [{ correct: 'desc' }, { createdAt: 'asc' }], select: { personId: true, correct: true, tokens: true, person: { select: { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true, erasedAt: true } } } },
@@ -484,7 +559,7 @@ export async function dailyCardInfos(viewerPersonId: string, messageIds: string[
     out.set(r.messageId, {
       readingId: r.id,
       dayNumber: r.dayNumber,
-      dateLine: r.dateLine,
+      dateLine: dateLineFor(r, lang),
       hookTitle: lang === 'fr' && r.hookTitleFr ? r.hookTitleFr : r.hookTitle,
       excerpt: excerptOf(lang === 'fr' && r.bodyFr && r.hookTitleFr ? r.bodyFr : r.body),
       doubleUntil: doubleUntil.toISOString(),
@@ -655,9 +730,9 @@ export async function publicReading(readingId: string, lang: 'en' | 'fr') {
   const body = fr ? r.bodyFr! : r.body;
   return {
     id: r.id,
-    bookTitle: r.bookTitle,
+    bookTitle: bookTitleFor(r.bookTitle, lang),
     dayNumber: r.dayNumber,
-    dateLine: r.dateLine,
+    dateLine: dateLineFor(r, lang),
     hookTitle: fr ? r.hookTitleFr! : r.hookTitle,
     body,
     excerpt: excerptOf(body),

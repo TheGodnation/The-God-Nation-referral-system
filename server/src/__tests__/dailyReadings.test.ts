@@ -8,7 +8,7 @@ import { prisma } from '../lib/prisma';
 import { EmailService } from '../lib/email';
 import { getOrCreateConversation } from '../lib/communityConversation';
 import { bootstrap } from './testUtils';
-import { answerReading, cameroonDay, loadShippedBooks, parseBook, postDueReadings, scoreLabel } from '../lib/dailyReadings';
+import { answerReading, cameroonDay, dateLineFor, loadShippedBooks, parseBook, postDueReadings, readingForMember, scoreLabel } from '../lib/dailyReadings';
 
 // The Dominion Clinic daily teaching: the month's book read from its source file, the card posted in Headquarters (after the
 // oral teaching, at 7:20 when nobody taught, or 20 minutes after the last voice note), one try at the five questions within 7
@@ -379,5 +379,37 @@ describe('sharing a day', () => {
     expect((await admin.del(`/api/member/central-daily-records/${day3.id}/image`)).status).toBe(200);
     const after = await admin.get('/api/member/central-daily-records/images');
     expect(after.body.days.find((d: any) => d.dayNumber === 3).images).toMatchObject({ square: 'daily-images/day-3-square.jpg', custom: false });
+  });
+});
+
+describe('the French edition', () => {
+  const FR = path.resolve(__dirname, '../../../dominion-clinic-month-1/dominion_clinic_month1_days_source_fr.md');
+
+  it('has, for every French day, the same date and the same correct letters as the English day', () => {
+    const en = parseBook(fs.readFileSync(BOOK, 'utf8'));
+    const fr = parseBook(fs.readFileSync(FR, 'utf8'));
+    expect(fr.length).toBeGreaterThan(0);
+    for (const d of fr) {
+      const e = en.find((x) => x.dayNumber === d.dayNumber)!;
+      expect(d.date).toEqual(e.date);
+      expect(d.answers.map((a) => a.correct)).toEqual(e.answers.map((a) => a.correct));
+      expect(d.body).not.toMatch(/The God Nation Digital Home/);
+    }
+  });
+
+  it('shows French readers the French day (also a day already posted), with a French date line, and English readers the English', async () => {
+    const reader = await member('Lectrice Française');
+    await member('Central Poster', { admin: true });
+    await loadShippedBooks();
+    await postDueReadings(at('2026-12-01T06:20:00Z'));
+    await loadShippedBooks(); // a later start-up: the French also reaches the posted day
+    const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
+    expect(day1.hookTitleFr).toBe('Vous avez été créé pour régner, et la porte est ouverte');
+    const fr = await readingForMember(reader.person.id, day1.id, 'fr');
+    expect(fr).toMatchObject({ hookTitle: day1.hookTitleFr, dateLine: 'Jour 1 | Mardi 1er décembre 2026', bookTitle: 'Dominion Clinic, décembre 2026' });
+    expect(fr.questions[0].text).toMatch(/tracteur/);
+    const en = await readingForMember(reader.person.id, day1.id, 'en');
+    expect(en).toMatchObject({ hookTitle: day1.hookTitle, dateLine: day1.dateLine });
+    expect(dateLineFor({ dayNumber: 2, date: at('2026-12-02T00:00:00Z'), dateLine: '' }, 'fr')).toBe('Jour 2 | Mercredi 2 décembre 2026');
   });
 });
