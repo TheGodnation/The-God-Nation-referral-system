@@ -5,6 +5,9 @@ import { getOrCreatePrivateConversation } from './privateMessaging';
 import { notifyPrivateMessageReceived } from './notifications';
 import { CLIENT_URL } from './env';
 import { readyMessageFor, type BookMessage } from './clinicBookMessage';
+import sharp from 'sharp';
+import { copyObject, isStorageConfigured } from './storage';
+import { generatePrivateAttachmentStorageKey } from './attachmentPolicy';
 
 // ---------------------------------------------------------------------------
 // Dominion Clinic delivery. The monthly book is SENT to each member: by their
@@ -90,10 +93,74 @@ export async function bookMessage(book: ClinicBook): Promise<(BookMessage & { sa
   return ready ? { ...ready, saved: false } : null;
 }
 
-/** The private message that carries the book: the central admin's message in the member's language, then the link to the book. */
-function announcement(message: BookMessage, language: 'en' | 'fr', bookId: string): string {
+/** The text of the private message that carries the book: the central admin's message, then the link when the file is not attached. */
+function announcement(message: BookMessage, language: 'en' | 'fr', bookId: string, withLink = true): string {
+  if (!withLink) return message[language];
   const open = language === 'fr' ? '*Ouvrir le livre :*' : '*Open the book:*';
   return `${message[language]}\n\n📖 ${open} ${bookLink(bookId)}`;
+}
+
+interface BookFile {
+  storageKey: string;
+  byteSize: number;
+  pageCount: number | null;
+  filename: string;
+}
+export interface BookFiles {
+  en: BookFile | null;
+  fr: BookFile | null;
+  /** A small picture of the cover for the document in the chat (a few KB), or null. */
+  thumb: string | null;
+}
+
+/** The book's PDF in each language (French falls back to the English copy), ready to be attached to a private message. */
+export async function bookFiles(book: ClinicBook): Promise<BookFiles> {
+  const lb = await prisma.libraryBook.findUnique({
+    where: { id: book.bookId },
+    select: { titleEn: true, titleFr: true, storageKey: true, byteSize: true, pageCount: true, storageKeyFr: true, byteSizeFr: true, pageCountFr: true },
+  });
+  const name = (title: string) => `${title.normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'Dominion_Clinic'}.pdf`;
+  const en = lb?.storageKey ? { storageKey: lb.storageKey, byteSize: lb.byteSize ?? 0, pageCount: lb.pageCount ?? null, filename: name(lb.titleEn) } : null;
+  const frOwn = lb?.storageKeyFr ? { storageKey: lb.storageKeyFr, byteSize: lb.byteSizeFr ?? 0, pageCount: lb.pageCountFr ?? null, filename: name(lb.titleFr || lb.titleEn) } : null;
+  let thumb: string | null = null;
+  const cover = await prisma.libraryBookCover.findUnique({ where: { bookId: book.bookId }, select: { data: true } }).catch(() => null);
+  if (cover) {
+    try {
+      const small = await sharp(Buffer.from(cover.data)).resize({ width: 160 }).jpeg({ quality: 55 }).toBuffer();
+      if (small.length <= 16 * 1024) thumb = `data:image/jpeg;base64,${small.toString('base64')}`;
+    } catch {
+      thumb = null;
+    }
+  }
+  return { en: en ?? frOwn, fr: frOwn ?? en, thumb };
+}
+
+/**
+ * Sends the central admin's message with the book itself attached (a copy of the PDF in the member's private chat, to open there or
+ * download to the phone). When the file cannot be attached (no storage, or the copy fails), the message carries the link instead.
+ */
+async function sendBookWithMessage(personId: string, adminUserId: string, message: BookMessage, language: 'en' | 'fr', book: ClinicBook, files: BookFiles): Promise<void> {
+  const conversation = await getOrCreatePrivateConversation(personId, { type: 'USER', userId: adminUserId });
+  const file = files[language];
+  let attachment: { storageKey: string; originalFilename: string; mimeType: string; byteSize: number; pageCount: number | null; thumbDataUrl: string | null } | null = null;
+  if (file && isStorageConfigured()) {
+    try {
+      const destKey = generatePrivateAttachmentStorageKey(conversation.id);
+      await copyObject({ sourceKey: file.storageKey, destKey });
+      attachment = { storageKey: destKey, originalFilename: file.filename, mimeType: 'application/pdf', byteSize: file.byteSize, pageCount: file.pageCount, thumbDataUrl: files.thumb };
+    } catch (err) {
+      console.error('[clinic] could not attach the book, sending the link instead', { error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  await prisma.privateMessage.create({
+    data: {
+      conversationId: conversation.id,
+      senderUserId: adminUserId,
+      body: announcement(message, language, book.bookId, !attachment),
+      ...(attachment ? { attachments: { create: [attachment] } } : {}),
+    },
+  });
+  await notifyPrivateMessageReceived(conversation, { type: 'USER', userId: adminUserId }).catch(() => {});
 }
 
 /** The central admin saves the message that goes with this month's book (English and French). */
@@ -111,6 +178,7 @@ export async function deliverBook(book: ClinicBook, personIds: string[], sender:
   const people = await prisma.person.findMany({ where: { id: { in: personIds } }, select: { id: true, preferredLanguage: true } });
   // From the central admin, the book goes with their message; a leader sends it with the short line in their own name.
   const message = sender.kind === 'ADMIN' ? await bookMessage(book) : null;
+  const files = message ? await bookFiles(book) : null;
   let sent = 0;
   let alreadyHad = 0;
   for (const p of people) {
@@ -127,7 +195,12 @@ export async function deliverBook(book: ClinicBook, personIds: string[], sender:
       continue;
     }
     const language = p.preferredLanguage === 'fr' ? 'fr' : 'en';
-    const body = message ? announcement(message, language, book.bookId) : sentMessage({ en: book.titleEn, fr: book.titleFr ?? book.titleEn }, language, book.bookId);
+    if (sender.kind === 'ADMIN' && message && files) {
+      await sendBookWithMessage(p.id, sender.userId, message, language, book, files);
+      sent += 1;
+      continue;
+    }
+    const body = sentMessage({ en: book.titleEn, fr: book.titleFr ?? book.titleEn }, language, book.bookId);
     if (sender.kind === 'LEADER') {
       const conversation = await getOrCreatePrivateConversation(p.id, { type: 'PERSON', personId: sender.personId });
       await prisma.privateMessage.create({ data: { conversationId: conversation.id, senderPersonId: sender.personId, body } });
@@ -211,10 +284,8 @@ export async function adminSendsTestMessage(actorUserId: string, now = new Date(
   if (!message) return { error: 'There is no message for this book yet.' };
   const user = await prisma.user.findUnique({ where: { id: actorUserId }, select: { personId: true } });
   if (!user?.personId) return { error: 'Your account is not linked to a member profile, so the test cannot reach your chats.' };
-  const conversation = await getOrCreatePrivateConversation(user.personId, { type: 'USER', userId: actorUserId });
-  for (const language of ['en', 'fr'] as const) {
-    await prisma.privateMessage.create({ data: { conversationId: conversation.id, senderUserId: actorUserId, body: announcement(message, language, book.bookId) } });
-  }
+  const files = await bookFiles(book);
+  for (const language of ['en', 'fr'] as const) await sendBookWithMessage(user.personId, actorUserId, message, language, book, files);
   return { sent: 2 };
 }
 
@@ -230,14 +301,13 @@ export async function adminSendsMessageToHolders(actorUserId: string, now = new 
   const members = await eligibleMembers(book);
   const ids = await notYetAnnounced(book, members.map((m) => m.personId));
   const people = await prisma.person.findMany({ where: { id: { in: ids } }, select: { id: true, preferredLanguage: true } });
+  const files = await bookFiles(book);
   let sent = 0;
   for (const p of people) {
     // Claim it first, so two taps never send it twice.
     const claim = await prisma.bookDelivery.updateMany({ where: { personId: p.id, bookId: book.bookId, announcedAt: null }, data: { announcedAt: new Date() } });
     if (claim.count === 0) continue;
-    const conversation = await getOrCreatePrivateConversation(p.id, { type: 'USER', userId: actorUserId });
-    await prisma.privateMessage.create({ data: { conversationId: conversation.id, senderUserId: actorUserId, body: announcement(message, p.preferredLanguage === 'fr' ? 'fr' : 'en', book.bookId) } });
-    await notifyPrivateMessageReceived(conversation, { type: 'USER', userId: actorUserId }).catch(() => {});
+    await sendBookWithMessage(p.id, actorUserId, message, p.preferredLanguage === 'fr' ? 'fr' : 'en', book, files);
     sent += 1;
   }
   return { sent };

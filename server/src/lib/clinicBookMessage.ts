@@ -1,5 +1,5 @@
 // The message from the central admin that goes with the month's Dominion Clinic book, in English and in French. It is sent as one
-// private message, with the link that opens the book at the end. The central admin can change it in the app before sending; the
+// private message, with the book itself attached (the PDF, to open in the chat or download to the phone). The central admin can change it in the app before sending; the
 // December 2026 message (approved by the central admin on 2 December 2026) is ready for the December book.
 
 export interface BookMessage {
@@ -19,7 +19,7 @@ That is exactly why I am writing to you personally today.
 
 Many believers love God, pray and study the Bible, yet struggle to apply what the Word says in their everyday lives. The *Dominion Clinic* was created to close that gap. Every day, it gives you a short Kingdom teaching to help you understand God's Word, practise it, and exercise dominion in your health, family, finances, mind, relationships and spiritual life.
 
-The *December 2026 Dominion Clinic book* comes with this message: tap the link at the end to open it.
+The *December 2026 Dominion Clinic book* is attached to this message. Open it right here, or download it to your phone and read it anytime.
 
 *HOW IT WORKS EACH DAY*
 
@@ -94,7 +94,7 @@ C'est exactement pour cela que je vous écris personnellement aujourd'hui.
 
 Beaucoup de croyants aiment Dieu, prient et étudient la Bible, mais ont du mal à appliquer ce que dit la Parole dans leur vie de tous les jours. La *Clinique de la Domination* a été créée pour combler ce vide. Chaque jour, elle vous donne un court enseignement du Royaume pour vous aider à comprendre la Parole de Dieu, à la mettre en pratique et à exercer la domination dans votre santé, votre famille, vos finances, vos pensées, vos relations et votre vie spirituelle.
 
-Le *livre de la Clinique de la Domination de décembre 2026* accompagne ce message : touchez le lien à la fin pour l'ouvrir.
+Le *livre de la Clinique de la Domination de décembre 2026* est joint à ce message. Ouvrez-le ici, ou téléchargez-le sur votre téléphone pour le lire quand vous voulez.
 
 *COMMENT CELA SE PASSE CHAQUE JOUR*
 

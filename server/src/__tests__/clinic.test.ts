@@ -7,6 +7,19 @@ import { currentClinicBook, processClinicAutoSend, setClinicAutoSend } from '../
 import { createAdmin, createLeader } from './helpers';
 import { bootstrap } from './testUtils';
 
+// Storage is off in tests, except where a test switches it on to see the book attached to the message.
+const storage = vi.hoisted(() => ({ on: false, copies: [] as { sourceKey: string; destKey: string }[] }));
+vi.mock('../lib/storage', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../lib/storage')>();
+  return {
+    ...real,
+    isStorageConfigured: () => storage.on || real.isStorageConfigured(),
+    copyObject: async (p: { sourceKey: string; destKey: string }) => {
+      storage.copies.push(p);
+    },
+  };
+});
+
 // Dominion Clinic: the monthly book is SENT to members — by their leader in one
 // tap, by the central admin to everyone, or automatically after two days — and
 // only a member it was sent to can open it. A teaching can point at the part of
@@ -242,6 +255,27 @@ describe('the central admin\'s message goes with the book', () => {
     expect(chat.messages[1].body).toContain(`/member/read/${w.book.id}`);
     expect(await prisma.bookDelivery.count()).toBe(0);
     expect(await prisma.privateConversation.count({ where: { memberPersonId: other.id } })).toBe(0);
+  });
+
+  it('attaches the book itself (a copy of the PDF in each private chat) instead of a link, when storage is on', async () => {
+    storage.on = true;
+    storage.copies.length = 0;
+    try {
+      const w = await world();
+      const reader = await w.member('Book Reader');
+      const { agent, csrf } = await login('clinic-admin@test.local', 'AdminPass123!');
+      await agent.post('/api/admin/cells/clinic/send-all').set('X-CSRF-Token', csrf).send({});
+      const chat = await prisma.privateConversation.findFirstOrThrow({ where: { memberPersonId: reader.id, initiatorUserId: w.admin.id }, include: { messages: { include: { attachments: true } } } });
+      const m = chat.messages[0];
+      expect(m.body).toContain('is attached to this message');
+      expect(m.body).not.toContain('/member/read/');
+      expect(m.attachments).toHaveLength(1);
+      expect(m.attachments[0]).toMatchObject({ mimeType: 'application/pdf', originalFilename: 'Kingdom_Secrets.pdf', byteSize: 10, pageCount: 40 });
+      expect(m.attachments[0].storageKey).toMatch(new RegExp(`^private-conversations/${chat.id}/attachments/`));
+      expect(storage.copies).toEqual([{ sourceKey: 'books/k.pdf', destKey: m.attachments[0].storageKey }]);
+    } finally {
+      storage.on = false;
+    }
   });
 
   it('the central admin edits it, and sends it once to those who had the book without it', async () => {
