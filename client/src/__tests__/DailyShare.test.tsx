@@ -81,6 +81,8 @@ describe('the shared day for a visitor', () => {
     expect(screen.getByTestId('daily-body')).toHaveTextContent('God made you to rule.');
     expect(screen.getByTestId('daily-public-tokens')).toHaveTextContent("Join The God Nation to answer today's 5 questions and earn King's Tokens. King's Token is The God Nation's coming blockchain reward.");
     expect(screen.queryByTestId('daily-questions')).toBeNull();
+    expect(screen.getByTestId('daily-public-about')).toHaveTextContent('Who is The God Nation?');
+    expect(screen.getByTestId('daily-public-about')).toHaveTextContent('brings born-again Christians across Cameroon together as one family');
     fireEvent.click(screen.getByTestId('daily-public-cta'));
     expect(await screen.findByText('join page')).toBeInTheDocument();
     expect(takePostToReturnTo()).toBe('/member/daily/d1');
@@ -90,6 +92,23 @@ describe('the shared day for a visitor', () => {
     vi.stubGlobal('fetch', vi.fn(() => json({ error: 'x' }, 404)));
     open('/daily/d9');
     expect(await screen.findByTestId('daily-public-closed')).toBeInTheDocument();
+  });
+
+  it('from the book (by date, ?share=1): a visitor gets the share buttons first, with the plain link', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => (String(url).includes('/api/daily-share/2026-12-01') ? json({ ...DAY, posted: false }) : String(url).includes('referrals') ? json({}, 401) : json({ content: {} }))));
+    open('/daily/2026-12-01?share=1');
+    expect(await screen.findByTestId('daily-share')).toBeInTheDocument();
+    expect(screen.getByTestId('daily-share-text')).toHaveTextContent(`/daily/${DAY.id}`);
+    expect(screen.getByTestId('daily-public-title')).toHaveTextContent('You Were Made to Rule');
+  });
+
+  it('from the book, a member with a day not posted yet stays here and shares it with their own link', async () => {
+    auth.member = { personId: 'p1' };
+    vi.stubGlobal('fetch', vi.fn((url: string) => (String(url).endsWith('/api/member/referrals/links') ? json({ referralCode: 'GRACE7' }) : String(url).includes('/api/daily-share/') ? json({ ...DAY, posted: false }) : json({ content: {} }))));
+    open('/daily/2026-12-20?share=1');
+    expect(await screen.findByTestId('daily-share')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('daily-share-text')).toHaveTextContent('ref=GRACE7'));
+    expect(screen.queryByText('member day')).toBeNull();
   });
 
   it('takes a member straight to the day in the app', async () => {

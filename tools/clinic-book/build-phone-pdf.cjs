@@ -15,6 +15,23 @@ const { chromium } = require('playwright');
 const { JSDOM } = require('jsdom');
 
 const [, , input, output, cover] = process.argv;
+const SITE = 'https://thegodnationacademy.org';
+const MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+/** "TUESDAY, 1 DECEMBER 2026" -> "2026-12-01" (the day's address on the website). */
+function dateKey(line) {
+  const m = /(\d{1,2})\s+([A-Z]+)\s+(\d{4})/i.exec(line);
+  if (!m) return null;
+  const month = MONTHS.indexOf(m[2].toUpperCase()) + 1;
+  return month ? `${m[3]}-${String(month).padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
+}
+// What the Digital Home is, said once at the front and again under each day's questions (the founder's wording).
+const HOME_FRONT = [
+  'Every teaching in this book is also taught each day in The God Nation Digital Home, in the HQ Assembly. After you read the day\'s teaching, go to The God Nation Digital Home and answer its five questions there. Your score is recorded every day.',
+  'Your correct answers earn King\'s Tokens. King\'s Tokens are our blockchain project, and they are coming soon. Being early and faithful from the first day is an advantage, so do not miss a day.',
+];
+const HOME_DAY = 'This teaching is also taught in The God Nation Digital Home, in the HQ Assembly, on its day. Answer these five questions there, where your score is recorded every day. Your correct answers earn King\'s Tokens. King\'s Tokens are our blockchain project, and they are coming soon. Being early and faithful from the first day is an advantage, so do not miss a day.';
+// The invitation shared with a day (the same words as the app's Share button).
+const shareText = (title, link) => `📖 Today's teaching from The God Nation: "${title}"\n\nThe God Nation brings born-again Christians across Cameroon together as one family: we pray, study the Word and grow together, support one another, and train leaders to carry the Gospel through modern media.\n\nRead today's teaching, then join us. 👉 ${link}`;
 if (!input || !output) {
   console.error('usage: build-phone-pdf.cjs <book.docx> <out.pdf> [cover.jpg]');
   process.exit(1);
@@ -77,6 +94,15 @@ for (const h of [...body.querySelectorAll('h1')]) {
   h.classList.add('part');
 }
 
+// 3b. Right after "How to Use This Book": a page about the Digital Home, the daily questions and King's Tokens.
+{
+  const how = [...body.querySelectorAll('h1')].find((h) => /how to use this book/i.test(textOf(h)));
+  let next = how ? how.nextElementSibling : null;
+  while (next && next.tagName !== 'H1') next = next.nextElementSibling;
+  const page = el('section', 'home-page', `<h1 class="part">Each Day in The God Nation Digital Home</h1>${HOME_FRONT.map((t) => `<p>${t}</p>`).join('')}<div class="home-badge">👑 King's Tokens · coming soon</div>`);
+  if (next) next.before(page);
+}
+
 // 4. Each day.
 for (const p of [...body.querySelectorAll('p')]) {
   const m = /^DAY (\d+)$/.exec(firstStrong(p));
@@ -85,6 +111,8 @@ for (const p of [...body.querySelectorAll('p')]) {
   const h1 = p.nextElementSibling;
   if (!h1 || h1.tagName !== 'H1') continue;
   const banner = el('header', 'day-banner', `<div class="day-top"><span class="day-no">DAY ${m[1]}</span><span class="day-date">${date}</span></div><h1 class="day-title">${h1.innerHTML}</h1><div class="day-rule"></div>`);
+  banner.dataset.date = dateKey(date) ?? '';
+  banner.dataset.title = textOf(h1);
   p.replaceWith(banner);
   h1.remove();
   // The opening paragraph starts with a large gold capital.
@@ -137,7 +165,24 @@ for (const h2 of [...body.querySelectorAll('h2')]) {
     block.appendChild(rem);
   }
   if (say) block.appendChild(el('div', 'card say', `<p class="card-label">Say this aloud</p><p class="say-text">${say}</p>`));
-  if (share) block.appendChild(el('div', 'card share', `<p class="card-label">Share</p><p>${share}</p>`));
+  let banner = h2.previousElementSibling;
+  while (banner && !banner.classList.contains('day-banner')) banner = banner.previousElementSibling;
+  const key = banner?.dataset.date;
+  if (share) {
+    const card = el('div', 'card share', `<p class="card-label">Share</p><p>${share}</p>`);
+    if (key) {
+      const link = `${SITE}/daily/${key}`;
+      card.appendChild(
+        el(
+          'div',
+          'share-buttons',
+          `<a class="share-btn wa" href="https://wa.me/?text=${encodeURIComponent(shareText(banner.dataset.title, link))}">🟢 Share on WhatsApp</a><a class="share-btn page" href="${link}?share=1">🔗 Share this teaching</a>`,
+        ),
+      );
+      card.appendChild(el('p', 'share-note', 'Facebook, Instagram, Telegram, X and more are on the teaching\'s page. Sharing needs an internet connection.'));
+    }
+    block.appendChild(card);
+  }
   if (source) block.appendChild(el('p', 'source', `📖 ${source}`));
   for (const q of parts) q.remove();
   h2.replaceWith(block);
@@ -166,7 +211,7 @@ for (const h2 of [...body.querySelectorAll('h2')]) {
     used.push(n);
     n = n.nextElementSibling;
   }
-  if (note) block.appendChild(el('div', 'home-note', `<p>📱 ${note}</p>`));
+  if (note !== null || block.querySelector('.q-card')) block.appendChild(el('div', 'home-note', `<p class="home-title">📱 The God Nation Digital Home</p><p>${HOME_DAY}</p>`));
   for (const u of used) u.remove();
   h2.replaceWith(block);
 }

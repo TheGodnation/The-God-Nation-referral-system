@@ -118,6 +118,13 @@ export function MemberDailyReadingPage() {
     };
   }, [id, t]);
 
+  // Opened from a "Share this teaching" button in the month's book: go straight to the share buttons once the day is shown.
+  useEffect(() => {
+    if (reading && typeof window !== 'undefined' && window.location.hash === '#daily-share') {
+      window.setTimeout(() => document.getElementById('daily-share')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 50);
+    }
+  }, [reading]);
+
   async function submit() {
     if (!reading || choices.some((c) => !c)) {
       setError(t('daily.answer_all'));

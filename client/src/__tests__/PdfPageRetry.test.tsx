@@ -66,3 +66,22 @@ describe('A PDF page that fails to draw', () => {
     expect(screen.queryByTestId('pdf-page-retry')).toBeNull();
   });
 });
+
+describe('Links printed in a PDF page', () => {
+  it('become tappable spots over the drawn page (only web, WhatsApp and email links)', async () => {
+    const page = {
+      getViewport: ({ scale }: { scale: number }) => ({ width: 100 * scale, height: 141 * scale, convertToViewportRectangle: (r: number[]) => r.map((v) => v * scale) }),
+      render: () => ({ promise: Promise.resolve(), cancel: () => {} }),
+      getAnnotations: async () => [
+        { subtype: 'Link', url: 'https://wa.me/?text=hello', rect: [10, 20, 60, 30] },
+        { subtype: 'Link', url: 'javascript:alert(1)', rect: [0, 0, 5, 5] },
+        { subtype: 'Text', rect: [0, 0, 5, 5] },
+      ],
+    };
+    render(<PdfPage pdf={{ getPage: async () => page }} number={1} width={300} aspect={1.41} />);
+    const link = await screen.findByTestId('pdf-link');
+    expect(screen.getAllByTestId('pdf-link')).toHaveLength(1);
+    expect(link).toHaveAttribute('href', 'https://wa.me/?text=hello');
+    expect(link).toHaveStyle({ left: '30px', top: '60px', width: '150px', height: '30px' });
+  });
+});

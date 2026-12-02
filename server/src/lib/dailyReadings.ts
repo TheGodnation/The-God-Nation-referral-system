@@ -722,10 +722,20 @@ export function shareImagePaths(reading: { id: string; dayNumber: number; image?
   return { square: `daily-images/day-${reading.dayNumber}-square.jpg`, wide: `daily-images/day-${reading.dayNumber}-wide.jpg`, custom: false };
 }
 
+/**
+ * A day is found by its id (links shared from the app) or by its date, e.g. "2026-12-01" (the share buttons printed in the
+ * month's book). A date link opens the day even before it is posted in the HQ Assembly: its teaching is already in the book.
+ */
+const DATE_KEY = /^(\d{4})-(\d{2})-(\d{2})$/;
+function readingWhere(idOrDate: string): { id: string } | { date: Date } {
+  const m = DATE_KEY.exec(idOrDate);
+  return m ? { date: new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) } : { id: idOrDate };
+}
+
 /** One posted day for anyone (visitors included): the teaching as written, never the questions or the answers. */
 export async function publicReading(readingId: string, lang: 'en' | 'fr') {
-  const r = await prisma.dailyReading.findUnique({ where: { id: readingId }, include: { image: { select: { updatedAt: true } } } });
-  if (!r || !r.postedAt) return null;
+  const r = await prisma.dailyReading.findUnique({ where: readingWhere(readingId), include: { image: { select: { updatedAt: true } } } });
+  if (!r || (!r.postedAt && !DATE_KEY.test(readingId))) return null;
   const fr = lang === 'fr' && r.bodyFr && r.hookTitleFr;
   const body = fr ? r.bodyFr! : r.body;
   return {
@@ -737,6 +747,8 @@ export async function publicReading(readingId: string, lang: 'en' | 'fr') {
     body,
     excerpt: excerptOf(body),
     images: shareImagePaths(r),
+    // Not yet posted in the HQ Assembly (opened from the book by its date): members read and share it here, not in the app's day.
+    posted: Boolean(r.postedAt),
   };
 }
 
@@ -774,7 +786,7 @@ export async function clearDailyImage(readingId: string) {
 
 /** The bytes of a day's own uploaded picture, or the day number for the ready-made one. */
 export async function shareImage(readingId: string, kind: ShareKind): Promise<{ bytes: Buffer } | { dayNumber: number } | null> {
-  const r = await prisma.dailyReading.findUnique({ where: { id: readingId }, select: { dayNumber: true, postedAt: true, image: true } });
+  const r = await prisma.dailyReading.findUnique({ where: readingWhere(readingId), select: { dayNumber: true, postedAt: true, image: true } });
   if (!r) return null;
   if (r.image) return { bytes: Buffer.from(kind === 'square' ? r.image.square : r.image.wide) };
   return { dayNumber: r.dayNumber };
