@@ -34,22 +34,25 @@ export function waLink(phone: string | null | undefined, text: string): string |
 
 const firstName = (name: string) => name.split(/\s+/)[0] || name;
 
-/** What the giver sends the representative on WhatsApp, in their language. */
-export function giverWhatsAppText(lang: 'en' | 'fr', agentName: string, code: string, giverName: string | null): string {
+/** What the giver sends the representative on WhatsApp once they have given, in their language. */
+export function giverWhatsAppText(lang: 'en' | 'fr', agentName: string): string {
   return lang === 'fr'
-    ? `Bonjour ${firstName(agentName)}, je souhaite faire un don à The God Nation. Mon numéro de don est ${code}.${giverName ? ` (${giverName})` : ''}`
-    : `Hello ${firstName(agentName)}, I would like to give to The God Nation. My gift number is ${code}.${giverName ? ` (${giverName})` : ''}`;
+    ? `Bonjour ${firstName(agentName)}, j'ai donné pour soutenir The God Nation.`
+    : `Hello ${firstName(agentName)}, I have given to support The God Nation.`;
 }
 
-/** What the representative sends a visitor on WhatsApp to start. */
-export function agentWhatsAppText(lang: 'en' | 'fr', giverName: string, agentName: string, code: string): string {
+/** What the representative sends a member on WhatsApp. */
+export function agentWhatsAppText(lang: 'en' | 'fr', giverName: string, agentName: string): string {
   return lang === 'fr'
-    ? `Bonjour ${firstName(giverName)}, je suis ${agentName}, de The God Nation, au sujet de votre don ${code}. Merci ! Voici comment donner :`
-    : `Hello ${firstName(giverName)}, I am ${agentName} from The God Nation, about your gift ${code}. Thank you! Here is how to give:`;
+    ? `Bonjour ${firstName(giverName)}, je suis ${agentName}, de The God Nation, au sujet de votre soutien.`
+    : `Hello ${firstName(giverName)}, I am ${agentName} from The God Nation, about your support.`;
 }
 
-/** The representatives who look after gifts: online ones first. Their WhatsApp number is shown so the giver can write to them. */
-export async function giftRepresentatives(excludePersonId?: string | null) {
+/**
+ * The representatives who look after support: online ones first. For visitors (a language given), each comes with the link that
+ * opens WhatsApp with them, a message already written, so the giver can tell them they have given.
+ */
+export async function giftRepresentatives(excludePersonId?: string | null, visitorLanguage?: 'en' | 'fr') {
   const agents = await prisma.paymentAgent.findMany({
     where: { active: true, gifts: true, person: { erasedAt: null }, ...(excludePersonId ? { personId: { not: excludePersonId } } : {}) },
     include: { person: { select: personSelect } },
@@ -62,6 +65,7 @@ export async function giftRepresentatives(excludePersonId?: string | null) {
     photoUrl: profilePhotoPath(a.person),
     online: isOnline(a.person.lastSeenAt, now),
     hasWhatsApp: Boolean(waDigits(a.person.whatsappNumber)),
+    ...(visitorLanguage ? { whatsappUrl: waLink(a.person.whatsappNumber, giverWhatsAppText(visitorLanguage, a.person.name)) } : {}),
   }));
   items.sort((x, y) => Number(y.online) - Number(x.online) || x.name.localeCompare(y.name));
   return items;
@@ -97,14 +101,10 @@ export interface NewGiftInput {
   language: 'en' | 'fr';
 }
 
-/** A gift started from the public page by someone without an account: their name and WhatsApp number are enough. */
-export async function startVisitorGift(input: NewGiftInput & { name: string; phone: string }) {
-  if (!waDigits(input.phone)) throw new GiftOrderError('Please give a WhatsApp number with the country code.', 400);
-  return startGift({ ...input, visitor: { name: input.name.trim(), phone: input.phone.trim() } });
-}
-
-/** A gift started by a member from the app. */
+/** A member opens a chat with a representative to tell them they have given (the same chat again if one is still open). */
 export async function startMemberGift(personId: string, input: NewGiftInput) {
+  const open = await prisma.giftOrder.findFirst({ where: { personId, agentId: input.agentId, status: 'OPEN' }, select: { id: true, code: true } });
+  if (open) return { id: open.id, code: open.code, visitorToken: null, agentName: '', whatsappUrl: null };
   return startGift({ ...input, personId });
 }
 
@@ -131,14 +131,13 @@ async function startGift(input: NewGiftInput & { personId?: string; visitor?: { 
       amountPlanned,
     },
   });
-  const giverName = input.visitor?.name ?? (input.personId ? (await prisma.person.findUnique({ where: { id: input.personId }, select: { name: true } }))?.name ?? '' : '');
   void alertNewGift(order.id).catch(() => {});
   return {
     id: order.id,
     code: order.code,
     visitorToken,
     agentName: agent.person.name,
-    whatsappUrl: waLink(agent.person.whatsappNumber, giverWhatsAppText(input.language, agent.person.name, order.code, giverName || null)),
+    whatsappUrl: waLink(agent.person.whatsappNumber, giverWhatsAppText(input.language, agent.person.name)),
   };
 }
 
@@ -167,14 +166,14 @@ async function alertNewGift(orderId: string) {
   for (const to of emails) {
     await EmailService.sendReminder({
       to,
-      subject: `New gift ${order.code} from ${giver}`,
+      subject: `${giver} has written about their support`,
       paragraphs: [
-        `${giver}${order.visitorPhone ? ` (WhatsApp ${order.visitorPhone})` : ''} wants to give to The God Nation${planned}.`,
-        `Representative: ${order.agent.person.name}. Please contact them, tell them how to give, and tap "Gift received" once the money has reached the ministry.`,
+        `${giver} wrote to say they have given to support The God Nation${planned}.`,
+        `Representative: ${order.agent.person.name}. Please answer them, and tap "Received" with the amount once it has reached the ministry.`,
       ],
-      buttonLabel: 'Open the gift',
+      buttonLabel: 'Open the chat',
       buttonUrl: url,
-      footer: 'The God Nation: giving through our online representatives.',
+      footer: 'The God Nation: support confirmed by our online representatives.',
     }).catch(() => {});
   }
 }
@@ -202,8 +201,8 @@ function view(order: Awaited<ReturnType<typeof loadOrder>>, viewerPersonId: stri
     agent: { name: order.agent.person.name, photoUrl: profilePhotoPath(order.agent.person), online: isOnline(order.agent.person.lastSeenAt) },
     youAreAgent: isAgentSide,
     whatsappUrl: isAgentSide
-      ? waLink(giverPhone, agentWhatsAppText(lang, giverName, order.agent.person.name, order.code))
-      : waLink(order.agent.person.whatsappNumber, giverWhatsAppText(lang, order.agent.person.name, order.code, giverName || null)),
+      ? waLink(giverPhone, agentWhatsAppText(lang, giverName, order.agent.person.name))
+      : waLink(order.agent.person.whatsappNumber, giverWhatsAppText(lang, order.agent.person.name)),
     messages: order.messages.map((m) => ({ id: m.id, mine: m.senderPersonId === viewerPersonId, senderName: m.sender.name, body: m.body, createdAt: m.createdAt })),
   };
 }
@@ -246,10 +245,17 @@ export async function postGiftMessage(personId: string, id: string, body: string
 }
 
 /** "Gift received": the money has reached the ministry. Records the confirmed gift (amount as received) and thanks the giver. */
-export async function markGiftReceived(personId: string, id: string, amount: number, reference?: string | null) {
+export async function markGiftReceived(personId: string, id: string, amount: number, reference?: string | null, what?: { kind?: GiftKindName; campaignId?: string | null }) {
   const order = await loadOrder(id);
   if (!(await canHandle(personId, order))) throw new GiftOrderError('Only the representative can do this.', 403);
   if (!Number.isInteger(amount) || amount < MIN_GIFT || amount > MAX_GIFT) throw new GiftOrderError(`The amount must be from ${MIN_GIFT} to ${MAX_GIFT.toLocaleString('en-US')} FCFA.`, 400);
+  // The representative says what it was for when confirming (the giver said so in the chat).
+  if (what?.kind) {
+    const campaignId = what.kind === 'CAMPAIGN' ? await openCampaignId(what.campaignId) : null;
+    await prisma.giftOrder.update({ where: { id: order.id }, data: { kind: campaignId ? 'CAMPAIGN' : what.kind === 'CAMPAIGN' ? 'FREE_WILL' : what.kind, campaignId } });
+    order.kind = campaignId ? 'CAMPAIGN' : what.kind === 'CAMPAIGN' ? 'FREE_WILL' : what.kind;
+    order.campaignId = campaignId;
+  }
   const claimed = await prisma.giftOrder.updateMany({ where: { id: order.id, status: 'OPEN' }, data: { status: 'RECEIVED', decidedAt: new Date() } });
   if (claimed.count === 0) throw new GiftOrderError('This gift is already closed.', 409);
   const membership = order.personId
@@ -287,7 +293,7 @@ export async function cancelGift(personId: string, id: string) {
 export async function giftDesk(personId: string) {
   const admin = await isCentralAdminPerson(personId);
   const agent = await prisma.paymentAgent.findUnique({ where: { personId }, select: { id: true, active: true } });
-  if (!admin && !agent) return { isDesk: false, open: [], recent: [] };
+  if (!admin && !agent) return { isDesk: false, canRecord: false, open: [], recent: [] };
   const where = admin ? {} : { agentId: agent!.id };
   const include = { agent: { include: { person: { select: { name: true } } } }, person: { select: { name: true } } } as const;
   const [open, recent] = await Promise.all([
@@ -308,7 +314,7 @@ export async function giftDesk(personId: string) {
     createdAt: o.createdAt,
     decidedAt: o.decidedAt,
   });
-  return { isDesk: true, allRepresentatives: admin, open: open.map(row), recent: recent.map(row) };
+  return { isDesk: true, allRepresentatives: admin, canRecord: Boolean(agent?.active), open: open.map(row), recent: recent.map(row) };
 }
 
 /** How many gifts are waiting for this representative (for the card on their page). */
@@ -318,23 +324,38 @@ export async function giftsWaiting(personId: string): Promise<number> {
   return prisma.giftOrder.count({ where: { agentId: agent.id, status: 'OPEN' } });
 }
 
-/** A visitor's own gift, by the key kept in their browser: what became of it. */
-export async function visitorGift(token: string) {
-  const order = await prisma.giftOrder.findUnique({ where: { visitorToken: token }, include: { agent: { include: { person: { select: personSelect } } } } });
-  if (!order) return null;
-  const gift = order.giftId ? await prisma.gift.findUnique({ where: { id: order.giftId }, select: { amount: true } }) : null;
-  const lang = order.language === 'fr' ? 'fr' : 'en';
-  return {
-    code: order.code,
-    status: order.status,
-    agentName: order.agent.person.name,
-    amountReceived: gift?.amount ?? null,
-    whatsappUrl: waLink(order.agent.person.whatsappNumber, giverWhatsAppText(lang, order.agent.person.name, order.code, order.visitorName)),
-  };
-}
-
 /** The member's own gifts given through a representative. */
 export async function myGiftOrders(personId: string) {
   const rows = await prisma.giftOrder.findMany({ where: { personId }, orderBy: { createdAt: 'desc' }, take: 20, include: { agent: { include: { person: { select: { name: true } } } } } });
   return rows.map((o) => ({ id: o.id, code: o.code, status: o.status, agentName: o.agent.person.name, createdAt: o.createdAt }));
+}
+
+/**
+ * A representative records support that a visitor told them about on WhatsApp (name, number, amount, what for): it is recorded
+ * at once as received, in the giving totals.
+ */
+export async function recordSupport(personId: string, input: { name: string; phone?: string | null; amount: number; kind?: GiftKindName; campaignId?: string | null; reference?: string | null }) {
+  const agent = await prisma.paymentAgent.findUnique({ where: { personId }, include: { person: { select: { name: true } } } });
+  if (!agent || !agent.active) throw new GiftOrderError('Only a representative can record support.', 403);
+  if (!Number.isInteger(input.amount) || input.amount < MIN_GIFT || input.amount > MAX_GIFT) throw new GiftOrderError(`The amount must be from ${MIN_GIFT} to ${MAX_GIFT.toLocaleString('en-US')} FCFA.`, 400);
+  const campaignId = input.kind === 'CAMPAIGN' ? await openCampaignId(input.campaignId) : null;
+  const kind: GiftKindName = campaignId ? 'CAMPAIGN' : input.kind && input.kind !== 'CAMPAIGN' ? input.kind : 'FREE_WILL';
+  const code = await newCode();
+  const gift = await prisma.gift.create({
+    data: {
+      personId: null,
+      kind,
+      campaignId,
+      amount: input.amount,
+      reference: (input.reference?.trim() || code).slice(0, 100),
+      payerPhone: input.phone?.trim() || null,
+      status: 'CONFIRMED',
+      decidedAt: new Date(),
+      note: `${code} via ${agent.person.name}, from ${input.name.trim()} (visitor, on WhatsApp)`,
+    },
+  });
+  await prisma.giftOrder.create({
+    data: { code, agentId: agent.id, visitorName: input.name.trim(), visitorPhone: input.phone?.trim() || null, kind, campaignId, status: 'RECEIVED', decidedAt: new Date(), giftId: gift.id },
+  });
+  return { ok: true as const };
 }

@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { MemberNav } from '../components/member/MemberNav';
 import { api, ApiError } from '../lib/api';
+import { PhoneInput } from '../components/PhoneInput';
+import { GIFT_KINDS, type CampaignLite, type GiftKind } from '../components/give/GiveWithRepresentative';
 
 interface GiftOrder {
   id: string;
@@ -27,12 +29,15 @@ const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
 // (or the central admin) sees the giver's WhatsApp and taps "Gift received" with the amount once the money has reached the ministry.
 export function MemberGiftOrderPage() {
   const { id = '' } = useParams();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [order, setOrder] = useState<GiftOrder | null>(null);
   const [failed, setFailed] = useState(false);
   const [text, setText] = useState('');
   const [amount, setAmount] = useState('');
   const [reference, setReference] = useState('');
+  const [kind, setKind] = useState<GiftKind>('FREE_WILL');
+  const [campaignId, setCampaignId] = useState('');
+  const [campaigns, setCampaigns] = useState<CampaignLite[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,6 +50,9 @@ export function MemberGiftOrderPage() {
       })
       .catch(() => setFailed(true));
   }, [id]);
+  useEffect(() => {
+    api.get<{ campaigns: CampaignLite[] }>('/api/member/gift-orders/representatives').then((r) => setCampaigns(r.campaigns ?? [])).catch(() => {});
+  }, []);
   useEffect(() => {
     load();
     const timer = window.setInterval(() => document.visibilityState === 'visible' && load(), 15000);
@@ -80,15 +88,10 @@ export function MemberGiftOrderPage() {
         {order && (
           <>
             <header className="card space-y-1" data-testid="gift-order-head">
-              <p className="text-xs font-bold uppercase tracking-widest text-gold-600">{t('give.gift_number', { code: order.code })}</p>
+              <p className="text-xs font-bold uppercase tracking-widest text-gold-600">{t('give.support')}</p>
               <h1 className="text-xl font-bold text-brand-900">
                 {order.youAreAgent ? t('give.from', { name: order.giver.name }) : t('give.with', { name: order.agent.name })}
               </h1>
-              <p className="text-sm text-slate-600">
-                {t(`giving.kind_${order.kind.toLowerCase()}`)}
-                {order.amountPlanned ? ` · ${t('give.planned', { amount: fcfa(order.amountPlanned) })}` : ''}
-                {order.youAreAgent && order.visitor ? ` · ${t('give.visitor')}` : ''}
-              </p>
               {order.youAreAgent && order.giver.phone && <p className="text-sm text-slate-700">WhatsApp: {order.giver.phone}</p>}
               {order.status === 'RECEIVED' && (
                 <p className="rounded-lg bg-green-50 px-3 py-2 font-semibold text-green-800" data-testid="gift-received">
@@ -128,6 +131,23 @@ export function MemberGiftOrderPage() {
                 <h2 className="font-semibold text-brand-900">{t('give.confirm_title')}</h2>
                 <p className="text-sm text-slate-600">{t('give.confirm_hint')}</p>
                 <div>
+                  <label className="label" htmlFor="gift-kind">{t('giving.what_for')}</label>
+                  <select id="gift-kind" className="input" value={kind} onChange={(e) => setKind(e.target.value as GiftKind)}>
+                    {GIFT_KINDS.map((k) => (
+                      <option key={k} value={k}>{t(`giving.kind_${k.toLowerCase()}`)}</option>
+                    ))}
+                    {campaigns.length > 0 && <option value="CAMPAIGN">{t('giving.kind_campaign')}</option>}
+                  </select>
+                  {kind === 'CAMPAIGN' && (
+                    <select className="input mt-2" aria-label={t('giving.which_campaign')} value={campaignId} onChange={(e) => setCampaignId(e.target.value)}>
+                      <option value="">{t('giving.choose')}</option>
+                      {campaigns.map((c) => (
+                        <option key={c.id} value={c.id}>{i18n.language.startsWith('fr') ? c.titleFr || c.titleEn : c.titleEn}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+                <div>
                   <label className="label" htmlFor="gift-amount">{t('give.amount_received')}</label>
                   <input id="gift-amount" className="input" type="number" inputMode="numeric" min={100} value={amount} onChange={(e) => setAmount(e.target.value)} />
                 </div>
@@ -138,8 +158,17 @@ export function MemberGiftOrderPage() {
                 <button
                   type="button"
                   className="btn-primary w-full"
-                  disabled={busy || !amount}
-                  onClick={() => void run(() => api.post<GiftOrder>(`/api/member/gift-orders/${id}/received`, { amount: Number(amount), ...(reference.trim() ? { reference: reference.trim() } : {}) }))}
+                  disabled={busy || !amount || (kind === 'CAMPAIGN' && !campaignId)}
+                  onClick={() =>
+                    void run(() =>
+                      api.post<GiftOrder>(`/api/member/gift-orders/${id}/received`, {
+                        amount: Number(amount),
+                        kind,
+                        ...(kind === 'CAMPAIGN' ? { campaignId } : {}),
+                        ...(reference.trim() ? { reference: reference.trim() } : {}),
+                      }),
+                    )
+                  }
                   data-testid="gift-received-button"
                 >
                   ✅ {t('give.received_button')}
@@ -163,16 +192,17 @@ interface DeskRow { id: string; code: string; status: 'OPEN' | 'RECEIVED' | 'CAN
 // The representative's gifts (the central admin sees every representative's): the ones waiting, then the latest closed ones.
 export function MemberGiftDeskPage() {
   const { t, i18n } = useTranslation();
-  const [desk, setDesk] = useState<{ isDesk: boolean; allRepresentatives?: boolean; open: DeskRow[]; recent: DeskRow[] } | null>(null);
+  const [desk, setDesk] = useState<{ isDesk: boolean; allRepresentatives?: boolean; canRecord?: boolean; open: DeskRow[]; recent: DeskRow[] } | null>(null);
+  const load = () => api.get<NonNullable<typeof desk>>('/api/member/gift-orders/desk').then(setDesk).catch(() => setDesk({ isDesk: false, open: [], recent: [] }));
   useEffect(() => {
-    api.get<typeof desk>('/api/member/gift-orders/desk').then(setDesk).catch(() => setDesk({ isDesk: false, open: [], recent: [] }));
+    void load();
   }, []);
   const when = (iso: string) => new Date(iso).toLocaleString(i18n.language.startsWith('fr') ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const row = (o: DeskRow) => (
     <li key={o.id}>
       <Link to={`/member/gift-orders/${o.id}`} className="card flex items-center justify-between gap-2 no-underline hover:bg-slate-50" data-testid={`gift-desk-${o.code}`}>
         <span className="min-w-0">
-          <span className="block font-semibold text-brand-900">{o.code} · {o.giverName}{o.visitor ? ` (${t('give.visitor')})` : ''}</span>
+          <span className="block font-semibold text-brand-900">{o.giverName}{o.visitor ? ` (${t('give.visitor')})` : ''}</span>
           <span className="block text-xs text-slate-500">{when(o.createdAt)}{desk?.allRepresentatives ? ` · ${o.agentName}` : ''}</span>
         </span>
         <span className="text-right text-sm">
@@ -189,6 +219,7 @@ export function MemberGiftDeskPage() {
         {desk && !desk.isDesk && <p className="card text-sm text-slate-600">{t('give.desk_none')}</p>}
         {desk?.isDesk && (
           <>
+            {desk.canRecord && <RecordSupport onDone={() => void load()} />}
             <h2 className="font-semibold text-slate-800">{t('give.desk_waiting', { count: desk.open.length })}</h2>
             {desk.open.length === 0 && <p className="text-sm text-slate-500">{t('give.desk_nothing')}</p>}
             <ul className="space-y-2" data-testid="gift-desk-open">{desk.open.map(row)}</ul>
@@ -203,6 +234,75 @@ export function MemberGiftDeskPage() {
         <MemberNav />
       </section>
     </PageShell>
+  );
+}
+
+// "Record support from WhatsApp": a visitor told the representative on WhatsApp that they gave; once it has been received, the
+// representative records it here (name, number, amount, what for). It counts at once in the giving totals.
+function RecordSupport({ onDone }: { onDone: () => void }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [amount, setAmount] = useState('');
+  const [kind, setKind] = useState<GiftKind>('FREE_WILL');
+  const [reference, setReference] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setNote(null);
+    try {
+      await api.post('/api/member/gift-orders/record', { name: name.trim(), ...(phone ? { phone } : {}), amount: Number(amount), kind, ...(reference.trim() ? { reference: reference.trim() } : {}) });
+      setNote({ ok: true, text: t('give.record_done') });
+      setName('');
+      setAmount('');
+      setReference('');
+      onDone();
+    } catch (err) {
+      setNote({ ok: false, text: err instanceof ApiError ? err.message : t('give.failed') });
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!open)
+    return (
+      <button type="button" className="btn-primary w-full" onClick={() => setOpen(true)} data-testid="record-support-open">
+        ＋ {t('give.record_title')}
+      </button>
+    );
+  return (
+    <form onSubmit={save} className="card space-y-3" data-testid="record-support">
+      <h2 className="font-semibold text-brand-900">{t('give.record_title')}</h2>
+      <p className="text-sm text-slate-600">{t('give.record_hint')}</p>
+      <div>
+        <label className="label" htmlFor="rec-name">{t('give.record_name')}</label>
+        <input id="rec-name" className="input" required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+      </div>
+      <div>
+        <label className="label" htmlFor="rec-phone">{t('give.record_phone')}</label>
+        <PhoneInput id="rec-phone" onChange={setPhone} />
+      </div>
+      <div>
+        <label className="label" htmlFor="rec-amount">{t('give.amount_received')}</label>
+        <input id="rec-amount" className="input" type="number" inputMode="numeric" min={100} required value={amount} onChange={(e) => setAmount(e.target.value)} />
+      </div>
+      <div>
+        <label className="label" htmlFor="rec-kind">{t('giving.what_for')}</label>
+        <select id="rec-kind" className="input" value={kind} onChange={(e) => setKind(e.target.value as GiftKind)}>
+          {GIFT_KINDS.map((k) => (
+            <option key={k} value={k}>{t(`giving.kind_${k.toLowerCase()}`)}</option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label className="label" htmlFor="rec-ref">{t('give.reference_optional')}</label>
+        <input id="rec-ref" className="input" maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} />
+      </div>
+      {note && <p role={note.ok ? 'status' : 'alert'} className={`rounded-lg px-3 py-2 text-sm ${note.ok ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-700'}`}>{note.text}</p>}
+      <button className="btn-primary w-full" disabled={busy || !name.trim() || !amount} data-testid="record-support-save">✅ {t('give.received_button')}</button>
+    </form>
   );
 }
 

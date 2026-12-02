@@ -31,38 +31,26 @@ afterEach(() => {
   calls.length = 0;
 });
 
-const reps = { representatives: [{ id: 'a1', name: 'Rita Representative', label: 'Douala', photoUrl: null, online: true, hasWhatsApp: true }], campaigns: [] };
+const reps = {
+  instructions: 'MTN MoMo: 677 00 00 00',
+  representatives: [
+    { id: 'a1', name: 'Rita Representative', label: 'Douala', photoUrl: null, online: true, hasWhatsApp: true, whatsappUrl: 'https://wa.me/237677000001?text=Hello%20Rita' },
+    { id: 'a2', name: 'Nora Nonumber', label: null, photoUrl: null, online: true, hasWhatsApp: false, whatsappUrl: null },
+  ],
+  campaigns: [],
+};
 
-describe('the public giving page', () => {
-  it('a visitor chooses a representative, gives a name and a WhatsApp number, and opens WhatsApp with the gift number', async () => {
-    mockFetch({
-      '/api/give/representatives': () => ({ status: 200, body: reps }),
-      '/api/give/orders/tok1': () => ({ status: 200, body: { code: 'G-4821', status: 'OPEN', agentName: 'Rita Representative', amountReceived: null, whatsappUrl: 'https://wa.me/2376?text=x' } }),
-      '/api/give/orders': () => ({ status: 201, body: { code: 'G-4821', token: 'tok1', agentName: 'Rita Representative', whatsappUrl: 'https://wa.me/237677000001?text=Hello' } }),
-    });
+describe('the public support page', () => {
+  it('shows how to give, then the representatives: a tap opens WhatsApp with a message already written; nothing to fill in', async () => {
+    mockFetch({ '/api/give/representatives': () => ({ status: 200, body: reps }) });
     render(<MemoryRouter><GivePage /></MemoryRouter>);
-    expect(await screen.findByTestId('give-lead')).toHaveTextContent('Choose one of our online representatives. They will tell you how to give, and confirm when your gift has reached the ministry.');
-    fireEvent.click(await screen.findByTestId('give-rep-a1'));
-    expect(screen.getByTestId('give-start')).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Victor Visitor' } });
-    fireEvent.change(screen.getByLabelText('Your WhatsApp number'), { target: { value: '690112233' } });
-    fireEvent.click(screen.getByTestId('give-start'));
-    expect(await screen.findByTestId('give-code')).toHaveTextContent('G-4821');
-    expect(screen.getByTestId('give-whatsapp').getAttribute('href')).toBe('https://wa.me/237677000001?text=Hello');
-    const post = calls.find((c) => c.method === 'POST')!;
-    expect(post.body).toMatchObject({ agentId: 'a1', kind: 'FREE_WILL', name: 'Victor Visitor', phone: '+237690112233', language: 'en' });
-    expect(JSON.parse(localStorage.getItem('godnation:myGifts') ?? '[]')).toEqual(['tok1']);
-  });
-
-  it('shows a returning visitor what became of their gift', async () => {
-    localStorage.setItem('godnation:myGifts', JSON.stringify(['tok2']));
-    mockFetch({
-      '/api/give/representatives': () => ({ status: 200, body: reps }),
-      '/api/give/orders/tok2': () => ({ status: 200, body: { code: 'G-7777', status: 'RECEIVED', agentName: 'Rita Representative', amountReceived: 10000, whatsappUrl: null } }),
-    });
-    render(<MemoryRouter><GivePage /></MemoryRouter>);
-    expect(await screen.findByTestId('give-mine')).toHaveTextContent('G-7777');
-    expect(screen.getByTestId('give-mine')).toHaveTextContent('Received: 10 000 FCFA. Thank you!'.replace(' ', ' '));
+    expect(await screen.findByTestId('give-how')).toHaveTextContent('MTN MoMo: 677 00 00 00');
+    expect(screen.getByTestId('give-lead')).toHaveTextContent('After giving, write to one of our online representatives. They will confirm once they have received it.');
+    expect(screen.getByRole('heading', { name: 'Support The God Nation' })).toBeInTheDocument();
+    expect(screen.getByTestId('give-rep-a1').getAttribute('href')).toBe('https://wa.me/237677000001?text=Hello%20Rita');
+    expect(screen.queryByTestId('give-rep-a2')).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(calls.some((c) => c.url.includes('/api/give/representatives?lang=en'))).toBe(true);
   });
 });
 
@@ -73,7 +61,7 @@ const order = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('the gift page and the desk', () => {
-  it('the representative writes to the visitor on WhatsApp and taps "Gift received" with the amount', async () => {
+  it('the representative answers a member and taps "Received" with the amount and what it was for', async () => {
     mockFetch({
       '/api/member/gift-orders/o1/received': (b) => ({ status: 200, body: order({ status: 'RECEIVED', amountReceived: b.amount }) }),
       '/api/member/gift-orders/o1': () => ({ status: 200, body: order() }),
@@ -83,14 +71,13 @@ describe('the gift page and the desk', () => {
         <Routes><Route path="/member/gift-orders/:id" element={<MemberGiftOrderPage />} /></Routes>
       </MemoryRouter>,
     );
-    expect(await screen.findByTestId('gift-order-head')).toHaveTextContent('Gift from Victor Visitor');
+    expect(await screen.findByTestId('gift-order-head')).toHaveTextContent('Support from Victor Visitor');
     expect(screen.getByTestId('gift-whatsapp').getAttribute('href')).toBe('https://wa.me/237690112233?text=Hello');
-    expect(screen.getByTestId('gift-chat')).toHaveTextContent('This giver is a visitor: write to them on WhatsApp.');
-    expect((screen.getByLabelText('Amount received, in FCFA') as HTMLInputElement).value).toBe('5000');
+    fireEvent.change(screen.getByLabelText('What is it for?'), { target: { value: 'TITHE' } });
     fireEvent.change(screen.getByLabelText('Amount received, in FCFA'), { target: { value: '7500' } });
     fireEvent.click(screen.getByTestId('gift-received-button'));
-    expect(await screen.findByTestId('gift-received')).toHaveTextContent('Gift received: 7 500 FCFA'.replace(' ', ' '));
-    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ amount: 7500 });
+    expect(await screen.findByTestId('gift-received')).toHaveTextContent('Received: 7');
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ amount: 7500, kind: 'TITHE' });
   });
 
   it('a member chats with the representative from the gift page', async () => {
@@ -107,22 +94,29 @@ describe('the gift page and the desk', () => {
         <Routes><Route path="/member/gift-orders/:id" element={<MemberGiftOrderPage />} /></Routes>
       </MemoryRouter>,
     );
-    expect(await screen.findByTestId('gift-order-head')).toHaveTextContent('Giving with Rita Representative');
+    expect(await screen.findByTestId('gift-order-head')).toHaveTextContent('Support: chat with Rita Representative');
     expect(screen.queryByTestId('gift-confirm')).toBeNull();
     fireEvent.change(screen.getByTestId('gift-message'), { target: { value: 'How do I give?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(screen.getByTestId('gift-chat')).toHaveTextContent('How do I give?'));
   });
 
-  it('the desk lists the gifts waiting and the latest closed ones', async () => {
+  it('the desk lists the members waiting, and a representative records support from WhatsApp', async () => {
     mockFetch({
+      '/api/member/gift-orders/record': () => ({ status: 201, body: { ok: true } }),
       '/api/member/gift-orders/desk': () => ({
         status: 200,
-        body: { isDesk: true, allRepresentatives: false, open: [{ id: 'o1', code: 'G-4821', status: 'OPEN', giverName: 'Victor Visitor', visitor: true, agentName: 'Rita', amountPlanned: 5000, amountReceived: null, createdAt: '2026-12-02T09:00:00Z', decidedAt: null }], recent: [] },
+        body: { isDesk: true, allRepresentatives: false, canRecord: true, open: [{ id: 'o1', code: 'G-4821', status: 'OPEN', giverName: 'Victor Visitor', visitor: true, agentName: 'Rita', amountPlanned: 5000, amountReceived: null, createdAt: '2026-12-02T09:00:00Z', decidedAt: null }], recent: [] },
       }),
     });
     render(<MemoryRouter><MemberGiftDeskPage /></MemoryRouter>);
-    expect(await screen.findByTestId('gift-desk-G-4821')).toHaveTextContent('G-4821 · Victor Visitor (visitor)');
-    expect(screen.getByText('Waiting (1)')).toBeInTheDocument();
+    expect(await screen.findByTestId('gift-desk-G-4821')).toHaveTextContent('Victor Visitor (visitor)');
+    expect(screen.getByText('Members waiting (1)')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('record-support-open'));
+    fireEvent.change(screen.getByLabelText('Their name'), { target: { value: 'Paul Visitor' } });
+    fireEvent.change(screen.getByLabelText('Amount received, in FCFA'), { target: { value: '3000' } });
+    fireEvent.click(screen.getByTestId('record-support-save'));
+    expect(await screen.findByText('Recorded. Thank you!')).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ name: 'Paul Visitor', amount: 3000, kind: 'FREE_WILL' });
   });
 });

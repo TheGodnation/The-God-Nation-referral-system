@@ -58,75 +58,37 @@ async function setup() {
   return { admin, rep, repAgent, offline, noGifts };
 }
 
-describe('the public giving page', () => {
-  it('lists the representatives who look after gifts (online first), and a visitor starts a gift with a name and a WhatsApp number', async () => {
-    const { rep, repAgent, noGifts } = await setup();
-    const emails = vi.spyOn(EmailService, 'sendReminder').mockResolvedValue({ ok: true });
+describe('the public support page', () => {
+  it('shows how to give and the representatives (online first), each with a WhatsApp link already written; nothing to fill in', async () => {
+    const { rep, noGifts } = await setup();
+    await prisma.settings.upsert({ where: { id: 'singleton' }, update: { givingInstructionsEn: 'MTN MoMo 677 00 00 00', givingInstructionsFr: 'MTN MoMo 677 00 00 00 (fr)' }, create: { id: 'singleton', givingInstructionsEn: 'MTN MoMo 677 00 00 00', givingInstructionsFr: 'MTN MoMo 677 00 00 00 (fr)' } as any });
     const v = await visitor();
-    const list = await v.c.get('/api/give/representatives');
+    const list = await v.c.get('/api/give/representatives?lang=fr');
     expect(list.status).toBe(200);
+    expect(list.body.instructions).toBe('MTN MoMo 677 00 00 00 (fr)');
     expect(list.body.representatives.map((r: any) => r.name)).toEqual(['Rita Representative', 'Otto Offline']);
-    expect(list.body.representatives[0]).toMatchObject({ online: true, label: 'Douala', hasWhatsApp: true });
-    expect(JSON.stringify(list.body)).not.toContain(rep.person.whatsappNumber!.slice(1));
     expect(list.body.representatives.map((r: any) => r.name)).not.toContain(noGifts.person.name);
-
-    expect((await v.c.post('/api/give/orders').set('X-CSRF-Token', v.csrf).send({ agentId: repAgent.id, name: 'Victor Visitor', phone: 'abc' })).status).toBe(400);
-    const bot = await v.c.post('/api/give/orders').set('X-CSRF-Token', v.csrf).send({ agentId: repAgent.id, name: 'Spam Bot', phone: '+237600000000', website: 'x' });
-    expect(bot.status).toBe(201);
-    expect(await prisma.giftOrder.count()).toBe(0);
-
-    const started = await v.c.post('/api/give/orders').set('X-CSRF-Token', v.csrf).send({ agentId: repAgent.id, name: 'Victor Visitor', phone: '+237 690 11 22 33', amount: 5000, language: 'fr' });
-    expect(started.status).toBe(201);
-    expect(started.body.code).toMatch(/^G-\d+$/);
-    expect(started.body.whatsappUrl).toContain(`https://wa.me/${rep.person.whatsappNumber!.replace('+', '')}?text=`);
-    expect(decodeURIComponent(started.body.whatsappUrl)).toContain(`Mon numéro de don est ${started.body.code}`);
-
-    const status = await v.c.get(`/api/give/orders/${started.body.token}`);
-    expect(status.body).toMatchObject({ code: started.body.code, status: 'OPEN', agentName: 'Rita Representative' });
-
-    // The representative and the central admin are alerted in the bell (with a phone alert) and by email.
-    await vi.waitFor(async () => expect(await prisma.notification.count({ where: { type: 'GIFT_ORDER_NEW' } })).toBe(2));
-    await vi.waitFor(() => expect(emails).toHaveBeenCalledTimes(2));
-    expect(emails.mock.calls[0][0].subject).toContain(started.body.code);
-  });
-
-  it('refuses a representative who does not look after gifts', async () => {
-    const { noGifts } = await setup();
-    const v = await visitor();
-    const agent = await prisma.paymentAgent.findUniqueOrThrow({ where: { personId: noGifts.person.id } });
-    expect((await v.c.post('/api/give/orders').set('X-CSRF-Token', v.csrf).send({ agentId: agent.id, name: 'Victor Visitor', phone: '+237690112233' })).status).toBe(404);
+    const url = list.body.representatives[0].whatsappUrl as string;
+    expect(url).toContain(`https://wa.me/${rep.person.whatsappNumber!.replace('+', '')}?text=`);
+    expect(decodeURIComponent(url)).toContain("j'ai donné pour soutenir The God Nation");
+    expect((await v.c.post('/api/give/orders').send({})).status).not.toBe(201);
   });
 });
 
-describe('the representative\'s gift desk', () => {
-  it('shows the visitor\'s gift with their WhatsApp, and "Gift received" records a confirmed gift in the totals', async () => {
-    const { rep, repAgent, admin } = await setup();
-    vi.spyOn(EmailService, 'sendReminder').mockResolvedValue({ ok: true });
-    const v = await visitor();
-    const started = await v.c.post('/api/give/orders').set('X-CSRF-Token', v.csrf).send({ agentId: repAgent.id, name: 'Victor Visitor', phone: '+237690112233' });
-    const order = await prisma.giftOrder.findUniqueOrThrow({ where: { code: started.body.code } });
-
-    const desk = await rep.c.get('/api/member/gift-orders/desk');
-    expect(desk.body).toMatchObject({ isDesk: true, allRepresentatives: false });
-    expect(desk.body.open.map((o: any) => [o.code, o.giverName, o.visitor])).toEqual([[order.code, 'Victor Visitor', true]]);
-    const one = await rep.c.get(`/api/member/gift-orders/${order.id}`);
-    expect(one.body).toMatchObject({ youAreAgent: true, giver: { name: 'Victor Visitor', phone: '+237690112233' } });
-    expect(one.body.whatsappUrl).toContain('https://wa.me/237690112233?text=');
-
+describe('a representative records support from WhatsApp', () => {
+  it('records it at once as received, in the giving totals; only a representative can', async () => {
+    const { rep, admin } = await setup();
     const stranger = await member('Some Member');
-    expect((await stranger.c.get(`/api/member/gift-orders/${order.id}`)).status).toBe(404);
-    expect((await stranger.c.post(`/api/member/gift-orders/${order.id}/received`).set('X-CSRF-Token', stranger.csrf).send({ amount: 5000 })).status).toBe(403);
-
-    expect((await admin.c.get('/api/member/gift-orders/desk')).body).toMatchObject({ isDesk: true, allRepresentatives: true });
-
-    expect((await rep.c.post(`/api/member/gift-orders/${order.id}/received`).set('X-CSRF-Token', rep.csrf).send({ amount: 50 })).status).toBe(400);
-    const done = await rep.c.post(`/api/member/gift-orders/${order.id}/received`).set('X-CSRF-Token', rep.csrf).send({ amount: 7500, reference: 'MP99887766' });
-    expect(done.status).toBe(200);
-    expect(done.body).toMatchObject({ status: 'RECEIVED', amountReceived: 7500 });
-    const gift = await prisma.gift.findFirstOrThrow({ where: { id: (await prisma.giftOrder.findUniqueOrThrow({ where: { id: order.id } })).giftId! } });
-    expect(gift).toMatchObject({ status: 'CONFIRMED', amount: 7500, personId: null, kind: 'FREE_WILL', reference: 'MP99887766', payerPhone: '+237690112233' });
-    expect((await rep.c.post(`/api/member/gift-orders/${order.id}/received`).set('X-CSRF-Token', rep.csrf).send({ amount: 7500 })).status).toBe(409);
-    expect((await v.c.get(`/api/give/orders/${started.body.token}`)).body).toMatchObject({ status: 'RECEIVED', amountReceived: 7500 });
+    expect((await stranger.c.post('/api/member/gift-orders/record').set('X-CSRF-Token', stranger.csrf).send({ name: 'Victor Visitor', amount: 5000 })).status).toBe(403);
+    expect((await rep.c.post('/api/member/gift-orders/record').set('X-CSRF-Token', rep.csrf).send({ name: 'Victor Visitor', amount: 50 })).status).toBe(400);
+    const done = await rep.c.post('/api/member/gift-orders/record').set('X-CSRF-Token', rep.csrf).send({ name: 'Victor Visitor', phone: '+237690112233', amount: 7500, kind: 'TITHE', reference: 'MP99887766' });
+    expect(done.status).toBe(201);
+    const gift = await prisma.gift.findFirstOrThrow({ where: { reference: 'MP99887766' } });
+    expect(gift).toMatchObject({ status: 'CONFIRMED', amount: 7500, personId: null, kind: 'TITHE', payerPhone: '+237690112233' });
+    const desk = await rep.c.get('/api/member/gift-orders/desk');
+    expect(desk.body).toMatchObject({ isDesk: true, canRecord: true, allRepresentatives: false });
+    expect(desk.body.recent.map((o: any) => [o.giverName, o.amountReceived])).toEqual([['Victor Visitor', 7500]]);
+    expect((await admin.c.get('/api/member/gift-orders/desk')).body).toMatchObject({ isDesk: true, allRepresentatives: true, canRecord: false });
   });
 });
 
@@ -137,8 +99,11 @@ describe('a member giving from the app', () => {
     const giver = await member('Grace Giver');
     const list = await giver.c.get('/api/member/gift-orders/representatives');
     expect(list.body.representatives.map((r: any) => r.name)).toContain('Rita Representative');
-    const started = await giver.c.post('/api/member/gift-orders').set('X-CSRF-Token', giver.csrf).send({ agentId: repAgent.id, kind: 'TITHE' });
+    const started = await giver.c.post('/api/member/gift-orders').set('X-CSRF-Token', giver.csrf).send({ agentId: repAgent.id });
     expect(started.status).toBe(201);
+    // Tapping the same representative again opens the same chat.
+    expect((await giver.c.post('/api/member/gift-orders').set('X-CSRF-Token', giver.csrf).send({ agentId: repAgent.id })).body.id).toBe(started.body.id);
+    await vi.waitFor(async () => expect(await prisma.notification.count({ where: { type: 'GIFT_ORDER_NEW', recipientPersonId: rep.person.id } })).toBe(1));
     expect((await rep.c.post('/api/member/gift-orders').set('X-CSRF-Token', rep.csrf).send({ agentId: repAgent.id })).status).toBe(400);
 
     const msg = await giver.c.post(`/api/member/gift-orders/${started.body.id}/messages`).set('X-CSRF-Token', giver.csrf).send({ body: 'Hello, how do I give?' });
@@ -146,7 +111,7 @@ describe('a member giving from the app', () => {
     await vi.waitFor(async () => expect(await prisma.notification.count({ where: { type: 'GIFT_ORDER_MESSAGE', recipientPersonId: rep.person.id } })).toBe(1));
     await rep.c.post(`/api/member/gift-orders/${started.body.id}/messages`).set('X-CSRF-Token', rep.csrf).send({ body: 'Send it to 6xx xx xx xx, then tell me.' });
 
-    await rep.c.post(`/api/member/gift-orders/${started.body.id}/received`).set('X-CSRF-Token', rep.csrf).send({ amount: 10000 });
+    await rep.c.post(`/api/member/gift-orders/${started.body.id}/received`).set('X-CSRF-Token', rep.csrf).send({ amount: 10000, kind: 'TITHE' });
     const gift = await prisma.gift.findFirstOrThrow({ where: { personId: giver.person.id } });
     expect(gift).toMatchObject({ kind: 'TITHE', amount: 10000, status: 'CONFIRMED' });
     expect(await prisma.notification.count({ where: { type: 'GIFT_CONFIRMED', recipientPersonId: giver.person.id } })).toBe(1);
@@ -161,5 +126,7 @@ describe('the central admin\'s switch', () => {
     await prisma.paymentAgent.update({ where: { id: repAgent.id }, data: { gifts: false } });
     const v = await visitor();
     expect((await v.c.get('/api/give/representatives')).body.representatives.map((r: any) => r.name)).toEqual(['Otto Offline']);
+    const giver = await member('Grace Giver');
+    expect((await giver.c.post('/api/member/gift-orders').set('X-CSRF-Token', giver.csrf).send({ agentId: repAgent.id })).status).toBe(404);
   });
 });
