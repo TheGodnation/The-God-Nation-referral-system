@@ -8,9 +8,9 @@ import { Prisma } from '@prisma/client';
 //
 // Unlike Bitcoin, a block is not shared out among whoever is there: each correct answer earns a fixed reward (a faithful
 // member knows what an answer is worth, and nobody gets thousands of tokens just for being early). Each block also has a
-// ceiling: members together can never earn more than 70% of the block's subsidy in one block (the treasury's 30 per 70
-// comes on top), so the 1 billion can never be passed however large the community grows. What a block does not give out
-// is never created, by anyone, not even the treasury: the real total ends below 1 billion.
+// ceiling: members together can never earn more than 49% of the block's subsidy in one block (the treasury, Faithful Keeper
+// pool and project shares, 51 for every 49, come on top: see lib/tokenShares.ts), so the 1 billion can never be passed however
+// large the community grows. What a block does not give out is never created, by anyone: the real total ends below 1 billion.
 //
 // Amounts have 6 decimals; once a halved reward is smaller than 0.000001 it is 0, and mining ends (about 2110).
 // ---------------------------------------------------------------------------
@@ -19,8 +19,9 @@ import { Prisma } from '@prisma/client';
 export const GENESIS_DAY = new Date(Date.UTC(2026, 11, 1));
 export const BLOCKS_PER_HALVING = 1461;
 export const MAX_SUPPLY = 1_000_000_000;
-/** The members' part of a block; the treasury gets 30 for every 70 members earn. */
-export const MEMBER_PERCENT = 70;
+/** The members' part of a block: of every 100 tokens created, 49 go to members, 21 to the treasury and the Faithful Keeper pool,
+ * and 30 to the project (see lib/tokenShares.ts). */
+export const MEMBER_PERCENT = 49;
 
 /** The reward for one correct answer in the first 4 years (blocks 1 to 1,461); it halves with every halving. */
 export const BASE_REWARDS = {
@@ -185,7 +186,7 @@ export async function capToBlock(tx: Prisma.TransactionClient, block: number | n
 /** Tokens mined so far (members and treasury) and what members have earned in today's block. */
 export async function minedSoFar(client: Prisma.TransactionClient | { tokenEntry: Prisma.TransactionClient['tokenEntry'] }, block: number | null) {
   const [all, today] = await Promise.all([
-    client.tokenEntry.aggregate({ where: { kind: 'EARNED', reason: { in: [...MEMBER_REASONS, 'FOUNDATION_SHARE'] } }, _sum: { amount: true } }),
+    client.tokenEntry.aggregate({ where: { kind: 'EARNED', reason: { in: [...MEMBER_REASONS, 'FOUNDATION_SHARE', 'KEEPER_POOL_SHARE', 'FOUNDER_SHARE', 'TEAM_SHARE', 'PARTNERS_SHARE', 'ECOSYSTEM_SHARE', 'LIQUIDITY_SHARE'] } }, _sum: { amount: true } }),
     block === null
       ? Promise.resolve(null)
       : client.tokenEntry.aggregate({ where: { blockNumber: block, personId: { not: null }, kind: 'EARNED', reason: { in: MEMBER_REASONS } }, _sum: { amount: true } }),

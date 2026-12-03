@@ -70,3 +70,24 @@ describe('the digital seals of the blocks', () => {
     expect(view.recent[0].total).toBeCloseTo(10 + 10 * 30 / 70, 5);
   });
 });
+
+describe('earlier rewards are brought in line with the 49 / 21 / 30 split', () => {
+  it('turns the old treasury share into 16 for every 49 and creates the keeper pool and project shares, once, never in a sealed block', async () => {
+    const { backfillShares } = await import('../lib/tokenShares');
+    const open = await reward(2, 7); // old style: treasury 30 for every 70
+    const sealedOne = await reward(1, 7);
+    await sealDueBlocks(at('2026-12-09T10:00:00Z')); // block 1 sealed
+    const r = await backfillShares();
+    expect(r.updated).toBe(1);
+    expect(r.created).toBe(6);
+    const treasury = await prisma.tokenEntry.findFirstOrThrow({ where: { sourceEntryId: open.id } });
+    expect(treasury.amount.toNumber()).toBeCloseTo(7 * 16 / 49, 5);
+    const shares = await prisma.tokenEntry.findMany({ where: { shareOfEntryId: open.id } });
+    expect(shares.map((s) => s.reason).sort()).toEqual(['ECOSYSTEM_SHARE', 'FOUNDER_SHARE', 'KEEPER_POOL_SHARE', 'LIQUIDITY_SHARE', 'PARTNERS_SHARE', 'TEAM_SHARE']);
+    expect(shares.every((s) => s.blockNumber === 2)).toBe(true);
+    // The sealed block is left as it was, and the chain still matches.
+    expect(await prisma.tokenEntry.count({ where: { shareOfEntryId: sealedOne.id } })).toBe(0);
+    expect(await verifyChain()).toMatchObject({ intact: true });
+    expect(await backfillShares()).toEqual({ updated: 0, created: 0 });
+  });
+});

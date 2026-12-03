@@ -114,7 +114,7 @@ describe('MemberTokensPage', () => {
     expect(screen.getByTestId('explorer-schedule')).toHaveTextContent('Daily 1 / 0.5 · exams 0.5');
     expect(screen.getByTestId('tokens-history')).toHaveTextContent('Dominion Clinic, exam 1 (November): 7 correct × 1');
     expect(screen.getByTestId('tokens-history')).toHaveTextContent('+7');
-    expect(screen.getByTestId('tokens-foundation')).toHaveTextContent('The foundation holds 3 tokens');
+    expect(screen.getByTestId('tokens-foundation')).toHaveTextContent('The general treasury holds 3 tokens');
   });
 
   it('explains Faithfulness Mining, and shows the digital seals of the closed blocks', async () => {
@@ -137,6 +137,32 @@ describe('MemberTokensPage', () => {
     expect(screen.getByTestId('seal-next')).toHaveTextContent('Next seal: block #3, on 11 December 2026');
     expect(screen.getByTestId('seal-recent')).toHaveTextContent('#2 · 2 December 2026');
     expect(screen.getByTestId('seal-recent')).toHaveTextContent(`Seal: ${'ab'.repeat(8)}…`);
+  });
+
+  it('shows where every 100 tokens go: members, the general treasury, the Faithful Keeper pool and each project share with its lock', async () => {
+    const allocations = {
+      members: 49,
+      rows: [
+        { reason: 'FOUNDATION_SHARE', side: 'community', percent: 16, total: 16, lock: 'YEARS', locked: 16, firstUnlock: '2030-12-01T08:00:00.000Z' },
+        { reason: 'KEEPER_POOL_SHARE', side: 'community', percent: 5, total: 5, lock: 'KEEPER', locked: 5, firstUnlock: '2028-11-30T23:00:00.000Z' },
+        { reason: 'FOUNDER_SHARE', side: 'project', percent: 10, total: 10, lock: 'YEARS', locked: 10, firstUnlock: '2030-12-01T08:00:00.000Z' },
+        { reason: 'TEAM_SHARE', side: 'project', percent: 5, total: 5, lock: 'YEARS', locked: 5, firstUnlock: '2030-12-01T08:00:00.000Z' },
+        { reason: 'PARTNERS_SHARE', side: 'project', percent: 5, total: 5, lock: null, locked: 0, firstUnlock: null },
+        { reason: 'ECOSYSTEM_SHARE', side: 'project', percent: 5, total: 5, lock: null, locked: 0, firstUnlock: null },
+        { reason: 'LIQUIDITY_SHARE', side: 'project', percent: 5, total: 5, lock: 'YEARS', locked: 5, firstUnlock: '2030-12-01T08:00:00.000Z' },
+      ],
+    };
+    mockFetch({ '/api/member/tokens': () => ({ ...started, allocations }) });
+    render(<MemoryRouter><MemberTokensPage /></MemoryRouter>);
+    const card = await screen.findByTestId('explorer-allocations');
+    expect(card).toHaveTextContent('Where every 100 tokens go');
+    expect(card).toHaveTextContent('70 go to the community: 49 to members for their faithfulness, and 21 for everyone');
+    expect(screen.getByTestId('alloc-members')).toHaveTextContent('Members · 49');
+    expect(screen.getByTestId('alloc-FOUNDER_SHARE')).toHaveTextContent('Founder · 10');
+    expect(screen.getByTestId('alloc-FOUNDER_SHARE')).toHaveTextContent('the first part opens on 1 December 2030');
+    expect(screen.getByTestId('alloc-KEEPER_POOL_SHARE')).toHaveTextContent('Locked until 1 December 2028');
+    expect(screen.getByTestId('alloc-PARTNERS_SHARE')).toHaveTextContent('Not locked');
+    expect(screen.getByTestId('alloc-LIQUIDITY_SHARE')).toHaveTextContent('Liquidity reserve · 5');
   });
 
   it('says how tokens are earned, and what they will be used for: a means of exchange, services and resources, projects, helping one another', async () => {
