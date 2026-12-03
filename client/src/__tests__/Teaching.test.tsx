@@ -158,7 +158,7 @@ describe('The teaching page', () => {
     renderPage(detail({ portion: { bookId: 'b1', page: 12, label: null, canOpen: false } }));
     const closed = await screen.findByTestId('teaching-portion');
     expect(within(closed).queryByRole('link')).not.toBeInTheDocument();
-    expect(closed).toHaveTextContent('Your leader has not sent you this book yet');
+    expect(closed).toHaveTextContent("This month's book has not been sent to you yet");
   });
 
   it('shows a French member the French translation of an English teaching, with a way back to the original', async () => {
