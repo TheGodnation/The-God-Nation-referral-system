@@ -4,6 +4,7 @@ import path from 'path';
 import { prisma } from './prisma';
 import { isStorageConfigured, putObject } from './storage';
 import { newCoverVersion } from './bookCovers';
+import { refreshSentFrenchCopies } from './clinic';
 
 // The month's Dominion Clinic book ships with the app (the reader's PDF, with no answers), so the central admin never has to
 // upload it: at start-up it becomes the month's book in the library (a published monthly devotional with its PDF), ready to be
@@ -13,6 +14,8 @@ export interface ShippedBook {
   pdf: string;
   /** The cover picture (small JPEG) shown for the book in the app. */
   cover?: string;
+  /** The French cover (small JPEG), shown to French speakers. */
+  coverFr?: string;
   titleEn: string;
   descriptionEn: string;
   /** Midnight at the start of the first day and the last moment of the last day, Cameroon time (UTC+1). */
@@ -29,6 +32,7 @@ export const SHIPPED_BOOKS: ShippedBook[] = [
   {
     pdf: 'dominion-clinic-month-1/Dominion_Clinic_December_2026.pdf',
     cover: 'dominion-clinic-month-1/Dominion_Clinic_December_2026_cover_small.jpg',
+    coverFr: 'dominion-clinic-month-1/Dominion_Clinic_December_2026_FR_cover_small.jpg',
     titleEn: 'Dominion Clinic, Month 1: You Were Made to Rule',
     descriptionEn: '31 daily teachings, 1 to 31 December 2026.',
     startDate: new Date('2026-11-30T23:00:00Z'),
@@ -62,6 +66,26 @@ async function ensureShippedCover(bookId: string, relative: string | undefined):
     prisma.libraryBook.update({ where: { id: bookId }, data: { coverVersion: `shipped-${newCoverVersion()}` } }),
   ]);
   console.log('[clinic-book] cover set', { bookId });
+}
+
+/** Gives the shipped book its French cover (shown to French speakers), unless the central admin chose another French picture. */
+async function ensureShippedCoverFr(bookId: string, relative: string | undefined): Promise<void> {
+  if (!relative) return;
+  const file = findFile(relative);
+  if (!file) return;
+  const data = fs.readFileSync(file);
+  const existing = await prisma.libraryBookCoverFr.findUnique({ where: { bookId }, select: { source: true, data: true } });
+  if (existing && Buffer.from(existing.data).length === data.length) return; // already this cover
+  if (existing?.source === 'MANUAL') {
+    const book = await prisma.libraryBook.findUnique({ where: { id: bookId }, select: { coverFrVersion: true } });
+    if (!book?.coverFrVersion?.startsWith('shipped-')) return;
+  }
+  const row = { mimeType: 'image/jpeg', data, source: 'MANUAL' as const };
+  await prisma.$transaction([
+    prisma.libraryBookCoverFr.upsert({ where: { bookId }, create: { bookId, ...row }, update: row }),
+    prisma.libraryBook.update({ where: { id: bookId }, data: { coverFrVersion: `shipped-${newCoverVersion()}` } }),
+  ]);
+  console.log('[clinic-book] French cover set', { bookId });
 }
 
 /**
@@ -103,6 +127,7 @@ export async function ensureShippedClinicBooks(): Promise<number> {
       // already sent to opens the corrected book.
       const file = findFile(b.pdf);
       if (already.book) await ensureShippedCover(already.book.id, b.cover).catch((err) => console.warn('[clinic-book] cover not set', err));
+      if (already.book) await ensureShippedCoverFr(already.book.id, b.coverFr).catch((err) => console.warn('[clinic-book] French cover not set', err));
       if (file && already.book) {
         const body = fs.readFileSync(file);
         if (body.length !== already.book.byteSize) {
@@ -113,6 +138,8 @@ export async function ensureShippedClinicBooks(): Promise<number> {
         }
       }
       if (already.book && (await ensureShippedFrench(already.book.id, already.id, b))) updated++;
+      // The French copies already sent in private chats get the corrected French edition too.
+      if (already.book) await refreshSentFrenchCopies(already.book.id).catch((err) => console.warn('[clinic-book] sent French copies not refreshed', err));
       continue;
     }
     // The central admin already set up a book for this month: theirs is the one.
@@ -135,6 +162,7 @@ export async function ensureShippedClinicBooks(): Promise<number> {
     await putObject({ storageKey, body, mimeType: 'application/pdf' });
     await prisma.libraryBook.update({ where: { id: book.id }, data: { storageKey, byteSize: body.length, pageCount: b.pageCount } });
     await ensureShippedCover(book.id, b.cover).catch((err) => console.warn('[clinic-book] cover not set', err));
+    await ensureShippedCoverFr(book.id, b.coverFr).catch((err) => console.warn('[clinic-book] French cover not set', err));
     await ensureShippedFrench(book.id, devotional.id, b);
     // Published only once the file is in place, so nobody is ever sent a book without its pages.
     await prisma.monthlyDevotional.update({ where: { id: devotional.id }, data: { status: 'PUBLISHED' } });

@@ -3,7 +3,7 @@ import request from 'supertest';
 import { createApp } from '../app';
 import { prisma } from '../lib/prisma';
 import { EmailService } from '../lib/email';
-import { currentClinicBook, moveBookChatsToAdminProfile, processClinicAutoSend, setClinicAutoSend } from '../lib/clinic';
+import { bookFilename, currentClinicBook, moveBookChatsToAdminProfile, processClinicAutoSend, refreshSentFrenchCopies, setClinicAutoSend } from '../lib/clinic';
 import { createAdmin, createLeader } from './helpers';
 import { bootstrap } from './testUtils';
 
@@ -350,6 +350,35 @@ describe('the book comes from the central admin\'s member profile, so replies re
     await prisma.privateMessage.create({ data: { conversationId: old.id, senderUserId: w.admin.id, body: 'Shalom, citoyen du Royaume !', createdAt: new Date('2026-12-03T09:05:08Z') } });
     expect(await moveBookChatsToAdminProfile()).toEqual({ moved: 1 });
     expect(await prisma.privateConversation.findUnique({ where: { id: old.id } })).toBeNull();
+  });
+});
+
+describe('the French copies already sent get a new French edition', () => {
+  it('puts the current French PDF in place of each French copy sent, once; English copies are left alone', async () => {
+    storage.on = true;
+    storage.copies.length = 0;
+    try {
+      const w = await world();
+      await prisma.libraryBook.update({ where: { id: w.book.id }, data: { storageKeyFr: 'library/fr-new.pdf', byteSizeFr: 999, pageCountFr: 479 } });
+      const fr = await w.member('Lecteur Français', 'fr');
+      const en = await w.member('English Reader');
+      const { agent, csrf } = await login('clinic-admin@test.local', 'AdminPass123!');
+      // Sent before the new edition: the French copy is the older file.
+      await prisma.libraryBook.update({ where: { id: w.book.id }, data: { byteSizeFr: 500, pageCountFr: 470 } });
+      await agent.post('/api/admin/cells/clinic/send-all').set('X-CSRF-Token', csrf).send({});
+      const frCopy = await prisma.privateMessageAttachment.findFirstOrThrow({ where: { message: { conversation: { memberPersonId: fr.id } } } });
+      const enCopy = await prisma.privateMessageAttachment.findFirstOrThrow({ where: { message: { conversation: { memberPersonId: en.id } } } });
+      expect(frCopy).toMatchObject({ originalFilename: bookFilename('Secrets du Royaume'), byteSize: 500 });
+      await prisma.libraryBook.update({ where: { id: w.book.id }, data: { byteSizeFr: 999, pageCountFr: 479 } });
+      storage.copies.length = 0;
+      expect(await refreshSentFrenchCopies(w.book.id)).toEqual({ refreshed: 1 });
+      expect(storage.copies).toEqual([{ sourceKey: 'library/fr-new.pdf', destKey: frCopy.storageKey }]);
+      expect(await prisma.privateMessageAttachment.findUniqueOrThrow({ where: { id: frCopy.id } })).toMatchObject({ byteSize: 999, pageCount: 479, storageKey: frCopy.storageKey });
+      expect((await prisma.privateMessageAttachment.findUniqueOrThrow({ where: { id: enCopy.id } })).byteSize).toBe(enCopy.byteSize);
+      expect(await refreshSentFrenchCopies(w.book.id)).toEqual({ refreshed: 0 });
+    } finally {
+      storage.on = false;
+    }
   });
 });
 

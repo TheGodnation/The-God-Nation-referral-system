@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { NotificationBell } from '../components/NotificationBell';
 import { MemberNav } from '../components/member/MemberNav';
@@ -113,10 +113,11 @@ export function MemberTokensPage() {
               <section className="card space-y-2" data-testid="tokens-uses">
                 <h2 className="font-semibold text-brand-900">{t('tokens.uses_title')}</h2>
                 <ul className="list-disc space-y-2 pl-5 text-sm text-slate-700">
-                  <li>{t('tokens.uses_tools')}</li>
-                  <li>{t('tokens.uses_materials')}</li>
-                  <li>{t('tokens.uses_help')}</li>
+                  {(['uses_exchange', 'uses_access', 'uses_projects', 'uses_help'] as const).map((k) => (
+                    <li key={k}><Trans i18nKey={`tokens.${k}`} components={{ b: <strong className="text-brand-900" /> }} /></li>
+                  ))}
                 </ul>
+                <p className="text-sm italic text-slate-600">{t('tokens.uses_note')}</p>
               </section>
             )}
 

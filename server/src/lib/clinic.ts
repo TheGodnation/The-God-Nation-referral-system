@@ -111,6 +111,22 @@ export interface BookFiles {
   fr: BookFile | null;
   /** A small picture of the cover for the document in the chat (a few KB), or null. */
   thumb: string | null;
+  /** The same from the French cover (the English one when the book has no French cover). */
+  thumbFr?: string | null;
+}
+
+/** The file name a book's PDF carries in the chats. */
+export const bookFilename = (title: string) => `${title.normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'Dominion_Clinic'}.pdf`;
+
+/** A cover made small enough to travel with the message (a few KB), or null. */
+async function smallThumb(data: Uint8Array | null | undefined): Promise<string | null> {
+  if (!data) return null;
+  try {
+    const small = await sharp(Buffer.from(data)).resize({ width: 160 }).jpeg({ quality: 55 }).toBuffer();
+    return small.length <= 16 * 1024 ? `data:image/jpeg;base64,${small.toString('base64')}` : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The book's PDF in each language (French falls back to the English copy), ready to be attached to a private message. */
@@ -119,20 +135,44 @@ export async function bookFiles(book: ClinicBook): Promise<BookFiles> {
     where: { id: book.bookId },
     select: { titleEn: true, titleFr: true, storageKey: true, byteSize: true, pageCount: true, storageKeyFr: true, byteSizeFr: true, pageCountFr: true },
   });
-  const name = (title: string) => `${title.normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'Dominion_Clinic'}.pdf`;
-  const en = lb?.storageKey ? { storageKey: lb.storageKey, byteSize: lb.byteSize ?? 0, pageCount: lb.pageCount ?? null, filename: name(lb.titleEn) } : null;
-  const frOwn = lb?.storageKeyFr ? { storageKey: lb.storageKeyFr, byteSize: lb.byteSizeFr ?? 0, pageCount: lb.pageCountFr ?? null, filename: name(lb.titleFr || lb.titleEn) } : null;
-  let thumb: string | null = null;
+  const en = lb?.storageKey ? { storageKey: lb.storageKey, byteSize: lb.byteSize ?? 0, pageCount: lb.pageCount ?? null, filename: bookFilename(lb.titleEn) } : null;
+  const frOwn = lb?.storageKeyFr ? { storageKey: lb.storageKeyFr, byteSize: lb.byteSizeFr ?? 0, pageCount: lb.pageCountFr ?? null, filename: bookFilename(lb.titleFr || lb.titleEn) } : null;
   const cover = await prisma.libraryBookCover.findUnique({ where: { bookId: book.bookId }, select: { data: true } }).catch(() => null);
-  if (cover) {
+  const coverFr = await prisma.libraryBookCoverFr.findUnique({ where: { bookId: book.bookId }, select: { data: true } }).catch(() => null);
+  const thumb = await smallThumb(cover?.data);
+  const thumbFr = coverFr ? await smallThumb(coverFr.data) : thumb;
+  return { en: en ?? frOwn, fr: frOwn ?? en, thumb, thumbFr };
+}
+
+/**
+ * The French copies of a book already sent in private chats are given the book's current French edition (a corrected one, or
+ * one with its new cover): the same message and the same place in the chat, with the new pages. Safe to run again: a copy that
+ * already has the current edition is left alone.
+ */
+export async function refreshSentFrenchCopies(bookId: string): Promise<{ refreshed: number }> {
+  const lb = await prisma.libraryBook.findUnique({ where: { id: bookId }, select: { titleEn: true, titleFr: true, storageKeyFr: true, byteSizeFr: true, pageCountFr: true } });
+  if (!lb?.storageKeyFr || !lb.titleFr || !lb.byteSizeFr || !isStorageConfigured()) return { refreshed: 0 };
+  const filename = bookFilename(lb.titleFr);
+  if (filename === bookFilename(lb.titleEn)) return { refreshed: 0 };
+  const stale = await prisma.privateMessageAttachment.findMany({
+    where: { originalFilename: filename, mimeType: 'application/pdf', byteSize: { not: lb.byteSizeFr } },
+    select: { id: true, storageKey: true },
+  });
+  if (stale.length === 0) return { refreshed: 0 };
+  const coverFr = await prisma.libraryBookCoverFr.findUnique({ where: { bookId }, select: { data: true } }).catch(() => null);
+  const thumbFr = coverFr ? await smallThumb(coverFr.data) : undefined;
+  let refreshed = 0;
+  for (const a of stale) {
     try {
-      const small = await sharp(Buffer.from(cover.data)).resize({ width: 160 }).jpeg({ quality: 55 }).toBuffer();
-      if (small.length <= 16 * 1024) thumb = `data:image/jpeg;base64,${small.toString('base64')}`;
-    } catch {
-      thumb = null;
+      await copyObject({ sourceKey: lb.storageKeyFr, destKey: a.storageKey });
+      await prisma.privateMessageAttachment.update({ where: { id: a.id }, data: { byteSize: lb.byteSizeFr, pageCount: lb.pageCountFr ?? null, ...(thumbFr !== undefined ? { thumbDataUrl: thumbFr } : {}) } });
+      refreshed += 1;
+    } catch (err) {
+      console.error('[clinic-book] could not refresh a sent French copy', { attachment: a.id.slice(0, 8), error: err instanceof Error ? err.message : String(err) });
     }
   }
-  return { en: en ?? frOwn, fr: frOwn ?? en, thumb };
+  console.log('[clinic-book] French copies already sent now have the current French edition', { refreshed });
+  return { refreshed };
 }
 
 /**
@@ -149,7 +189,7 @@ async function sendBookWithMessage(personId: string, adminUserId: string, messag
     try {
       const destKey = generatePrivateAttachmentStorageKey(conversation.id);
       await copyObject({ sourceKey: file.storageKey, destKey });
-      attachment = { storageKey: destKey, originalFilename: file.filename, mimeType: 'application/pdf', byteSize: file.byteSize, pageCount: file.pageCount, thumbDataUrl: files.thumb };
+      attachment = { storageKey: destKey, originalFilename: file.filename, mimeType: 'application/pdf', byteSize: file.byteSize, pageCount: file.pageCount, thumbDataUrl: language === 'fr' ? (files.thumbFr ?? files.thumb) : files.thumb };
     } catch (err) {
       console.error('[clinic] could not attach the book, sending the link instead', { error: err instanceof Error ? err.message : String(err) });
     }
