@@ -28,6 +28,19 @@ export interface ChainView {
   recent: { number: number; day: string; entries: number; total: number; hash: string; prevHash: string }[];
   nextSeal: { block: number; on: string } | null;
 }
+export interface AllocationRow {
+  reason: 'FOUNDATION_SHARE' | 'KEEPER_POOL_SHARE' | 'FOUNDER_SHARE' | 'TEAM_SHARE' | 'PARTNERS_SHARE' | 'ECOSYSTEM_SHARE' | 'LIQUIDITY_SHARE';
+  side: 'community' | 'project';
+  percent: number;
+  total: number;
+  lock: 'YEARS' | 'KEEPER' | null;
+  locked: number;
+  firstUnlock: string | null;
+}
+export interface Allocations {
+  members: number;
+  rows: AllocationRow[];
+}
 export interface EraRow {
   era: number;
   fromBlock: number;
@@ -43,7 +56,7 @@ export interface EraRow {
 // "Block Explorer": where the King's Token protocol stands today (Proof of Faithfulness). Today's block and how far it is to
 // the next halving, what one correct answer earns now and after the halving, the tokens mined out of 1 billion, how it works,
 // and the halving schedule.
-export function BlockExplorer({ protocol, schedule, chain }: { protocol: Protocol; schedule: EraRow[]; chain?: ChainView }) {
+export function BlockExplorer({ protocol, schedule, chain, allocations }: { protocol: Protocol; schedule: EraRow[]; chain?: ChainView; allocations?: Allocations }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language.startsWith('fr') ? 'fr-FR' : 'en-GB';
   const nf = (n: number, digits = 6) => n.toLocaleString(locale, { maximumFractionDigits: digits });
@@ -137,6 +150,40 @@ export function BlockExplorer({ protocol, schedule, chain }: { protocol: Protoco
         </ul>
         <p className="text-xs text-slate-500">{t('tokens.schedule_more', { year: year(protocol.endsOn) })}</p>
       </div>
+
+      {allocations && (
+        <div className="card space-y-2" data-testid="explorer-allocations">
+          <h3 className="font-semibold text-brand-900">🥧 {t('tokens.alloc_title')}</h3>
+          <p className="text-sm text-slate-700">{t('tokens.alloc_intro')}</p>
+          {(['community', 'project'] as const).map((side) => (
+            <div key={side} className="rounded-lg border border-slate-100">
+              <p className="bg-slate-50 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-brand-900">{t(`tokens.alloc_${side}`)}</p>
+              <ul className="divide-y divide-slate-100 text-sm">
+                {side === 'community' && (
+                  <li className="flex flex-wrap justify-between gap-x-3 px-3 py-1.5" data-testid="alloc-members">
+                    <span className="font-medium text-slate-800">{t('tokens.alloc_members')} · 49</span>
+                    <span className="font-mono text-slate-700">{nf(allocations.members, 2)}</span>
+                    <span className="w-full text-xs text-slate-500">{t('tokens.lock_free')}</span>
+                  </li>
+                )}
+                {allocations.rows.filter((r) => r.side === side).map((r) => (
+                  <li key={r.reason} className="flex flex-wrap justify-between gap-x-3 px-3 py-1.5" data-testid={`alloc-${r.reason}`}>
+                    <span className="font-medium text-slate-800">{t(`tokens.alloc_${r.reason}`)} · {r.percent}</span>
+                    <span className="font-mono text-slate-700">{nf(r.total, 2)}</span>
+                    <span className="w-full text-xs text-slate-500">
+                      {r.lock === 'YEARS'
+                        ? r.firstUnlock ? t('tokens.lock_years_from', { date: day(r.firstUnlock) }) : t('tokens.lock_years')
+                        : r.lock === 'KEEPER'
+                          ? t('tokens.lock_keeper', { date: day('2028-12-01T00:00:00Z') })
+                          : t('tokens.lock_free')}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
 
       {chain && (
         <div className="card space-y-2" data-testid="explorer-seals">

@@ -6,7 +6,7 @@ import { NotificationBell } from '../components/NotificationBell';
 import { MemberNav } from '../components/member/MemberNav';
 import { api } from '../lib/api';
 import { useStoreApp } from '../lib/storeApp';
-import { BlockExplorer, type ChainView, type EraRow, type Protocol } from '../components/tokens/BlockExplorer';
+import { BlockExplorer, type Allocations, type ChainView, type EraRow, type Protocol } from '../components/tokens/BlockExplorer';
 import { FaithfulnessMining } from '../components/tokens/FaithfulnessMining';
 
 interface TokensData {
@@ -23,6 +23,8 @@ interface TokensData {
   schedule: EraRow[];
   /** The digital seals of the closed blocks; absent from an older server. */
   chain?: ChainView;
+  /** Where every 100 tokens created go (members, treasury, keeper pool, project), with what each holds. */
+  allocations?: Allocations;
   history: {
     id: string;
     at: string;
@@ -91,7 +93,7 @@ export function MemberTokensPage() {
             </section>
 
             {!store && <FaithfulnessMining />}
-            {!store && data.protocol && <BlockExplorer protocol={data.protocol} schedule={data.schedule} chain={data.chain} />}
+            {!store && data.protocol && <BlockExplorer protocol={data.protocol} schedule={data.schedule} chain={data.chain} allocations={data.allocations} />}
 
             <section className="card space-y-2" data-testid="tokens-rate">
               {!store && data.protocol && data.started ? null : data.started && data.clinicRate !== null ? (

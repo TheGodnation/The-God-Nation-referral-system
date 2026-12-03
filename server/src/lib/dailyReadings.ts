@@ -11,7 +11,8 @@ import { profilePhotoPath } from './profilePhoto';
 import { communityAudience } from './presence';
 import { pushToPersonsLocalized } from './pushLocalized';
 import { ensureShippedClinicBooks } from './shippedClinicBook';
-import { addYears, FOUNDATION_LOCK_YEARS, foundationShareOf, tokensStartAt } from './tokens';
+import { tokensStartAt } from './tokens';
+import { createShares } from './tokenShares';
 import { blockOfDay, capToBlock, rewardPerAnswer, round6 } from './tokenProtocol';
 
 // ---------------------------------------------------------------------------
@@ -485,9 +486,8 @@ export async function answerReading(personId: string, readingId: string, choices
         const entry = await tx.tokenEntry.create({
           data: { personId, kind: 'EARNED', reason: 'DAILY_READING', amount: new Prisma.Decimal(tokens), dailyAttemptId: attempt.id, correctAnswers: correct, ratePerAnswer: new Prisma.Decimal(rate), blockNumber: block, createdAt: now },
         });
-        await tx.tokenEntry.create({
-          data: { personId: null, kind: 'EARNED', reason: 'FOUNDATION_SHARE', amount: new Prisma.Decimal(foundationShareOf(tokens)), sourceEntryId: entry.id, lockedUntil: addYears(now, FOUNDATION_LOCK_YEARS), blockNumber: block, createdAt: now },
-        });
+        // The treasury, keeper pool and project shares, created with the reward in the same block.
+        await createShares(tx, { id: entry.id, amount: tokens, createdAt: now, blockNumber: block });
       }
     });
   } catch (err) {

@@ -3997,6 +3997,15 @@ enum TokenReason {
   SPEND_BURN
   // The five questions of one day of the Dominion Clinic daily teaching (see lib/dailyReadings.ts).
   DAILY_READING
+  // The shares created with every member reward (decided by the central admin on 3 December 2026): of every 100 tokens,
+  // 49 to the member, 16 to the general treasury (FOUNDATION_SHARE), 5 to the Faithful Keeper pool, and 30 to the project
+  // (founder 10, development team 5, partners 5, ecosystem development 5, liquidity 5). See lib/tokenShares.ts.
+  KEEPER_POOL_SHARE
+  FOUNDER_SHARE
+  TEAM_SHARE
+  PARTNERS_SHARE
+  ECOSYSTEM_SHARE
+  LIQUIDITY_SHARE
 }
 
 // The digital seal of one day's King's Token block. Once the block is closed (8 days after its day, when the answers to that
@@ -4036,6 +4045,8 @@ model TokenEntry {
   // The King's Token block this reward belongs to (one block per day from 1 December 2026; see lib/tokenProtocol.ts).
   // A daily teaching's reward belongs to the teaching's day; an exam's to the day it was taken. A foundation share has its source's.
   blockNumber    Int?
+  // A keeper-pool or project share points at the member reward it was created with (the treasury share uses sourceEntryId).
+  shareOfEntryId String?
   createdAt      DateTime    @default(now())
 
   person Person? @relation(fields: [personId], references: [id], onDelete: Cascade)
@@ -4043,6 +4054,7 @@ model TokenEntry {
   // A member earns from an exam once (the first try).
   @@unique([personId, assessmentId, reason])
   @@unique([bookPaymentId, reason])
+  @@unique([shareOfEntryId, reason])
   @@index([personId, createdAt])
   @@index([reason, createdAt])
   @@index([blockNumber])

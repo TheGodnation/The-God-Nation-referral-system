@@ -3,6 +3,7 @@ import { prisma } from './prisma';
 import { reconcileHolds, spendSettings } from './tokenSpend';
 import { blockAt, capToBlock, minedSoFar, protocolSchedule, protocolStatus, rewardPerAnswer, round6 } from './tokenProtocol';
 import { chainView, isSealed } from './tokenSeal';
+import { allocations, createShares } from './tokenShares';
 
 // ---------------------------------------------------------------------------
 // King's Token — earning.
@@ -12,15 +13,16 @@ import { chainView, isSealed } from './tokenSeal';
 // answer earns follows the King's Token protocol (lib/tokenProtocol.ts): blocks of one day from 1 December 2026, a halving every
 // 1,461 blocks, a ceiling per block and at most 1 billion tokens ever (decided by the central admin on 2 December 2026; before that
 // it was 1 per correct answer for ever, and before that 8 halving every 4 years: entries already credited stay as they are in the
-// permanent ledger). For every 70 tokens members earn, 30 more are credited to the foundation account (locked for 4 years). Every gain
+// permanent ledger). With every member reward, the treasury, Faithful Keeper pool and project shares are created (49 / 16 + 5 / 30,
+// see lib/tokenShares.ts). Every gain
 // is an entry in the permanent ledger (TokenEntry), which is only ever added to.
 //
 // The start day is set once by the central admin ("Start counting"); exams taken before it earn nothing.
 // ---------------------------------------------------------------------------
 
-/** For every 70 tokens members earn, 30 more go to the foundation. */
-export const FOUNDATION_SHARE_NUMERATOR = 30;
-export const FOUNDATION_SHARE_DENOMINATOR = 70;
+/** The general treasury's share: 16 for every 49 members earn (see lib/tokenShares.ts for the whole 49 / 21 / 30 split). */
+export const FOUNDATION_SHARE_NUMERATOR = 16;
+export const FOUNDATION_SHARE_DENOMINATOR = 49;
 export const FOUNDATION_LOCK_YEARS = 4;
 
 /** The same calendar moment `years` later (UTC); 29 February falls back to 28 February. */
@@ -32,7 +34,7 @@ export function addYears(date: Date, years: number): Date {
   return d;
 }
 
-/** The treasury's 30 for every 70 a member earned. */
+/** The general treasury's 16 for every 49 a member earned. */
 export function foundationShareOf(tokens: number): number {
   return round6((tokens * FOUNDATION_SHARE_NUMERATOR) / FOUNDATION_SHARE_DENOMINATOR);
 }
@@ -109,19 +111,8 @@ export async function awardClinicTokens(attemptId: string): Promise<AwardResult>
           createdAt: attempt.submittedAt!,
         },
       });
-      await tx.tokenEntry.create({
-        data: {
-          personId: null,
-          kind: 'EARNED',
-          reason: 'FOUNDATION_SHARE',
-          amount: new Prisma.Decimal(foundation),
-          assessmentId: attempt.assessmentId,
-          sourceEntryId: entry.id,
-          lockedUntil: addYears(attempt.submittedAt!, FOUNDATION_LOCK_YEARS),
-          blockNumber: block,
-          createdAt: attempt.submittedAt!,
-        },
-      });
+      // The treasury, keeper pool and project shares, created with the reward in the same block.
+      foundation = await createShares(tx, { id: entry.id, amount: tokens, createdAt: attempt.submittedAt!, blockNumber: block, assessmentId: attempt.assessmentId });
     });
   } catch (err) {
     // A concurrent twin already credited this exam: nothing to do.
@@ -169,7 +160,9 @@ export interface TokenBalance {
 }
 
 export async function balanceOf(personId: string | null): Promise<TokenBalance> {
-  const rows = await prisma.tokenEntry.groupBy({ by: ['kind'], where: { personId }, _sum: { amount: true } });
+  // personId null is the general treasury: its share of rewards and its half of spends (the keeper pool and project shares are apart).
+  const where = personId === null ? { personId: null, reason: { in: ['FOUNDATION_SHARE', 'TREASURY_SHARE'] as ('FOUNDATION_SHARE' | 'TREASURY_SHARE')[] } } : { personId };
+  const rows = await prisma.tokenEntry.groupBy({ by: ['kind'], where, _sum: { amount: true } });
   const earned = num(rows.find((r) => r.kind === 'EARNED')?._sum.amount);
   const bought = num(rows.find((r) => r.kind === 'BOUGHT')?._sum.amount);
   return { earned, bought, total: round6(earned + bought) };
@@ -206,7 +199,8 @@ export async function historyOf(personId: string, take = 100): Promise<TokenHist
     return {
       id: r.id,
       at: r.createdAt.toISOString(),
-      reason: r.reason,
+      // A member's own entries never carry the treasury, keeper pool or project shares (those belong to no member).
+      reason: r.reason as TokenHistoryItem['reason'],
       kind: r.kind,
       amount: num(r.amount),
       correctAnswers: r.correctAnswers,
@@ -292,6 +286,7 @@ export async function memberTokenView(personId: string, now = new Date()) {
     foundation: { total: foundation.total },
     ...protocolView(started, mined, now),
     chain: await chainView(now),
+    allocations: await allocations(now),
     history,
   };
 }
@@ -301,7 +296,7 @@ export async function adminTokenSummary(now = new Date()) {
   const start = await tokensStartAt();
   const [earned, foundation, members, entries] = await Promise.all([
     prisma.tokenEntry.aggregate({ where: { personId: { not: null }, reason: { in: ['CLINIC_EXAM', 'DAILY_READING'] } }, _sum: { amount: true } }),
-    prisma.tokenEntry.aggregate({ where: { personId: null, kind: { not: 'BURNED' } }, _sum: { amount: true } }),
+    prisma.tokenEntry.aggregate({ where: { personId: null, kind: { not: 'BURNED' }, reason: { in: ['FOUNDATION_SHARE', 'TREASURY_SHARE'] } }, _sum: { amount: true } }),
     prisma.tokenEntry.groupBy({ by: ['personId'], where: { personId: { not: null } } }),
     prisma.tokenEntry.count(),
   ]);
@@ -317,6 +312,7 @@ export async function adminTokenSummary(now = new Date()) {
     startsAt: start ? start.toISOString() : null,
     ...protocolView(started, mined, now),
     chain: await chainView(now),
+    allocations: await allocations(now),
     spend,
     burnedTotal: num(burned._sum.amount),
     spentTotal: -num(spent._sum.amount),

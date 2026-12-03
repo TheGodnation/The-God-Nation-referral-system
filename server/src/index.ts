@@ -19,6 +19,7 @@ import { startTeachingReminderLoop } from './lib/teachingReminders';
 import { startDailyReadingLoop } from './lib/dailyReadings';
 import { logEarlyBookSenders, moveBookChatsToAdminProfile } from './lib/clinic';
 import { startTokenSealLoop } from './lib/tokenSeal';
+import { backfillShares } from './lib/tokenShares';
 import { ensureCentralAdminRepresentative } from './lib/giftOrders';
 import { logRecentCards, repairCardOrder } from './lib/teachingCards';
 import { startScheduledTeachingLoop } from './lib/scheduledTeachings';
@@ -60,7 +61,8 @@ startSanctionLoop();
 startWeeklyReportLoop();
 startTeachingReminderLoop();
 startDailyReadingLoop();
-startTokenSealLoop();
+// Earlier rewards get their shares first (before any block is sealed), then the seals run.
+void backfillShares().catch((err) => console.error('[token-shares] could not bring earlier rewards in line', err)).finally(() => startTokenSealLoop());
 void logEarlyBookSenders().catch((err) => console.error('[clinic-report] failed', err));
 void moveBookChatsToAdminProfile().catch((err) => console.error('[clinic] could not move the book chats', err));
 // The central admin is always the first support representative (people giving are directed to them).
