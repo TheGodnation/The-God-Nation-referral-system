@@ -329,17 +329,18 @@ describe('Book pages: cover, description and chapter summaries, never the book',
 });
 
 describe('the WhatsApp contact button on every public page', () => {
-  it('shows a round WhatsApp button with a first message in the page language when the ministry contact is set, and none otherwise', () => {
+  it('shows a round WhatsApp button (a plain chat, no message typed in advance) when the ministry contact is set, and none otherwise', () => {
     const page = allPages().find((p) => p.key === 'home' && p.lang === 'en')!;
     const fr = allPages().find((p) => p.key === 'home' && p.lang === 'fr')!;
     expect(renderPage(page, { articles: [] })).not.toContain('data-wa-float');
     const en = renderPage(page, { articles: [], whatsappUrl: 'https://wa.me/237677000000' });
     expect(en).toContain('data-wa-float');
-    expect(en).toContain('href="https://wa.me/237677000000?text=Hello%2C+I+would+like+to+know+more+about+The+God+Nation."');
+    expect(en).toContain('href="https://wa.me/237677000000"');
+    expect(renderPage(page, { articles: [], whatsappUrl: 'https://wa.me/237677000000?text=Hi' })).toContain('href="https://wa.me/237677000000"');
     expect(en).toContain('aria-label="Chat with us on WhatsApp"');
     const french = renderPage(fr, { articles: [], whatsappUrl: 'https://wa.me/237677000000' });
     expect(french).toContain('aria-label="Écrivez-nous sur WhatsApp"');
-    expect(french).toContain('Bonjour');
+    expect(french).not.toContain('?text=');
   });
 });
 
