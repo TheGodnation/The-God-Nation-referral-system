@@ -143,18 +143,20 @@ describe('earning in a Dominion Clinic exam', () => {
     expect(by('KEEPER_POOL_SHARE').lockedUntil!.toISOString()).toBe('2028-11-30T23:00:00.000Z');
     expect(by('FOUNDER_SHARE').amount.toNumber()).toBeCloseTo(7 * 10 / 49, 5);
     for (const r of ['TEAM_SHARE', 'PARTNERS_SHARE', 'ECOSYSTEM_SHARE', 'LIQUIDITY_SHARE']) expect(by(r).amount.toNumber()).toBeCloseTo(7 * 5 / 49, 5);
-    for (const r of ['FOUNDER_SHARE', 'TEAM_SHARE', 'LIQUIDITY_SHARE']) expect(by(r).lockedUntil!.getTime()).toBeGreaterThan(Date.now() + 4 * 365 * DAY - 2 * DAY);
+    // The founder and team open no earlier than 1 December 2030 (then 5% a month); the liquidity reserve only for the listing.
+    for (const r of ['FOUNDER_SHARE', 'TEAM_SHARE']) expect(by(r).lockedUntil!.toISOString()).toBe('2030-11-30T23:00:00.000Z');
+    expect(by('LIQUIDITY_SHARE').lockedUntil).toBeNull();
     for (const r of ['PARTNERS_SHARE', 'ECOSYSTEM_SHARE']) expect(by(r).lockedUntil).toBeNull();
     // Together: 49 to the member for every 51 in shares.
     const all = shares.reduce((t, x) => t + x.amount.toNumber(), share.amount.toNumber());
     expect(all).toBeCloseTo(7 * 51 / 49, 4);
-    // Locked for 4 years.
-    expect(share.lockedUntil!.getTime()).toBeGreaterThan(Date.now() + 4 * 365 * DAY - 2 * DAY);
+    // Locked until 1 December 2030.
+    expect(share.lockedUntil!.toISOString()).toBe('2030-11-30T23:00:00.000Z');
 
     const view = (await m.agent.get('/api/member/tokens')).body;
     expect(view).toMatchObject({ started: true, usable: false, clinicRate: 1, balance: { earned: 7, bought: 0, total: 7 }, foundation: { total: 2.285714 } });
     // Everyone sees the shares by name in the Block Explorer.
-    expect(view.allocations.rows.find((r: any) => r.reason === 'FOUNDER_SHARE')).toMatchObject({ percent: 10, side: 'project', lock: 'YEARS' });
+    expect(view.allocations.rows.find((r: any) => r.reason === 'FOUNDER_SHARE')).toMatchObject({ percent: 10, side: 'project', lock: 'RELEASE' });
     expect(view.allocations.members).toBe(7);
     expect(view.history).toHaveLength(1);
     expect(view.history[0]).toMatchObject({ reason: 'CLINIC_EXAM', amount: 7, correctAnswers: 7, examNumber: 1, monthTitleEn: 'November' });

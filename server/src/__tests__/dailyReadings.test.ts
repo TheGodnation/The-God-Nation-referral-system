@@ -9,7 +9,9 @@ import { blockOfDay } from '../lib/tokenProtocol';
 import { EmailService } from '../lib/email';
 import { getOrCreateConversation } from '../lib/communityConversation';
 import { bootstrap } from './testUtils';
-import { answerReading, cameroonDay, dateLineFor, loadShippedBooks, parseBook, postDueReadings, readingForMember, scoreLabel, optionOrder } from '../lib/dailyReadings';
+import { tokenRanking } from '../lib/tokens';
+import { centralAdminPerson } from '../lib/trainingWelcome';
+import { answerReading, awardTeacherReward, backfillTeacherRewards, postReading, cameroonDay, dateLineFor, loadShippedBooks, parseBook, postDueReadings, readingForMember, scoreLabel, optionOrder } from '../lib/dailyReadings';
 
 // The Dominion Clinic daily teaching: the month's book read from its source file, the card posted in Headquarters (after the
 // oral teaching, at 7:20 when nobody taught, or 20 minutes after the last voice note), one try at the five questions within 7
@@ -313,6 +315,66 @@ describe('the month\'s book ships with the app', () => {
     expect(after.byteSize).toBe(d.book?.byteSize);
     expect(put).toHaveBeenCalledTimes(3);
     await prisma.monthlyDevotional.delete({ where: { id: d.id } });
+  });
+});
+
+describe('the Teacher\'s reward', () => {
+  it('gives whoever teaches the day its full reward once, openly named, with its shares; answering then earns nothing more', async () => {
+    await member('Central Poster', { admin: true });
+    const teacher = await member('Morning Teacher');
+    await loadShippedBooks();
+    await prisma.settings.updateMany({ data: { tokensStartAt: at('2026-11-01T00:00:00Z') } });
+    const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
+    expect(await postReading(day1.id, 'TEACHER', teacher.person.id, at('2026-12-01T06:40:00Z'))).toBe(true);
+    const reward = await prisma.tokenEntry.findUniqueOrThrow({ where: { teacherReadingId: day1.id } });
+    expect(reward).toMatchObject({ personId: teacher.person.id, reason: 'TEACHER_REWARD', kind: 'EARNED', blockNumber: 1 });
+    expect(reward.amount.toNumber()).toBe(10); // all five answers at the early rate of block 1
+    const shares = await prisma.tokenEntry.findMany({ where: { OR: [{ shareOfEntryId: reward.id }, { sourceEntryId: reward.id }] } });
+    expect(shares.map((x) => x.reason).sort()).toEqual(['ECOSYSTEM_SHARE', 'FOUNDATION_SHARE', 'FOUNDER_SHARE', 'KEEPER_POOL_SHARE', 'LIQUIDITY_SHARE', 'PARTNERS_SHARE', 'TEAM_SHARE']);
+    // Only once.
+    expect(await awardTeacherReward(day1.id, at('2026-12-01T07:00:00Z'))).toBe(0);
+    // The teacher may still answer, to encourage the members, but earns nothing more.
+    const r = await answerReading(teacher.person.id, day1.id, shownBy(teacher.person.id, day1.id, ['B', 'A', 'B', 'A', 'A']), 'en', at('2026-12-01T08:00:00Z'));
+    expect(r.result).toMatchObject({ correct: 5, tokens: 0 });
+  });
+
+  it('goes to the central admin when the day was posted by itself, and tops up a teacher who had already answered', async () => {
+    await member('Central Author', { admin: true });
+    await loadShippedBooks();
+    await prisma.settings.updateMany({ data: { tokensStartAt: at('2026-11-01T00:00:00Z') } });
+    await postDueReadings(at('2026-12-01T06:20:00Z'));
+    const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
+    const auto = await prisma.tokenEntry.findUniqueOrThrow({ where: { teacherReadingId: day1.id } });
+    expect(auto).toMatchObject({ reason: 'TEACHER_REWARD', personId: (await centralAdminPerson())!.id });
+    expect(auto.amount.toNumber()).toBe(10);
+
+    // A day taught before the reward existed: the teacher answered 3 of 5 early (6 tokens), and the start-up gives the other 4.
+    const teacher = await member('Earlier Teacher');
+    const day2 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: at('2026-12-02T00:00:00Z') } });
+    await prisma.dailyReading.update({ where: { id: day2.id }, data: { postedAt: at('2026-12-02T06:40:00Z'), postedVia: 'TEACHER', postedByPersonId: teacher.person.id } });
+    const key = (await prisma.dailyReading.findUniqueOrThrow({ where: { id: day2.id } })).answers as any[];
+    const three = key.map((a: any, i: number) => (i < 3 ? a.correct : a.correct === 'A' ? 'B' : 'A'));
+    await answerReading(teacher.person.id, day2.id, shownBy(teacher.person.id, day2.id, three), 'en', at('2026-12-02T08:00:00Z'));
+    expect(await backfillTeacherRewards(at('2026-12-02T09:00:00Z'))).toBe(1);
+    expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { teacherReadingId: day2.id } })).amount.toNumber()).toBe(4);
+  });
+
+  it('keeps the central admin out of the miners\' ranking, and a teacher\'s reward out of every ranking total', async () => {
+    const admin = await member('Central Ranked', { admin: true });
+    const teacher = await member('Ranked Teacher');
+    const reader = await member('Ranked Reader');
+    await loadShippedBooks();
+    await prisma.settings.updateMany({ data: { tokensStartAt: at('2026-11-01T00:00:00Z') } });
+    const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
+    await postReading(day1.id, 'TEACHER', teacher.person.id, at('2026-12-01T06:40:00Z'));
+    await answerReading(admin.person.id, day1.id, shownBy(admin.person.id, day1.id, ['B', 'A', 'B', 'A', 'A']), 'en', at('2026-12-01T08:00:00Z'));
+    await answerReading(reader.person.id, day1.id, shownBy(reader.person.id, day1.id, ['B', 'A', 'B', 'A', 'A']), 'en', at('2026-12-01T08:00:00Z'));
+    const ranking = await tokenRanking(reader.person.id, 10_000);
+    const names = ranking.items.map((r) => r.name);
+    expect(names).toContain('Ranked Reader');
+    expect(names).not.toContain('Central Ranked');
+    expect(names).not.toContain('Ranked Teacher'); // their only tokens are the teacher's reward
+    expect((await tokenRanking(admin.person.id, 10_000)).me).toBeNull();
   });
 });
 

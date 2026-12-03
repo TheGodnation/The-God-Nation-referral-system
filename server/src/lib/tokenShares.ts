@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
-import { round6 } from './tokenProtocol';
+import { MEMBER_REASONS, round6 } from './tokenProtocol';
 import { isSealed } from './tokenSeal';
 
 // ---------------------------------------------------------------------------
@@ -13,38 +13,39 @@ import { isSealed } from './tokenSeal';
 // in the same block, so the split is exactly 49 / 21 / 30 at every moment. (The treasury and the keeper pool together are the
 // same 30 for every 70 members earn that the community was told about.)
 //
-// Locks: the treasury, the founder, the development team and the liquidity reserve are locked for 4 years, each day's share
-// from the day it was created (so it opens day by day, never all at once). The keeper pool is locked until it opens. The
-// partners' and ecosystem shares are not locked.
+// Release (decided by the central admin on 3 December 2026, replacing the earlier "4 years, day by day"): everyone who can
+// release tokens goes at the same pace. The general treasury, the founder and the development team are fully locked until
+// 1 December 2030; from then, at most 5% of each share can be released per month, the same pace as members, and whatever is
+// not released stays locked. The treasury is only ever spent by decision for the community. The liquidity reserve can only be
+// used to open the exchange pool, all at once on the day of listing, and that pool is then itself locked for years. The keeper
+// pool is locked until it opens (December 2028) and is only paid out as Keeper bonuses. The partners' and ecosystem shares are
+// not locked; every payment from them is published.
 // ---------------------------------------------------------------------------
 
 export const MEMBER_PARTS = 49;
 export const KEEPER_POOL_OPENS = new Date('2028-11-30T23:00:00Z'); // 1 December 2028, midnight in Cameroon
-export const SHARE_LOCK_YEARS = 4;
+/** 1 December 2030, midnight in Cameroon: nothing of the treasury, founder or team shares opens before. */
+export const RELEASE_STARTS = new Date('2030-11-30T23:00:00Z');
+/** From then, the most of each of those shares that can be released per month (the members' pace too). */
+export const MONTHLY_RELEASE_PERCENT = 5;
 
 export type ShareReason = 'FOUNDATION_SHARE' | 'KEEPER_POOL_SHARE' | 'FOUNDER_SHARE' | 'TEAM_SHARE' | 'PARTNERS_SHARE' | 'ECOSYSTEM_SHARE' | 'LIQUIDITY_SHARE';
 
-export const SHARES: { reason: ShareReason; parts: number; lock: 'YEARS' | 'KEEPER' | null; side: 'community' | 'project' }[] = [
-  { reason: 'FOUNDATION_SHARE', parts: 16, lock: 'YEARS', side: 'community' },
+/** RELEASE: locked until 1 December 2030, then 5% a month. KEEPER: until the keeper pool opens. LISTING: only for the exchange pool. */
+export type ShareLock = 'RELEASE' | 'KEEPER' | 'LISTING' | null;
+
+export const SHARES: { reason: ShareReason; parts: number; lock: ShareLock; side: 'community' | 'project' }[] = [
+  { reason: 'FOUNDATION_SHARE', parts: 16, lock: 'RELEASE', side: 'community' },
   { reason: 'KEEPER_POOL_SHARE', parts: 5, lock: 'KEEPER', side: 'community' },
-  { reason: 'FOUNDER_SHARE', parts: 10, lock: 'YEARS', side: 'project' },
-  { reason: 'TEAM_SHARE', parts: 5, lock: 'YEARS', side: 'project' },
+  { reason: 'FOUNDER_SHARE', parts: 10, lock: 'RELEASE', side: 'project' },
+  { reason: 'TEAM_SHARE', parts: 5, lock: 'RELEASE', side: 'project' },
   { reason: 'PARTNERS_SHARE', parts: 5, lock: null, side: 'project' },
   { reason: 'ECOSYSTEM_SHARE', parts: 5, lock: null, side: 'project' },
-  { reason: 'LIQUIDITY_SHARE', parts: 5, lock: 'YEARS', side: 'project' },
+  { reason: 'LIQUIDITY_SHARE', parts: 5, lock: 'LISTING', side: 'project' },
 ];
 export const SHARE_REASONS: ShareReason[] = SHARES.map((s) => s.reason);
 /** Everything created by Faithfulness Mining: the members' rewards and every share created with them. */
-export const MINED_REASONS = ['CLINIC_EXAM', 'DAILY_READING', ...SHARE_REASONS] as const;
-
-/** The same calendar moment `years` later (UTC); 29 February falls back to 28 February. */
-function addYears(date: Date, years: number): Date {
-  const d = new Date(date.getTime());
-  const month = d.getUTCMonth();
-  d.setUTCFullYear(d.getUTCFullYear() + years);
-  if (d.getUTCMonth() !== month) d.setUTCDate(0);
-  return d;
-}
+export const MINED_REASONS = [...MEMBER_REASONS, ...SHARE_REASONS] as const;
 
 /** A share of a member reward. */
 export function shareOf(memberTokens: number, parts: number): number {
@@ -56,8 +57,9 @@ export function treasuryShareOf(memberTokens: number): number {
   return shareOf(memberTokens, 16);
 }
 
-function lockFor(lock: 'YEARS' | 'KEEPER' | null, at: Date): Date | null {
-  if (lock === 'YEARS') return addYears(at, SHARE_LOCK_YEARS);
+/** The earliest moment any of a share can open. The liquidity reserve has no date: it opens only for the listing. */
+function lockFor(lock: ShareLock): Date | null {
+  if (lock === 'RELEASE') return RELEASE_STARTS;
   if (lock === 'KEEPER') return KEEPER_POOL_OPENS;
   return null;
 }
@@ -80,7 +82,7 @@ export async function createShares(
         amount: new Prisma.Decimal(amount),
         assessmentId: reward.assessmentId ?? null,
         ...(s.reason === 'FOUNDATION_SHARE' ? { sourceEntryId: reward.id } : { shareOfEntryId: reward.id }),
-        lockedUntil: lockFor(s.lock, reward.createdAt),
+        lockedUntil: lockFor(s.lock),
         blockNumber: reward.blockNumber,
         createdAt: reward.createdAt,
       },
@@ -96,7 +98,7 @@ export async function createShares(
  */
 export async function backfillShares(): Promise<{ updated: number; created: number }> {
   const rewards = await prisma.tokenEntry.findMany({
-    where: { reason: { in: ['CLINIC_EXAM', 'DAILY_READING'] }, kind: 'EARNED' },
+    where: { reason: { in: MEMBER_REASONS }, kind: 'EARNED' },
     select: { id: true, amount: true, createdAt: true, blockNumber: true, assessmentId: true },
   });
   let updated = 0;
@@ -128,7 +130,7 @@ export async function backfillShares(): Promise<{ updated: number; created: numb
             amount: new Prisma.Decimal(want),
             assessmentId: r.assessmentId,
             ...(s.reason === 'FOUNDATION_SHARE' ? { sourceEntryId: r.id } : { shareOfEntryId: r.id }),
-            lockedUntil: lockFor(s.lock, r.createdAt),
+            lockedUntil: lockFor(s.lock),
             blockNumber: r.blockNumber,
             createdAt: r.createdAt,
           },
@@ -147,8 +149,8 @@ export interface AllocationRow {
   /** Out of every 100 tokens created. */
   percent: number;
   total: number;
-  /** How it is locked: for 4 years day by day, until the keeper pool opens, or not at all. */
-  lock: 'YEARS' | 'KEEPER' | null;
+  /** How it is locked: until 1 December 2030 then 5% a month, until the keeper pool opens, only for the listing, or not at all. */
+  lock: ShareLock;
   /** The part of it still locked now. */
   locked: number;
   /** The first day any of it opens (the oldest share's lock), if locked. */
@@ -158,7 +160,7 @@ export interface AllocationRow {
 /** What each share holds, for the Block Explorer (everyone sees it) and the central admin. */
 export async function allocations(now = new Date()): Promise<{ members: number; rows: AllocationRow[] }> {
   const [members, totals, locked, firsts] = await Promise.all([
-    prisma.tokenEntry.aggregate({ where: { reason: { in: ['CLINIC_EXAM', 'DAILY_READING'] }, kind: 'EARNED' }, _sum: { amount: true } }),
+    prisma.tokenEntry.aggregate({ where: { reason: { in: MEMBER_REASONS }, kind: 'EARNED' }, _sum: { amount: true } }),
     prisma.tokenEntry.groupBy({ by: ['reason'], where: { reason: { in: SHARE_REASONS }, kind: 'EARNED' }, _sum: { amount: true } }),
     prisma.tokenEntry.groupBy({ by: ['reason'], where: { reason: { in: SHARE_REASONS }, kind: 'EARNED', lockedUntil: { gt: now } }, _sum: { amount: true } }),
     prisma.tokenEntry.groupBy({ by: ['reason'], where: { reason: { in: SHARE_REASONS }, kind: 'EARNED', lockedUntil: { not: null } }, _min: { lockedUntil: true } }),
@@ -172,7 +174,8 @@ export async function allocations(now = new Date()): Promise<{ members: number; 
       percent: s.parts,
       total: sumOf(totals, s.reason),
       lock: s.lock,
-      locked: sumOf(locked, s.reason),
+      // The liquidity reserve stays locked until the listing.
+      locked: s.lock === 'LISTING' ? sumOf(totals, s.reason) : sumOf(locked, s.reason),
       firstUnlock: firsts.find((f) => f.reason === s.reason)?._min.lockedUntil?.toISOString() ?? null,
     })),
   };

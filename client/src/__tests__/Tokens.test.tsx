@@ -146,13 +146,13 @@ describe('MemberTokensPage', () => {
     const allocations = {
       members: 49,
       rows: [
-        { reason: 'FOUNDATION_SHARE', side: 'community', percent: 16, total: 16, lock: 'YEARS', locked: 16, firstUnlock: '2030-12-01T08:00:00.000Z' },
+        { reason: 'FOUNDATION_SHARE', side: 'community', percent: 16, total: 16, lock: 'RELEASE', locked: 16, firstUnlock: '2030-11-30T23:00:00.000Z' },
         { reason: 'KEEPER_POOL_SHARE', side: 'community', percent: 5, total: 5, lock: 'KEEPER', locked: 5, firstUnlock: '2028-11-30T23:00:00.000Z' },
-        { reason: 'FOUNDER_SHARE', side: 'project', percent: 10, total: 10, lock: 'YEARS', locked: 10, firstUnlock: '2030-12-01T08:00:00.000Z' },
-        { reason: 'TEAM_SHARE', side: 'project', percent: 5, total: 5, lock: 'YEARS', locked: 5, firstUnlock: '2030-12-01T08:00:00.000Z' },
+        { reason: 'FOUNDER_SHARE', side: 'project', percent: 10, total: 10, lock: 'RELEASE', locked: 10, firstUnlock: '2030-11-30T23:00:00.000Z' },
+        { reason: 'TEAM_SHARE', side: 'project', percent: 5, total: 5, lock: 'RELEASE', locked: 5, firstUnlock: '2030-11-30T23:00:00.000Z' },
         { reason: 'PARTNERS_SHARE', side: 'project', percent: 5, total: 5, lock: null, locked: 0, firstUnlock: null },
         { reason: 'ECOSYSTEM_SHARE', side: 'project', percent: 5, total: 5, lock: null, locked: 0, firstUnlock: null },
-        { reason: 'LIQUIDITY_SHARE', side: 'project', percent: 5, total: 5, lock: 'YEARS', locked: 5, firstUnlock: '2030-12-01T08:00:00.000Z' },
+        { reason: 'LIQUIDITY_SHARE', side: 'project', percent: 5, total: 5, lock: 'LISTING', locked: 5, firstUnlock: null },
       ],
     };
     mockFetch({ '/api/member/tokens': () => ({ ...started, allocations }) });
@@ -162,10 +162,20 @@ describe('MemberTokensPage', () => {
     expect(card).toHaveTextContent('70 go to the community: 49 to members for their faithfulness, and 21 for everyone');
     expect(screen.getByTestId('alloc-members')).toHaveTextContent('Members · 49');
     expect(screen.getByTestId('alloc-FOUNDER_SHARE')).toHaveTextContent('Founder · 10');
-    expect(screen.getByTestId('alloc-FOUNDER_SHARE')).toHaveTextContent('the first part opens on 1 December 2030');
+    expect(screen.getByTestId('alloc-FOUNDER_SHARE')).toHaveTextContent('Locked until 1 December 2030, then at most 5% a month');
+    expect(screen.getByTestId('alloc-release')).toHaveTextContent('Everyone goes at the same pace');
     expect(screen.getByTestId('alloc-KEEPER_POOL_SHARE')).toHaveTextContent('Locked until 1 December 2028');
     expect(screen.getByTestId('alloc-PARTNERS_SHARE')).toHaveTextContent('Not locked');
     expect(screen.getByTestId('alloc-LIQUIDITY_SHARE')).toHaveTextContent('Liquidity reserve · 5');
+    expect(screen.getByTestId('alloc-LIQUIDITY_SHARE')).toHaveTextContent('Only for the exchange pool, all at once on the day of listing');
+  });
+
+  it('names the teacher\'s reward in the history', async () => {
+    const withTeacher = { ...started, history: [{ id: 't1', at: '2026-12-01T06:40:00Z', reason: 'TEACHER_REWARD', kind: 'EARNED', amount: 10, correctAnswers: null, ratePerAnswer: 2, examNumber: null, monthTitleEn: null, monthTitleFr: null, bookNumber: null }] };
+    mockFetch({ '/api/member/tokens': () => withTeacher });
+    render(<MemoryRouter><MemberTokensPage /></MemoryRouter>);
+    expect(await screen.findByTestId('tokens-history')).toHaveTextContent("Teacher's reward: for teaching the day's teaching");
+    expect(screen.getByTestId('tokens-history')).toHaveTextContent('+10');
   });
 
   it('says how tokens are earned, and what they will be used for: a means of exchange, services and resources, projects, helping one another', async () => {

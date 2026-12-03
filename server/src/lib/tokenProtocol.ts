@@ -167,7 +167,8 @@ export function protocolStatus(now = new Date()): ProtocolStatus {
   };
 }
 
-const MEMBER_REASONS: ('CLINIC_EXAM' | 'DAILY_READING')[] = ['CLINIC_EXAM', 'DAILY_READING'];
+/** What members earn: the exams, the daily teaching's questions, and the day's teacher's reward. All count in the members' 49. */
+export const MEMBER_REASONS: ('CLINIC_EXAM' | 'DAILY_READING' | 'TEACHER_REWARD')[] = ['CLINIC_EXAM', 'DAILY_READING', 'TEACHER_REWARD'];
 
 /**
  * Inside the transaction that credits a member: how much of `wanted` the block can still give. Members' rewards in one block

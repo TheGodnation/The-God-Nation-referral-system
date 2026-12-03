@@ -4012,6 +4012,9 @@ enum TokenReason {
   PARTNERS_SHARE
   ECOSYSTEM_SHARE
   LIQUIDITY_SHARE
+  // The day's teacher's reward (decided by the central admin on 3 December 2026): whoever teaches a day of the daily teaching
+  // receives that day's full reward, once, openly named. See awardTeacherReward in lib/dailyReadings.ts.
+  TEACHER_REWARD
 }
 
 // The digital seal of one day's King's Token block. Once the block is closed (8 days after its day, when the answers to that
@@ -4056,6 +4059,8 @@ model TokenEntry {
   bookPaymentId  String?
   // A daily teaching reward points at the member's answers to that day.
   dailyAttemptId String?     @unique
+  // A Teacher's reward: the day of the daily teaching it was given for (once per day).
+  teacherReadingId String?   @unique
   // The King's Token block this reward belongs to (one block per day from 1 December 2026; see lib/tokenProtocol.ts).
   // A daily teaching's reward belongs to the teaching's day; an exam's to the day it was taken. A foundation share has its source's.
   blockNumber    Int?
