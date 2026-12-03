@@ -8,6 +8,8 @@ import { SearchPicker } from './SearchPicker';
 interface Sanction {
   id: string; personName: string; assemblyName: string; reason: string; endsAt: string; byRole: string; byName: string;
   status: 'ACTIVE' | 'LIFTED' | 'ENDED'; excuseMessage: string | null; canLift: boolean;
+  /** A "Stop writing": no reason, no end of its own. */
+  silent?: boolean;
 }
 interface RemovalRequest {
   id: string; personName: string; assemblyName: string; reason: string; requestedByName: string;
@@ -144,12 +146,18 @@ export function SanctionsPanel({ base }: { base: string }) {
           {data?.sanctions.map((s) => (
             <li key={s.id} className="py-3 text-sm" data-testid="sanction-row">
               <p className="font-semibold text-slate-900">{s.personName} <span className="font-normal text-slate-500">· {s.assemblyName}</span></p>
-              <p className="text-slate-600">{t(`sanctions.status_${s.status}`)} · {t('sanctions.until', { date: date(s.endsAt) })} · {t('sanctions.by', { name: who(s) })}</p>
-              <p className="text-slate-700">{t('sanctions.reason_label')} {s.reason}</p>
+              {s.silent ? (
+                <p className="text-red-800" data-testid="sanction-stopped">🚫 {s.status === 'ACTIVE' ? t('sanctions.stopped_active') : t(`sanctions.status_${s.status}`)}</p>
+              ) : (
+                <>
+                  <p className="text-slate-600">{t(`sanctions.status_${s.status}`)} · {t('sanctions.until', { date: date(s.endsAt) })} · {t('sanctions.by', { name: who(s) })}</p>
+                  <p className="text-slate-700">{t('sanctions.reason_label')} {s.reason}</p>
+                </>
+              )}
               {s.excuseMessage && <p className="mt-1 rounded bg-amber-50 p-2 text-amber-900">🙏 {t('sanctions.excuse_label')} {s.excuseMessage}</p>}
               {s.status === 'ACTIVE' && (s.canLift ? (
                 <button type="button" className="mt-2 font-semibold text-brand-700 underline" disabled={busy} onClick={() => { if (window.confirm(t('sanctions.lift_confirm'))) void run(() => api.post(`${base}/${s.id}/lift`, {}), t('sanctions.lift')); }}>
-                  {t('sanctions.lift')}
+                  {s.silent ? t('groupChat.allow_writing') : t('sanctions.lift')}
                 </button>
               ) : (
                 <p className="mt-2 text-xs text-slate-500">{t('sanctions.admin_only')}</p>

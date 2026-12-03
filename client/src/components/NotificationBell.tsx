@@ -45,6 +45,7 @@ type NotificationType =
   | 'SANCTION_PLACED'
   | 'SANCTION_LIFTED'
   | 'SANCTION_ENDED'
+  | 'WRITING_STOPS_REMINDER'
   | 'EXCUSE_REQUESTED'
   | 'REMOVAL_REQUESTED'
   | 'REMOVAL_DECIDED'
@@ -301,6 +302,8 @@ export function NotificationBell() {
       }
       case 'SANCTION_LIFTED':
         return t('notifications.sanction_lifted', { assembly: metadata.assemblyName ?? '' });
+      case 'WRITING_STOPS_REMINDER':
+        return t('notifications.writing_stops', { count: Number(metadata.count ?? 0) });
       case 'SANCTION_ENDED':
         return t('notifications.sanction_ended', { assembly: metadata.assemblyName ?? '' });
       case 'EXCUSE_REQUESTED':
@@ -401,6 +404,11 @@ export function NotificationBell() {
                   {(n.type === 'GIFT_ORDER_NEW' || n.type === 'GIFT_ORDER_MESSAGE') && typeof n.metadata?.url === 'string' && (
                     <a href={String(n.metadata.url)} className="text-xs font-semibold text-brand-700 underline" data-testid="gift-order-open">
                       {t('notifications.gift_order_open')}
+                    </a>
+                  )}
+                  {n.type === 'WRITING_STOPS_REMINDER' && (
+                    <a href="/member/me?tab=sanctions" className="text-xs font-semibold text-brand-700 underline" data-testid="writing-stops-open">
+                      {t('notifications.writing_stops_open')}
                     </a>
                   )}
                   {n.type === 'CONTACT_MESSAGE_NEW' && (

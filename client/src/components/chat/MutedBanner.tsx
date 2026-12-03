@@ -4,9 +4,11 @@ import { api, ApiError } from '../../lib/api';
 
 export interface MuteInfo {
   id: string;
-  reason: string;
-  endsAt: string;
-  excuseSent: boolean;
+  reason?: string;
+  endsAt?: string;
+  excuseSent?: boolean;
+  /** "Stop writing" by the central admin: no reason, no end, nothing more is said. */
+  silent?: boolean;
 }
 
 // Shown in place of the message box while the person is muted in this assembly: why, until when,
@@ -17,7 +19,7 @@ export function MutedBanner({ mute, onChanged }: { mute: MuteInfo; onChanged: ()
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const until = new Date(mute.endsAt).toLocaleDateString(i18n.language.startsWith('fr') ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const until = new Date(mute.endsAt ?? Date.now()).toLocaleDateString(i18n.language.startsWith('fr') ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -34,6 +36,13 @@ export function MutedBanner({ mute, onChanged }: { mute: MuteInfo; onChanged: ()
     }
   }
 
+  if (mute.silent) {
+    return (
+      <p className="bg-[#f0f2f5] px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 text-center text-sm text-slate-700" data-testid="writing-closed">
+        {t('sanctions.writing_closed')}
+      </p>
+    );
+  }
   return (
     <div className="bg-amber-50 px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 text-sm text-amber-950" data-testid="muted-banner">
       <p className="font-semibold">🔇 {t('sanctions.muted_until', { date: until })}</p>

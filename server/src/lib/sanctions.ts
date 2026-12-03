@@ -10,6 +10,7 @@ import {
   notifySanctionEnded,
   notifySanctionLifted,
   notifySanctionPlaced,
+  notifyWritingStops,
 } from './notifications';
 
 // Sanctions. A MUTE lets a person read an assembly but not write in it for 3, 7, 15 or 30 days (it ends by
@@ -48,10 +49,47 @@ export async function activeMute(personId: string, communityId: string) {
   });
 }
 
-/** What the person sees where their mute applies (the reason, the end, whether they already asked for excuse). */
+/** What the person sees where their mute applies (the reason, the end, whether they already asked for excuse). A stop shows nothing more. */
 export async function muteNotice(personId: string, communityId: string) {
   const m = await activeMute(personId, communityId);
-  return m ? { id: m.id, reason: m.reason, endsAt: m.endsAt, excuseSent: Boolean(m.excuseAt) } : null;
+  if (!m) return null;
+  if (m.silent) return { id: m.id, silent: true as const };
+  return { id: m.id, reason: m.reason, endsAt: m.endsAt, excuseSent: Boolean(m.excuseAt) };
+}
+
+/** A stop has no end of its own: it lasts until the central admin allows writing again. */
+const STOP_ENDS = new Date('2100-01-01T00:00:00Z');
+
+/**
+ * "Stop writing" (the central admin's one tap, decided on 3 December 2026): from now on nothing this person sends reaches the
+ * assembly. No reason, no notice, no end date; the person only sees "Writing is closed for you for now."
+ */
+export async function stopWriting(actorPersonId: string, communityId: string, personId: string) {
+  if (!(await isCentralAdminPerson(actorPersonId))) throw new SanctionError('Only the central admin can do this.', 403);
+  const community = await prisma.community.findUnique({ where: { id: communityId }, select: { id: true, name: true } });
+  if (!community) throw new SanctionError('Assembly not found.', 404);
+  await checkTarget(actorPersonId, 'ADMIN', communityId, personId);
+  const current = await activeMute(personId, communityId);
+  if (current?.silent) return current;
+  return prisma.memberSanction.create({
+    data: { personId, communityId, reason: '', days: 0, startsAt: new Date(), endsAt: STOP_ENDS, createdByPersonId: actorPersonId, createdByRole: 'ADMIN', silent: true },
+  });
+}
+
+/** The central admin allows a stopped person to write again (silently, as the stop was). */
+export async function allowWriting(actorPersonId: string, communityId: string, personId: string): Promise<number> {
+  if (!(await isCentralAdminPerson(actorPersonId))) throw new SanctionError('Only the central admin can do this.', 403);
+  const r = await prisma.memberSanction.updateMany({
+    where: { personId, communityId, silent: true, liftedAt: null },
+    data: { liftedAt: new Date(), liftedByPersonId: actorPersonId, liftedByRole: 'ADMIN' },
+  });
+  return r.count;
+}
+
+/** The people stopped from writing in an assembly (for the central admin's 🚫 marks). */
+export async function stoppedIn(communityId: string): Promise<string[]> {
+  const rows = await prisma.memberSanction.findMany({ where: { communityId, silent: true, liftedAt: null, endsAt: { gt: new Date() } }, select: { personId: true } });
+  return [...new Set(rows.map((r) => r.personId))];
 }
 
 async function checkTarget(actorPersonId: string, actorRole: SanctionRoleName, communityId: string, personId: string) {
@@ -112,7 +150,7 @@ export async function liftMute(sanctionId: string, actorPersonId: string) {
     throw new SanctionError('Only the central admin can lift a mute the central admin placed.', 403, 'ADMIN_ONLY');
   }
   const updated = await prisma.memberSanction.update({ where: { id: sanctionId }, data: { liftedAt: new Date(), liftedByPersonId: actorPersonId, liftedByRole: role } });
-  await notifySanctionLifted(sanction.personId, { id: sanction.id, assemblyName: sanction.community.name }).catch(() => {});
+  if (!sanction.silent) await notifySanctionLifted(sanction.personId, { id: sanction.id, assemblyName: sanction.community.name }).catch(() => {});
   return { sanction: updated, assemblyName: sanction.community.name };
 }
 
@@ -246,6 +284,8 @@ export async function listSanctions(actorPersonId: string) {
     liftedByName: r.liftedByPersonId ? byId.get(r.liftedByPersonId) ?? '' : '',
     excuseMessage: r.excuseMessage,
     excuseAt: r.excuseAt,
+    // A "Stop writing": no reason, no end of its own.
+    silent: r.silent,
     // Whether this actor can lift it (leaders cannot lift what the central admin placed).
     canLift: !r.liftedAt && r.endsAt.getTime() > now && (admin || r.createdByRole !== 'ADMIN'),
   }));
@@ -291,8 +331,35 @@ export async function sweepEndedMutes(): Promise<number> {
   return due.length;
 }
 
+/**
+ * Every Monday morning (Cameroon), the central admin is reminded of the people still stopped from writing, so nobody is
+ * forgotten. Once a week at most.
+ */
+export async function remindStops(now = new Date()): Promise<boolean> {
+  const local = new Date(now.getTime() + 60 * 60 * 1000);
+  if (local.getUTCDay() !== 1 || local.getUTCHours() < 7) return false;
+  const stops = await prisma.memberSanction.findMany({ where: { silent: true, liftedAt: null, endsAt: { gt: now } }, include: { community: { select: { name: true } } } });
+  if (stops.length === 0) return false;
+  const admin = await centralAdminPersonId();
+  if (!admin) return false;
+  // This Monday's date (Cameroon) marks the week, so the reminder goes once a week.
+  const week = local.toISOString().slice(0, 10);
+  const already = await prisma.notification.findFirst({ where: { recipientPersonId: admin, type: 'WRITING_STOPS_REMINDER', metadata: { path: ['week'], equals: week } }, select: { id: true } });
+  if (already) return false;
+  await notifyWritingStops(admin, stops.length, week).catch(() => {});
+  return true;
+}
+
+async function centralAdminPersonId(): Promise<string | null> {
+  const user = await prisma.user.findFirst({ where: { role: 'ADMIN', active: true, personId: { not: null } }, orderBy: { createdAt: 'asc' }, select: { personId: true } });
+  return user?.personId ?? null;
+}
+
 export function startSanctionLoop(): void {
-  const run = () => sweepEndedMutes().catch((err) => console.error('[sanctions] sweep failed', { error: err instanceof Error ? err.message : String(err) }));
+  const run = () =>
+    sweepEndedMutes()
+      .then(() => remindStops())
+      .catch((err) => console.error('[sanctions] sweep failed', { error: err instanceof Error ? err.message : String(err) }));
   setTimeout(run, 3 * 60 * 1000).unref();
   setInterval(run, 60 * 60 * 1000).unref();
 }

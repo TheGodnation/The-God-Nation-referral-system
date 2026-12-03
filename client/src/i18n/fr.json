@@ -1853,7 +1853,10 @@
     "training_grace_requested": "{{name}} demande à continuer d'étudier et payer plus tard.",
     "training_grace_requested_book": "{{name}} demande à passer au livre {{number}} et payer plus tard.",
     "contact_message_new": "{{name}} a écrit à l’équipe de direction ({{topic}}).",
-    "contact_message_open": "Ouvrir les messages"
+    "contact_message_open": "Ouvrir les messages",
+    "writing_stops_one": "{{count}} personne est toujours empêchée d'écrire. Permettez-lui à nouveau quand vous serez prêt.",
+    "writing_stops_other": "{{count}} personnes sont toujours empêchées d'écrire. Permettez-leur à nouveau quand vous serez prêt.",
+    "writing_stops_open": "Voir qui"
   },
   "memberHome": {
     "title": "Accueil",
@@ -2701,7 +2704,18 @@
     "cancel_sending_confirm": "Supprimer ce message ? Il n’a pas encore été envoyé et il ne le sera pas.",
     "cancel_sending_done": "Supprimé. Il n’a jamais été envoyé.",
     "cancel_sending_stopped": "Arrêté. S’il apparaît quand même, vous pouvez le supprimer pour tout le monde.",
-    "cancel_sending_late": "Il a déjà été envoyé. Utilisez « Supprimer pour tous » sur le message."
+    "cancel_sending_late": "Il a déjà été envoyé. Utilisez « Supprimer pour tous » sur le message.",
+    "who_writes": "Qui peut écrire :",
+    "policy_EVERYONE": "Tout le monde",
+    "policy_VOICE_ONLY": "🎙️ Messages vocaux seulement",
+    "policy_ADMIN_ONLY": "🔒 Moi seulement",
+    "stopped_here_one": "{{count}} personne empêchée d'écrire ici :",
+    "stopped_here_other": "{{count}} personnes empêchées d'écrire ici :",
+    "allow_writing": "Permettre d'écrire",
+    "stop_writing": "Empêcher d'écrire",
+    "writing_failed": "Impossible pour le moment. Veuillez réessayer.",
+    "admin_only_note": "Seul l'administrateur central peut publier pour le moment. Vous pouvez réagir avec :",
+    "voice_only_note": "Messages vocaux seulement pour le moment"
   },
   "voiceInput": {
     "start": "Parler pour écrire",
@@ -5486,7 +5500,9 @@
     "req_APPROVED": "Approuvée",
     "req_DECLINED": "Refusée",
     "loading": "Chargement…",
-    "load_failed": "Chargement impossible. Réessayez."
+    "load_failed": "Chargement impossible. Réessayez.",
+    "writing_closed": "L'écriture vous est fermée pour le moment.",
+    "stopped_active": "Empêché d'écrire (jusqu'à ce que vous le permettiez à nouveau)"
   },
   "repAdmin": {
     "tab": "Représentants",
