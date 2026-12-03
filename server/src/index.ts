@@ -16,7 +16,7 @@ import { startMemberReminderLoop } from './lib/memberReminders';
 import { startSanctionLoop } from './lib/sanctions';
 import { startWeeklyReportLoop } from './lib/weeklyReports';
 import { startTeachingReminderLoop } from './lib/teachingReminders';
-import { startDailyReadingLoop } from './lib/dailyReadings';
+import { backfillTeacherRewards, startDailyReadingLoop } from './lib/dailyReadings';
 import { logEarlyBookSenders, moveBookChatsToAdminProfile } from './lib/clinic';
 import { startTokenSealLoop } from './lib/tokenSeal';
 import { backfillShares } from './lib/tokenShares';
@@ -63,7 +63,11 @@ startWeeklyReportLoop();
 startTeachingReminderLoop();
 startDailyReadingLoop();
 // Earlier rewards get their shares first (before any block is sealed), then the seals run.
-void backfillShares().catch((err) => console.error('[token-shares] could not bring earlier rewards in line', err)).finally(() => startTokenSealLoop());
+void backfillShares()
+  .catch((err) => console.error('[token-shares] could not bring earlier rewards in line', err))
+  .then(() => backfillTeacherRewards())
+  .catch((err) => console.error('[daily] could not give earlier teacher\'s rewards', err))
+  .finally(() => startTokenSealLoop());
 // The seals are also put in Bitcoin (OpenTimestamps), so the past can be checked by anyone.
 startTokenAnchorLoop();
 void logEarlyBookSenders().catch((err) => console.error('[clinic-report] failed', err));

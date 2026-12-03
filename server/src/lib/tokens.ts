@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 import { reconcileHolds, spendSettings } from './tokenSpend';
-import { blockAt, capToBlock, minedSoFar, protocolSchedule, protocolStatus, rewardPerAnswer, round6 } from './tokenProtocol';
+import { blockAt, capToBlock, MEMBER_REASONS, minedSoFar, protocolSchedule, protocolStatus, rewardPerAnswer, round6 } from './tokenProtocol';
 import { chainView, isSealed } from './tokenSeal';
 import { allocations, createShares } from './tokenShares';
 
@@ -171,7 +171,7 @@ export async function balanceOf(personId: string | null): Promise<TokenBalance> 
 export interface TokenHistoryItem {
   id: string;
   at: string;
-  reason: 'CLINIC_EXAM' | 'DAILY_READING' | 'FOUNDATION_SHARE' | 'SPEND_HOLD' | 'SPEND_RELEASE' | 'TREASURY_SHARE' | 'SPEND_BURN';
+  reason: 'CLINIC_EXAM' | 'DAILY_READING' | 'TEACHER_REWARD' | 'FOUNDATION_SHARE' | 'SPEND_HOLD' | 'SPEND_RELEASE' | 'TREASURY_SHARE' | 'SPEND_BURN';
   kind: 'EARNED' | 'BOUGHT' | 'BURNED';
   amount: number;
   correctAnswers: number | null;
@@ -223,7 +223,8 @@ export interface RankingRow {
 /**
  * Members ranked by every token they have earned from studying over time (the Dominion Clinic exams and the teaching
  * quizzes). Spending or giving tokens never lowers a rank; the foundation's share is not counted. Members with the same
- * total share a rank. Only a name and a total are shown.
+ * total share a rank. Only a name and a total are shown. The central admin is never in the ranking (decided by him on
+ * 3 December 2026: he writes and teaches the questions), and a teacher's reward is not counted in it.
  */
 export async function tokenRanking(personId: string, take = 200) {
   const sums = await prisma.tokenEntry.groupBy({
@@ -231,9 +232,11 @@ export async function tokenRanking(personId: string, take = 200) {
     where: { personId: { not: null }, person: { erasedAt: null }, reason: { in: ['CLINIC_EXAM', 'DAILY_READING'] }, kind: 'EARNED' },
     _sum: { amount: true },
   });
+  const admins = await prisma.user.findMany({ where: { role: 'ADMIN', personId: { not: null } }, select: { personId: true } });
+  const hidden = new Set(admins.map((a) => a.personId as string));
   const ranked = sums
     .map((r) => ({ personId: r.personId as string, total: round6(num(r._sum.amount)) }))
-    .filter((r) => r.total > 0)
+    .filter((r) => r.total > 0 && !hidden.has(r.personId))
     .sort((a, b) => b.total - a.total);
   let last = Number.NaN;
   let lastRank = 0;
@@ -295,7 +298,7 @@ export async function memberTokenView(personId: string, now = new Date()) {
 export async function adminTokenSummary(now = new Date()) {
   const start = await tokensStartAt();
   const [earned, foundation, members, entries] = await Promise.all([
-    prisma.tokenEntry.aggregate({ where: { personId: { not: null }, reason: { in: ['CLINIC_EXAM', 'DAILY_READING'] } }, _sum: { amount: true } }),
+    prisma.tokenEntry.aggregate({ where: { personId: { not: null }, reason: { in: MEMBER_REASONS } }, _sum: { amount: true } }),
     prisma.tokenEntry.aggregate({ where: { personId: null, kind: { not: 'BURNED' }, reason: { in: ['FOUNDATION_SHARE', 'TREASURY_SHARE'] } }, _sum: { amount: true } }),
     prisma.tokenEntry.groupBy({ by: ['personId'], where: { personId: { not: null } } }),
     prisma.tokenEntry.count(),

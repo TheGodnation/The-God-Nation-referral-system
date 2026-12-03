@@ -34,7 +34,7 @@ export interface AllocationRow {
   side: 'community' | 'project';
   percent: number;
   total: number;
-  lock: 'YEARS' | 'KEEPER' | null;
+  lock: 'RELEASE' | 'KEEPER' | 'LISTING' | null;
   locked: number;
   firstUnlock: string | null;
 }
@@ -156,6 +156,7 @@ export function BlockExplorer({ protocol, schedule, chain, allocations }: { prot
         <div className="card space-y-2" data-testid="explorer-allocations">
           <h3 className="font-semibold text-brand-900">🥧 {t('tokens.alloc_title')}</h3>
           <p className="text-sm text-slate-700">{t('tokens.alloc_intro')}</p>
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950" data-testid="alloc-release">⚖️ {t('tokens.alloc_release')}</p>
           {(['community', 'project'] as const).map((side) => (
             <div key={side} className="rounded-lg border border-slate-100">
               <p className="bg-slate-50 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-brand-900">{t(`tokens.alloc_${side}`)}</p>
@@ -172,8 +173,10 @@ export function BlockExplorer({ protocol, schedule, chain, allocations }: { prot
                     <span className="font-medium text-slate-800">{t(`tokens.alloc_${r.reason}`)} · {r.percent}</span>
                     <span className="font-mono text-slate-700">{nf(r.total, 2)}</span>
                     <span className="w-full text-xs text-slate-500">
-                      {r.lock === 'YEARS'
-                        ? r.firstUnlock ? t('tokens.lock_years_from', { date: day(r.firstUnlock) }) : t('tokens.lock_years')
+                      {r.lock === 'RELEASE'
+                        ? t('tokens.lock_release', { date: day('2030-12-01T00:00:00Z') })
+                        : r.lock === 'LISTING'
+                        ? t('tokens.lock_listing')
                         : r.lock === 'KEEPER'
                           ? t('tokens.lock_keeper', { date: day('2028-12-01T00:00:00Z') })
                           : t('tokens.lock_free')}
