@@ -3908,7 +3908,7 @@
     "tab": "Dons"
   },
   "clinic": {
-    "not_sent_yet": "Votre responsable ne vous a pas encore envoyé ce livre. Il vous parviendra bientôt.",
+    "not_sent_yet": "Le livre de ce mois ne vous a pas encore été envoyé. Il vous parviendra bientôt dans vos messages privés.",
     "taught_from": "Enseigné à partir de cette partie du livre",
     "page": "page {{page}}",
     "open_portion": "Ouvrir la partie du jour",
@@ -3962,7 +3962,7 @@
     "subtitle": "Dévoiler les secrets du Royaume pour une domination quotidienne",
     "about": "La Clinique de la Domination est une publication mensuelle d'un livre et une série d'enseignements quotidiens sur la plateforme numérique de The God Nation. Elle dévoile les vérités spirituelles et les secrets du Royaume qui équipent les citoyens du Royaume, ambassadeurs du Royaume de Dieu, pour comprendre, affronter et vaincre les défis de la vie, et vivre leur identité, leur autorité et leurs responsabilités dans tous les domaines de la vie.",
     "how_title": "Comment ça marche",
-    "step_book": "Le livre de chaque mois vous parvient par message privé de votre responsable, et se trouve dans votre bibliothèque. Vous ne pouvez ouvrir qu'un livre qui vous a été envoyé.",
+    "step_book": "Chaque mois, le livre vous parvient en message privé de la part de The God Nation, puis reste dans votre bibliothèque. Vous pouvez l'ouvrir dès qu'il vous a été envoyé.",
     "step_teaching": "Chaque jour, vous êtes enseigné à partir d'une partie du livre. Ouvrez la partie du jour depuis l'enseignement de votre assemblée, et lisez ou suivez pendant que vous écoutez.",
     "step_read": "Vous pouvez aussi lire tout le livre à votre rythme, à tout moment.",
     "step_exam": "Un examen arrive environ tous les {{days}} jours : {{count}} questions, tirées uniquement du livre. Votre premier essai est celui qui compte.",

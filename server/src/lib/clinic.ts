@@ -235,15 +235,7 @@ export async function leaderClinicStatus(leaderPersonId: string, now = new Date(
   return { book: { id: book.bookId, titleEn: book.titleEn, titleFr: book.titleFr }, people: ids.length, sent, waiting: ids.length - sent };
 }
 
-/** One tap: send this month's book to every one of the leader's people who does not have it yet. */
-export async function leaderSendsBook(leaderPersonId: string, now = new Date()) {
-  const book = await currentClinicBook(now);
-  if (!book) return null;
-  const assignments = await prisma.followUpAssignment.findMany({ where: { followerId: leaderPersonId, status: 'ACTIVE' }, select: { followedPersonId: true } });
-  const eligible = new Set((await eligibleMembers(book)).map((m) => m.personId));
-  const ids = [...new Set(assignments.map((a) => a.followedPersonId))].filter((id) => eligible.has(id));
-  return deliverBook(book, ids, { kind: 'LEADER', personId: leaderPersonId });
-}
+// Leaders do not send the monthly book: only the central admin does (decided on 3 December 2026).
 
 export interface AdminClinicStatus {
   book: { id: string; titleEn: string; titleFr: string | null } | null;
@@ -418,4 +410,26 @@ export async function adminSendsBookTo(actorUserId: string, target: { communityI
     ids = target.personIds;
   }
   return deliverBook(book, [...new Set(ids)], { kind: 'ADMIN', userId: actorUserId, via: 'ADMIN' });
+}
+
+/**
+ * One-time report for the central admin (3 December 2026): who sent the December book before he did. The deliveries were taken
+ * back, so the traces left are the audit log (automatic sending switched on or off, sends by the central admin) and the phone
+ * alerts members received: a leader sending the book to their people made one alert per person in the same minute.
+ */
+export async function logEarlyBookSenders(): Promise<void> {
+  const since = new Date('2026-11-30T23:00:00Z');
+  const audits = await prisma.auditLog.findMany({ where: { action: { in: ['CLINIC_AUTO_SEND_SET', 'CLINIC_BOOK_SENT', 'CLINIC_BOOK_SENT_TO_ALL'] }, createdAt: { gte: new Date('2026-11-01T00:00:00Z') } }, orderBy: { createdAt: 'asc' } });
+  for (const a of audits) console.log('[clinic-report] audit', { action: a.action, at: a.createdAt.toISOString(), by: a.actorEmail ? 'central admin' : null, metadata: a.metadata });
+  const alerts = await prisma.notification.findMany({ where: { type: 'PRIVATE_MESSAGE_RECEIVED', createdAt: { gte: since, lt: new Date('2026-12-03T08:00:00Z') } }, select: { createdAt: true, metadata: true } });
+  const bursts = new Map<string, number>();
+  for (const n of alerts) {
+    const name = (n.metadata as { senderName?: string | null } | null)?.senderName;
+    if (!name) continue;
+    const key = `${name}|${n.createdAt.toISOString().slice(0, 16)}`;
+    bursts.set(key, (bursts.get(key) ?? 0) + 1);
+  }
+  const rows = [...bursts].filter(([, count]) => count >= 3).map(([key, count]) => ({ sender: key.split('|')[0], minute: key.split('|')[1], people: count }));
+  console.log('[clinic-report] leaders who sent a private message to 3 or more people in the same minute since 1 December', { count: rows.length });
+  for (const r of rows) console.log('[clinic-report] burst', r);
 }

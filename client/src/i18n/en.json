@@ -3908,7 +3908,7 @@
     "tab": "Giving"
   },
   "clinic": {
-    "not_sent_yet": "Your leader has not sent you this book yet. It will reach you soon.",
+    "not_sent_yet": "This month's book has not been sent to you yet. It will reach you soon in your private messages.",
     "taught_from": "Taught from this part of the book",
     "page": "page {{page}}",
     "open_portion": "Open today's portion",
@@ -3962,7 +3962,7 @@
     "subtitle": "Unveiling Kingdom Secrets for Daily Dominion",
     "about": "The Dominion Clinic is a monthly book publication and a daily teaching series on The God Nation digital platform. It unveils spiritual truths and Kingdom secrets that equip Kingdom citizens, as ambassadors of God's Kingdom, to understand, confront and overcome life's challenges, and to live out their identity, authority and responsibilities in every area of life.",
     "how_title": "How it works",
-    "step_book": "Each month's book reaches you as a private message from your leader, and sits in your library. You can only open a book that was sent to you.",
+    "step_book": "Each month's book reaches you as a private message from The God Nation, and then stays in your library. You can open it once it has been sent to you.",
     "step_teaching": "Each day you are taught from one part of the book. Open today's portion from the teaching in your assembly, and read or follow along as you listen.",
     "step_read": "You can also read the whole book at your own pace, at any time.",
     "step_exam": "An exam comes about every {{days}} days: {{count}} questions, taken only from the book. Your first try is the one that counts.",
