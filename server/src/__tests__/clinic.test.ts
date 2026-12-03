@@ -94,34 +94,20 @@ describe('this month\'s book', () => {
   });
 });
 
-describe('a leader sends the book in one tap', () => {
-  it('sends it as a private message, in each person\'s language, only to those who do not have it', async () => {
+describe('only the central admin sends the book', () => {
+  it('a leader sees how many of their people have it, but cannot send it: nobody can open it until the central admin sends it', async () => {
     const w = await world();
     const lead = await w.leader('Leader Lea');
     const en = await w.member('English Eve');
-    const fr = await w.member('Francine', 'fr');
     const had = await w.member('Had It');
-    for (const p of [en, fr, had]) await w.follow(lead.p.id, p.id);
+    for (const p of [en, had]) await w.follow(lead.p.id, p.id);
     await prisma.bookDelivery.create({ data: { personId: had.id, bookId: w.book.id, via: 'ADMIN' } });
-
     const { agent, csrf } = await login(lead.email, 'password123');
-    const status = (await agent.get('/api/leader/clinic')).body;
-    expect(status).toMatchObject({ people: 3, sent: 1, waiting: 2, book: { id: w.book.id } });
-
+    expect((await agent.get('/api/leader/clinic')).body).toMatchObject({ people: 2, sent: 1, waiting: 1, book: { id: w.book.id } });
     const res = await agent.post('/api/leader/clinic/send').set('X-CSRF-Token', csrf).send({});
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ sent: 2, alreadyHad: 1 });
-    expect(await prisma.bookDelivery.count({ where: { bookId: w.book.id, via: 'LEADER', sentByPersonId: lead.p.id } })).toBe(2);
-
-    const enChat = await prisma.privateConversation.findUniqueOrThrow({ where: { memberPersonId_initiatorPersonId: { memberPersonId: en.id, initiatorPersonId: lead.p.id } }, include: { messages: true } });
-    expect(enChat.messages[0].body).toContain('Dominion Clinic book has arrived');
-    const frChat = await prisma.privateConversation.findUniqueOrThrow({ where: { memberPersonId_initiatorPersonId: { memberPersonId: fr.id, initiatorPersonId: lead.p.id } }, include: { messages: true } });
-    expect(frChat.messages[0].body).toContain('Clinique de la Domination');
-    expect(await prisma.notification.count({ where: { recipientPersonId: en.id, type: 'PRIVATE_MESSAGE_RECEIVED' } })).toBe(1);
-
-    // A second tap sends nothing more.
-    expect((await agent.post('/api/leader/clinic/send').set('X-CSRF-Token', csrf).send({})).body).toEqual({ sent: 0, alreadyHad: 3 });
-    expect((await agent.get('/api/leader/clinic')).body).toMatchObject({ sent: 3, waiting: 0 });
+    expect(res.status).toBe(403);
+    expect(res.body.error).toMatch(/Only the central admin/);
+    expect(await prisma.bookDelivery.count({ where: { personId: en.id } })).toBe(0);
   });
 });
 
@@ -229,8 +215,8 @@ describe('the central admin\'s message goes with the book', () => {
     const { agent, csrf } = await login('clinic-admin@test.local', 'AdminPass123!');
     const status = (await agent.get('/api/admin/cells/clinic')).body;
     expect(status.message).toMatchObject({ saved: false });
-    expect(status.message.en).toContain('DOMINION CLINIC');
-    expect(status.message.fr).toContain('CLINIQUE DE LA DOMINATION');
+    expect(status.message.en).toMatch(/^Shalom, Kingdom Citizen!/);
+    expect(status.message.fr).toMatch(/^Shalom, citoyen du Royaume !/);
     await agent.post('/api/admin/cells/clinic/send-all').set('X-CSRF-Token', csrf).send({});
     const bodyOf = async (personId: string) => (await prisma.privateConversation.findFirstOrThrow({ where: { memberPersonId: personId, initiatorUserId: w.admin.id }, include: { messages: true } })).messages[0].body;
     const enBody = await bodyOf(en.id);
@@ -251,7 +237,7 @@ describe('the central admin\'s message goes with the book', () => {
     const res = await agent.post('/api/admin/cells/clinic/message/test').set('X-CSRF-Token', csrf).send({});
     expect(res.body).toEqual({ sent: 2 });
     const chat = await prisma.privateConversation.findFirstOrThrow({ where: { memberPersonId: adminPerson.id, initiatorUserId: w.admin.id }, include: { messages: { orderBy: { createdAt: 'asc' } } } });
-    expect(chat.messages.map((m) => m.body.slice(0, 40))).toEqual([expect.stringContaining('DOMINION CLINIC'), expect.stringContaining('CLINIQUE DE LA DOMINATION')]);
+    expect(chat.messages.map((m) => m.body.slice(0, 40))).toEqual([expect.stringContaining('Shalom, Kingdom Citizen'), expect.stringContaining('Shalom, citoyen du Royaume')]);
     expect(chat.messages[1].body).toContain(`/member/read/${w.book.id}`);
     expect(await prisma.bookDelivery.count()).toBe(0);
     expect(await prisma.privateConversation.count({ where: { memberPersonId: other.id } })).toBe(0);
@@ -265,10 +251,14 @@ describe('the central admin\'s message goes with the book', () => {
       const reader = await w.member('Book Reader');
       const { agent, csrf } = await login('clinic-admin@test.local', 'AdminPass123!');
       await agent.post('/api/admin/cells/clinic/send-all').set('X-CSRF-Token', csrf).send({});
-      const chat = await prisma.privateConversation.findFirstOrThrow({ where: { memberPersonId: reader.id, initiatorUserId: w.admin.id }, include: { messages: { include: { attachments: true } } } });
+      const chat = await prisma.privateConversation.findFirstOrThrow({ where: { memberPersonId: reader.id, initiatorUserId: w.admin.id }, include: { messages: { include: { attachments: true }, orderBy: { createdAt: 'asc' } } } });
+      // The book first, on its own; then the message just below it, pointing to "the PDF above".
+      expect(chat.messages).toHaveLength(2);
       const m = chat.messages[0];
-      expect(m.body).toContain('is attached to this message');
-      expect(m.body).not.toContain('/member/read/');
+      expect(m.body).toBe('');
+      expect(chat.messages[1].body).toContain('The PDF above is your copy');
+      expect(chat.messages[1].body).not.toContain('/member/read/');
+      expect(chat.messages[1].attachments).toHaveLength(0);
       expect(m.attachments).toHaveLength(1);
       expect(m.attachments[0]).toMatchObject({ mimeType: 'application/pdf', originalFilename: 'Kingdom_Secrets.pdf', byteSize: 10, pageCount: 40 });
       expect(m.attachments[0].storageKey).toMatch(new RegExp(`^private-conversations/${chat.id}/attachments/`));
@@ -315,7 +305,6 @@ describe('a member can unsubscribe from the monthly book', () => {
     expect((await agent.get('/api/admin/cells/clinic')).body).toMatchObject({ members: 2 }); // the leader and the subscribed member (not the one who unsubscribed)
     const lagent = await login(lead.email, 'password123');
     expect((await lagent.agent.get('/api/leader/clinic')).body).toMatchObject({ people: 1, waiting: 1 });
-    expect((await lagent.agent.post('/api/leader/clinic/send').set('X-CSRF-Token', lagent.csrf).send({})).body).toEqual({ sent: 1, alreadyHad: 0 });
     expect(await prisma.bookDelivery.count({ where: { personId: leaves.id } })).toBe(0);
 
     const all = await agent.post('/api/admin/cells/clinic/send-all').set('X-CSRF-Token', csrf).send({});

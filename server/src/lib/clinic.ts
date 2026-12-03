@@ -136,8 +136,8 @@ export async function bookFiles(book: ClinicBook): Promise<BookFiles> {
 }
 
 /**
- * Sends the central admin's message with the book itself attached (a copy of the PDF in the member's private chat, to open there or
- * download to the phone). When the file cannot be attached (no storage, or the copy fails), the message carries the link instead.
+ * Sends the book itself (a copy of the PDF in the member's private chat, to open there or download to the phone), then the central
+ * admin's message just below it. When the file cannot be attached (no storage, or the copy fails), the message carries the link instead.
  */
 async function sendBookWithMessage(personId: string, adminUserId: string, message: BookMessage, language: 'en' | 'fr', book: ClinicBook, files: BookFiles): Promise<void> {
   const conversation = await getOrCreatePrivateConversation(personId, { type: 'USER', userId: adminUserId });
@@ -152,13 +152,13 @@ async function sendBookWithMessage(personId: string, adminUserId: string, messag
       console.error('[clinic] could not attach the book, sending the link instead', { error: err instanceof Error ? err.message : String(err) });
     }
   }
+  // The book comes first, on its own (so it stands out as something to open and download), then the message that explains it.
+  const at = new Date();
+  if (attachment) {
+    await prisma.privateMessage.create({ data: { conversationId: conversation.id, senderUserId: adminUserId, body: '', createdAt: at, attachments: { create: [attachment] } } });
+  }
   await prisma.privateMessage.create({
-    data: {
-      conversationId: conversation.id,
-      senderUserId: adminUserId,
-      body: announcement(message, language, book.bookId, !attachment),
-      ...(attachment ? { attachments: { create: [attachment] } } : {}),
-    },
+    data: { conversationId: conversation.id, senderUserId: adminUserId, body: announcement(message, language, book.bookId, !attachment), createdAt: new Date(at.getTime() + 1) },
   });
   await notifyPrivateMessageReceived(conversation, { type: 'USER', userId: adminUserId }).catch(() => {});
 }
