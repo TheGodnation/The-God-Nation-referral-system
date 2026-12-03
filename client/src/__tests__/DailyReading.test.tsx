@@ -50,12 +50,11 @@ const READING = {
 };
 
 describe('the daily card in Headquarters', () => {
-  it('shows no King\'s Token line, and lists who answered with their rating and tokens', () => {
+  it('says double tokens clearly and lists who answered with their rating and tokens', () => {
     render(<MemoryRouter><DailyReadingCard messageId="m1" initial={card()} /></MemoryRouter>);
     expect(screen.getByText('You Were Made to Rule, and the Door Is Open')).toBeInTheDocument();
     expect(screen.getByTestId('daily-excerpt')).toHaveTextContent('In a village, there lived a family of farmers. Read more');
-    expect(screen.queryByTestId('daily-double')).toBeNull();
-    expect(screen.queryByText(/Double King's Tokens/)).toBeNull();
+    expect(screen.getByTestId('daily-double')).toHaveTextContent('Double King\'s Tokens: 2 per correct answer');
     expect(screen.getByTestId('daily-counts')).toHaveTextContent('3 read · 2 answered');
     const list = screen.getByTestId('daily-answerers');
     expect(list).toHaveTextContent('Grace Ngwa');

@@ -140,7 +140,9 @@ export async function bookFiles(book: ClinicBook): Promise<BookFiles> {
  * admin's message just below it. When the file cannot be attached (no storage, or the copy fails), the message carries the link instead.
  */
 async function sendBookWithMessage(personId: string, adminUserId: string, message: BookMessage, language: 'en' | 'fr', book: ClinicBook, files: BookFiles): Promise<void> {
-  const conversation = await getOrCreatePrivateConversation(personId, { type: 'USER', userId: adminUserId });
+  const from = await bookSender(adminUserId, personId);
+  const conversation = await getOrCreatePrivateConversation(personId, from);
+  const senderField = from.type === 'PERSON' ? { senderPersonId: from.personId } : { senderUserId: from.userId };
   const file = files[language];
   let attachment: { storageKey: string; originalFilename: string; mimeType: string; byteSize: number; pageCount: number | null; thumbDataUrl: string | null } | null = null;
   if (file && isStorageConfigured()) {
@@ -155,12 +157,84 @@ async function sendBookWithMessage(personId: string, adminUserId: string, messag
   // The book comes first, on its own (so it stands out as something to open and download), then the message that explains it.
   const at = new Date();
   if (attachment) {
-    await prisma.privateMessage.create({ data: { conversationId: conversation.id, senderUserId: adminUserId, body: '', createdAt: at, attachments: { create: [attachment] } } });
+    await prisma.privateMessage.create({ data: { conversationId: conversation.id, ...senderField, body: '', createdAt: at, attachments: { create: [attachment] } } });
   }
   await prisma.privateMessage.create({
-    data: { conversationId: conversation.id, senderUserId: adminUserId, body: announcement(message, language, book.bookId, !attachment), createdAt: new Date(at.getTime() + 1) },
+    data: { conversationId: conversation.id, ...senderField, body: announcement(message, language, book.bookId, !attachment), createdAt: new Date(at.getTime() + 1) },
   });
-  await notifyPrivateMessageReceived(conversation, { type: 'USER', userId: adminUserId }).catch(() => {});
+  await notifyPrivateMessageReceived(conversation, from).catch(() => {});
+}
+
+/**
+ * Who the book comes from in the member's chats: the central admin's own member profile (so replies arrive in their Chats, under
+ * the book, where they can answer), decided on 3 December 2026. Only when the admin account has no member profile, or the book goes
+ * to the admin themself (the test), it comes from the central administration.
+ */
+async function bookSender(adminUserId: string, recipientPersonId: string): Promise<{ type: 'PERSON'; personId: string } | { type: 'USER'; userId: string }> {
+  const user = await prisma.user.findUnique({ where: { id: adminUserId }, select: { personId: true } });
+  if (user?.personId && user.personId !== recipientPersonId) return { type: 'PERSON', personId: user.personId };
+  return { type: 'USER', userId: adminUserId };
+}
+
+const BOOK_TEXT_STARTS = ['Shalom, Kingdom Citizen', 'Shalom, citoyen du Royaume'];
+
+/**
+ * One-time move (3 December 2026): the December book was sent from the central administration at 10:05 (Cameroon), so members'
+ * replies went to the admin dashboard. Each of those chats' book messages (the PDF and the Shalom message), with everything written
+ * after them, moves into the private chat between the member and the central admin's member profile. Safe to run again: once moved,
+ * nothing is left to move.
+ */
+export async function moveBookChatsToAdminProfile(since = new Date('2026-12-03T00:00:00Z'), until = new Date('2026-12-04T00:00:00Z')): Promise<{ moved: number }> {
+  const admins = await prisma.user.findMany({ where: { role: 'ADMIN', personId: { not: null } }, select: { id: true, personId: true } });
+  let moved = 0;
+  for (const admin of admins) {
+    const adminPersonId = admin.personId!;
+    const bookMessages = await prisma.privateMessage.findMany({
+      where: {
+        senderUserId: admin.id,
+        createdAt: { gte: since, lt: until },
+        conversation: { initiatorUserId: admin.id, memberPersonId: { not: adminPersonId } },
+        OR: [
+          { body: '', attachments: { some: { mimeType: 'application/pdf', OR: [{ originalFilename: { startsWith: 'Dominion_Clinic' } }, { originalFilename: { startsWith: 'Clinique' } }] } } },
+          ...BOOK_TEXT_STARTS.map((start) => ({ body: { startsWith: start } })),
+        ],
+      },
+      select: { conversationId: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    const firstByConversation = new Map<string, Date>();
+    for (const m of bookMessages) if (!firstByConversation.has(m.conversationId)) firstByConversation.set(m.conversationId, m.createdAt);
+    for (const [oldId, from] of firstByConversation) {
+      try {
+        const old = await prisma.privateConversation.findUnique({ where: { id: oldId }, select: { memberPersonId: true } });
+        if (!old) continue;
+        const target = await getOrCreatePrivateConversation(old.memberPersonId, { type: 'PERSON', personId: adminPersonId });
+        await prisma.$transaction(async (tx) => {
+          const toMove = await tx.privateMessage.findMany({ where: { conversationId: oldId, createdAt: { gte: from } }, select: { id: true } });
+          const ids = toMove.map((m) => m.id);
+          // A reply that points at a message staying behind loses only its quote.
+          await tx.privateMessage.updateMany({ where: { id: { in: ids }, replyToMessageId: { notIn: ids } }, data: { replyToMessageId: null } });
+          await tx.privateMessage.updateMany({ where: { id: { in: ids }, senderUserId: admin.id }, data: { senderUserId: null, senderPersonId: adminPersonId } });
+          await tx.privateMessage.updateMany({ where: { id: { in: ids } }, data: { conversationId: target.id } });
+          // The member keeps what they had already read.
+          const memberRead = await tx.privateConversationRead.findUnique({ where: { personId_conversationId: { personId: old.memberPersonId, conversationId: oldId } } });
+          if (memberRead) {
+            const theirs = await tx.privateConversationRead.findUnique({ where: { personId_conversationId: { personId: old.memberPersonId, conversationId: target.id } } });
+            if (!theirs) await tx.privateConversationRead.create({ data: { personId: old.memberPersonId, conversationId: target.id, lastReadAt: memberRead.lastReadAt } });
+            else if (theirs.lastReadAt < memberRead.lastReadAt) await tx.privateConversationRead.update({ where: { id: theirs.id }, data: { lastReadAt: memberRead.lastReadAt } });
+          }
+          await tx.notification.updateMany({ where: { targetType: 'PrivateConversation', targetId: oldId, createdAt: { gte: from } }, data: { targetId: target.id } });
+          // An admin chat left empty is removed, so the member does not see an empty chat.
+          if ((await tx.privateMessage.count({ where: { conversationId: oldId } })) === 0) await tx.privateConversation.delete({ where: { id: oldId } });
+        });
+        moved += 1;
+      } catch (err) {
+        console.error('[clinic] could not move a book chat', { conversation: oldId.slice(0, 8), error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+  }
+  if (moved > 0) console.log('[clinic] book chats moved to the central admin\'s member profile', { moved });
+  return { moved };
 }
 
 /** The central admin saves the message that goes with this month's book (English and French). */
@@ -206,9 +280,10 @@ export async function deliverBook(book: ClinicBook, personIds: string[], sender:
       await prisma.privateMessage.create({ data: { conversationId: conversation.id, senderPersonId: sender.personId, body } });
       await notifyPrivateMessageReceived(conversation, { type: 'PERSON', personId: sender.personId }).catch(() => {});
     } else {
-      const conversation = await getOrCreatePrivateConversation(p.id, { type: 'USER', userId: sender.userId });
-      await prisma.privateMessage.create({ data: { conversationId: conversation.id, senderUserId: sender.userId, body } });
-      await notifyPrivateMessageReceived(conversation, { type: 'USER', userId: sender.userId }).catch(() => {});
+      const from = await bookSender(sender.userId, p.id);
+      const conversation = await getOrCreatePrivateConversation(p.id, from);
+      await prisma.privateMessage.create({ data: { conversationId: conversation.id, ...(from.type === 'PERSON' ? { senderPersonId: from.personId } : { senderUserId: from.userId }), body } });
+      await notifyPrivateMessageReceived(conversation, from).catch(() => {});
     }
     sent += 1;
   }

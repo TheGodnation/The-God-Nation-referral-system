@@ -3925,7 +3925,7 @@
     "admin_help": "This month's book: {{title}}. {{sent}} of {{members}} members have it.",
     "admin_send_all": "Send it now to the {{count}} who do not have it",
     "admin_auto": "Members who still do not have it get it automatically two days after it opens (leaders get it at once).",
-    "admin_done": "Sent to {{count}} members, each as a private message from the central administration.",
+    "admin_done": "Sent to {{count}} members, each as a private message from your member profile. Their replies come to your Chats.",
     "choose_title": "Or choose who gets it",
     "choose_assembly": "An assembly",
     "choose_people": "Choose members",

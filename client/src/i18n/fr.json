@@ -3925,7 +3925,7 @@
     "admin_help": "Le livre du mois : {{title}}. {{sent}} membres sur {{members}} l'ont.",
     "admin_send_all": "L'envoyer maintenant aux {{count}} qui ne l'ont pas",
     "admin_auto": "Les membres qui ne l'ont toujours pas le reçoivent automatiquement deux jours après son ouverture (les responsables le reçoivent tout de suite).",
-    "admin_done": "Envoyé à {{count}} membres, chacun par message privé de l'administration centrale.",
+    "admin_done": "Envoyé à {{count}} membres, chacun en message privé depuis votre profil de membre. Leurs réponses arrivent dans vos Discussions.",
     "choose_title": "Ou choisissez qui le reçoit",
     "choose_assembly": "Une assemblée",
     "choose_people": "Choisir des membres",

@@ -3,16 +3,16 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../lib/api';
 import { Avatar } from '../Avatar';
-import { LABEL_TONE, tokenText } from '../daily/dailyBits';
+import { LABEL_TONE, tokenText, whenText } from '../daily/dailyBits';
 import type { DailyCardInfo } from './types';
 
 const SHOWN = 8;
 
-// In Headquarters: the card of one day of the Dominion Clinic daily teaching. It opens the reading and its five questions (no
-// King's Token line on the card: the reading page explains the tokens), and lists live who has answered, with their rating and
+// In Headquarters: the card of one day of the Dominion Clinic daily teaching. It opens the reading and its five questions, says
+// clearly that answers earn double King's Tokens for the first 72 hours, and lists live who has answered, with their rating and
 // tokens (best first), and how many have read.
 export function DailyReadingCard({ messageId, initial }: { messageId: string; initial: DailyCardInfo | null | undefined }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [info, setInfo] = useState<DailyCardInfo | null>(initial ?? null);
   const [showAll, setShowAll] = useState(false);
   useEffect(() => {
@@ -20,8 +20,10 @@ export function DailyReadingCard({ messageId, initial }: { messageId: string; in
   }, [initial]);
   if (!info) return null;
   const now = Date.now();
+  const doubleNow = now < new Date(info.doubleUntil).getTime();
   const open = now < new Date(info.openUntil).getTime();
   const list = showAll ? info.answerers : info.answerers.slice(0, SHOWN);
+  const rates = { early: tokenText(info.rates?.early ?? 2), normal: tokenText(info.rates?.normal ?? 1) };
 
   return (
     <div className="mx-auto my-3 w-[94%] max-w-md overflow-hidden rounded-2xl border border-amber-200 bg-white text-sm shadow-sm" data-testid={`daily-card-${messageId}`}>
@@ -37,6 +39,12 @@ export function DailyReadingCard({ messageId, initial }: { messageId: string; in
             <Link to={`/member/daily/${info.readingId}`} className="font-semibold text-brand-700 underline">{t('daily.read_more')}</Link>
           </p>
         )}
+        {open && doubleNow && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900" data-testid="daily-double">
+            ⚡ {t('daily.double_until', { ...rates, when: whenText(info.doubleUntil, i18n.language) })}
+          </p>
+        )}
+        {open && !doubleNow && <p className="text-xs text-slate-600">{t('daily.single_until', { ...rates, when: whenText(info.openUntil, i18n.language) })}</p>}
         {!open && <p className="text-xs text-slate-600">{t('daily.closed')}</p>}
 
         {info.mine.answered ? (

@@ -3,7 +3,7 @@ import request from 'supertest';
 import { createApp } from '../app';
 import { prisma } from '../lib/prisma';
 import { EmailService } from '../lib/email';
-import { currentClinicBook, processClinicAutoSend, setClinicAutoSend } from '../lib/clinic';
+import { currentClinicBook, moveBookChatsToAdminProfile, processClinicAutoSend, setClinicAutoSend } from '../lib/clinic';
 import { createAdmin, createLeader } from './helpers';
 import { bootstrap } from './testUtils';
 
@@ -288,6 +288,68 @@ describe('the central admin\'s message goes with the book', () => {
     expect(earlyChat.messages[0].body).toContain('*Hello family*');
     // Never twice.
     expect((await agent.post('/api/admin/cells/clinic/message/send').set('X-CSRF-Token', csrf).send({})).body).toEqual({ sent: 0 });
+  });
+});
+
+describe('the book comes from the central admin\'s member profile, so replies reach their Chats', () => {
+  it('send-all goes from the admin\'s member profile when the account has one; a member\'s reply reaches that profile', async () => {
+    const w = await world();
+    const reader = await w.member('Profile Reader');
+    const adminPerson = await person('Founder Person');
+    await prisma.user.update({ where: { id: w.admin.id }, data: { personId: adminPerson.id } });
+    const { agent, csrf } = await login('clinic-admin@test.local', 'AdminPass123!');
+    expect((await agent.post('/api/admin/cells/clinic/send-all').set('X-CSRF-Token', csrf).send({})).body).toEqual({ sent: 1, alreadyHad: 0 });
+    expect(await prisma.privateConversation.count({ where: { memberPersonId: reader.id, initiatorUserId: w.admin.id } })).toBe(0);
+    const chat = await prisma.privateConversation.findFirstOrThrow({ where: { memberPersonId: reader.id, initiatorPersonId: adminPerson.id }, include: { messages: true } });
+    expect(chat.messages).toHaveLength(1);
+    expect(chat.messages[0]).toMatchObject({ senderPersonId: adminPerson.id, senderUserId: null });
+    expect(chat.messages[0].body).toMatch(/^Shalom, Kingdom Citizen!/);
+    const m = await memberSignIn(reader.id);
+    const reply = await m.agent.post(`/api/private-messages/conversations/${chat.id}/messages`).set('X-CSRF-Token', m.csrf).send({ body: 'Thank you, Evangelist!' });
+    expect(reply.status).toBe(201);
+    expect(await prisma.notification.count({ where: { recipientPersonId: adminPerson.id, type: 'PRIVATE_MESSAGE_RECEIVED', targetId: chat.id } })).toBe(1);
+  });
+
+  it('moves the book sent from the admin dashboard on 3 December, and the replies after it, into the chat with the admin\'s profile', async () => {
+    const w = await world();
+    const reader = await w.member('Moved Reader');
+    const adminPerson = await person('Founder Person');
+    await prisma.user.update({ where: { id: w.admin.id }, data: { personId: adminPerson.id } });
+    const at = (iso: string) => new Date(iso);
+    const old = await prisma.privateConversation.create({ data: { memberPersonId: reader.id, initiatorUserId: w.admin.id } });
+    const earlier = await prisma.privateMessage.create({ data: { conversationId: old.id, senderUserId: w.admin.id, body: 'An earlier note', createdAt: at('2026-11-20T10:00:00Z') } });
+    const pdf = await prisma.privateMessage.create({
+      data: { conversationId: old.id, senderUserId: w.admin.id, body: '', createdAt: at('2026-12-03T09:05:08Z'), attachments: { create: [{ storageKey: `private-conversations/${old.id}/attachments/abc`, originalFilename: 'Dominion_Clinic_Month_1.pdf', mimeType: 'application/pdf', byteSize: 10 }] } },
+    });
+    const text = await prisma.privateMessage.create({ data: { conversationId: old.id, senderUserId: w.admin.id, body: 'Shalom, Kingdom Citizen!\n\nThe PDF above…', createdAt: at('2026-12-03T09:05:08.001Z') } });
+    const reply = await prisma.privateMessage.create({ data: { conversationId: old.id, senderPersonId: reader.id, body: 'Amen, received!', createdAt: at('2026-12-03T09:20:00Z'), replyToMessageId: text.id } });
+    const quoteOfOld = await prisma.privateMessage.create({ data: { conversationId: old.id, senderPersonId: reader.id, body: 'About your note', createdAt: at('2026-12-03T09:21:00Z'), replyToMessageId: earlier.id } });
+    await prisma.privateConversationRead.create({ data: { personId: reader.id, conversationId: old.id, lastReadAt: at('2026-12-03T09:30:00Z') } });
+
+    expect(await moveBookChatsToAdminProfile()).toEqual({ moved: 1 });
+    const chat = await prisma.privateConversation.findFirstOrThrow({ where: { memberPersonId: reader.id, initiatorPersonId: adminPerson.id }, include: { messages: { orderBy: { createdAt: 'asc' }, include: { attachments: true } } } });
+    expect(chat.messages.map((m) => m.id)).toEqual([pdf.id, text.id, reply.id, quoteOfOld.id]);
+    expect(chat.messages[0]).toMatchObject({ senderPersonId: adminPerson.id, senderUserId: null });
+    expect(chat.messages[0].attachments).toHaveLength(1);
+    expect(chat.messages[1]).toMatchObject({ senderPersonId: adminPerson.id, senderUserId: null });
+    expect(chat.messages[2]).toMatchObject({ senderPersonId: reader.id, replyToMessageId: text.id });
+    expect(chat.messages[3].replyToMessageId).toBeNull();
+    // The earlier note stays in the admin dashboard chat; the member keeps what they had read.
+    expect((await prisma.privateMessage.findUniqueOrThrow({ where: { id: earlier.id } })).conversationId).toBe(old.id);
+    expect((await prisma.privateConversationRead.findFirstOrThrow({ where: { personId: reader.id, conversationId: chat.id } })).lastReadAt).toEqual(at('2026-12-03T09:30:00Z'));
+    // Run again: nothing more to move.
+    expect(await moveBookChatsToAdminProfile()).toEqual({ moved: 0 });
+  });
+
+  it('removes an admin dashboard chat left empty by the move', async () => {
+    const w = await world();
+    const reader = await w.member('Empty Reader');
+    const adminPerson = await person('Founder Person');
+    await prisma.user.update({ where: { id: w.admin.id }, data: { personId: adminPerson.id } });
+    const old = await prisma.privateConversation.create({ data: { memberPersonId: reader.id, initiatorUserId: w.admin.id } });
+    await prisma.privateMessage.create({ data: { conversationId: old.id, senderUserId: w.admin.id, body: 'Shalom, citoyen du Royaume !', createdAt: new Date('2026-12-03T09:05:08Z') } });
+    expect(await moveBookChatsToAdminProfile()).toEqual({ moved: 1 });
+    expect(await prisma.privateConversation.findUnique({ where: { id: old.id } })).toBeNull();
   });
 });
 
