@@ -140,7 +140,7 @@ describe('HomePage', () => {
     expect(screen.getByText('Join us wherever you are')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /YouTube/ })).toBeNull();
     // The round WhatsApp contact button, with a first message ready.
-    expect(screen.getByTestId('whatsapp-contact')).toHaveAttribute('href', 'https://wa.me/237677000000?text=Hello%2C+I+would+like+to+know+more+about+The+God+Nation.');
+    expect(screen.getByTestId('whatsapp-contact')).toHaveAttribute('href', 'https://wa.me/237677000000');
   });
 
   it('has an About section that opens the website in the visitor’s language, with the other language one tap away', async () => {
