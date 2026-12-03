@@ -131,20 +131,36 @@ export function forgetChainCheck(): void {
 
 export interface ChainView extends ChainCheck {
   /** The most recent sealed blocks, newest first. */
-  recent: { number: number; day: string; entries: number; total: number; hash: string; prevHash: string }[];
+  recent: { number: number; day: string; entries: number; total: number; hash: string; prevHash: string; bitcoin: 'NONE' | 'PENDING' | 'CONFIRMED'; bitcoinHeight: number | null }[];
+  /** How many sealed blocks are confirmed in Bitcoin. */
+  inBitcoin: number;
   /** When the next block will be sealed, and which. */
   nextSeal: { block: number; on: string } | null;
 }
 
 /** What the Block Explorer shows of the seals. */
 export async function chainView(now = new Date()): Promise<ChainView> {
-  const [check, recent] = await Promise.all([chainCheck(), prisma.tokenBlock.findMany({ orderBy: { number: 'desc' }, take: 7 })]);
+  const [check, recent, inBitcoin] = await Promise.all([
+    chainCheck(),
+    prisma.tokenBlock.findMany({ orderBy: { number: 'desc' }, take: 7, select: { number: true, day: true, entries: true, total: true, hash: true, prevHash: true, otsStampedAt: true, otsBitcoinHeight: true } }),
+    prisma.tokenBlock.count({ where: { otsBitcoinHeight: { not: null } } }),
+  ]);
   const nextBlock = (recent[0]?.number ?? 0) + 1;
   const today = blockAt(now);
   const nextSeal = today === null ? null : { block: nextBlock, on: dayOfBlock(nextBlock + SEAL_AFTER_DAYS).toISOString() };
   return {
     ...check,
-    recent: recent.map((b) => ({ number: b.number, day: b.day.toISOString(), entries: b.entries, total: round6(b.total.toNumber()), hash: b.hash, prevHash: b.prevHash })),
+    recent: recent.map((b) => ({
+      number: b.number,
+      day: b.day.toISOString(),
+      entries: b.entries,
+      total: round6(b.total.toNumber()),
+      hash: b.hash,
+      prevHash: b.prevHash,
+      bitcoin: b.otsBitcoinHeight !== null ? ('CONFIRMED' as const) : b.otsStampedAt ? ('PENDING' as const) : ('NONE' as const),
+      bitcoinHeight: b.otsBitcoinHeight,
+    })),
+    inBitcoin,
     nextSeal,
   };
 }
