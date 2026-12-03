@@ -552,15 +552,6 @@ export function MemberGroupChatPage() {
       window.alert(e instanceof ApiError ? e.message : t('groupChat.writing_failed'));
     }
   }
-  async function changePolicy(policy: 'EVERYONE' | 'VOICE_ONLY' | 'ADMIN_ONLY') {
-    try {
-      await api.put(`/api/communities/${communityId}/conversation/posting-policy`, { policy });
-      setPostingPolicy(policy);
-    } catch (e) {
-      window.alert(e instanceof ApiError ? e.message : t('groupChat.writing_failed'));
-    }
-  }
-
   async function send(out: OutgoingMessage): Promise<boolean> {
     const tempId = `pending-${Date.now()}`;
     const reply = replyTo;
@@ -952,23 +943,14 @@ export function MemberGroupChatPage() {
       {!notAllowed && <TeachingFinishButton communityId={communityId} onPosted={() => void fetchLatest(false)} sending={media.jobs.some((j) => j.status !== 'failed')} />}
       {!notAllowed && <DailyReadingPostButton communityId={communityId} onPosted={() => void fetchLatest(false)} />}
 
-      {!notAllowed && member?.isCentralAdmin && (
-        <div className="space-y-1.5 border-t border-slate-200 bg-white px-3 py-2 text-xs" data-testid="writing-controls">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-semibold text-slate-700">{t('groupChat.who_writes')}</span>
-            {(['EVERYONE', 'VOICE_ONLY', 'ADMIN_ONLY'] as const).map((p) => (
-              <button
-                key={p}
-                type="button"
-                aria-pressed={postingPolicy === p}
-                onClick={() => void changePolicy(p)}
-                className={`rounded-full border px-2.5 py-1 font-semibold ${postingPolicy === p ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-300 text-slate-700'}`}
-                data-testid={`policy-${p}`}
-              >
-                {t(`groupChat.policy_${p}`)}
-              </button>
-            ))}
-          </div>
+      {!notAllowed && member?.isCentralAdmin && (postingPolicy === 'VOICE_ONLY' || postingPolicy === 'ADMIN_ONLY' || stoppedPeople.length > 0) && (
+        <div className="space-y-1.5 border-t border-slate-200 bg-white px-3 py-2 text-xs" data-testid="writing-bar">
+          {/* Who can write is changed on the group info page; here only a short reminder while it is restricted. */}
+          {(postingPolicy === 'VOICE_ONLY' || postingPolicy === 'ADMIN_ONLY') && (
+            <Link to={`/member/chats/group/${communityId}/info`} className="block font-semibold text-brand-800 underline" data-testid="writing-policy-note">
+              {t(`groupChat.policy_${postingPolicy}`)} · {t('groupChat.who_writes_change')}
+            </Link>
+          )}
           {stoppedPeople.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 text-red-800" data-testid="stopped-list">
               <span className="font-semibold">🚫 {t('groupChat.stopped_here', { count: stoppedPeople.length })}</span>

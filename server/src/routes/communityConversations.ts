@@ -238,7 +238,7 @@ router.get('/:communityId/conversation', asyncHandler(async (req, res) => {
     isCommunityAdministrator(personId, communityId),
     prisma.community.findUnique({
       where: { id: communityId },
-      select: { id: true, name: true, nameFr: true, photoStorageKey: true, photoUpdatedAt: true, aboutEn: true, aboutFr: true },
+      select: { id: true, name: true, nameFr: true, photoStorageKey: true, photoUpdatedAt: true, aboutEn: true, aboutFr: true, postingPolicy: true },
     }),
     prisma.message.findFirst({
       where: { conversationId: conversation.id, kind: 'USER', NOT: { hiddenFor: { some: { personId } } }, ...(cutoff ? { createdAt: { gte: cutoff } } : {}) },
@@ -260,6 +260,8 @@ router.get('/:communityId/conversation', asyncHandler(async (req, res) => {
     canManage: await isCentralAdminPerson(personId),
     // ...and pin messages to the top of the chat.
     canPin: await isCentralAdminPerson(personId),
+    // Who can write in the group (the central admin changes it on the group info page).
+    postingPolicy: community?.postingPolicy ?? 'EVERYONE',
     pins,
     // For the WhatsApp-style chat list and chat header.
     name: community ? communityNameFor(community, wantsFrench(req)) : null,
