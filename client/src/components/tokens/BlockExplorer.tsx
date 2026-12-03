@@ -21,6 +21,13 @@ export interface Protocol {
   mined: number;
   minedThisBlock: number;
 }
+export interface ChainView {
+  sealed: number;
+  intact: boolean;
+  brokenAt: number | null;
+  recent: { number: number; day: string; entries: number; total: number; hash: string; prevHash: string }[];
+  nextSeal: { block: number; on: string } | null;
+}
 export interface EraRow {
   era: number;
   fromBlock: number;
@@ -36,7 +43,7 @@ export interface EraRow {
 // "Block Explorer": where the King's Token protocol stands today (Proof of Faithfulness). Today's block and how far it is to
 // the next halving, what one correct answer earns now and after the halving, the tokens mined out of 1 billion, how it works,
 // and the halving schedule.
-export function BlockExplorer({ protocol, schedule }: { protocol: Protocol; schedule: EraRow[] }) {
+export function BlockExplorer({ protocol, schedule, chain }: { protocol: Protocol; schedule: EraRow[]; chain?: ChainView }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language.startsWith('fr') ? 'fr-FR' : 'en-GB';
   const nf = (n: number, digits = 6) => n.toLocaleString(locale, { maximumFractionDigits: digits });
@@ -130,6 +137,32 @@ export function BlockExplorer({ protocol, schedule }: { protocol: Protocol; sche
         </ul>
         <p className="text-xs text-slate-500">{t('tokens.schedule_more', { year: year(protocol.endsOn) })}</p>
       </div>
+
+      {chain && (
+        <div className="card space-y-2" data-testid="explorer-seals">
+          <h3 className="font-semibold text-brand-900">🔏 {t('tokens.seal_title')}</h3>
+          <p className="text-sm text-slate-700">{t('tokens.seal_explain')}</p>
+          {chain.sealed === 0 ? null : chain.intact ? (
+            <p className="rounded-lg bg-green-50 px-3 py-2 text-sm font-semibold text-green-900" data-testid="seal-intact">✓ {t('tokens.seal_intact', { count: chain.sealed })}</p>
+          ) : (
+            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-800" data-testid="seal-broken">⚠️ {t('tokens.seal_broken', { block: chain.brokenAt })}</p>
+          )}
+          {chain.nextSeal && <p className="text-xs text-slate-600" data-testid="seal-next">{t('tokens.seal_next', { block: chain.nextSeal.block.toLocaleString(locale), date: day(chain.nextSeal.on) })}</p>}
+          {chain.recent.length > 0 && (
+            <ul className="text-sm text-slate-700" data-testid="seal-recent">
+              {chain.recent.map((b) => (
+                <li key={b.number} className="border-t border-slate-100 py-1.5">
+                  <div className="flex flex-wrap justify-between gap-x-3">
+                    <span className="font-semibold">#{b.number.toLocaleString(locale)} · {day(b.day)}</span>
+                    <span>{t('tokens.seal_tokens', { total: nf(b.total, 2), count: b.entries })}</span>
+                  </div>
+                  <p className="font-mono text-[11px] text-slate-500">{t('tokens.seal_code')}: {b.hash.slice(0, 16)}… · {t('tokens.seal_prev')}: {b.prevHash.slice(0, 8)}…</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </section>
   );
 }

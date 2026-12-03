@@ -117,6 +117,28 @@ describe('MemberTokensPage', () => {
     expect(screen.getByTestId('tokens-foundation')).toHaveTextContent('The foundation holds 3 tokens');
   });
 
+  it('explains Faithfulness Mining, and shows the digital seals of the closed blocks', async () => {
+    const chain = {
+      sealed: 2, intact: true, brokenAt: null,
+      recent: [{ number: 2, day: '2026-12-02T00:00:00.000Z', entries: 4, total: 20, hash: 'ab'.repeat(32), prevHash: 'cd'.repeat(32) }],
+      nextSeal: { block: 3, on: '2026-12-11T00:00:00.000Z' },
+    };
+    mockFetch({ '/api/member/tokens': () => ({ ...started, chain }) });
+    render(<MemoryRouter><MemberTokensPage /></MemoryRouter>);
+    const mining = await screen.findByTestId('faithfulness-mining');
+    expect(mining).toHaveTextContent('Proof of Faithfulness (PoF)');
+    expect(mining).toHaveTextContent('Faithfulness Mining');
+    expect(mining).toHaveTextContent("we do not mine King's Tokens with expensive machines or powerful computers");
+    expect(mining).toHaveTextContent("Recorded in the day's block");
+    expect(mining).toHaveTextContent("King's Token Earner");
+    const seals = screen.getByTestId('explorer-seals');
+    expect(seals).toHaveTextContent('Digital seals: a real chain of blocks');
+    expect(screen.getByTestId('seal-intact')).toHaveTextContent('All 2 sealed blocks match');
+    expect(screen.getByTestId('seal-next')).toHaveTextContent('Next seal: block #3, on 11 December 2026');
+    expect(screen.getByTestId('seal-recent')).toHaveTextContent('#2 · 2 December 2026');
+    expect(screen.getByTestId('seal-recent')).toHaveTextContent(`Seal: ${'ab'.repeat(8)}…`);
+  });
+
   it('says how tokens are earned, and what they will be used for: a means of exchange, services and resources, projects, helping one another', async () => {
     mockFetch({ '/api/member/tokens': () => started });
     render(<MemoryRouter><MemberTokensPage /></MemoryRouter>);

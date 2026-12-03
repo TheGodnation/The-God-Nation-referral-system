@@ -3999,6 +3999,20 @@ enum TokenReason {
   DAILY_READING
 }
 
+// The digital seal of one day's King's Token block. Once the block is closed (8 days after its day, when the answers to that
+// day's teaching can no longer come in), its rewards are fingerprinted (SHA-256) together with the seal of the block before
+// it, so changing any past reward would break every seal after it. See lib/tokenSeal.ts.
+model TokenBlock {
+  number      Int      @id
+  day         DateTime @db.Date
+  entries     Int
+  total       Decimal  @db.Decimal(24, 6)
+  entriesHash String
+  prevHash    String
+  hash        String   @unique
+  sealedAt    DateTime @default(now())
+}
+
 model TokenEntry {
   id             String      @id @default(uuid())
   personId       String?
