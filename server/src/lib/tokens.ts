@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 import { reconcileHolds, spendSettings } from './tokenSpend';
 import { blockAt, capToBlock, minedSoFar, protocolSchedule, protocolStatus, rewardPerAnswer, round6 } from './tokenProtocol';
+import { chainView, isSealed } from './tokenSeal';
 
 // ---------------------------------------------------------------------------
 // King's Token — earning.
@@ -63,7 +64,9 @@ export async function awardClinicTokens(attemptId: string): Promise<AwardResult>
   const bookTeaching = Boolean(attempt.assessment.teaching?.portionBookId);
   if (!monthlyExam && !bookTeaching) return none;
   if (attempt.submittedAt.getTime() < start.getTime()) return none;
-  const block = blockAt(attempt.submittedAt);
+  // The block of the day it was taken; a try credited late, once that block is sealed, counts in today's block instead.
+  let block = blockAt(attempt.submittedAt);
+  if (await isSealed(prisma, block)) block = blockAt(new Date());
   const rate = rewardPerAnswer('EXAM', block);
   if (rate <= 0) return none;
 
@@ -231,7 +234,7 @@ export interface RankingRow {
 export async function tokenRanking(personId: string, take = 200) {
   const sums = await prisma.tokenEntry.groupBy({
     by: ['personId'],
-    where: { personId: { not: null }, reason: { in: ['CLINIC_EXAM', 'DAILY_READING'] }, kind: 'EARNED' },
+    where: { personId: { not: null }, person: { erasedAt: null }, reason: { in: ['CLINIC_EXAM', 'DAILY_READING'] }, kind: 'EARNED' },
     _sum: { amount: true },
   });
   const ranked = sums
@@ -288,6 +291,7 @@ export async function memberTokenView(personId: string, now = new Date()) {
     balance,
     foundation: { total: foundation.total },
     ...protocolView(started, mined, now),
+    chain: await chainView(now),
     history,
   };
 }
@@ -312,6 +316,7 @@ export async function adminTokenSummary(now = new Date()) {
     started,
     startsAt: start ? start.toISOString() : null,
     ...protocolView(started, mined, now),
+    chain: await chainView(now),
     spend,
     burnedTotal: num(burned._sum.amount),
     spentTotal: -num(spent._sum.amount),

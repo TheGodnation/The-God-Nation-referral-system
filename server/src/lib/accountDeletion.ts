@@ -192,6 +192,8 @@ export async function completeAccountDeletion(requestId: string, adminUserId: st
         transcribedAt: null,
       },
     });
+    // King's Tokens: their rewards stay in the sealed blocks (so the chain of seals stays whole), held by the placeholder.
+    await tx.tokenEntry.updateMany({ where: { personId }, data: { personId: placeholderId } });
     // Private chats: the other person keeps the conversation.
     await tx.privateConversation.updateMany({ where: { memberPersonId: personId }, data: { memberPersonId: placeholderId } });
     await tx.privateConversation.updateMany({ where: { initiatorPersonId: personId }, data: { initiatorPersonId: placeholderId } });

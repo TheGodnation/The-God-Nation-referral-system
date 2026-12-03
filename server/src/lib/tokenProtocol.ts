@@ -175,6 +175,8 @@ const MEMBER_REASONS: ('CLINIC_EXAM' | 'DAILY_READING')[] = ['CLINIC_EXAM', 'DAI
 export async function capToBlock(tx: Prisma.TransactionClient, block: number | null, wanted: number): Promise<number> {
   if (block === null || wanted <= 0) return Math.max(0, wanted);
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(${BigInt(7_340_000_000 + block)})::text AS locked`;
+  // A sealed block never takes another reward (see lib/tokenSeal.ts).
+  if (await tx.tokenBlock.findUnique({ where: { number: block }, select: { number: true } })) return 0;
   const given = await tx.tokenEntry.aggregate({ where: { blockNumber: block, personId: { not: null }, kind: 'EARNED', reason: { in: MEMBER_REASONS } }, _sum: { amount: true } });
   const left = round6(memberCeiling(block) - (given._sum.amount ? given._sum.amount.toNumber() : 0));
   return Math.max(0, Math.min(wanted, left));
