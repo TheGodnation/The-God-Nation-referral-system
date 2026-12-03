@@ -30,6 +30,9 @@ interface QuestionDetail {
   points: number;
   setNumber: number;
   options: OptionDetail[];
+  /** The founder's teaching note: also shown to students with the right answers after their try. */
+  noteEn?: string | null;
+  noteFr?: string | null;
 }
 
 export interface PersonalDetail {
@@ -230,7 +233,7 @@ function OptionRow({
   );
 }
 
-function QuestionCard({ question, locked, onChanged }: { question: QuestionDetail; locked: boolean; onChanged: () => void }) {
+export function QuestionCard({ question, locked, onChanged }: { question: QuestionDetail; locked: boolean; onChanged: () => void }) {
   const { t } = useTranslation();
   const [newOptionText, setNewOptionText] = useState('');
 
@@ -265,6 +268,13 @@ function QuestionCard({ question, locked, onChanged }: { question: QuestionDetai
         ))}
         {question.options.length === 0 && <li className="text-sm text-slate-400">{t('admin.assessments.no_options')}</li>}
       </ul>
+      {(question.noteEn || question.noteFr) && (
+        <div className="rounded-lg border-l-4 border-gold-400 bg-amber-50 px-3 py-2 text-sm text-slate-800" data-testid="teaching-note">
+          <p className="text-xs font-semibold uppercase tracking-wider text-amber-900">📖 {t('admin.assessments.teaching_note')}</p>
+          {question.noteEn && <p className="mt-1">{question.noteEn}</p>}
+          {question.noteFr && <p className="mt-1 text-xs italic text-slate-600">{question.noteFr}</p>}
+        </div>
+      )}
       {!locked && (
         <form onSubmit={addOption} className="flex gap-2">
           <input
