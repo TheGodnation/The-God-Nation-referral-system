@@ -156,6 +156,10 @@ enum WellbeingStatus {
 enum CommunityPostingPolicy {
   EVERYONE
   LEADERS_ONLY
+  // Set by the central admin from the group (decided on 3 December 2026): only voice notes go through (no text, photos or
+  // files), or only the central admin can post (everyone else reads and reacts).
+  VOICE_ONLY
+  ADMIN_ONLY
 }
 
 // Book / Resource Access Grants — kept as its own dedicated enum (never
@@ -288,6 +292,8 @@ enum NotificationType {
   SANCTION_PLACED
   SANCTION_LIFTED
   SANCTION_ENDED
+  // Every Monday: the central admin is reminded of the people still stopped from writing.
+  WRITING_STOPS_REMINDER
   EXCUSE_REQUESTED
   REMOVAL_REQUESTED
   REMOVAL_DECIDED
@@ -4424,6 +4430,9 @@ model MemberSanction {
   endNoticeSentAt   DateTime?
   excuseMessage     String?
   excuseAt          DateTime?
+  // "Stop writing" (the central admin's one tap): no reason, no notice to the person, no end date, until the central admin
+  // allows writing again. The person only sees "Writing is closed for you for now."
+  silent            Boolean       @default(false)
   createdAt         DateTime      @default(now())
 
   person    Person    @relation("SanctionedPerson", fields: [personId], references: [id], onDelete: Cascade)

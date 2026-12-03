@@ -82,7 +82,8 @@ interface CreateNotificationParams {
     | 'FAITH_NEEDS_CONVERSATION'
     | 'LEADERS_NOT_FOLLOWING_UP'
     | 'MEMBER_NUDGE'
-    | 'LEADERSHIP_ROOM_MESSAGE';
+    | 'LEADERSHIP_ROOM_MESSAGE'
+    | 'WRITING_STOPS_REMINDER';
   metadata?: Record<string, unknown>;
   targetType?: string;
   targetId?: string;
@@ -886,6 +887,16 @@ export async function notifySanctionPlaced(personId: string, s: { id: string; as
     targetType: 'MemberSanction',
     targetId: s.id,
     push: { title: `🔇 ${s.assemblyName}`, body: `You are muted until ${s.endsAt.toISOString().slice(0, 10)}. Reason: ${s.reason}`, url: '/member/chats' },
+  });
+}
+
+/** Every Monday: the people still stopped from writing (only the central admin gets it). */
+export async function notifyWritingStops(adminPersonId: string, count: number, week: string) {
+  await createNotification({
+    recipientPersonId: adminPersonId,
+    type: 'WRITING_STOPS_REMINDER',
+    metadata: { count, week },
+    push: { title: '🚫 Stopped from writing', body: `${count} ${count === 1 ? 'person is' : 'people are'} still stopped from writing. Allow them again when you are ready.`, url: '/member/me?tab=sanctions' },
   });
 }
 

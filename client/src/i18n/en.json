@@ -1853,7 +1853,10 @@
     "training_grace_requested": "{{name}} asks to continue studying and pay later.",
     "training_grace_requested_book": "{{name}} asks to continue to Book {{number}} and pay later.",
     "contact_message_new": "{{name}} wrote to the leadership team ({{topic}}).",
-    "contact_message_open": "Open the messages"
+    "contact_message_open": "Open the messages",
+    "writing_stops_one": "{{count}} person is still stopped from writing. Allow them again when you are ready.",
+    "writing_stops_other": "{{count}} people are still stopped from writing. Allow them again when you are ready.",
+    "writing_stops_open": "See who"
   },
   "memberHome": {
     "title": "Home",
@@ -2701,7 +2704,18 @@
     "cancel_sending_confirm": "Delete this message? It has not been sent yet, and it will not be sent.",
     "cancel_sending_done": "Deleted. It was never sent.",
     "cancel_sending_stopped": "Stopped. If it still appears, you can delete it for everyone.",
-    "cancel_sending_late": "It was already sent. Use “Delete for everyone” on the message."
+    "cancel_sending_late": "It was already sent. Use “Delete for everyone” on the message.",
+    "who_writes": "Who can write:",
+    "policy_EVERYONE": "Everyone",
+    "policy_VOICE_ONLY": "🎙️ Voice notes only",
+    "policy_ADMIN_ONLY": "🔒 Only me",
+    "stopped_here_one": "{{count}} person stopped from writing here:",
+    "stopped_here_other": "{{count}} people stopped from writing here:",
+    "allow_writing": "Allow writing",
+    "stop_writing": "Stop writing",
+    "writing_failed": "Could not do this. Please try again.",
+    "admin_only_note": "Only the central admin can post for now. You can react with:",
+    "voice_only_note": "Only voice notes for now"
   },
   "voiceInput": {
     "start": "Speak to type",
@@ -5486,7 +5500,9 @@
     "req_APPROVED": "Approved",
     "req_DECLINED": "Declined",
     "loading": "Loading…",
-    "load_failed": "Could not load. Please try again."
+    "load_failed": "Could not load. Please try again.",
+    "writing_closed": "Writing is closed for you for now.",
+    "stopped_active": "Stopped from writing (until you allow writing again)"
   },
   "repAdmin": {
     "tab": "Representatives",

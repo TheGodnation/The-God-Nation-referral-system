@@ -267,3 +267,59 @@ describe('What each person sees', () => {
     expect((await anon.get('/api/admin/sanctions/overview')).status).toBe(401);
   });
 });
+
+describe('The central admin\'s emergency tools', () => {
+  it('"Stop writing": no reason, no notice, nothing the person sends goes through, a 🚫 for the central admin, until allowed again', async () => {
+    const { a, member, admin, leader } = await world();
+    expect((await post(admin, `/api/communities/${a.id}/conversation/stop-writing`, { personId: member.person.id })).status).toBe(200);
+    const blocked = await say(member, a.id, 'still writing');
+    expect(blocked.status).toBe(403);
+    expect(blocked.body).toMatchObject({ code: 'STOPPED', error: 'Writing is closed for you for now.' });
+    expect(await prisma.notification.count({ where: { recipientPersonId: member.person.id } })).toBe(0);
+    const read = await member.agent.get(`/api/communities/${a.id}/conversation/messages`);
+    expect(read.body.canPost).toBe(false);
+    expect(read.body.mute).toEqual({ id: expect.any(String), silent: true });
+    expect(read.body.stoppedPersonIds).toBeUndefined();
+    const adminView = await admin.agent.get(`/api/communities/${a.id}/conversation/messages`);
+    expect(adminView.body.stoppedPersonIds).toEqual([member.person.id]);
+    // Only the central admin has this tool.
+    expect((await post(leader, `/api/communities/${a.id}/conversation/stop-writing`, { personId: member.person.id })).status).toBe(403);
+    // Allowed again, quietly.
+    expect((await post(admin, `/api/communities/${a.id}/conversation/allow-writing`, { personId: member.person.id })).body.stoppedPersonIds).toEqual([]);
+    expect((await say(member, a.id, 'back')).status).toBe(201);
+    expect(await prisma.notification.count({ where: { recipientPersonId: member.person.id } })).toBe(0);
+  });
+
+  it('reminds the central admin every Monday morning of the people still stopped, once a week', async () => {
+    const { remindStops } = await import('../lib/sanctions');
+    const { a, member, admin } = await world();
+    await post(admin, `/api/communities/${a.id}/conversation/stop-writing`, { personId: member.person.id });
+    expect(await remindStops(new Date('2026-12-08T09:00:00Z'))).toBe(false); // a Tuesday
+    expect(await remindStops(new Date('2026-12-07T08:00:00Z'))).toBe(true); // Monday, 9:00 in Cameroon
+    expect(await remindStops(new Date('2026-12-07T10:00:00Z'))).toBe(false); // already this week
+    expect(await prisma.notification.findFirst({ where: { recipientPersonId: admin.person.id, type: 'WRITING_STOPS_REMINDER' } })).toMatchObject({ metadata: { count: 1, week: '2026-12-07' } });
+  });
+
+  it('the group switch: voice notes only (no text), or only the central admin posts (others read and react)', async () => {
+    const { postingBlock } = await import('../lib/communityConversation');
+    const { a, member, admin, leader } = await world();
+    const policy = (who: Who, p: string) => who.agent.put(`/api/communities/${a.id}/conversation/posting-policy`).set('X-CSRF-Token', who.csrf).send({ policy: p });
+    expect((await policy(leader, 'VOICE_ONLY')).status).toBe(403);
+    expect((await policy(admin, 'VOICE_ONLY')).body).toEqual({ ok: true, postingPolicy: 'VOICE_ONLY' });
+    const text = await say(member, a.id, 'a text');
+    expect(text.status).toBe(403);
+    expect(text.body.code).toBe('VOICE_ONLY');
+    expect(await postingBlock(member.person.id, a.id, 'voice')).toBeNull(); // a voice note goes through
+    expect((await member.agent.get(`/api/communities/${a.id}/conversation/messages`)).body.postingPolicy).toBe('VOICE_ONLY');
+    expect((await say(admin, a.id, 'the central admin still writes')).status).toBe(201);
+
+    expect((await policy(admin, 'ADMIN_ONLY')).status).toBe(200);
+    const blocked = await say(member, a.id, 'hello');
+    expect(blocked.body.code).toBe('ADMIN_ONLY');
+    expect(await postingBlock(member.person.id, a.id, 'voice')).toBe('ADMIN_ONLY');
+    expect((await say(admin, a.id, 'teaching')).status).toBe(201);
+
+    expect((await policy(admin, 'EVERYONE')).status).toBe(200);
+    expect((await say(member, a.id, 'open again')).status).toBe(201);
+  });
+});

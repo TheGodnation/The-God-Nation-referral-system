@@ -74,6 +74,7 @@ export function ChatComposer({
   onSchedule,
   onNewTeaching,
   draftKey,
+  voiceOnly = false,
 }: {
   /** Where to ask for an upload link (group or private chat). */
   uploadPath: string;
@@ -97,12 +98,18 @@ export function ChatComposer({
   /** Where to keep what is typed but not sent yet (see lib/drafts). The
    * parent keys the composer by this, so each chat has its own box. */
   draftKey?: string;
+  /** "Voice notes only" in this group (the central admin's switch): no text box, photos or files; the microphone stays. */
+  voiceOnly?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState(() => loadDraft(draftKey));
   // The link whose preview card the writer took off: it is sent without the card.
   const [noCardFor, setNoCardFor] = useState<string | null>(null);
   const latestText = useRef(text);
+  // In "voice notes only" there is no text to send.
+  useEffect(() => {
+    if (voiceOnly) setText('');
+  }, [voiceOnly]);
   latestText.current = text;
 
   // Keep the draft as it is typed, and again whenever the page is left or
@@ -885,6 +892,11 @@ export function ChatComposer({
         {/* On a narrow phone the box keeps room for "Message": tighter icons, and a little smaller round buttons when
             the two-language voice button (🌐) sits beside the microphone. */}
         <div className={`flex items-end ${bilingual ? 'gap-1.5' : 'gap-2'}`}>
+          {voiceOnly ? (
+          <div className="flex min-h-[48px] min-w-0 flex-1 items-center rounded-3xl bg-white px-4 text-sm text-slate-500" data-testid="voice-only-note">
+            🎙️ {t('groupChat.voice_only_note')}
+          </div>
+          ) : (
           <div className="flex min-h-[48px] min-w-0 flex-1 items-end rounded-3xl bg-white px-1">
             <button
               type="button"
@@ -968,6 +980,7 @@ export function ChatComposer({
             )}
             <VoiceInputButton onResult={onVoiceInputResult} className="shrink-0 p-2 text-lg" />
           </div>
+          )}
 
           {hasContent ? (
             <button

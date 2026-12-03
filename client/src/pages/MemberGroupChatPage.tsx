@@ -35,6 +35,10 @@ interface MessagesResponse {
   canPost: boolean;
   agreementRequired?: boolean;
   mute?: MuteInfo | null;
+  /** The central admin's switch: everyone writes, voice notes only, or only the central admin. */
+  postingPolicy?: 'EVERYONE' | 'LEADERS_ONLY' | 'VOICE_ONLY' | 'ADMIN_ONLY';
+  /** For the central admin: who is stopped from writing here. */
+  stoppedPeople?: { personId: string; name: string }[];
   newerOverflow?: boolean;
   recent?: RecentChange[];
   memberCount?: number;
@@ -137,6 +141,8 @@ export function MemberGroupChatPage() {
   const navigate = useNavigate();
   const [canPost, setCanPost] = useState(true);
   const [mute, setMute] = useState<MuteInfo | null>(null);
+  const [postingPolicy, setPostingPolicy] = useState<'EVERYONE' | 'LEADERS_ONLY' | 'VOICE_ONLY' | 'ADMIN_ONLY'>('EVERYONE');
+  const [stoppedPeople, setStoppedPeople] = useState<{ personId: string; name: string }[]>([]);
   // A new member who has not agreed to this assembly's rules yet: reading and reacting only.
   const [mustAgree, setMustAgree] = useState(false);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
@@ -331,6 +337,8 @@ export function MemberGroupChatPage() {
           setRecordingNow(res.recording ?? []);
           setCanPost(res.canPost !== false);
           setMute(res.mute ?? null);
+          setPostingPolicy(res.postingPolicy ?? 'EVERYONE');
+          setStoppedPeople(res.stoppedPeople ?? []);
           setMustAgree(res.agreementRequired === true);
           setLoadError(false);
           setOfflineCopy(false);
@@ -532,6 +540,25 @@ export function MemberGroupChatPage() {
   function showToast(text: string) {
     setToast(text);
     window.setTimeout(() => setToast((cur) => (cur === text ? null : cur)), 3500);
+  }
+
+  // The central admin's emergency tools: stop one person writing (or allow them again), and the group's writing switch.
+  async function setWriting(personId: string, stop: boolean) {
+    setMenuFor(null);
+    try {
+      await api.post(`/api/communities/${communityId}/conversation/${stop ? 'stop-writing' : 'allow-writing'}`, { personId });
+      await fetchLatest(false);
+    } catch (e) {
+      window.alert(e instanceof ApiError ? e.message : t('groupChat.writing_failed'));
+    }
+  }
+  async function changePolicy(policy: 'EVERYONE' | 'VOICE_ONLY' | 'ADMIN_ONLY') {
+    try {
+      await api.put(`/api/communities/${communityId}/conversation/posting-policy`, { policy });
+      setPostingPolicy(policy);
+    } catch (e) {
+      window.alert(e instanceof ApiError ? e.message : t('groupChat.writing_failed'));
+    }
   }
 
   async function send(out: OutgoingMessage): Promise<boolean> {
@@ -925,9 +952,40 @@ export function MemberGroupChatPage() {
       {!notAllowed && <TeachingFinishButton communityId={communityId} onPosted={() => void fetchLatest(false)} sending={media.jobs.some((j) => j.status !== 'failed')} />}
       {!notAllowed && <DailyReadingPostButton communityId={communityId} onPosted={() => void fetchLatest(false)} />}
 
+      {!notAllowed && member?.isCentralAdmin && (
+        <div className="space-y-1.5 border-t border-slate-200 bg-white px-3 py-2 text-xs" data-testid="writing-controls">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold text-slate-700">{t('groupChat.who_writes')}</span>
+            {(['EVERYONE', 'VOICE_ONLY', 'ADMIN_ONLY'] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={postingPolicy === p}
+                onClick={() => void changePolicy(p)}
+                className={`rounded-full border px-2.5 py-1 font-semibold ${postingPolicy === p ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-300 text-slate-700'}`}
+                data-testid={`policy-${p}`}
+              >
+                {t(`groupChat.policy_${p}`)}
+              </button>
+            ))}
+          </div>
+          {stoppedPeople.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-red-800" data-testid="stopped-list">
+              <span className="font-semibold">🚫 {t('groupChat.stopped_here', { count: stoppedPeople.length })}</span>
+              {stoppedPeople.map((p) => (
+                <button key={p.personId} type="button" className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5" onClick={() => void setWriting(p.personId, false)} data-testid={`allow-${p.personId}`}>
+                  {p.name} · ✅ {t('groupChat.allow_writing')}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {!notAllowed &&
         (canPost ? (
           <ChatComposer
+            voiceOnly={postingPolicy === 'VOICE_ONLY' && !member?.isCentralAdmin}
             key={draftKey}
             draftKey={draftKey}
             uploadPath={`/api/communities/${communityId}/attachments/authorize`}
@@ -947,6 +1005,12 @@ export function MemberGroupChatPage() {
           />
         ) : mute ? (
           <MutedBanner mute={mute} onChanged={() => setMute({ ...mute, excuseSent: true })} />
+        ) : postingPolicy === 'ADMIN_ONLY' ? (
+          <p className="bg-[#f0f2f5] px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 text-center text-sm text-slate-700" data-testid="admin-only-note">
+            🔒 {t('groupChat.admin_only_note')}
+            <br />
+            <span className="text-base">👍 ❤️ 😂 😮 😢 🙏</span>
+          </p>
         ) : mustAgree ? (
           <AssemblyAgreementCard
             communityId={communityId}
@@ -1059,6 +1123,17 @@ export function MemberGroupChatPage() {
                 <button type="button" className="block w-full py-3 text-left text-red-700" onClick={() => void removeForAll(menuFor)}>
                   🚫 {t('groupChat.remove_all')}
                 </button>
+              )}
+              {member?.isCentralAdmin && !menuFor.isOwn && menuFor.senderPersonId && (
+                stoppedPeople.some((p) => p.personId === menuFor.senderPersonId) ? (
+                  <button type="button" className="block w-full py-3 text-left text-emerald-700" onClick={() => void setWriting(menuFor.senderPersonId!, false)} data-testid="menu-allow-writing">
+                    ✅ {t('groupChat.allow_writing')}
+                  </button>
+                ) : (
+                  <button type="button" className="block w-full py-3 text-left text-red-700" onClick={() => void setWriting(menuFor.senderPersonId!, true)} data-testid="menu-stop-writing">
+                    🔇 {t('groupChat.stop_writing')}
+                  </button>
+                )
               )}
             </div>
           </div>

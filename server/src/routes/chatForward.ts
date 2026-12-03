@@ -178,7 +178,7 @@ router.post(
     const resolved: Resolved[] = [];
     for (const t of targets) {
       if (t.kind === 'group') {
-        if (actor.type !== 'PERSON' || !(await contextTargetExists('COMMUNITY', t.chatId)) || !(await canPostCommunityMessage(actor.personId, t.chatId))) {
+        if (actor.type !== 'PERSON' || !(await contextTargetExists('COMMUNITY', t.chatId)) || !(await canPostCommunityMessage(actor.personId, t.chatId, 'text'))) {
           return res.status(403).json({ error: 'You cannot send messages to one of these chats.' });
         }
         const conversation = await getOrCreateConversation(t.chatId);

@@ -1,7 +1,7 @@
 import { agreementRequired } from '../lib/assemblyAgreement';
 import { agreeToAssembly } from '../lib/assemblyAgreeing';
 import { communityNameFor, wantsFrench } from '../lib/communityName';
-import { muteNotice } from '../lib/sanctions';
+import { allowWriting, muteNotice, SanctionError, stopWriting, stoppedIn } from '../lib/sanctions';
 import { appLanguage } from '../lib/appLanguage';
 import { cardStatesFor, cardTotalsFor } from '../lib/teachings';
 import { badgeOf, centralAdminAmong, isCentralAdminPerson } from '../lib/centralAdmin';
@@ -29,6 +29,7 @@ import { recordAudit } from '../lib/audit';
 import {
   hasConversationAccess,
   canPostCommunityMessage,
+  postingBlock,
   getOrCreateConversation,
   markCommunityConversationRead,
   getCommunityConversationUnreadCount,
@@ -517,8 +518,15 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
     canPost,
     // True while a new member has not yet agreed to this assembly's rules: they can read and react, not post or reply.
     agreementRequired: await agreementRequired(personId, communityId),
-    // Set when the viewer is muted here: why, until when, and whether they already asked for excuse.
+    // Set when the viewer is muted here: why, until when, and whether they already asked for excuse (a stop: nothing more).
     mute: await muteNotice(personId, communityId),
+    // The central admin's switch (everyone / voice notes only / only the central admin).
+    postingPolicy: (await prisma.community.findUnique({ where: { id: communityId }, select: { postingPolicy: true } }))?.postingPolicy ?? 'EVERYONE',
+    // For the central admin: who is stopped from writing here (shown with a 🚫 by their name).
+    stoppedPersonIds: (await isCentralAdminPerson(personId)) ? await stoppedIn(communityId) : undefined,
+    stoppedPeople: (await isCentralAdminPerson(personId))
+      ? await prisma.person.findMany({ where: { id: { in: await stoppedIn(communityId) } }, select: { id: true, name: true } }).then((rows) => rows.map((r) => ({ personId: r.id, name: r.name })))
+      : undefined,
   });
 }));
 
@@ -573,16 +581,23 @@ router.post(
     // exact same check as before, so existing posting behavior is
     // unchanged; under LEADERS_ONLY it additionally requires an active
     // exact-Community SCOPED_LEADER. Read routes above are untouched.
-    if (!(await canPostCommunityMessage(personId, communityId))) {
-      const mute = await muteNotice(personId, communityId);
-      if (mute) return res.status(403).json({ error: 'You are muted in this assembly and cannot write until the mute ends.', code: 'MUTED', mute });
-      if (await agreementRequired(personId, communityId)) return res.status(403).json({ error: 'Please agree to the assembly rules before you write.', code: 'AGREEMENT_REQUIRED' });
+    const blocked = await postingBlock(personId, communityId, 'any');
+    if (blocked) {
+      if (blocked === 'MUTED') return res.status(403).json({ error: 'You are muted in this assembly and cannot write until the mute ends.', code: 'MUTED', mute: await muteNotice(personId, communityId) });
+      if (blocked === 'STOPPED') return res.status(403).json({ error: 'Writing is closed for you for now.', code: 'STOPPED' });
+      if (blocked === 'AGREEMENT') return res.status(403).json({ error: 'Please agree to the assembly rules before you write.', code: 'AGREEMENT_REQUIRED' });
+      if (blocked === 'ADMIN_ONLY') return res.status(403).json({ error: 'Only the central admin can post for now.', code: 'ADMIN_ONLY' });
       return res.status(403).json({ error: 'You do not have permission to post in this community.' });
     }
 
     const parsed = sendMessageSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid message.' });
+    }
+    // "Voice notes only": a message with text, a photo or a file does not go through (a voice note alone does).
+    const onlyVoice = !(parsed.data.body ?? '').trim() && (parsed.data.attachments ?? []).length > 0 && (parsed.data.attachments ?? []).every((a) => a.mimeType.startsWith('audio/'));
+    if (!onlyVoice && (await postingBlock(personId, communityId, 'text')) === 'VOICE_ONLY') {
+      return res.status(403).json({ error: 'Only voice notes for now.', code: 'VOICE_ONLY' });
     }
     // The central admin's own extras: a voice message recorded in both languages
     // (an English and a French clip, each labelled) and the "live teaching" mark.
@@ -1505,7 +1520,7 @@ router.patch(
     if (!target) return;
     const { message, personId, communityId } = target;
     if (message.deletedAt) return res.status(404).json({ error: 'Message not found.' });
-    if (!(await canPostCommunityMessage(personId, communityId))) {
+    if (!(await canPostCommunityMessage(personId, communityId, 'text'))) {
       return res.status(403).json({ error: 'You do not have permission to post in this community.' });
     }
     if (!message.body) return res.status(400).json({ error: 'Only text can be edited.' });
@@ -1569,5 +1584,44 @@ router.post(
     res.json({ ok: true, alreadyAgreed: result.alreadyAgreed });
   }),
 );
+
+// The central admin's emergency tools (decided on 3 December 2026). "Stop writing": nothing this person sends reaches the
+// assembly, with no reason and no notice, until the central admin allows writing again.
+const personBody = z.object({ personId: z.string().uuid() });
+router.post('/:communityId/conversation/stop-writing', requireCsrf, asyncHandler(async (req, res) => {
+  const parsed = personBody.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Choose the person.' });
+  try {
+    await stopWriting(req.conversationActorPersonId!, req.params.communityId, parsed.data.personId);
+  } catch (err) {
+    if (err instanceof SanctionError) return res.status(err.status).json({ error: err.message });
+    throw err;
+  }
+  res.json({ ok: true, stoppedPersonIds: await stoppedIn(req.params.communityId) });
+}));
+
+router.post('/:communityId/conversation/allow-writing', requireCsrf, asyncHandler(async (req, res) => {
+  const parsed = personBody.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Choose the person.' });
+  try {
+    await allowWriting(req.conversationActorPersonId!, req.params.communityId, parsed.data.personId);
+  } catch (err) {
+    if (err instanceof SanctionError) return res.status(err.status).json({ error: err.message });
+    throw err;
+  }
+  res.json({ ok: true, stoppedPersonIds: await stoppedIn(req.params.communityId) });
+}));
+
+// The group's writing switch: open to everyone, voice notes only, or only the central admin.
+const policyBody = z.object({ policy: z.enum(['EVERYONE', 'VOICE_ONLY', 'ADMIN_ONLY']) });
+router.put('/:communityId/conversation/posting-policy', requireCsrf, asyncHandler(async (req, res) => {
+  if (!(await isCentralAdminPerson(req.conversationActorPersonId!))) return res.status(403).json({ error: 'Only the central admin can do this.' });
+  const parsed = policyBody.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Choose who can write.' });
+  const community = await prisma.community.findUnique({ where: { id: req.params.communityId }, select: { id: true } });
+  if (!community) return res.status(404).json({ error: 'Community not found.' });
+  await prisma.community.update({ where: { id: community.id }, data: { postingPolicy: parsed.data.policy } });
+  res.json({ ok: true, postingPolicy: parsed.data.policy });
+}));
 
 export default router;

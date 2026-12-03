@@ -41,17 +41,32 @@ export async function hasConversationAccess(personId: string, communityId: strin
  * Returns false for a nonexistent Community — callers are expected to have
  * already confirmed existence via contextTargetExists.
  */
-export async function canPostCommunityMessage(personId: string, communityId: string): Promise<boolean> {
+export type PostKind = 'text' | 'voice' | 'any';
+
+export async function canPostCommunityMessage(personId: string, communityId: string, kind: PostKind = 'any'): Promise<boolean> {
+  return (await postingBlock(personId, communityId, kind)) === null;
+}
+
+/**
+ * Why personId may not post here now (null when they may). `kind` is what they are sending: a voice note ('voice'), anything
+ * else ('text': text, photos, files), or not known yet ('any': the writing box, typing). The central admin always may.
+ */
+export async function postingBlock(personId: string, communityId: string, kind: PostKind = 'any'): Promise<'NOT_FOUND' | 'MUTED' | 'STOPPED' | 'AGREEMENT' | 'ADMIN_ONLY' | 'VOICE_ONLY' | 'LEADERS_ONLY' | 'NO_ACCESS' | null> {
   const community = await prisma.community.findUnique({ where: { id: communityId }, select: { postingPolicy: true } });
-  if (!community) return false;
-  // A muted person can read but not write (see lib/sanctions.ts).
-  if (await activeMute(personId, communityId)) return false;
+  if (!community) return 'NOT_FOUND';
+  if (await isCentralAdminPerson(personId)) return (await hasConversationAccess(personId, communityId)) ? null : 'NO_ACCESS';
+  // A muted or stopped person can read but not write (see lib/sanctions.ts).
+  const mute = await activeMute(personId, communityId);
+  if (mute) return mute.silent ? 'STOPPED' : 'MUTED';
   // A new member who has not yet agreed to the assembly's rules can read and react, but not post or reply.
-  if (await agreementRequired(personId, communityId)) return false;
+  if (await agreementRequired(personId, communityId)) return 'AGREEMENT';
+  // The central admin's switch: only the central admin posts, or only voice notes go through.
+  if (community.postingPolicy === 'ADMIN_ONLY') return 'ADMIN_ONLY';
+  if (community.postingPolicy === 'VOICE_ONLY' && kind === 'text') return 'VOICE_ONLY';
   if (community.postingPolicy === 'LEADERS_ONLY') {
-    return isCommunityAdministrator(personId, communityId);
+    return (await isCommunityAdministrator(personId, communityId)) ? null : 'LEADERS_ONLY';
   }
-  return hasConversationAccess(personId, communityId);
+  return (await hasConversationAccess(personId, communityId)) ? null : 'NO_ACCESS';
 }
 
 /**
