@@ -25,6 +25,8 @@ export interface DailyReading {
   dayNumber: number;
   dateLine: string;
   hookTitle: string;
+  /** The opening of the teaching (for the share message). */
+  excerpt?: string;
   body: string;
   questions: Question[];
   postedAt: string;
@@ -200,7 +202,7 @@ export function MemberDailyReadingPage() {
                 <p className="text-slate-700">{t('daily.closed_long')}</p>
               )}
             </section>
-            {reading.images && <ShareDay readingId={reading.id} hookTitle={reading.hookTitle} images={reading.images} />}
+            {reading.images && <ShareDay readingId={reading.id} hookTitle={reading.hookTitle} images={reading.images} excerpt={reading.excerpt} />}
           </>
         )}
       </article>

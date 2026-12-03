@@ -22,6 +22,23 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('ShareDay', () => {
+  it('puts the opening of the teaching first, then who The God Nation is, then the invitation with the link', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => (String(url).endsWith('/api/member/referrals/links') ? json({ referralCode: 'GRACE7', links: {} }) : json({}, 404))));
+    render(<ShareDay readingId="d1" hookTitle="You Were Made to Rule" images={DAY.images} excerpt="In a village, there lived a family of farmers…" />);
+    const link = `${window.location.origin}/daily/d1?ref=GRACE7`;
+    await waitFor(() => expect(screen.getByTestId('daily-share-text')).toHaveTextContent(link));
+    const text = screen.getByTestId('daily-share-text').textContent ?? '';
+    const title = text.indexOf('"You Were Made to Rule"');
+    const opening = text.indexOf('In a village, there lived a family of farmers…');
+    const about = text.indexOf('The God Nation brings born-again Christians across Cameroon together as one family');
+    const invite = text.indexOf('Read the full teaching, then join us. 👉');
+    expect(title).toBeGreaterThanOrEqual(0);
+    expect(opening).toBeGreaterThan(title);
+    expect(about).toBeGreaterThan(opening);
+    expect(invite).toBeGreaterThan(about);
+    expect(text.trim().endsWith(link)).toBe(true);
+  });
+
   it('builds the member\'s own link (ref) and the agreed invitation, with a button for each app', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => (String(url).endsWith('/api/member/referrals/links') ? json({ referralCode: 'GRACE7', links: {} }) : json({}, 404))));
     render(<ShareDay readingId="d1" hookTitle="You Were Made to Rule" images={DAY.images} />);
@@ -79,7 +96,8 @@ describe('the shared day for a visitor', () => {
     open();
     expect(await screen.findByTestId('daily-public-title')).toHaveTextContent('You Were Made to Rule');
     expect(screen.getByTestId('daily-body')).toHaveTextContent('God made you to rule.');
-    expect(screen.getByTestId('daily-public-tokens')).toHaveTextContent("Join The God Nation to answer today's 5 questions and earn King's Tokens. King's Token is The God Nation's coming blockchain reward.");
+    expect(screen.getByTestId('daily-public-tokens')).toHaveTextContent("Join The God Nation to answer today's 5 questions and earn King's Tokens through Faithfulness Mining.");
+    expect(screen.getByTestId('daily-public-tokens')).toHaveTextContent('sealed with a digital seal');
     expect(screen.queryByTestId('daily-questions')).toBeNull();
     expect(screen.getByTestId('daily-public-about')).toHaveTextContent('Who is The God Nation?');
     expect(screen.getByTestId('daily-public-about')).toHaveTextContent('brings born-again Christians across Cameroon together as one family');
