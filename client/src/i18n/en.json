@@ -6607,6 +6607,8 @@
   },
   "daily": {
     "card_kicker": "Dominion Clinic · Day {{day}}",
+    "card_ribbon": "Dominion Clinic",
+    "card_day": "Day",
     "double_until": "Double King's Tokens: {{early}} per correct answer until {{when}}. After that, {{normal}} per correct answer.",
     "single_until": "{{normal}} King's Token per correct answer. Open until {{when}}.",
     "closed": "The 7 days to answer this day are over. You can still read it.",

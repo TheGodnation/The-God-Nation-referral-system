@@ -6607,6 +6607,8 @@
   },
   "daily": {
     "card_kicker": "Dominion Clinic · Jour {{day}}",
+    "card_ribbon": "Clinique de la Domination",
+    "card_day": "Jour",
     "double_until": "King's Tokens doublés : {{early}} par bonne réponse jusqu'à {{when}}. Ensuite, {{normal}} par bonne réponse.",
     "single_until": "{{normal}} King's Token par bonne réponse. Ouvert jusqu'à {{when}}.",
     "closed": "Les 7 jours pour répondre à ce jour sont passés. Vous pouvez encore le lire.",
