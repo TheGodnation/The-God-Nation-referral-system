@@ -17,7 +17,7 @@ import { startSanctionLoop } from './lib/sanctions';
 import { startWeeklyReportLoop } from './lib/weeklyReports';
 import { startTeachingReminderLoop } from './lib/teachingReminders';
 import { startDailyReadingLoop } from './lib/dailyReadings';
-import { logEarlyBookSenders } from './lib/clinic';
+import { logEarlyBookSenders, moveBookChatsToAdminProfile } from './lib/clinic';
 import { ensureCentralAdminRepresentative } from './lib/giftOrders';
 import { logRecentCards, repairCardOrder } from './lib/teachingCards';
 import { startScheduledTeachingLoop } from './lib/scheduledTeachings';
@@ -60,6 +60,7 @@ startWeeklyReportLoop();
 startTeachingReminderLoop();
 startDailyReadingLoop();
 void logEarlyBookSenders().catch((err) => console.error('[clinic-report] failed', err));
+void moveBookChatsToAdminProfile().catch((err) => console.error('[clinic] could not move the book chats', err));
 // The central admin is always the first support representative (people giving are directed to them).
 // A teaching's rating card that landed before some of its voice notes is put back after them.
 void repairCardOrder().then(() => logRecentCards()).catch((err) => console.error('[teaching-rota] could not check the rating cards order', err));

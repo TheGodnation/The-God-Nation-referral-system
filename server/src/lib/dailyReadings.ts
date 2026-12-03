@@ -300,18 +300,19 @@ export async function postReading(readingId: string, via: PostVia, byPersonId: s
     throw err;
   }
   const audience = await communityAudience(hq.communityId);
-  // Each member's phone alert in their own language (the French title once the French edition is in).
+  // Each member's phone alert in their own language (the French title once the French edition is in): the day's title and the
+  // short opening of the teaching. King's Tokens are not mentioned in the alert.
   void pushToPersonsLocalized(audience.map((a) => a.personId).filter((id) => id !== byPersonId), (french) =>
     french
       ? {
           title: `📖 Jour ${reading.dayNumber} : ${reading.hookTitleFr ?? reading.hookTitle}`,
-          body: 'L\'enseignement du jour est là. Lisez-le et répondez aux 5 questions : King\'s Tokens doublés pendant les 72 premières heures.',
+          body: excerptOf(reading.bodyFr && reading.hookTitleFr ? reading.bodyFr : reading.body, 180),
           url: `/member/daily/${reading.id}`,
           tag: `daily-${reading.id}`,
         }
       : {
           title: `📖 Day ${reading.dayNumber}: ${reading.hookTitle}`,
-          body: 'Today\'s teaching is here. Read it and answer the 5 questions: double King\'s Tokens for the first 72 hours.',
+          body: excerptOf(reading.body, 180),
           url: `/member/daily/${reading.id}`,
           tag: `daily-${reading.id}`,
         },
