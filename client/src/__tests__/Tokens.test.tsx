@@ -117,15 +117,18 @@ describe('MemberTokensPage', () => {
     expect(screen.getByTestId('tokens-foundation')).toHaveTextContent('The foundation holds 3 tokens');
   });
 
-  it('says how tokens are earned, and what they will be used for: Bible study tools, a share of materials, helping one another', async () => {
+  it('says how tokens are earned, and what they will be used for: a means of exchange, services and resources, projects, helping one another', async () => {
     mockFetch({ '/api/member/tokens': () => started });
     render(<MemoryRouter><MemberTokensPage /></MemoryRouter>);
     expect(await screen.findByText(/You earn King's Tokens by answering correctly: the Dominion Clinic daily teaching, the Dominion Clinic exams and the quizzes of the teachings taught from the book/)).toBeInTheDocument();
     const uses = screen.getByTestId('tokens-uses');
     expect(uses).toHaveTextContent('What they will be used for');
-    expect(uses).toHaveTextContent('They will be used to access tools that will be made available to the community, especially Bible study tools. These will include all the concordances and different versions of the Bible, making it easy for anybody to study the Bible. These tools will be made available within the community.');
-    expect(uses).toHaveTextContent('The tokens might also be used to purchase a percentage of certain materials that will be made available.');
-    expect(uses).toHaveTextContent('They might equally be used to help one another within the community when the time comes.');
+    expect(uses).toHaveTextContent("As the community grows, King's Tokens are meant to become a means of exchange within The God Nation.");
+    expect(uses).toHaveTextContent('To access community services and resources.');
+    expect(uses).toHaveTextContent('To support community projects.');
+    expect(uses).toHaveTextContent('To help one another within the community.');
+    expect(uses).toHaveTextContent('Each step will be announced when it is ready.');
+    expect(uses).not.toHaveTextContent('Bible study tools');
   });
 
   it('says tokens have not started counting yet, with the start day', async () => {
