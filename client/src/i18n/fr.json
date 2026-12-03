@@ -2716,7 +2716,8 @@
     "stop_writing": "Empêcher d'écrire",
     "writing_failed": "Impossible pour le moment. Veuillez réessayer.",
     "admin_only_note": "Seul l'administrateur central peut publier pour le moment. Vous pouvez réagir avec :",
-    "voice_only_note": "Messages vocaux seulement pour le moment"
+    "voice_only_note": "Messages vocaux seulement pour le moment",
+    "who_writes_change": "modifier dans les infos du groupe"
   },
   "voiceInput": {
     "start": "Parler pour écrire",

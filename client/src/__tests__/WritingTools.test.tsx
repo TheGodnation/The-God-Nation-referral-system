@@ -7,6 +7,7 @@ const auth = vi.hoisted(() => ({ member: { id: 'p-admin', isCentralAdmin: true }
 vi.mock('../lib/MemberAuthContext', async (orig) => ({ ...(await orig<object>()), useMemberAuth: () => ({ member: auth.member, refresh: vi.fn() }) }));
 
 import { MemberGroupChatPage } from '../pages/MemberGroupChatPage';
+import { MemberGroupInfoPage } from '../pages/MemberGroupInfoPage';
 import { SanctionsPanel } from '../components/admin/SanctionsPanel';
 import { MutedBanner } from '../components/chat/MutedBanner';
 
@@ -65,14 +66,11 @@ describe('the central admin in a group', () => {
     await waitFor(() => expect(calls.find((c) => c.url.endsWith('/stop-writing'))?.body).toEqual({ personId: 'p-ada' }));
   });
 
-  it('sees who is stopped (🚫) and allows them again; chooses who can write', async () => {
+  it('sees who is stopped (🚫) and allows them again; the chat shows no switch, only a reminder while writing is restricted', async () => {
     mockFetch(
       routes(
-        { stoppedPeople: [{ personId: 'p-ada', name: 'Ada Nkem' }] },
-        {
-          [`POST /api/communities/${G}/conversation/allow-writing`]: () => ({ body: { ok: true } }),
-          [`PUT /api/communities/${G}/conversation/posting-policy`]: () => ({ body: { ok: true } }),
-        },
+        { stoppedPeople: [{ personId: 'p-ada', name: 'Ada Nkem' }], postingPolicy: 'VOICE_ONLY' },
+        { [`POST /api/communities/${G}/conversation/allow-writing`]: () => ({ body: { ok: true } }) },
       ),
     );
     renderChat();
@@ -80,10 +78,38 @@ describe('the central admin in a group', () => {
     expect(list).toHaveTextContent('🚫 1 person stopped from writing here:');
     fireEvent.click(within(list).getByTestId('allow-p-ada'));
     await waitFor(() => expect(calls.find((c) => c.url.endsWith('/allow-writing'))?.body).toEqual({ personId: 'p-ada' }));
-    const controls = screen.getByTestId('writing-controls');
+    expect(screen.queryByTestId('writing-controls')).toBeNull();
+    expect(screen.getByTestId('writing-policy-note')).toHaveTextContent('🎙️ Voice notes only · change in group info');
+    expect(screen.getByTestId('writing-policy-note')).toHaveAttribute('href', `/member/chats/group/${G}/info`);
+  });
+
+  it('nothing sits above the message box when everyone can write and nobody is stopped', async () => {
+    mockFetch(routes({ stoppedPeople: [] }));
+    renderChat();
+    await screen.findByText('Disturbing text');
+    expect(screen.queryByTestId('writing-bar')).toBeNull();
+  });
+
+  it('chooses who can write on the group info page', async () => {
+    mockFetch({
+      [`GET /api/communities/${G}/conversation/members`]: () => ({ body: { members: [] } }),
+      [`GET /api/communities/${G}/conversation`]: () => ({ body: { name: 'Headquarters', canManage: true, postingPolicy: 'EVERYONE' } }),
+      [`PUT /api/communities/${G}/conversation/posting-policy`]: () => ({ body: { ok: true } }),
+      'GET /api/': () => ({ body: {} }),
+    });
+    render(
+      <MemoryRouter initialEntries={[`/member/chats/group/${G}/info`]}>
+        <Routes>
+          <Route path="/member/chats/group/:communityId/info" element={<MemberGroupInfoPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const controls = await screen.findByTestId('writing-controls');
+    expect(controls).toHaveTextContent('Who can write:');
     expect(within(controls).getByTestId('policy-EVERYONE')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(within(controls).getByTestId('policy-ADMIN_ONLY'));
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ policy: 'ADMIN_ONLY' }));
+    await waitFor(() => expect(within(controls).getByTestId('policy-ADMIN_ONLY')).toHaveAttribute('aria-pressed', 'true'));
   });
 });
 

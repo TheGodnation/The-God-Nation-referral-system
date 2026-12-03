@@ -2716,7 +2716,8 @@
     "stop_writing": "Stop writing",
     "writing_failed": "Could not do this. Please try again.",
     "admin_only_note": "Only the central admin can post for now. You can react with:",
-    "voice_only_note": "Only voice notes for now"
+    "voice_only_note": "Only voice notes for now",
+    "who_writes_change": "change in group info"
   },
   "voiceInput": {
     "start": "Speak to type",

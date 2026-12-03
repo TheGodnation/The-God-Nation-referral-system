@@ -6,6 +6,7 @@ import { Avatar } from '../components/Avatar';
 import { ManageAssembly } from '../components/assembly/ManageAssembly';
 import { GroupNotifications } from '../components/assembly/GroupNotifications';
 import { RichText } from '../lib/richText';
+import { WritingPolicy } from '../components/assembly/WritingPolicy';
 
 interface GroupMeta {
   name?: string | null;
@@ -14,6 +15,8 @@ interface GroupMeta {
   aboutFr?: string | null;
   /** The central admin's profile: can add people and make sub-assemblies here. */
   canManage?: boolean;
+  /** Who can write in the group. */
+  postingPolicy?: string;
 }
 
 interface MemberRow {
@@ -126,6 +129,9 @@ export function MemberGroupInfoPage() {
               💬 {t('groupInfo.open_chat')}
             </Link>
           </section>
+
+          {/* The central admin's switch: who can write in this group. */}
+          {meta?.canManage && <WritingPolicy communityId={communityId} policy={meta.postingPolicy ?? 'EVERYONE'} onChanged={(p) => setMeta((m) => (m ? { ...m, postingPolicy: p } : m))} />}
 
           {meta?.canManage && <ManageAssembly key={communityId} communityId={communityId} communityName={name} onMembersChanged={loadMembers} />}
 
