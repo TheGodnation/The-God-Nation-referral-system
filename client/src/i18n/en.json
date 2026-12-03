@@ -3952,7 +3952,8 @@
     "message_sent_one": "Message sent to {{count}} member.",
     "message_sent_other": "Message sent to {{count}} members.",
     "message_test": "Send me a test (English and French)",
-    "message_test_sent": "Sent to you only: open your private chats to see the message in English and in French, with the book link."
+    "message_test_sent": "Sent to you only: open your private chats to see the message in English and in French, with the book link.",
+    "leader_sent_by_admin": "The central admin sends the book to everyone. Your people will receive it from him in their private messages."
   },
   "clinicPage": {
     "tokens_earned": "{{count}} tokens earned",

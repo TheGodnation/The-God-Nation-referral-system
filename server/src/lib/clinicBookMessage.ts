@@ -1,5 +1,5 @@
 // The message from the central admin that goes with the month's Dominion Clinic book, in English and in French. It is sent as one
-// private message, with the book itself attached (the PDF, to open in the chat or download to the phone). The central admin can change it in the app before sending; the
+// private message just below the book itself (the PDF, sent first, to open in the chat or download to the phone). The central admin can change it in the app before sending; the
 // December 2026 message (approved by the central admin on 2 December 2026) is ready for the December book.
 
 export interface BookMessage {
@@ -7,19 +7,15 @@ export interface BookMessage {
   fr: string;
 }
 
-const DECEMBER_2026_EN = `📖 *DOMINION CLINIC*
-_Daily Kingdom teachings to exercise dominion over the circumstances of life_
-*The God Nation · December 2026*
+const DECEMBER_2026_EN = `Shalom, Kingdom Citizen!
 
-Shalom, beloved Kingdom Citizen!
+📖 *The PDF above is your copy of the December 2026 Dominion Clinic book.* Tap on it to open it, then download it to your phone, so you can read the daily teachings anytime, even without internet.
 
 *What if every morning began with a word from God that puts you back in charge of your life? Not crushed by circumstances, but ruling over them, as God intended from the beginning.*
 
-That is exactly why I am writing to you personally today.
+That is exactly why I am writing to you personally today, and why this book is now in your hands.
 
 Many believers love God, pray and study the Bible, yet struggle to apply what the Word says in their everyday lives. The *Dominion Clinic* was created to close that gap. Every day, it gives you a short Kingdom teaching to help you understand God's Word, practise it, and exercise dominion in your health, family, finances, mind, relationships and spiritual life.
-
-The *December 2026 Dominion Clinic book* is attached to this message. Open it right here, or download it to your phone and read it anytime.
 
 *HOW IT WORKS EACH DAY*
 
@@ -82,19 +78,15 @@ Welcome to the Dominion Clinic!
 *Evangelist Stanley A. Ndoh*
 _Founder and President, The God Nation_`;
 
-const DECEMBER_2026_FR = `📖 *CLINIQUE DE LA DOMINATION*
-_Des enseignements quotidiens du Royaume pour exercer la domination sur les circonstances de la vie_
-*The God Nation · Décembre 2026*
+const DECEMBER_2026_FR = `Shalom, citoyen du Royaume !
 
-Shalom, bien-aimé citoyen du Royaume !
+📖 *Le PDF ci-dessus est votre exemplaire du livre de la Clinique de la Domination de décembre 2026.* Touchez-le pour l'ouvrir, puis téléchargez-le sur votre téléphone, afin de lire les enseignements quotidiens quand vous voulez, même sans Internet.
 
 *Et si chaque matin commençait par une parole de Dieu qui vous remet aux commandes de votre vie ? Non plus écrasé par les circonstances, mais régnant sur elles, comme Dieu l'a voulu dès le commencement.*
 
-C'est exactement pour cela que je vous écris personnellement aujourd'hui.
+C'est exactement pour cela que je vous écris personnellement aujourd'hui, et que ce livre est maintenant entre vos mains.
 
 Beaucoup de croyants aiment Dieu, prient et étudient la Bible, mais ont du mal à appliquer ce que dit la Parole dans leur vie de tous les jours. La *Clinique de la Domination* a été créée pour combler ce vide. Chaque jour, elle vous donne un court enseignement du Royaume pour vous aider à comprendre la Parole de Dieu, à la mettre en pratique et à exercer la domination dans votre santé, votre famille, vos finances, vos pensées, vos relations et votre vie spirituelle.
-
-Le *livre de la Clinique de la Domination de décembre 2026* est joint à ce message. Ouvrez-le ici, ou téléchargez-le sur votre téléphone pour le lire quand vous voulez.
 
 *COMMENT CELA SE PASSE CHAQUE JOUR*
 

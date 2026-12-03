@@ -21,20 +21,11 @@ afterEach(() => {
 });
 
 describe('ClinicBookCard', () => {
-  it('shows how many of my people have the book and sends it to the rest with one tap', async () => {
-    let sent = 4;
-    mockFetch({
-      '/api/leader/clinic/send': () => {
-        sent = 10;
-        return { sent: 6, alreadyHad: 4 };
-      },
-      '/api/leader/clinic': () => ({ book: { id: 'b1', titleEn: 'Kingdom Secrets', titleFr: null }, people: 10, sent, waiting: 10 - sent }),
-    });
+  it('shows a leader how many of their people have the book, with no send button: only the central admin sends it', async () => {
+    mockFetch({ '/api/leader/clinic': () => ({ book: { id: 'b1', titleEn: 'Kingdom Secrets', titleFr: null }, people: 10, sent: 4, waiting: 6 }) });
     render(<ClinicBookCard mode="leader" statusUrl="/api/leader/clinic" sendUrl="/api/leader/clinic/send" />);
     expect(await screen.findByText(/Kingdom Secrets\. 4 of your 10 people already have it\./)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Send it to my 6 people who do not have it' }));
-    expect(await screen.findByText('Sent to 6 people, each as a private message.')).toBeInTheDocument();
-    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/leader/clinic/send'))).toBe(true);
+    expect(screen.getByTestId('clinic-sent-by-admin')).toHaveTextContent('The central admin sends the book to everyone.');
     expect(screen.queryByRole('button', { name: /Send it to my/ })).not.toBeInTheDocument();
   });
 

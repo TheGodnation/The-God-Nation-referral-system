@@ -3952,7 +3952,8 @@
     "message_sent_one": "Message envoyé à {{count}} membre.",
     "message_sent_other": "Message envoyé à {{count}} membres.",
     "message_test": "M'envoyer un test (anglais et français)",
-    "message_test_sent": "Envoyé à vous seul : ouvrez vos messages privés pour voir le message en anglais et en français, avec le lien du livre."
+    "message_test_sent": "Envoyé à vous seul : ouvrez vos messages privés pour voir le message en anglais et en français, avec le lien du livre.",
+    "leader_sent_by_admin": "L'administrateur central envoie le livre à tout le monde. Vos personnes le recevront de sa part dans leurs messages privés."
   },
   "clinicPage": {
     "tokens_earned": "{{count}} jetons gagnés",

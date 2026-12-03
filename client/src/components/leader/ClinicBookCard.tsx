@@ -17,10 +17,9 @@ interface Status {
   messageWaiting?: number;
 }
 
-// The monthly Dominion Clinic book: how many have it, and one tap to send it to
-// the rest as a private message. A leader sends to their own people; the
-// central admin to everyone. Anyone it has not reached by then gets it
-// automatically two days after it opens.
+// The monthly Dominion Clinic book: how many have it, and (for the central admin only) one tap to send it to the rest as a
+// private message. A leader sees how many of their people have it; only the central admin sends it, and nobody can open it
+// before he has.
 export function ClinicBookCard({ statusUrl, sendUrl, mode }: { statusUrl: string; sendUrl: string; mode: 'leader' | 'central' }) {
   const { t, i18n } = useTranslation();
   const isFr = i18n.language.startsWith('fr');
@@ -38,7 +37,7 @@ export function ClinicBookCard({ statusUrl, sendUrl, mode }: { statusUrl: string
     setMessage(null);
     try {
       const r = await api.post<{ sent: number }>(sendUrl, {});
-      setMessage({ kind: 'ok', text: r.sent === 0 ? t('clinic.send_nobody') : t(mode === 'leader' ? 'clinic.send_done' : 'clinic.admin_done', { count: r.sent }) });
+      setMessage({ kind: 'ok', text: r.sent === 0 ? t('clinic.send_nobody') : t('clinic.admin_done', { count: r.sent }) });
       load();
     } catch (err) {
       setMessage({ kind: 'error', text: err instanceof ApiError ? err.message : t('clinic.send_failed') });
@@ -61,9 +60,10 @@ export function ClinicBookCard({ statusUrl, sendUrl, mode }: { statusUrl: string
           : t('clinic.admin_help', { title, sent: status.sent, members: total })}
       </p>
       {mode === 'central' && <BookMessageBox base={sendUrl.replace(/\/send-all$/, '')} status={status} onChange={setStatus} />}
-      {status.waiting > 0 && (
+      {mode === 'leader' && status.waiting > 0 && <p className="text-xs text-slate-500" data-testid="clinic-sent-by-admin">{t('clinic.leader_sent_by_admin')}</p>}
+      {mode === 'central' && status.waiting > 0 && (
         <button type="button" className="btn-primary" disabled={busy} onClick={send}>
-          {mode === 'leader' ? t('clinic.send_button', { count: status.waiting }) : t('clinic.admin_send_all', { count: status.waiting })}
+          {t('clinic.admin_send_all', { count: status.waiting })}
         </button>
       )}
       {mode === 'central' && <ChooseRecipients base={sendUrl.replace(/\/send-all$/, '')} onSent={load} autoSend={Boolean(status.autoSend)} />}
