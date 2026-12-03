@@ -4020,6 +4020,14 @@ model TokenBlock {
   prevHash    String
   hash        String   @unique
   sealedAt    DateTime @default(now())
+  // The public proof in Bitcoin (OpenTimestamps, see lib/tokenAnchor.ts): what the calendar server answered, the calendar,
+  // and once Bitcoin has confirmed it, the rest of the proof and the Bitcoin block height.
+  otsCalendar String?
+  otsPending  Bytes?
+  otsUpgrade  Bytes?
+  otsBitcoinHeight Int?
+  otsStampedAt DateTime?
+  otsConfirmedAt DateTime?
 }
 
 model TokenEntry {

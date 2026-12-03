@@ -9,7 +9,7 @@ import { blockOfDay } from '../lib/tokenProtocol';
 import { EmailService } from '../lib/email';
 import { getOrCreateConversation } from '../lib/communityConversation';
 import { bootstrap } from './testUtils';
-import { answerReading, cameroonDay, dateLineFor, loadShippedBooks, parseBook, postDueReadings, readingForMember, scoreLabel } from '../lib/dailyReadings';
+import { answerReading, cameroonDay, dateLineFor, loadShippedBooks, parseBook, postDueReadings, readingForMember, scoreLabel, optionOrder } from '../lib/dailyReadings';
 
 // The Dominion Clinic daily teaching: the month's book read from its source file, the card posted in Headquarters (after the
 // oral teaching, at 7:20 when nobody taught, or 20 minutes after the last voice note), one try at the five questions within 7
@@ -71,6 +71,11 @@ beforeEach(async () => {
   await headquarters();
 });
 afterEach(() => vi.restoreAllMocks());
+
+/** The letters a member must tap to give these original answers (each member sees the options in their own order). */
+function shownBy(personId: string, readingId: string, originals: ('A' | 'B' | 'C')[]): ('A' | 'B' | 'C')[] {
+  return originals.map((c, qi) => (['A', 'B', 'C'] as const)[optionOrder(personId, readingId, qi).indexOf(c)]);
+}
 
 describe('the month\'s book', () => {
   it('reads all 31 days, each with its title, teaching, five questions (A, B, C), answers and reasons', () => {
@@ -198,13 +203,15 @@ describe('reading and answering', () => {
       expect(await prisma.dailyReadingRead.count({ where: { readingId: day1.id, personId: reader.person.id } })).toBe(1);
 
       vi.setSystemTime(at('2026-12-02T10:00:00Z')); // within 72 hours
-      const answered = await reader.post(`/api/member/daily-readings/${day1.id}/answers`, { choices: ['B', 'A', 'B', 'A', 'C'] });
+      const answered = await reader.post(`/api/member/daily-readings/${day1.id}/answers`, { choices: shownBy(reader.person.id, day1.id, ['B', 'A', 'B', 'A', 'C']) });
       expect(answered.status).toBe(200);
       expect(answered.body.result).toMatchObject({ correct: 4, total: 5, label: 'VERY_GOOD', tokens: 8, doubled: true });
-      expect(answered.body.result.review[4]).toEqual({ chosen: 'C', correct: 'A', why: 'Image means a copy that shows what God is like.' });
+      // The review uses the letters in the order this member saw the options.
+      const [shownC, shownA] = shownBy(reader.person.id, day1.id, ['A', 'A', 'A', 'A', 'C']).slice(4).concat(shownBy(reader.person.id, day1.id, ['A', 'A', 'A', 'A', 'A']).slice(4));
+      expect(answered.body.result.review[4]).toEqual({ chosen: shownC, correct: shownA, why: 'Image means a copy that shows what God is like.' });
       expect(answered.body.canAnswer).toBe(false);
       // One try only.
-      expect((await reader.post(`/api/member/daily-readings/${day1.id}/answers`, { choices: ['B', 'A', 'B', 'A', 'A'] })).status).toBe(409);
+      expect((await reader.post(`/api/member/daily-readings/${day1.id}/answers`, { choices: shownBy(reader.person.id, day1.id, ['B', 'A', 'B', 'A', 'A']) })).status).toBe(409);
       const entries = await prisma.tokenEntry.findMany({ where: { reason: 'DAILY_READING', personId: reader.person.id } });
       expect(entries.map((e) => e.amount.toNumber())).toEqual([8]);
       // The reward belongs to the block of the teaching's day (King's Token protocol), and the page says what an answer earns.
@@ -231,9 +238,9 @@ describe('reading and answering', () => {
     await prisma.settings.updateMany({ data: { tokensStartAt: at('2026-11-01T00:00:00Z') } });
     await postDueReadings(at('2026-12-01T06:20:00Z'));
     const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
-    const r = await answerReading(late.person.id, day1.id, ['B', 'A', 'B', 'A', 'A'], 'en', at('2026-12-04T07:00:00Z'));
+    const r = await answerReading(late.person.id, day1.id, shownBy(late.person.id, day1.id, ['B', 'A', 'B', 'A', 'A']), 'en', at('2026-12-04T07:00:00Z'));
     expect(r.result).toMatchObject({ correct: 5, label: 'EXCELLENT', tokens: 5, doubled: false });
-    await expect(answerReading(later.person.id, day1.id, ['B', 'A', 'B', 'A', 'A'], 'en', at('2026-12-08T06:21:00Z'))).rejects.toMatchObject({ code: 'CLOSED' });
+    await expect(answerReading(later.person.id, day1.id, shownBy(later.person.id, day1.id, ['B', 'A', 'B', 'A', 'A']), 'en', at('2026-12-08T06:21:00Z'))).rejects.toMatchObject({ code: 'CLOSED' });
   });
 
   it('records the score but no tokens before the King\'s Token count has started', async () => {
@@ -242,7 +249,7 @@ describe('reading and answering', () => {
     await loadShippedBooks();
     await postDueReadings(at('2026-12-01T06:20:00Z'));
     const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
-    const r = await answerReading(reader.person.id, day1.id, ['B', 'A', 'A', 'A', 'A'], 'en', at('2026-12-01T08:00:00Z'));
+    const r = await answerReading(reader.person.id, day1.id, shownBy(reader.person.id, day1.id, ['B', 'A', 'A', 'A', 'A']), 'en', at('2026-12-01T08:00:00Z'));
     expect(r.result).toMatchObject({ correct: 4, tokens: 0 });
     expect(await prisma.tokenEntry.count({ where: { reason: 'DAILY_READING', personId: reader.person.id } })).toBe(0);
   });
@@ -320,8 +327,8 @@ describe('the central admin\'s records', () => {
     await prisma.settings.updateMany({ data: { tokensStartAt: at('2026-11-01T00:00:00Z') } });
     await postDueReadings(at('2026-12-01T06:20:00Z'));
     const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
-    await answerReading(a.person.id, day1.id, ['B', 'A', 'B', 'A', 'A'], 'en', at('2026-12-01T09:00:00Z')); // 5/5 early: 10
-    await answerReading(b.person.id, day1.id, ['A', 'A', 'B', 'C', 'C'], 'en', at('2026-12-05T09:00:00Z')); // 2/5 late: 2
+    await answerReading(a.person.id, day1.id, shownBy(a.person.id, day1.id, ['B', 'A', 'B', 'A', 'A']), 'en', at('2026-12-01T09:00:00Z')); // 5/5 early: 10
+    await answerReading(b.person.id, day1.id, shownBy(b.person.id, day1.id, ['A', 'A', 'B', 'C', 'C']), 'en', at('2026-12-05T09:00:00Z')); // 2/5 late: 2
 
     expect((await a.get('/api/member/central-daily-records')).status).toBe(403);
     const overview = await admin.get('/api/member/central-daily-records');
@@ -438,5 +445,31 @@ describe('the French edition', () => {
     const en = await readingForMember(reader.person.id, day1.id, 'en');
     expect(en).toMatchObject({ hookTitle: day1.hookTitle, dateLine: day1.dateLine });
     expect(dateLineFor({ dayNumber: 2, date: at('2026-12-02T00:00:00Z'), dateLine: '' }, 'fr')).toBe('Jour 2 | Mercredi 2 décembre 2026');
+  });
+});
+
+describe('each member sees the answer options in their own order', () => {
+  it('keeps the same order for a member, differs between members, and scores the option itself, not the letter', async () => {
+    const orders = new Set<string>();
+    for (let i = 0; i < 12; i += 1) orders.add(optionOrder(`person-${i}`, 'reading-1', 0).join(''));
+    expect(orders.size).toBeGreaterThan(1);
+    expect(optionOrder('person-1', 'reading-1', 0)).toEqual(optionOrder('person-1', 'reading-1', 0));
+    for (let q = 0; q < 5; q += 1) expect([...optionOrder('person-1', 'reading-1', q)].sort()).toEqual(['A', 'B', 'C']);
+
+    await member('Central Poster', { admin: true });
+    const a = await member('Order Reader A');
+    await loadShippedBooks();
+    await postDueReadings(at('2026-12-01T06:20:00Z'));
+    const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
+    // What the member is shown is the same options, rearranged.
+    const page = await readingForMember(a.person.id, day1.id, 'en', at('2026-12-01T07:00:00Z'));
+    const original = (day1.questions as any[])[0].options;
+    const order = optionOrder(a.person.id, day1.id, 0);
+    expect(page.questions[0].options).toEqual({ A: original[order[0]], B: original[order[1]], C: original[order[2]] });
+    // Tapping the letter that shows the right option is right; the attempt keeps the original letters.
+    const r = await answerReading(a.person.id, day1.id, shownBy(a.person.id, day1.id, ['B', 'A', 'B', 'A', 'A']), 'en', at('2026-12-01T08:00:00Z'));
+    expect(r.result).toMatchObject({ correct: 5 });
+    const attempt = await prisma.dailyReadingAttempt.findFirstOrThrow({ where: { personId: a.person.id } });
+    expect(attempt.choices).toEqual(['B', 'A', 'B', 'A', 'A']);
   });
 });

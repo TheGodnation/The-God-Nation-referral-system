@@ -120,7 +120,7 @@ describe('MemberTokensPage', () => {
   it('explains Faithfulness Mining, and shows the digital seals of the closed blocks', async () => {
     const chain = {
       sealed: 2, intact: true, brokenAt: null,
-      recent: [{ number: 2, day: '2026-12-02T00:00:00.000Z', entries: 4, total: 20, hash: 'ab'.repeat(32), prevHash: 'cd'.repeat(32) }],
+      recent: [{ number: 2, day: '2026-12-02T00:00:00.000Z', entries: 4, total: 20, hash: 'ab'.repeat(32), prevHash: 'cd'.repeat(32), bitcoin: 'CONFIRMED', bitcoinHeight: 873536 }],
       nextSeal: { block: 3, on: '2026-12-11T00:00:00.000Z' },
     };
     mockFetch({ '/api/member/tokens': () => ({ ...started, chain }) });
@@ -137,6 +137,9 @@ describe('MemberTokensPage', () => {
     expect(screen.getByTestId('seal-next')).toHaveTextContent('Next seal: block #3, on 11 December 2026');
     expect(screen.getByTestId('seal-recent')).toHaveTextContent('#2 · 2 December 2026');
     expect(screen.getByTestId('seal-recent')).toHaveTextContent(`Seal: ${'ab'.repeat(8)}…`);
+    expect(screen.getByTestId('seal-public')).toHaveTextContent('written into the Bitcoin blockchain');
+    expect(screen.getByTestId('seal-bitcoin-2')).toHaveTextContent('Written in Bitcoin (Bitcoin block 873,536)');
+    expect(screen.getByText('Bitcoin proof (.ots)').closest('a')).toHaveAttribute('href', '/api/member/tokens/blocks/2/seal.txt.ots');
   });
 
   it('shows where every 100 tokens go: members, the general treasury, the Faithful Keeper pool and each project share with its lock', async () => {

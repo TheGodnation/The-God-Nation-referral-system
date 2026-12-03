@@ -25,8 +25,9 @@ export interface ChainView {
   sealed: number;
   intact: boolean;
   brokenAt: number | null;
-  recent: { number: number; day: string; entries: number; total: number; hash: string; prevHash: string }[];
+  recent: { number: number; day: string; entries: number; total: number; hash: string; prevHash: string; bitcoin?: 'NONE' | 'PENDING' | 'CONFIRMED'; bitcoinHeight?: number | null }[];
   nextSeal: { block: number; on: string } | null;
+  inBitcoin?: number;
 }
 export interface AllocationRow {
   reason: 'FOUNDATION_SHARE' | 'KEEPER_POOL_SHARE' | 'FOUNDER_SHARE' | 'TEAM_SHARE' | 'PARTNERS_SHARE' | 'ECOSYSTEM_SHARE' | 'LIQUIDITY_SHARE';
@@ -189,6 +190,7 @@ export function BlockExplorer({ protocol, schedule, chain, allocations }: { prot
         <div className="card space-y-2" data-testid="explorer-seals">
           <h3 className="font-semibold text-brand-900">🔏 {t('tokens.seal_title')}</h3>
           <p className="text-sm text-slate-700">{t('tokens.seal_explain')}</p>
+          <p className="text-sm text-slate-700" data-testid="seal-public">⛓️ {t('tokens.seal_public')}</p>
           {chain.sealed === 0 ? null : chain.intact ? (
             <p className="rounded-lg bg-green-50 px-3 py-2 text-sm font-semibold text-green-900" data-testid="seal-intact">✓ {t('tokens.seal_intact', { count: chain.sealed })}</p>
           ) : (
@@ -204,6 +206,18 @@ export function BlockExplorer({ protocol, schedule, chain, allocations }: { prot
                     <span>{t('tokens.seal_tokens', { total: nf(b.total, 2), count: b.entries })}</span>
                   </div>
                   <p className="font-mono text-[11px] text-slate-500">{t('tokens.seal_code')}: {b.hash.slice(0, 16)}… · {t('tokens.seal_prev')}: {b.prevHash.slice(0, 8)}…</p>
+                  {b.bitcoin === 'CONFIRMED' ? (
+                    <p className="text-xs font-semibold text-emerald-700" data-testid={`seal-bitcoin-${b.number}`}>⛓️ {t('tokens.seal_bitcoin_confirmed', { height: (b.bitcoinHeight ?? 0).toLocaleString(locale) })}</p>
+                  ) : b.bitcoin === 'PENDING' ? (
+                    <p className="text-xs text-amber-700" data-testid={`seal-bitcoin-${b.number}`}>⏳ {t('tokens.seal_bitcoin_pending')}</p>
+                  ) : null}
+                  {b.bitcoin && b.bitcoin !== 'NONE' && (
+                    <p className="text-xs">
+                      <a href={`/api/member/tokens/blocks/${b.number}/seal.txt`} className="text-brand-700 underline" download>{t('tokens.seal_file')}</a>
+                      {' · '}
+                      <a href={`/api/member/tokens/blocks/${b.number}/seal.txt.ots`} className="text-brand-700 underline" download>{t('tokens.seal_proof')}</a>
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>
