@@ -290,6 +290,9 @@ describe('the month\'s book ships with the app', () => {
     const cover = await prisma.libraryBookCover.findUniqueOrThrow({ where: { bookId: d.book!.id } });
     expect(cover).toMatchObject({ mimeType: 'image/jpeg', source: 'MANUAL' });
     expect(d.book?.coverVersion).toMatch(/^shipped-/);
+    // And its French cover, for French speakers.
+    expect(await prisma.libraryBookCoverFr.findUniqueOrThrow({ where: { bookId: d.book!.id } })).toMatchObject({ mimeType: 'image/jpeg', source: 'MANUAL' });
+    expect(d.book?.coverFrVersion).toMatch(/^shipped-/);
     // A cover the central admin chose by hand is never replaced.
     await prisma.libraryBookCover.update({ where: { bookId: d.book!.id }, data: { data: Buffer.from('admin-picture') } });
     await prisma.libraryBook.update({ where: { id: d.book!.id }, data: { coverVersion: 'admin1' } });
