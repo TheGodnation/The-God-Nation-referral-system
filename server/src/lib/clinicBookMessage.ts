@@ -71,7 +71,9 @@ The Dominion Clinic helps you grow in the knowledge and practice of the Word, an
 *KING'S TOKEN: A BLOCKCHAIN BUILT INTO OUR COMMUNITY LIFE*
 Think of a njangi group, where one person keeps a notebook of every contribution. If that notebook is lost or secretly changed, nobody can be sure of the records anymore. A blockchain solves this: records are grouped into *blocks*, joined one after another in a *chain*, and once written they can never be erased or secretly changed. Bitcoin is its best-known example.
 
-*King's Token is The God Nation's own blockchain, built into the life and activities of our community.* Every day adds a new block. Every reward you earn by learning the Word is written into it for good, the reward halves every 4 years, and the total can never pass one billion. Your faithfulness is recorded, block by block, in the life of the community.
+And Bitcoin itself began as a small community of people who believed in it. Long before the world paid attention or gave it any value, they gathered around it and began mining it, block after block. Those who believed early and stayed faithful are the ones who benefited the most.
+
+*King's Token is The God Nation's own blockchain, built into the life and activities of our community.* We are its first community: every correct answer you give mines it, block after block. Every day adds a new block. Every reward you earn by learning the Word is written into it for good, the reward halves every 4 years, and the total can never pass one billion. Your faithfulness is recorded, block by block, in the life of the community.
 
 Welcome to the Dominion Clinic!
 
@@ -142,7 +144,9 @@ La Clinique de la Domination vous aide à grandir dans la connaissance et la pra
 *KING'S TOKEN : UNE BLOCKCHAIN INTÉGRÉE À LA VIE DE NOTRE COMMUNAUTÉ*
 Pensez à un groupe de njangi (une tontine), où une seule personne tient le cahier de toutes les cotisations. Si ce cahier se perd ou est modifié en secret, plus personne ne peut être sûr des comptes. La blockchain résout ce problème : les enregistrements sont regroupés en *blocs*, reliés les uns aux autres en une *chaîne*, et une fois écrits, ils ne peuvent jamais être effacés ni modifiés en secret. Le Bitcoin en est l'exemple le plus connu.
 
-*King's Token est la blockchain propre à The God Nation, intégrée à la vie et aux activités de notre communauté.* Chaque jour ajoute un nouveau bloc. Chaque récompense que vous gagnez en apprenant la Parole y est inscrite pour toujours, la récompense est divisée par deux tous les 4 ans, et le total ne pourra jamais dépasser un milliard. Votre fidélité est enregistrée, bloc après bloc, dans la vie de la communauté.
+Et le Bitcoin lui-même a commencé comme une petite communauté de personnes qui y croyaient. Bien avant que le monde y prête attention ou lui donne de la valeur, elles se sont rassemblées autour de lui et ont commencé à le miner, bloc après bloc. Ceux qui ont cru tôt et sont restés fidèles sont ceux qui en ont le plus profité.
+
+*King's Token est la blockchain propre à The God Nation, intégrée à la vie et aux activités de notre communauté.* Nous en sommes la première communauté : chaque bonne réponse que vous donnez le mine, bloc après bloc. Chaque jour ajoute un nouveau bloc. Chaque récompense que vous gagnez en apprenant la Parole y est inscrite pour toujours, la récompense est divisée par deux tous les 4 ans, et le total ne pourra jamais dépasser un milliard. Votre fidélité est enregistrée, bloc après bloc, dans la vie de la communauté.
 
 Bienvenue à la Clinique de la Domination !
 
