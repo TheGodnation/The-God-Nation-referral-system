@@ -44,9 +44,14 @@ describe('Record my teaching ahead of time', () => {
     const box = (await screen.findByTestId('recording-text')) as HTMLTextAreaElement;
     expect(screen.getByText('Text of your teaching in Français')).toBeInTheDocument();
     expect(box.value).toBe('Bonjour a tous');
-    fireEvent.change(box, { target: { value: 'Bonjour à tous' } });
-    // The correction is in the box (and counted as a change) before approving, even when the whole suite runs at once.
-    await waitFor(() => expect(screen.getByTestId('recording-save')).not.toBeDisabled());
+    // The box can be drawn again once the page has loaded: always type into the box on screen now, and make sure the correction
+    // is in it (and counted as a change) before approving, even when the whole suite runs at once.
+    await waitFor(() => {
+      const current = screen.getByTestId('recording-text') as HTMLTextAreaElement;
+      if (current.value !== 'Bonjour à tous') fireEvent.change(current, { target: { value: 'Bonjour à tous' } });
+      expect(current.value).toBe('Bonjour à tous');
+      expect(screen.getByTestId('recording-save')).not.toBeDisabled();
+    });
     expect((screen.getByTestId('recording-text') as HTMLTextAreaElement).value).toBe('Bonjour à tous');
     fireEvent.click(screen.getByTestId('recording-approve'));
     // Two requests one after the other: give it time when the whole suite runs at once.
