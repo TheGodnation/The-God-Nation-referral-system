@@ -6717,6 +6717,7 @@
     "jump": "Partager cet enseignement",
     "hint": "Envoyez-le à vos amis et à votre famille. Le lien est le vôtre : chaque personne qui nous rejoint par ce lien est comptée comme quelqu'un que vous avez amené.",
     "text": "📖 L'enseignement du jour de The God Nation : « {{title}} »\n\nThe God Nation rassemble les chrétiens nés de nouveau à travers le Cameroun en une seule famille : nous prions, étudions la Parole et grandissons ensemble, nous nous soutenons les uns les autres, et nous formons des leaders pour porter l'Évangile à travers les médias modernes.\n\nLisez l'enseignement du jour, puis rejoignez-nous. 👉 {{link}}",
+    "text_excerpt": "📖 L'enseignement du jour de The God Nation : « {{title}} »\n\n{{excerpt}}\n\n🙏 The God Nation rassemble les chrétiens nés de nouveau à travers le Cameroun en une seule famille : nous prions, étudions la Parole et grandissons ensemble, nous nous soutenons les uns les autres, et nous formons des leaders pour porter l'Évangile à travers les médias modernes.\n\nLisez l'enseignement complet, puis rejoignez-nous. 👉 {{link}}",
     "short": "📖 L'enseignement du jour de The God Nation : « {{title}} ». Lisez l'enseignement du jour, puis rejoignez-nous.",
     "copy": "Copier le texte",
     "save": "Enregistrer l'image",
@@ -6729,7 +6730,7 @@
     "closed_title": "Cet enseignement n'est pas encore ouvert",
     "closed_text": "Rejoignez The God Nation pour lire un nouvel enseignement chaque jour.",
     "join": "Rejoindre The God Nation",
-    "visitor_block": "Rejoignez The God Nation pour répondre aux 5 questions du jour et gagner des King's Tokens. Le King's Token est la future récompense blockchain de The God Nation. Chaque bonne réponse au Dominion Clinic quotidien rapporte des tokens, et ceux qui commencent tôt et restent fidèles en gagnent le plus. L'utilisation des tokens sera annoncée.",
+    "visitor_block": "Rejoignez The God Nation pour répondre aux 5 questions du jour et gagner des King's Tokens par le Minage de la fidélité. Ni machines, ni argent : chaque enseignement que vous étudiez et chaque bonne réponse est votre Preuve de Fidélité. Chaque récompense est inscrite dans le bloc du jour et scellée par un sceau numérique. Ceux qui commencent tôt et restent fidèles gagnent le plus. À mesure que la communauté grandit, les King's Tokens sont appelés à devenir un moyen d'échange au sein de The God Nation.",
     "about_title": "Qui est The God Nation ?",
     "about": "The God Nation rassemble les chrétiens nés de nouveau à travers le Cameroun en une seule famille : nous prions, étudions la Parole et grandissons ensemble, nous nous soutenons les uns les autres, et nous formons des leaders pour porter l’Évangile à travers les médias modernes. Chaque jour, un court enseignement comme celui-ci est donné dans la Maison numérique de The God Nation, et vous êtes le bienvenu parmi nous."
   },

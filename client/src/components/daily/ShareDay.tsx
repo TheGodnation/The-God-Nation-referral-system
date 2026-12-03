@@ -13,14 +13,17 @@ export function dailyShareLink(origin: string, readingId: string, referralCode: 
   return `${origin}/daily/${encodeURIComponent(readingId)}${s ? `?${s}` : ''}`;
 }
 
-/** The invitation that goes with a shared day (the wording agreed with the founder). */
-export function dailyShareText(t: (k: string, o?: Record<string, unknown>) => string, hookTitle: string, link: string): string {
-  return t('dailyShare.text', { title: hookTitle, link });
+/**
+ * The invitation that goes with a shared day (the wording agreed with the founder on 3 December 2026): the day's title, the
+ * opening of the teaching, then who The God Nation is, with the invitation to read and join and the member's own link.
+ */
+export function dailyShareText(t: (k: string, o?: Record<string, unknown>) => string, hookTitle: string, link: string, excerpt?: string): string {
+  return excerpt ? t('dailyShare.text_excerpt', { title: hookTitle, excerpt, link }) : t('dailyShare.text', { title: hookTitle, link });
 }
 
 // "Share today's teaching": the day's picture, the invitation with the member's own link, and a button for each app.
 // Facebook reads the picture and title from the link itself; Instagram has no share link, so the picture is saved and the text copied.
-export function ShareDay({ readingId, hookTitle, images }: { readingId: string; hookTitle: string; images: ShareImages }) {
+export function ShareDay({ readingId, hookTitle, images, excerpt }: { readingId: string; hookTitle: string; images: ShareImages; excerpt?: string }) {
   const { t, i18n } = useTranslation();
   const lang: 'en' | 'fr' = i18n.language.startsWith('fr') ? 'fr' : 'en';
   const [code, setCode] = useState<string | null>(null);
@@ -39,7 +42,7 @@ export function ShareDay({ readingId, hookTitle, images }: { readingId: string; 
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const link = dailyShareLink(origin, readingId, code, lang);
-  const text = dailyShareText(t, hookTitle, link);
+  const text = dailyShareText(t, hookTitle, link, excerpt);
   const short = t('dailyShare.short', { title: hookTitle });
   const enc = encodeURIComponent;
   const square = `/${images.square}`;

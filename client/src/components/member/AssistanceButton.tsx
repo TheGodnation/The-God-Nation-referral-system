@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { WhatsAppIcon } from '../Icons';
 import { usePublicSettings } from '../../lib/usePublicSettings';
-import { withPrefilledMessage } from '../../lib/whatsapp';
+import { plainWhatsappLink } from '../../lib/whatsapp';
 
 // A small round WhatsApp button in the bottom-right corner of the Chats page:
 // one tap opens a WhatsApp chat with the ministry's assistance number (the
@@ -18,7 +18,7 @@ export function AssistanceButton() {
       style={{ bottom: 'calc(env(safe-area-inset-bottom) + 4.75rem)' }}
     >
       <a
-        href={withPrefilledMessage(supportWhatsappUrl, t('assistance.message'))}
+        href={plainWhatsappLink(supportWhatsappUrl)}
         target="_blank"
         rel="noreferrer"
         aria-label={t('assistance.aria') ?? ''}

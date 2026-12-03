@@ -82,9 +82,9 @@ export function DailySharePage() {
                 <p className="text-sm font-semibold text-slate-600">{day.dateLine}</p>
                 <h1 className="text-3xl font-extrabold leading-tight text-brand-900" data-testid="daily-public-title">{day.hookTitle}</h1>
               </header>
-              {wantsShare && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} />}
+              {wantsShare && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} />}
               <ReadingText body={day.body} />
-              {!wantsShare && member && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} />}
+              {!wantsShare && member && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} />}
 
               {/* Whoever opens a shared day (from the app, the book or a post) first learns who The God Nation is. */}
               <section className="rounded-2xl bg-brand-50 p-5" data-testid="daily-public-about">

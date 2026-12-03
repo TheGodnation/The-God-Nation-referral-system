@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { MemberChatsPage } from '../pages/MemberChatsPage';
 import { AssistanceButton } from '../components/member/AssistanceButton';
 import { SettingsTab } from '../pages/AdminDashboardPage';
-import { normalizeWhatsappLink, withPrefilledMessage } from '../lib/whatsapp';
+import { normalizeWhatsappLink, plainWhatsappLink, withPrefilledMessage } from '../lib/whatsapp';
 
 // The green WhatsApp "Assistance" button in the corner of the Chats page, and
 // the admin field that sets it.
@@ -66,7 +66,10 @@ describe('AssistanceButton', () => {
     mockFetch({ 'GET /api/settings/public': () => ({ content: {}, supportWhatsappUrl: 'https://wa.me/237670000000' }) });
     const { container } = render(<AssistanceButton />);
     const link = await screen.findByTestId('assistance-button');
-    expect(link).toHaveAttribute('href', 'https://wa.me/237670000000?text=Hello%2C+I+need+assistance+with+The+God+Nation+app.');
+    // A plain chat with the number: no message typed in advance.
+    expect(link).toHaveAttribute('href', 'https://wa.me/237670000000');
+    expect(plainWhatsappLink('https://wa.me/237670000000?text=Hello')).toBe('https://wa.me/237670000000');
+    expect(plainWhatsappLink('https://chat.whatsapp.com/ABC')).toBe('https://chat.whatsapp.com/ABC');
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAccessibleName('Chat with us on WhatsApp for assistance');
     expect(link.className).toMatch(/h-12 w-12/);

@@ -29,3 +29,15 @@ export function withPrefilledMessage(url: string, text: string): string {
     return url;
   }
 }
+
+/** A WhatsApp chat link with no first message: the person writes their own (decided by the central admin on 3 December 2026). */
+export function plainWhatsappLink(url: string): string {
+  try {
+    const u = new URL(url);
+    if (u.hostname !== 'wa.me' && u.hostname !== 'api.whatsapp.com') return url;
+    u.searchParams.delete('text');
+    return u.toString();
+  } catch {
+    return url;
+  }
+}

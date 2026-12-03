@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { WhatsAppIcon } from './Icons';
 import { usePublicSettings } from '../lib/usePublicSettings';
-import { withPrefilledMessage } from '../lib/whatsapp';
+import { plainWhatsappLink } from '../lib/whatsapp';
 
 // The round green WhatsApp button in the corner of the public pages (home, teachings, announcements, articles, contact, join,
 // sign-in…): one tap opens a WhatsApp chat with the ministry's contact (the "Support WhatsApp" set in Admin → Settings), with a
@@ -12,7 +12,7 @@ export function WhatsAppContactButton() {
   if (!supportWhatsappUrl) return null;
   return (
     <a
-      href={withPrefilledMessage(supportWhatsappUrl, t('assistance.public_message'))}
+      href={plainWhatsappLink(supportWhatsappUrl)}
       target="_blank"
       rel="noreferrer"
       aria-label={t('assistance.public_aria') ?? ''}
