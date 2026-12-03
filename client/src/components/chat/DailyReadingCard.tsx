@@ -26,10 +26,18 @@ export function DailyReadingCard({ messageId, initial }: { messageId: string; in
   const rates = { early: tokenText(info.rates?.early ?? 2), normal: tokenText(info.rates?.normal ?? 1) };
 
   return (
-    <div className="mx-auto my-3 w-[94%] max-w-md overflow-hidden rounded-2xl border border-amber-200 bg-white text-sm shadow-sm" data-testid={`daily-card-${messageId}`}>
-      <div className="bg-gradient-to-br from-brand-900 to-brand-700 px-4 py-3 text-white">
-        <p className="text-[11px] font-bold uppercase tracking-widest text-gold-400">📖 {t('daily.card_kicker', { day: info.dayNumber })}</p>
-        <p className="mt-1 text-lg font-extrabold leading-snug">{info.hookTitle}</p>
+    // Navy and gold, with a gold frame, a "Dominion Clinic" ribbon and the day in a gold circle, so it is never mistaken for the
+    // light blue teaching cards of the leadership groups.
+    <div className="mx-auto my-3 w-[94%] max-w-md overflow-hidden rounded-2xl border-2 border-gold-500 bg-white text-sm shadow-md" data-testid={`daily-card-${messageId}`}>
+      <div className="relative bg-gradient-to-br from-brand-900 to-brand-700 px-4 py-3 text-white">
+        <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-gold-400 to-gold-500 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-brand-900" data-testid="daily-ribbon">
+          <span aria-hidden="true">👑</span> {t('daily.card_ribbon')}
+        </span>
+        <div className="absolute right-3 top-3 flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 border-gold-400 leading-none text-gold-400" aria-label={t('daily.card_kicker', { day: info.dayNumber })} data-testid="daily-day">
+          <span className="text-[9px] font-bold uppercase tracking-wider">{t('daily.card_day')}</span>
+          <span className="text-lg font-extrabold">{info.dayNumber}</span>
+        </div>
+        <p className="mt-2 pr-14 text-lg font-extrabold leading-snug">{info.hookTitle}</p>
         <p className="mt-0.5 text-xs text-brand-100">{info.dateLine}</p>
       </div>
       <div className="space-y-2 p-3">
@@ -53,7 +61,7 @@ export function DailyReadingCard({ messageId, initial }: { messageId: string; in
             <span className="text-xs font-semibold">👑 {t('daily.tokens', { count: info.mine.tokens ?? 0, n: tokenText(info.mine.tokens ?? 0) })}</span>
           </div>
         ) : null}
-        <Link to={`/member/daily/${info.readingId}`} className="btn-primary flex w-full justify-center" data-testid="daily-open">
+        <Link to={`/member/daily/${info.readingId}`} className="flex w-full justify-center rounded-lg bg-gradient-to-r from-gold-400 to-gold-500 px-4 py-2.5 font-bold text-brand-900 no-underline shadow-sm" data-testid="daily-open">
           {info.mine.answered ? t('daily.open_review') : info.mine.canAnswer ? t('daily.open_read_answer') : t('daily.open_read')}
         </Link>
 

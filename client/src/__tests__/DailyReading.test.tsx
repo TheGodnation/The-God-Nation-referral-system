@@ -53,6 +53,9 @@ describe('the daily card in Headquarters', () => {
   it('says double tokens clearly and lists who answered with their rating and tokens', () => {
     render(<MemoryRouter><DailyReadingCard messageId="m1" initial={card()} /></MemoryRouter>);
     expect(screen.getByText('You Were Made to Rule, and the Door Is Open')).toBeInTheDocument();
+    // Navy and gold with its own ribbon and day circle, unlike the leadership groups' light blue cards.
+    expect(screen.getByTestId('daily-ribbon')).toHaveTextContent('Dominion Clinic');
+    expect(screen.getByTestId('daily-day')).toHaveTextContent('Day1');
     expect(screen.getByTestId('daily-excerpt')).toHaveTextContent('In a village, there lived a family of farmers. Read more');
     expect(screen.getByTestId('daily-double')).toHaveTextContent('Double King\'s Tokens: 2 per correct answer');
     expect(screen.getByTestId('daily-counts')).toHaveTextContent('3 read · 2 answered');
