@@ -81,7 +81,7 @@ async function giveExamOneQuestion(assessmentId: string) {
 /** A leadership book exam with one question in each of `sets` sets (option "Right" correct). */
 async function giveBookExamSets(assessmentId: string, sets: number[]) {
   for (const setNumber of sets) {
-    const q = await prisma.question.create({ data: { assessmentId, textEn: `Set ${setNumber} question`, order: 0, points: 1, setNumber } });
+    const q = await prisma.question.create({ data: { assessmentId, textEn: `Set ${setNumber} question`, order: 0, points: 1, setNumber, noteEn: 'Teacher note', noteFr: 'Note enseignant' } });
     await prisma.option.create({ data: { questionId: q.id, textEn: 'Right', isCorrect: true, order: 0 } });
     await prisma.option.create({ data: { questionId: q.id, textEn: 'Wrong', isCorrect: false, order: 1 } });
   }
@@ -410,6 +410,9 @@ describe('Leadership book exams: one try, retakes with new questions', () => {
     const qs = await m.agent.get(`/api/member/attempts/${first.body.id}/questions`);
     expect(qs.body.questions.map((q: any) => q.textEn)).toEqual([`Set ${first.body.setNumber} question`]);
     expect(qs.body.questions[0].options[0]).not.toHaveProperty('isCorrect');
+    // The founder's teaching notes are the teacher's copy: never sent to a student.
+    expect(JSON.stringify(qs.body)).not.toContain('Teacher note');
+    expect(JSON.stringify(qs.body)).not.toContain('Note enseignant');
 
     const again = await post(m, `/api/member/assessments/${examId}/attempts`);
     expect(again.status).toBe(200);

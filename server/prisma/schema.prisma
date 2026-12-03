@@ -1295,6 +1295,10 @@ model Question {
   // person has never had (see lib/trainingExam.ts). Other exams only ever
   // use set 1.
   setNumber    Int      @default(1)
+  // The founder's teaching note on this question (the teacher's copy): shown only to the central admin, never to students,
+  // because book exams never reveal their answers.
+  noteEn       String?
+  noteFr       String?
   createdAt    DateTime @default(now())
 
   assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)

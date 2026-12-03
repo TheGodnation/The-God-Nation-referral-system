@@ -1179,7 +1179,8 @@
       "personal_not_status": "does not change the status",
       "personal_optional": "optional",
       "personal_typed": "Typed answer",
-      "personal_typed_flag": "Typed answer: anything other than \"nothing\" calls for a conversation"
+      "personal_typed_flag": "Typed answer: anything other than \"nothing\" calls for a conversation",
+      "teaching_note": "Teaching note (teacher's copy, students never see it)"
     },
     "account": {
       "email_heading": "Login Email",
