@@ -235,15 +235,7 @@ export async function leaderClinicStatus(leaderPersonId: string, now = new Date(
   return { book: { id: book.bookId, titleEn: book.titleEn, titleFr: book.titleFr }, people: ids.length, sent, waiting: ids.length - sent };
 }
 
-/** One tap: send this month's book to every one of the leader's people who does not have it yet. */
-export async function leaderSendsBook(leaderPersonId: string, now = new Date()) {
-  const book = await currentClinicBook(now);
-  if (!book) return null;
-  const assignments = await prisma.followUpAssignment.findMany({ where: { followerId: leaderPersonId, status: 'ACTIVE' }, select: { followedPersonId: true } });
-  const eligible = new Set((await eligibleMembers(book)).map((m) => m.personId));
-  const ids = [...new Set(assignments.map((a) => a.followedPersonId))].filter((id) => eligible.has(id));
-  return deliverBook(book, ids, { kind: 'LEADER', personId: leaderPersonId });
-}
+// Leaders do not send the monthly book: only the central admin does (decided on 3 December 2026).
 
 export interface AdminClinicStatus {
   book: { id: string; titleEn: string; titleFr: string | null } | null;
