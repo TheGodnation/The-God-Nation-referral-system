@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { Prisma } from '@prisma/client';
@@ -410,6 +411,36 @@ function windows(postedAt: Date) {
   return { doubleUntil: new Date(postedAt.getTime() + DOUBLE_FOR_MS), openUntil: new Date(postedAt.getTime() + OPEN_FOR_MS) };
 }
 
+const LETTERS: Choice[] = ['A', 'B', 'C'];
+
+/**
+ * The order in which this member sees one question's options (decided by the central admin on 3 December 2026): each member
+ * gets their own order, always the same for them, so "the answer is B" cannot be passed around. Position i shows the original
+ * option order[i]; answers are stored with the original letters, so scores and records do not change.
+ */
+export function optionOrder(personId: string, readingId: string, question: number): Choice[] {
+  const bytes = crypto.createHash('sha256').update(`${personId}:${readingId}:${question}`).digest();
+  const order = [...LETTERS];
+  for (let i = order.length - 1; i > 0; i -= 1) {
+    const j = bytes[i] % (i + 1);
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
+/** The questions as this member sees them. */
+function questionsFor(personId: string, readingId: string, questions: ReadingQuestion[]): ReadingQuestion[] {
+  return questions.map((q, qi) => {
+    const order = optionOrder(personId, readingId, qi);
+    return { text: q.text, options: { A: q.options[order[0]], B: q.options[order[1]], C: q.options[order[2]] } };
+  });
+}
+
+/** A letter this member saw, as the original letter. */
+const toOriginal = (personId: string, readingId: string, qi: number, shown: Choice): Choice => optionOrder(personId, readingId, qi)[LETTERS.indexOf(shown)] ?? shown;
+/** An original letter, as this member sees it. */
+const toShown = (personId: string, readingId: string, qi: number, original: Choice): Choice => LETTERS[optionOrder(personId, readingId, qi).indexOf(original)] ?? original;
+
 function pick(reading: { hookTitle: string; body: string; questions: Prisma.JsonValue; answers: Prisma.JsonValue; hookTitleFr: string | null; bodyFr: string | null; questionsFr: Prisma.JsonValue | null; answersFr: Prisma.JsonValue | null }, lang: 'en' | 'fr') {
   const fr = lang === 'fr' && reading.bodyFr && reading.hookTitleFr && reading.questionsFr && reading.answersFr;
   return fr
@@ -432,20 +463,20 @@ export async function readingForMember(personId: string, readingId: string, lang
     dateLine: dateLineFor(reading, lang),
     hookTitle: text.hookTitle,
     body: text.body,
-    questions: text.questions,
+    questions: questionsFor(personId, reading.id, text.questions),
     postedAt: reading.postedAt.toISOString(),
     doubleUntil: doubleUntil.toISOString(),
     openUntil: openUntil.toISOString(),
     canAnswer: !attempt && now.getTime() < openUntil.getTime(),
     doubleNow: now.getTime() < doubleUntil.getTime(),
     rates: dayRates(reading.date),
-    result: attempt ? resultOf(attempt, text) : null,
+    result: attempt ? resultOf(attempt, text, (qi, c) => toShown(personId, reading.id, qi, c)) : null,
     excerpt: excerptOf(text.body),
     images: shareImagePaths(reading),
   };
 }
 
-function resultOf(attempt: { choices: Prisma.JsonValue; correct: number; tokens: Prisma.Decimal; doubled: boolean; createdAt: Date }, text: { answers: ReadingAnswer[] }) {
+function resultOf(attempt: { choices: Prisma.JsonValue; correct: number; tokens: Prisma.Decimal; doubled: boolean; createdAt: Date }, text: { answers: ReadingAnswer[] }, shown: (qi: number, c: Choice) => Choice = (_qi, c) => c) {
   const choices = attempt.choices as unknown as Choice[];
   return {
     correct: attempt.correct,
@@ -454,7 +485,8 @@ function resultOf(attempt: { choices: Prisma.JsonValue; correct: number; tokens:
     tokens: num(attempt.tokens),
     doubled: attempt.doubled,
     answeredAt: attempt.createdAt.toISOString(),
-    review: text.answers.map((a, i) => ({ chosen: choices[i] ?? null, correct: a.correct, why: a.why })),
+    // In the order this member saw the options.
+    review: text.answers.map((a, i) => ({ chosen: choices[i] ? shown(i, choices[i]) : null, correct: shown(i, a.correct), why: a.why })),
   };
 }
 
@@ -465,6 +497,8 @@ export async function answerReading(personId: string, readingId: string, choices
   if (choices.length !== QUESTIONS_PER_DAY) throw new DailyReadingError('Please answer all five questions.', 400, 'INCOMPLETE');
   const { doubleUntil, openUntil } = windows(reading.postedAt);
   if (now.getTime() >= openUntil.getTime()) throw new DailyReadingError('The 7 days to answer this day are over.', 409, 'CLOSED');
+  // The member answered in the order they saw the options; scored and kept with the original letters.
+  choices = choices.map((c, qi) => toOriginal(personId, readingId, qi, c));
   const answers = asAnswers(reading.answers);
   const correct = answers.reduce((n, a, i) => n + (choices[i] === a.correct ? 1 : 0), 0);
   const doubled = now.getTime() < doubleUntil.getTime();
