@@ -80,6 +80,9 @@ interface ReviewQuestion {
   options: { id: string; textEn: string; textFr: string | null; isCorrect?: boolean }[];
   selectedOptionId: string | null;
   wasCorrect: boolean | null;
+  /** The founder's teaching note on the question. */
+  noteEn?: string | null;
+  noteFr?: string | null;
 }
 
 interface AttemptSummary {
@@ -231,14 +234,11 @@ export function MemberAssessmentPage() {
       setQuestions([]);
       setPersonalQuestions([]);
       load();
-      // Show the right answers so the member can correct themselves —
-      // except on leadership book exams, which never show them.
-      if (!training) {
-        api
-          .get<{ questions: ReviewQuestion[] }>(`/api/member/attempts/${submittedId}/questions`)
-          .then((r) => setReview(r.questions))
-          .catch(() => setReview(null));
-      }
+      // Show the right answers (and the founder's teaching notes) so the member can correct themselves.
+      api
+        .get<{ questions: ReviewQuestion[] }>(`/api/member/attempts/${submittedId}/questions`)
+        .then((r) => setReview(r.questions))
+        .catch(() => setReview(null));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('memberAssessment.submit_failed'));
     } finally {
@@ -376,6 +376,11 @@ export function MemberAssessmentPage() {
                     );
                   })}
                 </ul>
+                {(isFr ? q.noteFr || q.noteEn : q.noteEn) && (
+                  <p className="mt-2 rounded-lg border-l-4 border-amber-400 bg-amber-50 px-3 py-2 text-sm text-slate-800" data-testid="review-note">
+                    📖 {isFr ? q.noteFr || q.noteEn : q.noteEn}
+                  </p>
+                )}
               </div>
             ))}
           </div>

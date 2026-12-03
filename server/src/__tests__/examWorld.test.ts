@@ -410,7 +410,7 @@ describe('Leadership book exams: one try, retakes with new questions', () => {
     const qs = await m.agent.get(`/api/member/attempts/${first.body.id}/questions`);
     expect(qs.body.questions.map((q: any) => q.textEn)).toEqual([`Set ${first.body.setNumber} question`]);
     expect(qs.body.questions[0].options[0]).not.toHaveProperty('isCorrect');
-    // The founder's teaching notes are the teacher's copy: never sent to a student.
+    // While the try is open, neither the right answers nor the teaching notes are sent.
     expect(JSON.stringify(qs.body)).not.toContain('Teacher note');
     expect(JSON.stringify(qs.body)).not.toContain('Note enseignant');
 
@@ -419,13 +419,16 @@ describe('Leadership book exams: one try, retakes with new questions', () => {
     expect(again.body.id).toBe(first.body.id);
   });
 
-  it('after a failed try: no answers shown, no second try until the admin grants a retake, then a new set', async () => {
+  it('after a failed try: the answers and notes to correct themselves, no second try until the admin grants a retake, then a new set', async () => {
     const { a, m, examId } = await setup([1, 2]);
     const first = await takeBookExam(m, examId, 'Wrong');
     expect(first.submit!.body).toMatchObject({ passed: false, percentage: 0 });
 
+    // Once the try is finished, the member sees every question with their answer, the right one and the teaching note.
     const review = await m.agent.get(`/api/member/attempts/${first.start.body.id}/questions`);
-    expect(review.body).toMatchObject({ answersHidden: true, questions: [] });
+    expect(review.body.questions).toHaveLength(1);
+    expect(review.body.questions[0]).toMatchObject({ noteEn: 'Teacher note', noteFr: 'Note enseignant', wasCorrect: false });
+    expect(review.body.questions[0].options.find((o: any) => o.isCorrect).textEn).toBe('Right');
 
     let detail = await m.agent.get(`/api/member/assessments/${examId}`);
     expect(detail.body.training).toMatchObject({ canStart: false, block: 'NEEDS_RETAKE', submittedTries: 1 });

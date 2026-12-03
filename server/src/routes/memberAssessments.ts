@@ -224,22 +224,23 @@ router.get('/attempts/:id/questions', asyncHandler(async (req, res) => {
     });
   }
 
-  // Leadership book exams never show the correct answers afterwards: a
-  // retake uses new questions, and answers must not travel to others.
-  if (inSet) return res.json({ status: attempt.status, answersHidden: true, questions: [] });
-
+  // After the try (decided by the founder on 3 December 2026, also for leadership book exams): every question with the
+  // member's answer, the right answer and the founder's teaching note, so they can correct themselves. A book exam's
+  // questions come in the order this try showed them, with its own answer order.
   const answers = await prisma.answer.findMany({ where: { attemptId: attempt.id } });
   const answerByQuestion = new Map(answers.map((a) => [a.questionId, a]));
 
   res.json({
     status: attempt.status,
-    questions: questions.map((q) => ({
+    questions: questions.map((q, i) => ({
       id: q.id,
       textEn: q.textEn,
       textFr: q.textFr,
-      order: q.order,
+      order: inSet ? i : q.order,
       points: q.points,
-      options: q.options.map((o) => ({ id: o.id, textEn: o.textEn, textFr: o.textFr, order: o.order, isCorrect: o.isCorrect })),
+      noteEn: q.noteEn,
+      noteFr: q.noteFr,
+      options: q.options.map((o, k) => ({ id: o.id, textEn: o.textEn, textFr: o.textFr, order: inSet ? k : o.order, isCorrect: o.isCorrect })),
       selectedOptionId: answerByQuestion.get(q.id)?.selectedOptionId ?? null,
       wasCorrect: answerByQuestion.get(q.id)?.wasCorrect ?? null,
     })),

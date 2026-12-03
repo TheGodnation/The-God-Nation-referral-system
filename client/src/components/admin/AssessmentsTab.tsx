@@ -30,7 +30,7 @@ interface QuestionDetail {
   points: number;
   setNumber: number;
   options: OptionDetail[];
-  /** The founder's teaching note (teacher's copy): never shown to students. */
+  /** The founder's teaching note: also shown to students with the right answers after their try. */
   noteEn?: string | null;
   noteFr?: string | null;
 }

@@ -85,12 +85,29 @@ const QUESTIONS = {
 };
 
 describe('Leadership book exam', () => {
-  it('explains the one-try rule before starting, keeps chosen answers on the phone, and never shows the correct answers', async () => {
+  it('explains the one-try rule before starting, keeps chosen answers on the phone, then shows the right answers with the teaching notes', async () => {
+    let asked = 0;
+    const REVIEW = {
+      status: 'SUBMITTED',
+      questions: [
+        {
+          ...QUESTIONS.questions[0],
+          options: [
+            { id: 'o1', textEn: 'serve', textFr: null, isCorrect: true },
+            { id: 'o2', textEn: 'command', textFr: null, isCorrect: false },
+          ],
+          selectedOptionId: 'o1',
+          wasCorrect: true,
+          noteEn: 'Leadership in the Kingdom begins with service.',
+          noteFr: 'Dans le Royaume, le leadership commence par le service.',
+        },
+      ],
+    };
     mockFetch({
       'GET /api/member/assessments/e1/my-attempts': () => ({ body: { items: [] } }),
       'GET /api/member/assessments/e1': () => ({ body: exam(training()) }),
       'POST /api/member/assessments/e1/attempts': () => ({ status: 201, body: { id: 'a1' } }),
-      'GET /api/member/attempts/a1/questions': () => ({ body: QUESTIONS }),
+      'GET /api/member/attempts/a1/questions': () => ({ body: asked++ === 0 ? QUESTIONS : REVIEW }),
       'POST /api/member/attempts/a1/submit': () => ({ body: { id: 'a1', attemptNumber: 1, status: 'SUBMITTED', score: 1, maxScore: 1, percentage: 100, passed: true, submittedAt: 'now' } }),
     });
     renderExam();
@@ -107,8 +124,9 @@ describe('Leadership book exam', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Submit Answers' }));
     expect(await screen.findByText('Score: 1 / 1 (100%)')).toBeInTheDocument();
     await waitFor(() => expect(localStorage.getItem('exam-answers:a1')).toBeNull());
-    expect(calls.filter((c) => c.url === '/api/member/attempts/a1/questions')).toHaveLength(1);
-    expect(screen.queryByText('The right answers')).not.toBeInTheDocument();
+    // Once finished (decided by the founder on 3 December 2026): the right answers, with the founder's note under each.
+    expect(await screen.findByTestId('review-note')).toHaveTextContent('📖 Leadership in the Kingdom begins with service.');
+    expect(calls.filter((c) => c.url === '/api/member/attempts/a1/questions')).toHaveLength(2);
   });
 
   it('after a failed try: asks for a retake, then says it was sent', async () => {

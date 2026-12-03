@@ -1180,7 +1180,7 @@
       "personal_optional": "facultatif",
       "personal_typed": "Réponse écrite",
       "personal_typed_flag": "Réponse écrite : tout autre mot que « rien » appelle une conversation",
-      "teaching_note": "Note d'enseignement (copie de l'enseignant, les étudiants ne la voient jamais)"
+      "teaching_note": "Note d'enseignement (les étudiants la voient avec les bonnes réponses après leur examen)"
     },
     "account": {
       "email_heading": "E-mail de connexion",
