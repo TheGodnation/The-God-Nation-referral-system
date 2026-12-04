@@ -11,6 +11,7 @@ import { ReadingText } from './MemberDailyReadingPage';
 import { ShareDay } from '../components/daily/ShareDay';
 import { splitShareWords } from '../lib/dailyShareWords';
 import { sendDailyEvent } from '../lib/dailyEvents';
+import { usePublicSettings } from '../lib/usePublicSettings';
 
 interface PublicDay {
   id: string;
@@ -34,6 +35,7 @@ export function DailySharePage() {
   const { id = '' } = useParams();
   const { t, i18n } = useTranslation();
   const { member, loading: memberLoading } = useMemberAuth();
+  const settings = usePublicSettings();
   // ?share=1: opened from a "Share this teaching" button printed in the month's book — the share buttons come first.
   const [params] = useSearchParams();
   const wantsShare = params.get('share') === '1';
@@ -117,7 +119,7 @@ export function DailySharePage() {
                   <a href="#daily-share" className="inline-block pt-1 text-sm font-semibold text-brand-700 underline" data-testid="daily-share-jump">📤 {t('dailyShare.jump')}</a>
                 )}
               </header>
-              {wantsShare && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} words={words} onShared={onShared} />}
+              {wantsShare && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} words={words} onShared={onShared} visitor={!member} />}
               <ReadingText body={teaching} />
               {/* Reaching this line means the visitor read the whole teaching. */}
               <div ref={endRef} aria-hidden="true" data-testid="daily-public-end" />
@@ -158,6 +160,20 @@ export function DailySharePage() {
               <section className="rounded-2xl border-2 border-gold-400 bg-white p-6 text-center shadow-lg" data-testid="daily-public-join">
                 <p className="text-3xl" aria-hidden>👑</p>
                 <p className="mx-auto mt-2 max-w-prose text-left text-[15px] leading-relaxed text-slate-800" data-testid="daily-public-tokens">{t('dailyShare.visitor_block')}</p>
+                {(settings.whatsappGroupEnUrl || settings.whatsappGroupFrUrl) && (
+                  <div className="mt-4 rounded-xl bg-green-50 p-4 text-left" data-testid="daily-public-whatsapp">
+                    <p className="font-bold text-green-900">{t('dailyShare.whatsapp_title')}</p>
+                    <p className="mt-1 text-sm text-slate-700">{t('dailyShare.whatsapp_text')}</p>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      {([['en', settings.whatsappGroupEnUrl], ['fr', settings.whatsappGroupFrUrl]] as const).filter(([, url]) => url).map(([l, url]) => (
+                        <a key={l} href={url!} target="_blank" rel="noopener noreferrer" onClick={() => counting && sendDailyEvent(day.id, 'WHATSAPP_TAP')}
+                          className="rounded-lg bg-[#25D366] px-3 py-2 text-center text-sm font-semibold text-white no-underline" data-testid={`daily-public-whatsapp-${l}`}>
+                          {t(`dailyShare.whatsapp_${l}`)}
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <Link to="/member/join" onClick={() => {
                     rememberPostToReturnTo(back);
                     if (counting) sendDailyEvent(day.id, 'JOIN_TAP');
@@ -185,7 +201,7 @@ export function DailySharePage() {
                 <p className="mt-1 text-[15px] leading-relaxed text-slate-800">{t('dailyShare.about')}</p>
               </section>
               {/* Then sharing, for everyone (visitors too): the day's own words, and the buttons. */}
-              {!wantsShare && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} words={words} onShared={onShared} />}
+              {!wantsShare && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} words={words} onShared={onShared} visitor={!member} />}
             </>
           )}
         </article>

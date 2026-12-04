@@ -7,7 +7,7 @@ import { referrerHostOf } from '../routes/referrals';
 // name. Each action is counted once per visitor per day, with where the visitor came from (the share button's app, a website, an
 // ad). WhatsApp does not tell a website who sent the visitor, so each Share button marks its own link ("utm_source=whatsapp").
 
-export type ShareEventKind = 'OPENED' | 'READ_END' | 'JOIN_TAP' | 'SHARED' | 'QUESTION_TAP';
+export type ShareEventKind = 'OPENED' | 'READ_END' | 'JOIN_TAP' | 'SHARED' | 'QUESTION_TAP' | 'WHATSAPP_TAP';
 
 export interface ShareEventInput {
   kind: ShareEventKind;
@@ -40,12 +40,13 @@ export interface VisitorCounts {
   opened: number;
   readToEnd: number;
   tappedQuestion: number;
+  tappedWhatsapp: number;
   tappedJoin: number;
   shared: number;
   joined: number;
 }
 
-const empty = (): VisitorCounts => ({ opened: 0, readToEnd: 0, tappedQuestion: 0, tappedJoin: 0, shared: 0, joined: 0 });
+const empty = (): VisitorCounts => ({ opened: 0, readToEnd: 0, tappedQuestion: 0, tappedWhatsapp: 0, tappedJoin: 0, shared: 0, joined: 0 });
 
 /**
  * For each day: how many visitors opened it, read to the end, tapped Join, shared, and joined afterwards (a sign-up from a
@@ -86,6 +87,7 @@ export async function visitorStats(readingIds: string[]): Promise<Map<string, { 
       if (e.kind === 'OPENED') bump(e.visitorId, 'opened');
       else if (e.kind === 'READ_END') bump(e.visitorId, 'readToEnd');
       else if (e.kind === 'QUESTION_TAP') bump(e.visitorId, 'tappedQuestion');
+      else if (e.kind === 'WHATSAPP_TAP') bump(e.visitorId, 'tappedWhatsapp');
       else if (e.kind === 'JOIN_TAP') bump(e.visitorId, 'tappedJoin');
       else if (e.kind === 'SHARED') bump(e.visitorId, 'shared');
     }

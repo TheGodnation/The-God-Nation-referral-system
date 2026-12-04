@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
+import { usePublicSettings } from '../../lib/usePublicSettings';
 
 export interface ShareImages { square: string; wide: string }
 
@@ -24,15 +25,32 @@ export function dailyShareText(t: (k: string, o?: Record<string, unknown>) => st
   return excerpt ? t('dailyShare.text_excerpt', { title: hookTitle, excerpt, link }) : t('dailyShare.text', { title: hookTitle, link });
 }
 
+/**
+ * What a visitor without an account shares (the founder's decision, 4 December 2026): not the website, but the two WhatsApp
+ * community links — the visitor's language first — so people join the community, hear the vision every day, and join the website later.
+ * A link not set by the central admin falls back to the website link for that language.
+ */
+export function dailyGroupLinks(lang: 'en' | 'fr', en: string, fr: string): { en: string; fr: string; first: string; second: string } {
+  return { en, fr, first: lang === 'fr' ? fr : en, second: lang === 'fr' ? en : fr };
+}
+export function dailyShareGroupText(t: (k: string, o?: Record<string, unknown>) => string, hookTitle: string, links: { en: string; fr: string }, lang: 'en' | 'fr', excerpt?: string): string {
+  const lines = { en: t('dailyShare.group_en_line', { link: links.en }), fr: t('dailyShare.group_fr_line', { link: links.fr }) };
+  const groups = lang === 'fr' ? `${lines.fr}\n\n${lines.en}` : `${lines.en}\n\n${lines.fr}`;
+  return excerpt ? t('dailyShare.text_group_excerpt', { title: hookTitle, excerpt, groups }) : t('dailyShare.text_group', { title: hookTitle, groups });
+}
+
 // "Share today's teaching": the day's picture, the invitation with the member's own link, and a button for each app.
 // Facebook reads the picture and title from the link itself; Instagram has no share link, so the picture is saved and the text copied.
-export function ShareDay({ readingId, hookTitle, images, excerpt, words, onShared }: { readingId: string; hookTitle: string; images: ShareImages; excerpt?: string; words?: string; onShared?: () => void }) {
+export function ShareDay({ readingId, hookTitle, images, excerpt, words, onShared, visitor }: { readingId: string; hookTitle: string; images: ShareImages; excerpt?: string; words?: string; onShared?: () => void; visitor?: boolean }) {
   const { t, i18n } = useTranslation();
   const lang: 'en' | 'fr' = i18n.language.startsWith('fr') ? 'fr' : 'en';
   const [code, setCode] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
+  const settings = usePublicSettings();
+
   useEffect(() => {
+    if (visitor) return; // a visitor has no code of their own
     let alive = true;
     api
       .get<{ referralCode?: string | null }>('/api/member/referrals/links')
@@ -41,23 +59,26 @@ export function ShareDay({ readingId, hookTitle, images, excerpt, words, onShare
     return () => {
       alive = false;
     };
-  }, []);
+  }, [visitor]);
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const link = dailyShareLink(origin, readingId, code, lang);
-  const text = dailyShareText(t, hookTitle, link, excerpt);
-  // The same message with the link marked for one app.
-  const textFor = (source: string) => dailyShareText(t, hookTitle, dailyShareLink(origin, readingId, code, lang, source), excerpt);
-  const linkFor = (source: string) => dailyShareLink(origin, readingId, code, lang, source);
-  const short = t('dailyShare.short', { title: hookTitle });
   const enc = encodeURIComponent;
+  const short = t('dailyShare.short', { title: hookTitle });
+  const site = (source?: string) => dailyShareLink(origin, readingId, code, lang, source);
+  // A visitor shares the WhatsApp community links; a member shares their own website link with their code.
+  const groups = dailyGroupLinks(lang, settings.whatsappGroupEnUrl || site('whatsapp-en'), settings.whatsappGroupFrUrl || site('whatsapp-fr'));
+  const textFor = (source?: string) => (visitor ? dailyShareGroupText(t, hookTitle, groups, lang, excerpt) : dailyShareText(t, hookTitle, site(source), excerpt));
+  const text = textFor();
+  // For apps that take one link (Facebook, X, Telegram): the visitor's language group, or the member's own link.
+  const linkFor = (source: string) => (visitor ? groups.first : site(source));
+  const shortFor = visitor ? `${short}\n${groups.second}` : short;
   const square = `/${images.square}`;
 
   const apps: { key: string; label: string; href: string; tone: string }[] = [
     { key: 'whatsapp', label: 'WhatsApp', href: `https://wa.me/?text=${enc(textFor('whatsapp'))}`, tone: 'bg-[#25D366] text-white' },
     { key: 'facebook', label: 'Facebook', href: `https://www.facebook.com/sharer/sharer.php?u=${enc(linkFor('facebook'))}`, tone: 'bg-[#1877F2] text-white' },
-    { key: 'x', label: 'X', href: `https://x.com/intent/post?text=${enc(short)}&url=${enc(linkFor('x'))}`, tone: 'bg-black text-white' },
-    { key: 'telegram', label: 'Telegram', href: `https://t.me/share/url?url=${enc(linkFor('telegram'))}&text=${enc(short)}`, tone: 'bg-[#229ED9] text-white' },
+    { key: 'x', label: 'X', href: `https://x.com/intent/post?text=${enc(shortFor)}&url=${enc(linkFor('x'))}`, tone: 'bg-black text-white' },
+    { key: 'telegram', label: 'Telegram', href: `https://t.me/share/url?url=${enc(linkFor('telegram'))}&text=${enc(shortFor)}`, tone: 'bg-[#229ED9] text-white' },
     { key: 'threads', label: 'Threads', href: `https://www.threads.net/intent/post?text=${enc(textFor('threads'))}`, tone: 'bg-slate-900 text-white' },
   ];
 

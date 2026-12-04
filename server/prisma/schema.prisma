@@ -5071,6 +5071,7 @@ enum DailyShareEventKind {
   JOIN_TAP
   SHARED
   QUESTION_TAP
+  WHATSAPP_TAP
 }
 
 model DailyShareEvent {
