@@ -31,10 +31,12 @@ describe('ShareDay', () => {
     const title = text.indexOf('"You Were Made to Rule"');
     const opening = text.indexOf('In a village, there lived a family of farmers…');
     const about = text.indexOf('The God Nation brings born-again Christians across Cameroon together as one family');
-    const invite = text.indexOf('Read the full teaching, then join us. 👉');
+    const invite = text.indexOf('👉 Read more:');
     expect(title).toBeGreaterThanOrEqual(0);
     expect(opening).toBeGreaterThan(title);
     expect(invite).toBeGreaterThan(opening);
+    // "Read more" with the link right under it, nothing else between them.
+    expect(text).toContain(`👉 Read more:\n${link}\n`);
     expect(text.indexOf(link)).toBeGreaterThan(invite);
     // Who The God Nation is closes the message (moved to the end on 4 December 2026).
     expect(about).toBeGreaterThan(text.indexOf(link));
