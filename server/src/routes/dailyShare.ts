@@ -19,7 +19,7 @@ router.get('/:id', asyncHandler(async (req, res) => {
 
 // What a visitor does on the page: opened it, reached the end of the teaching, tapped Join or Share. Anonymous, once per visitor per day.
 const eventSchema = z.object({
-  kind: z.enum(['OPENED', 'READ_END', 'JOIN_TAP', 'SHARED']),
+  kind: z.enum(['OPENED', 'READ_END', 'JOIN_TAP', 'SHARED', 'QUESTION_TAP']),
   utmSource: z.string().max(80).optional(),
   fbclid: z.string().max(500).optional(),
   ttclid: z.string().max(500).optional(),

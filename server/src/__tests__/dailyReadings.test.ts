@@ -408,7 +408,7 @@ describe('the central admin\'s records', () => {
 });
 
 describe('sharing a day', () => {
-  it('opens a posted day to anyone, with the teaching but never the questions or the answers, and its picture', async () => {
+  it('opens a posted day to anyone, with the teaching and the five questions but never the right answers or reasons, and its picture', async () => {
     await member('Central Poster', { admin: true });
     await loadShippedBooks();
     await postDueReadings(at('2026-12-01T06:20:00Z'));
@@ -420,12 +420,14 @@ describe('sharing a day', () => {
     expect(open.status).toBe(200);
     expect(open.body).toMatchObject({ dayNumber: 1, hookTitle: day1.hookTitle, images: { square: 'daily-images/day-1-square.jpg', wide: 'daily-images/day-1-wide.jpg', custom: false } });
     expect(open.body.body.length).toBeGreaterThan(200);
-    expect(JSON.stringify(open.body)).not.toMatch(/questions|answers|reason/i);
+    expect(open.body.questions).toHaveLength(5);
+    expect(open.body.questions[0]).toEqual({ text: expect.any(String), options: { A: expect.any(String), B: expect.any(String), C: expect.any(String) } });
+    expect(Object.keys(open.body)).not.toContain('answers');
     expect((await visitor.get(`/api/daily-share/${day2.id}`)).status).toBe(404);
     // The share buttons printed in the book use the day's date: it opens even before the day is posted (it is in the book).
     expect((await visitor.get('/api/daily-share/2026-12-01')).body).toMatchObject({ id: day1.id, dayNumber: 1 });
     expect((await visitor.get('/api/daily-share/2026-12-02')).body).toMatchObject({ id: day2.id, dayNumber: 2 });
-    expect(JSON.stringify((await visitor.get('/api/daily-share/2026-12-02')).body)).not.toMatch(/questions|answers|reason/i);
+    expect(Object.keys((await visitor.get('/api/daily-share/2026-12-02')).body)).not.toContain('answers');
     expect((await visitor.get('/api/daily-share/2026-13-45')).status).toBe(404);
     expect((await visitor.get('/api/daily-share/2026-12-01/square.jpg')).headers.location).toBe('/daily-images/day-1-square.jpg');
 

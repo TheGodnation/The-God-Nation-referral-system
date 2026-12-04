@@ -20,7 +20,7 @@ interface DayRow {
   ratings: Record<ScoreLabel, number>;
   visitors?: VisitorCounts;
 }
-type VisitorCounts = { opened: number; readToEnd: number; tappedJoin: number; shared: number; joined: number };
+type VisitorCounts = { opened: number; readToEnd: number; tappedQuestion: number; tappedJoin: number; shared: number; joined: number };
 interface DayDetail {
   id: string;
   dayNumber: number;
