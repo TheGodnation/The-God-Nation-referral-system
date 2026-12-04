@@ -103,8 +103,8 @@ describe('the King\'s Token protocol (Proof of Faithfulness)', () => {
     expect(rewardPerAnswer('DAILY_EARLY', LAST_BLOCK + 1)).toBe(0);
     expect(rewardPerAnswer('EXAM', LAST_BLOCK + 1)).toBe(0);
     const status = protocolStatus(new Date('2026-12-02T12:00:00Z'));
-    expect(status).toMatchObject({ block: 2, halvings: 0, blockInEra: 2, rates: { dailyEarly: 2, dailyNormal: 1, exam: 1 }, maxSupply: MAX_SUPPLY });
-    expect(status.nextHalving).toEqual({ block: 1462, on: '2030-12-01T00:00:00.000Z', rates: { dailyEarly: 1, dailyNormal: 0.5, exam: 0.5 } });
+    expect(status).toMatchObject({ block: 2, halvings: 0, blockInEra: 2, rates: { dailyEarly: 2, dailyNormal: 1, exam: 1, teacher: 25 }, maxSupply: MAX_SUPPLY });
+    expect(status.nextHalving).toEqual({ block: 1462, on: '2030-12-01T00:00:00.000Z', rates: { dailyEarly: 1, dailyNormal: 0.5, exam: 0.5, teacher: 12.5 } });
     expect(protocolStatus(new Date('2031-01-01T12:00:00Z'))).toMatchObject({ halvings: 1, rates: { dailyEarly: 1, dailyNormal: 0.5, exam: 0.5 } });
     expect(protocolSchedule(3).map((r) => [r.era, r.fromBlock, r.toBlock, r.dailyEarly, r.dailyNormal])).toEqual([[1, 1, 1461, 2, 1], [2, 1462, 2922, 1, 0.5], [3, 2923, 4383, 0.5, 0.25]]);
   });

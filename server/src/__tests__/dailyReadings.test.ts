@@ -11,6 +11,7 @@ import { getOrCreateConversation } from '../lib/communityConversation';
 import { bootstrap } from './testUtils';
 import { tokenRanking } from '../lib/tokens';
 import { centralAdminPerson } from '../lib/trainingWelcome';
+import { backfillShares } from '../lib/tokenShares';
 import { answerReading, awardTeacherReward, backfillTeacherRewards, postReading, cameroonDay, dateLineFor, loadShippedBooks, parseBook, postDueReadings, readingForMember, scoreLabel, optionOrder } from '../lib/dailyReadings';
 
 // The Dominion Clinic daily teaching: the month's book read from its source file, the card posted in Headquarters (after the
@@ -319,7 +320,7 @@ describe('the month\'s book ships with the app', () => {
 });
 
 describe('the Teacher\'s reward', () => {
-  it('gives whoever teaches the day its full reward once, openly named, with its shares; answering then earns nothing more', async () => {
+  it('gives whoever teaches the day 25 King\'s Tokens once, openly named, with its shares; answering then earns nothing more', async () => {
     await member('Central Poster', { admin: true });
     const teacher = await member('Morning Teacher');
     await loadShippedBooks();
@@ -328,7 +329,9 @@ describe('the Teacher\'s reward', () => {
     expect(await postReading(day1.id, 'TEACHER', teacher.person.id, at('2026-12-01T06:40:00Z'))).toBe(true);
     const reward = await prisma.tokenEntry.findUniqueOrThrow({ where: { teacherReadingId: day1.id } });
     expect(reward).toMatchObject({ personId: teacher.person.id, reason: 'TEACHER_REWARD', kind: 'EARNED', blockNumber: 1 });
-    expect(reward.amount.toNumber()).toBe(10); // all five answers at the early rate of block 1
+    expect(reward.amount.toNumber()).toBe(25); // the Teacher's reward (4 December 2026), not the 10 a student earns
+    const shareOfReward = (await prisma.tokenEntry.findFirstOrThrow({ where: { sourceEntryId: reward.id } })).amount.toNumber();
+    expect(shareOfReward).toBeCloseTo((25 * 16) / 49, 5); // its shares follow: 16 for every 49
     const shares = await prisma.tokenEntry.findMany({ where: { OR: [{ shareOfEntryId: reward.id }, { sourceEntryId: reward.id }] } });
     expect(shares.map((x) => x.reason).sort()).toEqual(['ECOSYSTEM_SHARE', 'FOUNDATION_SHARE', 'FOUNDER_SHARE', 'KEEPER_POOL_SHARE', 'LIQUIDITY_SHARE', 'PARTNERS_SHARE', 'TEAM_SHARE']);
     // Only once.
@@ -346,9 +349,9 @@ describe('the Teacher\'s reward', () => {
     const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
     const auto = await prisma.tokenEntry.findUniqueOrThrow({ where: { teacherReadingId: day1.id } });
     expect(auto).toMatchObject({ reason: 'TEACHER_REWARD', personId: (await centralAdminPerson())!.id });
-    expect(auto.amount.toNumber()).toBe(10);
+    expect(auto.amount.toNumber()).toBe(25);
 
-    // A day taught before the reward existed: the teacher answered 3 of 5 early (6 tokens), and the start-up gives the other 4.
+    // A day taught before the reward existed: the teacher answered 3 of 5 early (6 tokens), and the start-up gives the other 19 (25 in all).
     const teacher = await member('Earlier Teacher');
     const day2 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: at('2026-12-02T00:00:00Z') } });
     await prisma.dailyReading.update({ where: { id: day2.id }, data: { postedAt: at('2026-12-02T06:40:00Z'), postedVia: 'TEACHER', postedByPersonId: teacher.person.id } });
@@ -356,7 +359,31 @@ describe('the Teacher\'s reward', () => {
     const three = key.map((a: any, i: number) => (i < 3 ? a.correct : a.correct === 'A' ? 'B' : 'A'));
     await answerReading(teacher.person.id, day2.id, shownBy(teacher.person.id, day2.id, three), 'en', at('2026-12-02T08:00:00Z'));
     expect(await backfillTeacherRewards(at('2026-12-02T09:00:00Z'))).toBe(1);
-    expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { teacherReadingId: day2.id } })).amount.toNumber()).toBe(4);
+    expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { teacherReadingId: day2.id } })).amount.toNumber()).toBe(19); // 25 in all with the 6 earned by answering
+  });
+
+  it('raises a reward given earlier for 10 to 25 (with its shares) while its block is open, and never touches a sealed block', async () => {
+    await member('Central Raise', { admin: true });
+    await loadShippedBooks();
+    await prisma.settings.updateMany({ data: { tokensStartAt: at('2026-11-01T00:00:00Z') } });
+    await postDueReadings(at('2026-12-01T06:20:00Z'));
+    const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
+    const entry = await prisma.tokenEntry.findUniqueOrThrow({ where: { teacherReadingId: day1.id } });
+    // As it was before 4 December 2026: 10, with its shares at 10.
+    await prisma.tokenEntry.update({ where: { id: entry.id }, data: { amount: 10 } });
+    await backfillShares();
+    expect((await prisma.tokenEntry.findFirstOrThrow({ where: { sourceEntryId: entry.id } })).amount.toNumber()).toBeCloseTo((10 * 16) / 49, 5);
+    expect(await backfillTeacherRewards(at('2026-12-04T09:00:00Z'))).toBe(1);
+    expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { id: entry.id } })).amount.toNumber()).toBe(25);
+    expect((await prisma.tokenEntry.findFirstOrThrow({ where: { sourceEntryId: entry.id } })).amount.toNumber()).toBeCloseTo((25 * 16) / 49, 5);
+    // Run again: nothing more.
+    expect(await backfillTeacherRewards(at('2026-12-04T10:00:00Z'))).toBe(0);
+    // A sealed block is never touched.
+    await prisma.tokenEntry.update({ where: { id: entry.id }, data: { amount: 10 } });
+    await prisma.tokenBlock.create({ data: { number: 1, day: DAY1, entries: 1, total: 10, entriesHash: 'e'.repeat(64), prevHash: '0'.repeat(64), hash: 'f'.repeat(64) } });
+    expect(await backfillTeacherRewards(at('2026-12-10T09:00:00Z'))).toBe(0);
+    expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { id: entry.id } })).amount.toNumber()).toBe(10);
+    await prisma.tokenBlock.deleteMany({ where: { number: 1 } });
   });
 
   it('keeps the central admin out of the miners\' ranking, and a teacher\'s reward out of every ranking total', async () => {

@@ -4118,6 +4118,8 @@
     "reward_daily_value": "{{early}} tôt · {{normal}} ensuite",
     "reward_daily_note": "Tôt veut dire dans les 72 heures après la publication de l'enseignement ; ensuite, jusqu'au 7e jour.",
     "reward_exam": "Examens et quiz d'enseignement",
+    "reward_teacher": "Récompense de l'enseignant",
+    "per_teaching": "pour chaque enseignement donné",
     "next_halving_title": "Prochaine réduction de moitié",
     "next_halving_line": "Bloc {{block}} · {{date}}",
     "next_halving_after": "Ensuite : {{early}} tôt · {{normal}} ensuite · examens {{exam}}",
@@ -4139,7 +4141,7 @@
     "reason_teacher": "Récompense de l'enseignant : pour avoir enseigné l'enseignement du jour",
     "lock_release": "Bloqué jusqu'au {{date}}, puis au plus 5 % par mois",
     "lock_listing": "Uniquement pour le pool d'échange, en une seule fois le jour de la cotation ; le pool est ensuite bloqué pour des années",
-    "alloc_release": "Tout le monde avance au même rythme : la trésorerie générale, le fondateur et l'équipe de développement sont entièrement bloqués jusqu'au 1er décembre 2030, puis au plus 5 % de chacun peut être libéré par mois, le même rythme que les membres. La trésorerie n'est dépensée que sur décision, pour la communauté. Celui qui enseigne l'enseignement d'un jour reçoit la récompense complète de ce jour, affichée comme Récompense de l'enseignant."
+    "alloc_release": "Tout le monde avance au même rythme : la trésorerie générale, le fondateur et l'équipe de développement sont entièrement bloqués jusqu'au 1er décembre 2030, puis au plus 5 % de chacun peut être libéré par mois, le même rythme que les membres. La trésorerie n'est dépensée que sur décision, pour la communauté. Celui qui enseigne l'enseignement d'un jour reçoit 25 King's Tokens pour chaque enseignement, affichés comme Récompense de l'enseignant."
   },
   "tokensAdmin": {
     "spend_title": "Dépenser des jetons pour les livres",
@@ -4388,7 +4390,7 @@
       {
         "h": "6. Ce que vous publiez",
         "p": [
-          "Vous restez propriétaire de ce que vous écrivez et partagez. Vous nous autorisez à le conserver, à le montrer aux personnes avec qui vous l’avez partagé dans l’application, et, pour les discussions de groupe et les enseignements, à le traduire entre l’anglais et le français avec des outils automatiques.",
+          "Vous restez propriétaire de ce que vous écrivez et partagez. Vous nous autorisez à le conserver et à le montrer aux personnes avec qui vous l’avez partagé dans l’application.",
           "Ne partagez que ce que vous avez le droit de partager. Nous pouvons supprimer un contenu à tout moment s’il enfreint ces conditions."
         ]
       },
@@ -4508,7 +4510,7 @@
         "p": [
           "Nous utilisons des services de confiance. Ils traitent des données pour nous et n'ont pas le droit de les utiliser pour leurs propres besoins.",
           "Render héberge l'application et sa base de données (à Francfort, en Allemagne). Cloudflare R2 stocke les fichiers téléversés comme les photos, les notes vocales et les documents. Resend envoie nos e-mails. Le service de notifications de votre téléphone (Google ou Apple, selon votre téléphone) livre les alertes.",
-          "Deux services d'intelligence artificielle traduisent entre l'anglais et le français et aident à rédiger des questions de quiz : d'abord Anthropic Claude et, lorsqu'il n'est pas disponible, Google Gemini. Ils reçoivent le texte des publications, des messages des discussions de groupe, des enseignements et des instructions des leaders. Seul Google Gemini reçoit l'audio des notes vocales de groupe, pour les mettre par écrit. Un message privé n'est jamais traduit de lui-même : son texte n'est envoyé au traducteur que lorsque vous ou l'autre personne de cette discussion appuyez sur « Traduire », et la traduction est ensuite gardée avec le message. Il en va de même pour un message écrit à plusieurs personnes lorsque son auteur demande à voir une traduction avant de l'envoyer. Les demandes de prière ne sont jamais envoyées à ces services."
+          "Deux services d'intelligence artificielle nous aident à rédiger des questions de quiz et à mettre par écrit des notes vocales : d'abord Anthropic Claude et, lorsqu'il n'est pas disponible, Google Gemini. Seul Google Gemini reçoit l'audio des notes vocales de groupe. Les demandes de prière ne sont jamais envoyées à ces services."
         ]
       },
       {
