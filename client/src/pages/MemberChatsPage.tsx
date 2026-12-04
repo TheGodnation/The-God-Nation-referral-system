@@ -258,7 +258,7 @@ export function MemberChatsPage() {
     </div>
   );
 
-  const heading = (title: string, hint: string, n: number, action?: ReactNode) => (
+  const heading = (title: string, hint: string | null, n: number, action?: ReactNode) => (
     <div className="mb-3 px-1">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 whitespace-nowrap font-serif text-[20px] font-bold text-brand-900">
@@ -271,7 +271,7 @@ export function MemberChatsPage() {
         </h2>
         {action}
       </div>
-      <p className="text-[13.5px] leading-snug text-slate-600">{hint}</p>
+      {hint && <p className="text-[13.5px] leading-snug text-slate-600">{hint}</p>}
     </div>
   );
 
@@ -292,7 +292,7 @@ export function MemberChatsPage() {
           <section id="assemblies-section" className="scroll-mt-3" data-testid="assemblies-section">
             {heading(
               t('chatsPage.assemblies_title'),
-              t('chatsPage.assemblies_hint'),
+              null,
               assembliesUnread,
               <button type="button" onClick={() => jump('private-section')} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-[12px] font-extrabold text-brand-900 hover:bg-brand-100" data-testid="jump-to-private">
                 {t('chatsPage.jump_private')}
