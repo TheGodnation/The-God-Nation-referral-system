@@ -345,7 +345,7 @@ export function MemberChatsPage() {
           <section id="private-section" className="scroll-mt-3" data-testid="private-section">
             {heading(
               t('chatsPage.private_title'),
-              t('chatsPage.private_hint'),
+              null,
               privateUnread ?? 0,
               <button type="button" onClick={() => jump('assemblies-section')} className="inline-flex shrink-0 items-center rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-[12px] font-extrabold text-brand-900 hover:bg-brand-100" data-testid="jump-to-assemblies">
                 {t('chatsPage.jump_assemblies')}
