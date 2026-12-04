@@ -4118,6 +4118,8 @@
     "reward_daily_value": "{{early}} early · {{normal}} after",
     "reward_daily_note": "Early means within 72 hours of the teaching being posted; after that, until day 7.",
     "reward_exam": "Exams and teaching quizzes",
+    "reward_teacher": "Teacher's reward",
+    "per_teaching": "for each teaching taught",
     "next_halving_title": "Next halving",
     "next_halving_line": "Block {{block}} · {{date}}",
     "next_halving_after": "Then: {{early}} early · {{normal}} after · exams {{exam}}",
@@ -4139,7 +4141,7 @@
     "reason_teacher": "Teacher's reward: for teaching the day's teaching",
     "lock_release": "Locked until {{date}}, then at most 5% a month",
     "lock_listing": "Only for the exchange pool, all at once on the day of listing; the pool is then locked for years",
-    "alloc_release": "Everyone goes at the same pace: the general treasury, the founder and the development team are fully locked until 1 December 2030, then at most 5% of each can be released per month, the same pace as members. The treasury is only spent by decision, for the community. Whoever teaches a day's teaching receives that day's full reward, shown as the Teacher's reward."
+    "alloc_release": "Everyone goes at the same pace: the general treasury, the founder and the development team are fully locked until 1 December 2030, then at most 5% of each can be released per month, the same pace as members. The treasury is only spent by decision, for the community. Whoever teaches a day's teaching receives 25 King's Tokens for each teaching, shown as the Teacher's reward."
   },
   "tokensAdmin": {
     "spend_title": "Spending tokens on books",

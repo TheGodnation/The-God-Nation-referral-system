@@ -4,6 +4,7 @@ export interface Rates {
   dailyEarly: number;
   dailyNormal: number;
   exam: number;
+  teacher?: number;
 }
 export interface Protocol {
   block: number | null;
@@ -100,6 +101,13 @@ export function BlockExplorer({ protocol, schedule, chain, allocations }: { prot
             <p className="mt-0.5 text-xl font-extrabold text-white">{nf(protocol.rates.exam)}</p>
             <p className="text-[11px] text-brand-100">{t('tokens.per_correct')}</p>
           </div>
+          {protocol.rates.teacher !== undefined && (
+            <div className="rounded-xl bg-white/10 p-3 sm:col-span-2" data-testid="explorer-teacher">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-100">{t('tokens.reward_teacher')}</p>
+              <p className="mt-0.5 text-xl font-extrabold text-white">{nf(protocol.rates.teacher)}</p>
+              <p className="text-[11px] text-brand-100">{t('tokens.per_teaching')}</p>
+            </div>
+          )}
         </div>
 
         <div className="mt-3 rounded-xl border border-gold-400/40 bg-gold-400/10 p-3" data-testid="explorer-halving">

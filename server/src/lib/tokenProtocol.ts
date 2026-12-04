@@ -33,6 +33,8 @@ export const BASE_REWARDS = {
   EXAM: 1,
 } as const;
 export type RewardKind = keyof typeof BASE_REWARDS;
+/** The Teacher's reward for one day's teaching in the first 4 years (decided by the central admin on 4 December 2026); it halves like every reward. */
+export const TEACHER_REWARD = 25;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CAMEROON_OFFSET_MS = 60 * 60 * 1000;
@@ -75,6 +77,11 @@ export function rewardPerAnswer(kind: RewardKind, block: number | null): number 
   return halve(BASE_REWARDS[kind] * MICRO, eraOf(block)) / MICRO;
 }
 
+/** What the teacher of a day's teaching receives in this block (0 once mining has ended). */
+export function teacherRewardAt(block: number | null): number {
+  return halve(TEACHER_REWARD * MICRO, eraOf(block)) / MICRO;
+}
+
 /** The whole subsidy of a block (members and treasury together). */
 export function blockSubsidy(block: number | null): number {
   return halve(FIRST_SUBSIDY_MICRO, eraOf(block)) / MICRO;
@@ -103,6 +110,7 @@ export interface EraRow {
   dailyEarly: number;
   dailyNormal: number;
   exam: number;
+  teacher: number;
   memberCeiling: number;
 }
 
@@ -121,6 +129,7 @@ export function protocolSchedule(count = 6): EraRow[] {
       dailyEarly: rewardPerAnswer('DAILY_EARLY', fromBlock),
       dailyNormal: rewardPerAnswer('DAILY_NORMAL', fromBlock),
       exam: rewardPerAnswer('EXAM', fromBlock),
+      teacher: teacherRewardAt(fromBlock),
       memberCeiling: memberCeiling(fromBlock),
     });
   }
@@ -136,9 +145,9 @@ export interface ProtocolStatus {
   halvings: number;
   /** Where today is inside its 4 years: 1 to 1,461. */
   blockInEra: number | null;
-  rates: { dailyEarly: number; dailyNormal: number; exam: number };
+  rates: { dailyEarly: number; dailyNormal: number; exam: number; teacher: number };
   memberCeiling: number;
-  nextHalving: { block: number; on: string; rates: { dailyEarly: number; dailyNormal: number; exam: number } } | null;
+  nextHalving: { block: number; on: string; rates: { dailyEarly: number; dailyNormal: number; exam: number; teacher: number } } | null;
   maxSupply: number;
   memberPercent: number;
   lastBlock: number;
@@ -149,7 +158,7 @@ export interface ProtocolStatus {
 export function protocolStatus(now = new Date()): ProtocolStatus {
   const block = blockAt(now);
   const era = eraOf(block);
-  const ratesFor = (b: number | null) => ({ dailyEarly: rewardPerAnswer('DAILY_EARLY', b), dailyNormal: rewardPerAnswer('DAILY_NORMAL', b), exam: rewardPerAnswer('EXAM', b) });
+  const ratesFor = (b: number | null) => ({ dailyEarly: rewardPerAnswer('DAILY_EARLY', b), dailyNormal: rewardPerAnswer('DAILY_NORMAL', b), exam: rewardPerAnswer('EXAM', b), teacher: teacherRewardAt(b) });
   const nextBlock = (era + 1) * BLOCKS_PER_HALVING + 1;
   return {
     block,

@@ -4118,6 +4118,8 @@
     "reward_daily_value": "{{early}} tôt · {{normal}} ensuite",
     "reward_daily_note": "Tôt veut dire dans les 72 heures après la publication de l'enseignement ; ensuite, jusqu'au 7e jour.",
     "reward_exam": "Examens et quiz d'enseignement",
+    "reward_teacher": "Récompense de l'enseignant",
+    "per_teaching": "pour chaque enseignement donné",
     "next_halving_title": "Prochaine réduction de moitié",
     "next_halving_line": "Bloc {{block}} · {{date}}",
     "next_halving_after": "Ensuite : {{early}} tôt · {{normal}} ensuite · examens {{exam}}",
@@ -4139,7 +4141,7 @@
     "reason_teacher": "Récompense de l'enseignant : pour avoir enseigné l'enseignement du jour",
     "lock_release": "Bloqué jusqu'au {{date}}, puis au plus 5 % par mois",
     "lock_listing": "Uniquement pour le pool d'échange, en une seule fois le jour de la cotation ; le pool est ensuite bloqué pour des années",
-    "alloc_release": "Tout le monde avance au même rythme : la trésorerie générale, le fondateur et l'équipe de développement sont entièrement bloqués jusqu'au 1er décembre 2030, puis au plus 5 % de chacun peut être libéré par mois, le même rythme que les membres. La trésorerie n'est dépensée que sur décision, pour la communauté. Celui qui enseigne l'enseignement d'un jour reçoit la récompense complète de ce jour, affichée comme Récompense de l'enseignant."
+    "alloc_release": "Tout le monde avance au même rythme : la trésorerie générale, le fondateur et l'équipe de développement sont entièrement bloqués jusqu'au 1er décembre 2030, puis au plus 5 % de chacun peut être libéré par mois, le même rythme que les membres. La trésorerie n'est dépensée que sur décision, pour la communauté. Celui qui enseigne l'enseignement d'un jour reçoit 25 King's Tokens pour chaque enseignement, affichés comme Récompense de l'enseignant."
   },
   "tokensAdmin": {
     "spend_title": "Dépenser des jetons pour les livres",

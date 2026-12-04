@@ -35,7 +35,7 @@ const protocol = {
   blocksPerHalving: 1461,
   halvings: 0,
   blockInEra: 2,
-  rates: { dailyEarly: 2, dailyNormal: 1, exam: 1 },
+  rates: { dailyEarly: 2, dailyNormal: 1, exam: 1, teacher: 25 },
   memberCeiling: 239561.943873,
   nextHalving: { block: 1462, on: '2030-12-01T00:00:00.000Z', rates: { dailyEarly: 1, dailyNormal: 0.5, exam: 0.5 } },
   maxSupply: 1_000_000_000,
@@ -104,6 +104,9 @@ describe('MemberTokensPage', () => {
     expect(screen.getByTestId('block-explorer')).toHaveTextContent('2 of 1,461 blocks before the next halving');
     expect(screen.getByTestId('explorer-daily')).toHaveTextContent('2 early · 1 after');
     expect(screen.getByTestId('explorer-exam')).toHaveTextContent('1');
+    expect(screen.getByTestId('explorer-teacher')).toHaveTextContent("Teacher's reward");
+    expect(screen.getByTestId('explorer-teacher')).toHaveTextContent('25');
+    expect(screen.getByTestId('explorer-teacher')).toHaveTextContent('for each teaching taught');
     expect(screen.getByTestId('explorer-halving')).toHaveTextContent('Block 1,462 · 1 December 2030');
     expect(screen.getByTestId('explorer-halving')).toHaveTextContent('Then: 1 early · 0.5 after · exams 0.5');
     expect(screen.getByTestId('explorer-mined')).toHaveTextContent('1,430 of 1,000,000,000');

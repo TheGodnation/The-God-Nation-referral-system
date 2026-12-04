@@ -15,7 +15,8 @@ import { ensureShippedClinicBooks } from './shippedClinicBook';
 import { tokensStartAt } from './tokens';
 import { createShares } from './tokenShares';
 import { visitorStats } from './dailyShareStats';
-import { blockOfDay, capToBlock, rewardPerAnswer, round6 } from './tokenProtocol';
+import { blockOfDay, capToBlock, rewardPerAnswer, round6, teacherRewardAt } from './tokenProtocol';
+import { backfillShares } from './tokenShares';
 
 // ---------------------------------------------------------------------------
 // Dominion Clinic daily teaching. The month's book has one teaching a day (hook title, teaching, steps, Today, Remember, Say,
@@ -495,11 +496,12 @@ function resultOf(attempt: { choices: Prisma.JsonValue; correct: number; tokens:
 // ---------------------------------------------------------------- the Teacher's reward
 
 /**
- * The day's teacher (decided by the central admin on 3 December 2026): whoever teaches a day of the daily teaching receives that
- * day's full reward once, openly named "Teacher's reward" (all five answers at the early rate of the day's block), in the day's
- * block with its shares, within the members' ceiling. The teacher is whoever posted the day; when it was posted automatically,
- * the central admin, who wrote the book and its questions. A teacher who had already answered that day only gets the rest.
- * Returns the tokens given.
+ * The day's teacher (decided by the central admin on 3 December 2026; the amount set to 25 King's Tokens on 4 December 2026):
+ * whoever teaches a day of the daily teaching receives 25 King's Tokens for that day, once, openly named "Teacher's reward", in
+ * the day's block with its shares, within the members' ceiling (25 halves like every reward). The teacher is whoever posted the
+ * day; when it was posted automatically, the central admin, who wrote the book and its questions. A teacher who also answered
+ * that day's questions keeps 25 in all (the answers count inside it). A reward given earlier for less is raised to 25 while its
+ * block is open (a sealed block is never touched). Returns the tokens given (or added).
  */
 export async function awardTeacherReward(readingId: string, now = new Date()): Promise<number> {
   const reading = await prisma.dailyReading.findUnique({ where: { id: readingId }, select: { id: true, date: true, postedAt: true, postedByPersonId: true } });
@@ -509,12 +511,21 @@ export async function awardTeacherReward(readingId: string, now = new Date()): P
   const started = await tokensStartAt();
   if (!started || started.getTime() > now.getTime()) return 0;
   const block = blockOfDay(reading.date);
+  const full = teacherRewardAt(block);
   const rate = rewardPerAnswer('DAILY_EARLY', block);
   try {
     return await prisma.$transaction(async (tx) => {
-      if (await tx.tokenEntry.findUnique({ where: { teacherReadingId: readingId }, select: { id: true } })) return 0;
       const answered = await tx.dailyReadingAttempt.findFirst({ where: { readingId, personId: teacher }, select: { tokens: true } });
-      const tokens = await capToBlock(tx, block, round6(QUESTIONS_PER_DAY * rate - (answered ? answered.tokens.toNumber() : 0)));
+      const wanted = round6(full - (answered ? answered.tokens.toNumber() : 0));
+      const existing = await tx.tokenEntry.findUnique({ where: { teacherReadingId: readingId }, select: { id: true, amount: true } });
+      if (existing) {
+        // Given earlier for less (10 before 4 December 2026): raised to the full amount, if the block is still open.
+        const more = await capToBlock(tx, block, round6(wanted - existing.amount.toNumber()));
+        if (more <= 0) return 0;
+        await tx.tokenEntry.update({ where: { id: existing.id }, data: { amount: new Prisma.Decimal(round6(existing.amount.toNumber() + more)) } });
+        return more;
+      }
+      const tokens = await capToBlock(tx, block, wanted);
       if (tokens <= 0) return 0;
       const entry = await tx.tokenEntry.create({
         data: { personId: teacher, kind: 'EARNED', reason: 'TEACHER_REWARD', amount: new Prisma.Decimal(tokens), teacherReadingId: readingId, ratePerAnswer: new Prisma.Decimal(rate), blockNumber: block, createdAt: now },
@@ -533,6 +544,8 @@ export async function backfillTeacherRewards(now = new Date()): Promise<number> 
   const days = await prisma.dailyReading.findMany({ where: { postedAt: { not: null } }, select: { id: true }, orderBy: { date: 'asc' } });
   let given = 0;
   for (const d of days) if ((await awardTeacherReward(d.id, now)) > 0) given += 1;
+  // A reward raised to 25 needs its shares (treasury, keepers, project) raised with it.
+  if (given > 0) await backfillShares();
   if (given > 0) console.log('[daily] teacher\'s rewards given for days already taught', { days: given });
   return given;
 }
