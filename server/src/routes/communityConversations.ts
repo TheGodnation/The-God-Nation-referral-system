@@ -51,7 +51,7 @@ import {
 import { isStorageConfigured, createUploadUrl, createDownloadUrl, headObject } from '../lib/storage';
 import { profilePhotoPath, groupPhotoPath } from '../lib/profilePhoto';
 import { notifyPostLiked, notifyPostReplied } from '../lib/notifications';
-import { communityAudience, groupMessageReceipt, isOnline, setTyping, clearTyping, whoIsTyping, whoIsRecording } from '../lib/presence';
+import { communityAudience, groupFaces, groupMessageReceipt, isOnline, setTyping, clearTyping, whoIsTyping, whoIsRecording } from '../lib/presence';
 import { EDIT_WINDOW_MS, UNSEND_WINDOW_MS, editMessageSchema, searchQuerySchema } from '../lib/chatActions';
 import { pushToPerson, pushToPersons } from '../lib/push';
 import { announceTeachingAudio, liveTeachings } from '../lib/teachingLive';
@@ -263,6 +263,9 @@ router.get('/:communityId/conversation', asyncHandler(async (req, res) => {
     // Who can write in the group (the central admin changes it on the group info page).
     postingPolicy: community?.postingPolicy ?? 'EVERYONE',
     pins,
+    // The Chats list's group card: who is in it, a few faces, and whether this person still has to agree before writing.
+    ...(await groupFaces(communityId)),
+    agreementRequired: await agreementRequired(personId, communityId),
     // For the WhatsApp-style chat list and chat header.
     name: community ? communityNameFor(community, wantsFrench(req)) : null,
     photoUrl: community ? groupPhotoPath(community) : null,

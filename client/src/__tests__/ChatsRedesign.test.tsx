@@ -1,0 +1,173 @@
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemberAuthProvider } from '../lib/MemberAuthContext';
+import { MemberChatsPage } from '../pages/MemberChatsPage';
+
+// The redesigned Chats page: a welcome banner, group cards (a tag, faces of people inside, the latest message as a speech
+// bubble, "Open chat"), the "you are a member / say hi" card for a new member, a gold card for someone in no assembly, and a
+// way to find people for private messages.
+const json = (body: unknown, status = 200) => Promise.resolve({ ok: status < 300, status, headers: { get: () => 'application/json' }, json: async () => body });
+
+interface Setup {
+  daysAgo?: number;
+  memberships?: unknown[];
+  group?: Record<string, unknown>;
+  privateItems?: unknown[];
+  onPost?: (url: string) => void;
+}
+
+function stub({ daysAgo = 200, memberships, group = {}, privateItems = [], onPost }: Setup = {}) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        onPost?.(url);
+        if (url.includes('/api/member/contact/leadership-chat')) return json({ conversationId: 'lead1' });
+        return json({});
+      }
+      if (url.includes('/api/member/auth/me')) {
+        return json({ member: { name: 'Grace Mbah', email: 'g@x.com', preferredLanguage: 'en', profileComplete: true, termsAccepted: true, personId: 'p1', joinedAt: new Date(Date.now() - daysAgo * 86400000).toISOString() } });
+      }
+      if (url.includes('/api/settings/public')) return json({ content: {} });
+      if (url.includes('/community-memberships')) return json({ items: memberships ?? [{ communityId: 'hq', communityName: 'Headquarters', status: 'ACTIVE', generation: 0 }] });
+      if (url.includes('/api/private-messages/conversations')) return json({ items: privateItems });
+      if (url.includes('/conversation')) return json({ unreadCount: 0, ...group });
+      return json({ items: [], unreadCount: 0, count: 0 });
+    }),
+  );
+}
+
+const open = () =>
+  render(
+    <MemoryRouter initialEntries={['/member/chats']}>
+      <MemberAuthProvider>
+        <Routes>
+          <Route path="/member/chats" element={<MemberChatsPage />} />
+          <Route path="/member/chats/private/:id" element={<p>PRIVATE CHAT OPENED</p>} />
+          <Route path="/member/people" element={<p>PEOPLE PAGE</p>} />
+        </Routes>
+      </MemberAuthProvider>
+    </MemoryRouter>,
+  );
+
+beforeEach(() => localStorage.clear());
+afterEach(() => vi.unstubAllGlobals());
+
+const faces = [
+  { personId: 'f1', name: 'Ada Obi', photoUrl: '/api/profile-photos/f1' },
+  { personId: 'f2', name: 'Ben Tabe', photoUrl: '/api/profile-photos/f2' },
+];
+
+describe('Chats page banner', () => {
+  it('greets a member by first name and says how big the family is (Headquarters member count)', async () => {
+    stub({ group: { memberCount: 1245 } });
+    open();
+    expect(await screen.findByTestId('chats-greeting')).toHaveTextContent(/^Good (morning|afternoon|evening), Grace$/);
+    await waitFor(() => expect(screen.getByTestId('chats-hero')).toHaveTextContent('a family of 1,245 people'));
+  });
+
+  it('welcomes a member who joined recently', async () => {
+    stub({ daysAgo: 2, group: { memberCount: 90 } });
+    open();
+    expect(await screen.findByTestId('chats-greeting')).toHaveTextContent('Welcome, Grace');
+    await waitFor(() => expect(screen.getByTestId('chats-hero')).toHaveTextContent('Say hi'));
+  });
+});
+
+describe('Group cards', () => {
+  it('shows the group tag, faces and member count, the latest message as a bubble with who said it, and Open chat', async () => {
+    stub({
+      group: {
+        name: 'Headquarters',
+        unreadCount: 3,
+        memberCount: 1245,
+        faces,
+        lastMessage: { senderName: 'Evangelist Stanley', isOwn: false, body: "Today's teaching is ready", deleted: false, attachmentMimeType: null, createdAt: new Date().toISOString() },
+      },
+    });
+    open();
+    const card = await screen.findByTestId('group-card');
+    expect(card).toHaveTextContent('GROUP · everyone can read and talk');
+    await waitFor(() => expect(within(card).getByTestId('group-faces')).toHaveTextContent('1,245 members'));
+    expect(within(card).getByTestId('group-faces')).toHaveTextContent('+1.2K');
+    expect(within(card).getByTestId('chat-bubble')).toHaveTextContent('Evangelist Stanley');
+    expect(within(card).getByTestId('chat-bubble')).toHaveTextContent("Today's teaching is ready");
+    expect(within(card).getByTestId('card-unread')).toHaveTextContent('3 new messages');
+    expect(card).toHaveTextContent('Open chat');
+  });
+
+  it('says "No new messages" when there are none, and invites the first hello when the group is empty', async () => {
+    stub({ group: { name: 'Headquarters', unreadCount: 0, memberCount: 5, faces: [] } });
+    open();
+    const card = await screen.findByTestId('group-card');
+    await waitFor(() => expect(card).toHaveTextContent('No new messages'));
+    expect(card).toHaveTextContent('Be the first to say hi');
+  });
+
+  it('a new member who has not agreed yet sees "You are a member" and a big "say hi" button', async () => {
+    stub({ group: { name: 'Headquarters', agreementRequired: true, memberCount: 50, faces } });
+    open();
+    const card = await screen.findByTestId('group-card');
+    await waitFor(() => expect(card).toHaveTextContent('YOU ARE A MEMBER'));
+    expect(card).toHaveTextContent('People are on the other side, ready to meet you.');
+    expect(card).toHaveTextContent('Tap to say hi to the community');
+    expect(card).not.toHaveTextContent('Open chat');
+  });
+
+  it('a card opens its group chat', async () => {
+    stub({ group: { name: 'Headquarters' } });
+    open();
+    const card = await screen.findByTestId('group-card');
+    expect(card).toHaveAttribute('href', '/member/chats/group/hq');
+  });
+});
+
+describe('A member who is in no assembly', () => {
+  it('sees a gold card explaining what an assembly is, and a button that opens a chat with the leadership team', async () => {
+    const posts: string[] = [];
+    stub({ memberships: [], onPost: (u) => posts.push(u) });
+    open();
+    const card = await screen.findByTestId('not-in-assembly');
+    expect(card).toHaveTextContent('NOT IN AN ASSEMBLY YET');
+    expect(card).toHaveTextContent('Message the leadership team and they will place you.');
+    fireEvent.click(screen.getByTestId('not-in-assembly-button'));
+    expect(await screen.findByText('PRIVATE CHAT OPENED')).toBeInTheDocument();
+    expect(posts.some((u) => u.includes('/api/member/contact/leadership-chat'))).toBe(true);
+  });
+
+  it('is not shown to someone who is in an assembly', async () => {
+    stub();
+    open();
+    await screen.findByTestId('group-card');
+    expect(screen.queryByTestId('not-in-assembly')).toBeNull();
+  });
+});
+
+describe('Private messages', () => {
+  it('with none yet: a dashed box explains them and "Find people" goes to the People page', async () => {
+    stub({ privateItems: [] });
+    open();
+    const box = await screen.findByTestId('private-empty-hint');
+    expect(box).toHaveTextContent('Talk to someone privately');
+    fireEvent.click(screen.getByTestId('find-people'));
+    expect(await screen.findByText('PEOPLE PAGE')).toBeInTheDocument();
+  });
+
+  it('with some: each is a card marked private, with the latest message, and a slim "Find people" link stays under them', async () => {
+    stub({
+      privateItems: [
+        { id: 'c1', createdAt: '2026-11-18T10:00:00Z', otherPartyType: 'MEMBER', otherPartyName: 'Mama Ngum', otherPartyPersonId: 'x', unreadCount: 2, lastMessage: { body: 'Thank you for the prayer', attachmentMimeType: null, isOwn: false, createdAt: '2026-11-18T10:00:00Z' } },
+        { id: 'c2', createdAt: '2026-11-17T10:00:00Z', otherPartyType: 'CENTRAL_AUTHORITY', otherPartyName: null, unreadCount: 1, lastMessage: { body: 'Welcome to the family', attachmentMimeType: null, isOwn: false, createdAt: '2026-11-17T10:00:00Z' } },
+      ],
+    });
+    open();
+    const cards = await screen.findAllByTestId('private-card');
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toHaveTextContent('PRIVATE · only you and Mama');
+    expect(cards[0]).toHaveTextContent('Thank you for the prayer');
+    expect(cards[1]).toHaveTextContent('FROM HEADQUARTERS');
+    expect(screen.queryByTestId('private-empty-hint')).toBeNull();
+    expect(screen.getByTestId('find-people')).toHaveAttribute('href', '/member/people');
+  });
+});

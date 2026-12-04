@@ -89,7 +89,7 @@ describe('AssistanceButton', () => {
       </MemoryRouter>,
     );
     expect(await screen.findByTestId('assistance-button')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Chats' })).toBeInTheDocument();
+    expect(screen.getByTestId('chats-hero')).toBeInTheDocument();
   });
 });
 

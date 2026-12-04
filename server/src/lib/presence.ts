@@ -98,6 +98,42 @@ export async function communityAudience(communityId: string): Promise<AudienceMe
   return [...byId.values()];
 }
 
+/**
+ * What the Chats list shows on a group card: how many people are in it (members plus leaders, each once) and a few faces of
+ * people who have a profile photo (leaders first, then whoever was here most recently). Light on purpose: one count and
+ * two small lookups, never the whole member list (Headquarters is large and the list polls every minute).
+ */
+export async function groupFaces(communityId: string, max = 5): Promise<{ memberCount: number; faces: { personId: string; name: string; photoUrl: string }[] }> {
+  const select = { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } as const;
+  const [memberCount, leaders, recent] = await Promise.all([
+    prisma.communityMembership.count({ where: { communityId, status: 'ACTIVE' } }),
+    prisma.roleAssignment.findMany({
+      where: { communityId, roleType: 'SCOPED_LEADER', status: 'ACTIVE' },
+      select: { person: { select } },
+    }),
+    prisma.communityMembership.findMany({
+      where: { communityId, status: 'ACTIVE', person: { photoStorageKey: { not: null } } },
+      orderBy: { person: { lastSeenAt: { sort: 'desc', nulls: 'last' } } },
+      take: max,
+      select: { person: { select } },
+    }),
+  ]);
+  // A leader who is not also a member still counts as someone in the group.
+  const leaderIds = leaders.map((l) => l.person.id);
+  const leaderMembers = leaderIds.length ? await prisma.communityMembership.count({ where: { communityId, status: 'ACTIVE', personId: { in: leaderIds } } }) : 0;
+  const faces: { personId: string; name: string; photoUrl: string }[] = [];
+  const seen = new Set<string>();
+  for (const row of [...leaders, ...recent]) {
+    const p = row.person;
+    const photoUrl = profilePhotoPath(p);
+    if (!photoUrl || seen.has(p.id)) continue;
+    seen.add(p.id);
+    faces.push({ personId: p.id, name: p.name, photoUrl });
+    if (faces.length >= max) break;
+  }
+  return { memberCount: memberCount + (leaderIds.length - leaderMembers), faces };
+}
+
 export type TickStatus = 'sent' | 'delivered' | 'read';
 
 /**

@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
-import { NotificationBell } from '../components/NotificationBell';
 import { MemberNav } from '../components/member/MemberNav';
 import { AssistanceButton } from '../components/member/AssistanceButton';
 import { EnableNotificationsBanner } from '../components/member/EnableNotificationsBanner';
 import { AfterInstallPushAsk } from '../components/member/AfterInstallPushAsk';
 import { NotificationsAskScreen } from '../components/member/NotificationsAskScreen';
 import { Avatar } from '../components/Avatar';
+import { ChatsHero } from '../components/chat/ChatsHero';
+import { CardAction, FacesRow, MessageBubble, TagPill, cardClass, type Face } from '../components/chat/ChatCards';
+import { useOpenLeadershipChat } from '../components/contact/ContactLeadership';
 import { PaymentDeskCard } from '../components/member/PaymentDeskCard';
 import { GiftDeskCard } from './MemberGiftOrderPage';
 import { EventsCard } from '../components/member/EventsCard';
@@ -40,6 +42,11 @@ interface MembershipRow {
 
 interface GroupMeta {
   unreadCount: number;
+  /** People in the group (members and leaders, each once), and a few faces of people with a photo. */
+  memberCount?: number;
+  faces?: Face[];
+  /** A new member who is in the group but has not yet agreed to its rules. */
+  agreementRequired?: boolean;
   name?: string | null;
   photoUrl?: string | null;
   lastMessage?: {
@@ -53,9 +60,17 @@ interface GroupMeta {
   } | null;
 }
 
-// One group in the Chats list, WhatsApp-style: its picture, its name, the
-// last message ("Grace: Amen 🙏") with the time, and the number of new ones.
-function GroupRow({ m, onUnread }: { m: MembershipRow; onUnread?: (communityId: string, count: number) => void }) {
+// One group in the Chats list as a card: its picture and name, a tag saying it is a group, a few faces of people inside, the latest
+// message as a speech bubble (who said it), the number of new messages in words, and an "Open chat" button.
+function GroupRow({
+  m,
+  onUnread,
+  onMeta,
+}: {
+  m: MembershipRow;
+  onUnread?: (communityId: string, count: number) => void;
+  onMeta?: (m: MembershipRow, meta: GroupMeta) => void;
+}) {
   const { t, i18n } = useTranslation();
   const { member } = useMemberAuth();
   const ownerId = member?.personId;
@@ -79,6 +94,9 @@ function GroupRow({ m, onUnread }: { m: MembershipRow; onUnread?: (communityId: 
   useEffect(() => {
     if (meta) onUnread?.(m.communityId, unread);
   }, [meta, unread, m.communityId, onUnread]);
+  useEffect(() => {
+    if (meta) onMeta?.(m, meta);
+  }, [meta, m, onMeta]);
   const draft = useChatDraft(`group:${m.communityId}`);
   const last = meta?.lastMessage;
   const deletedText = last?.deletedBySender ? (last.isOwn ? t('chatActions.you_deleted') : t('chatActions.deleted')) : t('groupChat.removed');
@@ -93,43 +111,71 @@ function GroupRow({ m, onUnread }: { m: MembershipRow; onUnread?: (communityId: 
           : kind === 'document'
             ? `📄 ${t('groupChat.document_label')}`
             : '';
-  const preview = !last
-    ? t('groupChat.tap_to_open')
-    : `${last.isOwn ? t('groupChat.you') : last.senderName.split(' ')[0]}: ${last.deleted ? `🚫 ${deletedText}` : plainPreview(last.body) || media}`;
+  const text = last ? (last.deleted ? `🚫 ${deletedText}` : plainPreview(last.body) || media) : '';
+  const hq = m.generation === 0;
+  // A new member is already in the group but has not agreed to its rules yet: say so, and invite them to say hi.
+  const welcome = Boolean(meta?.agreementRequired);
+  const name = meta?.name || m.communityName;
   return (
     <li>
-      <Link to={`/member/chats/group/${m.communityId}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
-        <Avatar name={m.communityName} photoUrl={meta?.photoUrl} size={52} />
-        <span className="min-w-0 flex-1">
-          <span className="flex items-baseline justify-between gap-2">
-            <span className="truncate font-semibold text-slate-900">{meta?.name || m.communityName}</span>
-            {last && (
-              <span className={`shrink-0 text-xs ${unread > 0 ? 'font-semibold text-emerald-600' : 'text-slate-400'}`}>
-                {chatListTime(last.createdAt, i18n.language)}
-              </span>
-            )}
-          </span>
-          <span className="flex items-center justify-between gap-2">
-            <span className={`truncate text-sm ${unread > 0 ? 'font-medium text-slate-800' : 'text-slate-500'}`}>{draft ? <DraftPreview draft={draft} /> : preview}</span>
-            <span className="flex shrink-0 items-center gap-1">
-              {unread > 0 && (
-                <span
-                  className="rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white"
-                  aria-label={t('groupChat.unread', { count: unread }) ?? ''}
-                >
-                  {unread}
+      <Link to={`/member/chats/group/${m.communityId}`} className={cardClass(hq)} data-testid="group-card">
+        <span className="flex items-center gap-3">
+          <Avatar name={m.communityName} photoUrl={meta?.photoUrl} size={56} />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-baseline justify-between gap-2">
+              <span className="truncate font-serif text-lg font-bold text-slate-900">{name}</span>
+              {last && (
+                <span className={`shrink-0 text-xs ${unread > 0 ? 'font-bold text-emerald-600' : 'text-slate-400'}`}>
+                  {chatListTime(last.createdAt, i18n.language)}
                 </span>
               )}
             </span>
+            <TagPill tone={welcome ? 'member' : 'group'}>{welcome ? t('chatsPage.tag_member') : t('chatsPage.tag_group')}</TagPill>
           </span>
         </span>
+        {welcome && <span className="mt-3 block text-[13.5px] leading-snug text-slate-700">{t('chatsPage.member_help')}</span>}
+        <FacesRow faces={meta?.faces ?? []} count={meta?.memberCount} />
+        {draft ? (
+          <span className="mt-3 block rounded-2xl bg-brand-50 px-3 py-2 text-sm">
+            <DraftPreview draft={draft} />
+          </span>
+        ) : last ? (
+          <MessageBubble label={t('chatsPage.latest_group')} name={last.senderName} own={last.isOwn}>
+            {text}
+          </MessageBubble>
+        ) : (
+          <span className="mt-3 block rounded-2xl border-2 border-dashed border-brand-200 px-3 py-2 text-sm text-slate-600">{t('chatsPage.no_messages_yet')}</span>
+        )}
+        {welcome ? (
+          <span className="mt-3 block rounded-2xl bg-gradient-to-b from-emerald-500 to-emerald-600 py-3 text-center text-base font-extrabold text-white shadow-md">
+            {t('chatsPage.say_hi')}
+          </span>
+        ) : (
+          <CardAction unread={unread} label={t('chatsPage.open_chat')} />
+        )}
       </Link>
     </li>
   );
 }
 
-// "Chats": the member's group chat(s) as WhatsApp-style rows (tap to open
-// the full chat screen), then announcements and private messages.
+// Someone who is not in any assembly yet (it can happen): a clear gold card that says what an assembly is and how to be placed.
+function NotInAssemblyCard() {
+  const { t } = useTranslation();
+  const chat = useOpenLeadershipChat();
+  return (
+    <div className="rounded-3xl border-2 border-gold-400 bg-amber-50/60 p-4" data-testid="not-in-assembly">
+      <TagPill tone="warn">{t('chatsPage.not_in_tag')}</TagPill>
+      <p className="mt-2 text-[13.5px] leading-snug text-slate-700">{t('chatsPage.not_in_text')}</p>
+      <button type="button" onClick={() => void chat.open()} disabled={chat.busy} className="mt-3 w-full rounded-2xl bg-gradient-to-b from-brand-500 to-brand-600 py-3 text-base font-extrabold text-white shadow-md disabled:opacity-60" data-testid="not-in-assembly-button">
+        {t('chatsPage.not_in_button')}
+      </button>
+      {chat.error && <p role="alert" className="mt-1 text-sm text-red-700">{chat.error}</p>}
+    </div>
+  );
+}
+
+// "Chats": one page, nothing hidden behind tabs. The member's assemblies come first (always in the same order), then the private
+// messages (newest first), then the Events, Leadership and Teaching cards and the announcements.
 export function MemberChatsPage() {
   const { t } = useTranslation();
   const { member } = useMemberAuth();
@@ -156,69 +202,50 @@ export function MemberChatsPage() {
   const active = useMemo(() => (memberships?.filter((m) => m.status === 'ACTIVE' && !m.asCoordinator) ?? []).sort(byPlace), [memberships]);
   const coordinatorOnly = useMemo(() => (memberships?.filter((m) => m.asCoordinator) ?? []).sort(byPlace), [memberships]);
 
-  const [tab, setTab] = useState<'assemblies' | 'private'>('assemblies');
-  const touched = useRef(false);
   const [groupUnread, setGroupUnread] = useState<Record<string, number>>({});
   const [privateUnread, setPrivateUnread] = useState<number | null>(null);
   const [privateChats, setPrivateChats] = useState<number | null>(null);
+  // The size of the family (Headquarters' member count) for the welcome line in the banner.
+  const [familyCount, setFamilyCount] = useState<number | null>(null);
   const onGroupUnread = useCallback((id: string, n: number) => setGroupUnread((prev) => (prev[id] === n ? prev : { ...prev, [id]: n })), []);
+  const onGroupMeta = useCallback((m: MembershipRow, meta: GroupMeta) => {
+    if (m.generation === 0 && meta.memberCount) setFamilyCount(meta.memberCount);
+  }, []);
   const onPrivateUnread = useCallback((n: number, chats: number) => {
     setPrivateUnread(n);
     setPrivateChats(chats);
   }, []);
   const assembliesUnread = Object.values(groupUnread).reduce((a, b) => a + b, 0);
-  // The first time we know about private messages, open on them when there are new ones.
-  useEffect(() => {
-    if (privateUnread && privateUnread > 0 && !touched.current) setTab('private');
-  }, [privateUnread]);
-  // A slim row above the private messages for a new member (joined in the last 30 days) who has not opened Assemblies yet:
-  // it says where the whole community gathers. It stays (even after they leave and come back) until they open Assemblies.
   const isNewMember = useIsNewMember();
-  const openedKey = `godnation:assemblies-opened:${member?.personId ?? ''}`;
-  const [opened, setOpened] = useState(() => {
-    try {
-      return localStorage.getItem(openedKey) === '1';
-    } catch {
-      return false;
-    }
-  });
-  useEffect(() => {
-    try {
-      setOpened(localStorage.getItem(openedKey) === '1');
-    } catch {
-      /* private mode: it simply shows */
-    }
-  }, [openedKey]);
-  const pick = (to: 'assemblies' | 'private') => {
-    touched.current = true;
-    setTab(to);
-    if (to === 'assemblies') {
-      setOpened(true);
-      try {
-        localStorage.setItem(openedKey, '1');
-      } catch {
-        /* private mode: it only lasts for this visit */
-      }
-    }
-  };
+  const noAssembly = memberships !== null && active.length === 0 && coordinatorOnly.length === 0;
 
-
-  // The Events and Leadership cards, above the tabs (slim, so they leave room for the messages below).
+  // The Events and Leadership cards, and the teaching strip, sit below the chats (slim, so they never push the chats down).
   const cards = (
-    <>
+    <div className="space-y-3">
       <EventsCard />
       <LeadershipCard />
       <TeachingStrip />
-    </>
+    </div>
+  );
+
+  const heading = (title: string, hint: string, n: number) => (
+    <div className="mb-3 px-1">
+      <h2 className="flex items-center gap-2 font-serif text-xl font-bold text-brand-900">
+        {title}
+        {n > 0 && (
+          <span className="rounded-full bg-red-600 px-2 py-0.5 font-sans text-xs font-semibold text-white" aria-label={t('groupChat.unread', { count: n }) ?? ''}>
+            {n}
+          </span>
+        )}
+      </h2>
+      <p className="text-[13.5px] leading-snug text-slate-600">{hint}</p>
+    </div>
   );
 
   return (
     <PageShell minimal>
-      <section className="mx-auto max-w-2xl px-4 py-6 pb-16">
-        <div className="mb-4 flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-brand-900">{t('memberNav.chats')}</h1>
-          <NotificationBell />
-        </div>
+      <section className="mx-auto max-w-2xl px-4 pb-16 pt-0">
+        <ChatsHero firstName={(member?.name ?? '').split(' ')[0] || ''} familyCount={familyCount} isNew={isNewMember} />
         {/* A full screen asking to turn on notifications: on arrival (right after registering), then at most once a week until on. */}
         <NotificationsAskScreen />
         <AfterInstallPushAsk />
@@ -227,67 +254,46 @@ export function MemberChatsPage() {
         <EnableNotificationsBanner />
         <PaymentDeskCard />
         <GiftDeskCard />
-        {cards}
-        <div role="tablist" className="mb-4 flex rounded-xl bg-slate-100 p-1 text-sm font-semibold">
-          {(['assemblies', 'private'] as const).map((k) => {
-            const n = k === 'assemblies' ? assembliesUnread : privateUnread ?? 0;
-            return (
-              <button
-                key={k}
-                role="tab"
-                aria-selected={tab === k}
-                onClick={() => pick(k)}
-                className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 ${tab === k ? 'bg-white text-brand-900 shadow' : 'text-slate-500'}`}
-              >
-                {k === 'assemblies' ? t('chatsTabs.assemblies') : t('chatsTabs.private')}
-                {n > 0 && (
-                  <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white" aria-label={t('groupChat.unread', { count: n }) ?? ''}>
-                    {n}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-        <div className="space-y-6">
-          <div className={tab === 'assemblies' ? 'space-y-6' : 'hidden'}>
-          <section className="card p-0">
-            <h2 className="px-4 pt-3 text-sm font-semibold uppercase tracking-wide text-slate-500">{t('groupChat.groups')}</h2>
-            {memberships === null && <p className="px-4 py-3 text-sm text-slate-400">{t('memberDashboard.loading')}</p>}
-            {memberships !== null && active.length === 0 && <p className="px-4 py-3 text-sm text-slate-500">{t('memberDashboard.no_memberships')}</p>}
-            <ul className="divide-y divide-slate-100">
+        <div className="space-y-8">
+          <section data-testid="assemblies-section">
+            {heading(t('chatsPage.assemblies_title'), t('chatsPage.assemblies_hint'), assembliesUnread)}
+            {memberships === null && <p className="px-1 text-sm text-slate-400">{t('memberDashboard.loading')}</p>}
+            {noAssembly && <NotInAssemblyCard />}
+            <ul className="space-y-3">
               {active.map((m) => (
-                <GroupRow key={m.communityId} m={m} onUnread={onGroupUnread} />
+                <GroupRow key={m.communityId} m={m} onUnread={onGroupUnread} onMeta={onGroupMeta} />
               ))}
             </ul>
-          </section>
-          {coordinatorOnly.length > 0 && (
-            <section className="card p-0">
-              <h2 className="px-4 pt-3 text-sm font-semibold uppercase tracking-wide text-amber-800">★ {t('groupChat.all_assemblies')}</h2>
-              <ul className="divide-y divide-slate-100">
-                {coordinatorOnly.map((m) => (
-                  <GroupRow key={m.communityId} m={m} onUnread={onGroupUnread} />
-                ))}
-              </ul>
-            </section>
-          )}
-          </div>
-          <div className={tab === 'private' ? '' : 'hidden'}>
-            {isNewMember && !opened && active.length > 0 && (
-              <button
-                type="button"
-                onClick={() => pick('assemblies')}
-                className="mb-2 flex w-full items-center gap-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-1.5 text-left text-xs font-semibold text-brand-900 shadow-sm hover:bg-brand-100"
-                data-testid="assemblies-row"
-              >
-                <span aria-hidden="true">👥</span>
-                <span className="min-w-0 flex-1 leading-4">{t('chatsTabs.access')}</span>
-                <span aria-hidden="true" className="text-sm text-brand-600">›</span>
-              </button>
+            {coordinatorOnly.length > 0 && (
+              <div className="mt-5">
+                <h3 className="mb-2 px-1 text-sm font-semibold uppercase tracking-wide text-amber-800">★ {t('groupChat.all_assemblies')}</h3>
+                <ul className="space-y-3">
+                  {coordinatorOnly.map((m) => (
+                    <GroupRow key={m.communityId} m={m} onUnread={onGroupUnread} />
+                  ))}
+                </ul>
+              </div>
             )}
+          </section>
+          <section data-testid="private-section">
+            {heading(t('chatsPage.private_title'), t('chatsPage.private_hint'), privateUnread ?? 0)}
             <PrivateChatList onUnread={onPrivateUnread} />
-            {privateChats === 0 && <p className="px-2 text-sm text-slate-500" data-testid="private-empty-hint">{t('chatsTabs.private_hint')}</p>}
-          </div>
+            {privateChats === 0 && (
+              <div className="rounded-3xl border-2 border-dashed border-brand-200 bg-white p-4 text-center" data-testid="private-empty-hint">
+                <b className="block text-[15.5px] text-brand-900">{t('chatsPage.find_empty_title')}</b>
+                <p className="mt-1 text-[13.5px] leading-snug text-slate-600">{t('chatsPage.find_empty_text')}</p>
+                <Link to="/member/people" className="mt-3 inline-block rounded-full bg-gradient-to-b from-brand-500 to-brand-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-md" data-testid="find-people">
+                  {t('chatsPage.find_button')}
+                </Link>
+              </div>
+            )}
+            {privateChats !== null && privateChats > 0 && (
+              <Link to="/member/people" className="mt-3 block rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-center text-sm font-bold text-brand-900 hover:bg-brand-100" data-testid="find-people">
+                {t('chatsPage.find_slim')}
+              </Link>
+            )}
+          </section>
+          {cards}
           <Announcements />
         </div>
         <MemberNav />

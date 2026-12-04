@@ -136,7 +136,8 @@ describe('Private chats in the Chats list', () => {
     expect(links[0]).toHaveTextContent('📷 Photo');
     expect(links[0]).toHaveAttribute('href', '/member/chats/private/b');
     expect(within(links[0]).getByLabelText('2 new messages')).toBeInTheDocument();
-    expect(links[1]).toHaveTextContent('You: Hello');
+    expect(links[1]).toHaveTextContent('You');
+    expect(links[1]).toHaveTextContent('Hello');
   });
 
   it('offers "Translate" on the other person\'s message only, translates it on tap, and then shows the translation with the original one tap away', async () => {
