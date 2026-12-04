@@ -70,13 +70,14 @@ async function admin() {
 
 const JPEG = { mimeType: 'image/jpeg', byteSize: 150_000 };
 
-// The tables are emptied between tests, so each test starts with the same five photos the migration loads in production.
+// The tables are emptied between tests, so each test starts with the same six photos the migrations load in production.
 const SEED = [
-  ['moment-prayer', '/site/prayer-group.jpg', 'Together in prayer', 'Ensemble dans la prière'],
-  ['moment-online', '/site/digital-online.jpg', 'Together, even online', 'Ensemble, même en ligne'],
-  ['moment-skills', '/site/skills-learning.jpg', 'Growing our skills', 'Développer nos compétences'],
-  ['moment-leadership', '/site/discipleship-teaching.jpg', 'Learning to lead', 'Apprendre à diriger'],
-  ['moment-role', '/site/role-online.jpg', 'Everyone has a role', 'Chacun a un rôle'],
+  ['moment-prayer', '/site/moments/prayer.jpg', 'Together in prayer', 'Ensemble dans la prière'],
+  ['moment-online', '/site/moments/online.jpg', 'Together, even online', 'Ensemble, même en ligne'],
+  ['moment-skills', '/site/moments/skills.jpg', 'Growing our skills', 'Développer nos compétences'],
+  ['moment-leadership', '/site/moments/leadership.jpg', 'Learning to lead', 'Apprendre à diriger'],
+  ['moment-community', '/site/moments/community.jpg', 'Every community has a place', 'Chaque communauté a sa place'],
+  ['moment-role', '/site/moments/role.jpg', 'Everyone has a role', 'Chacun a un rôle'],
 ] as const;
 
 beforeEach(async () => {
@@ -84,16 +85,17 @@ beforeEach(async () => {
 });
 
 describe('Moments from our family', () => {
-  it('starts with the five photos the founder chose, in his order, with captions in the reader\'s language', async () => {
+  it('starts with the six photos the founder chose, in his order, with captions in the reader\'s language', async () => {
     const m = await member('Ada');
     const en = await m.agent.get('/api/moments');
     expect(en.status).toBe(200);
     expect(en.body.items.map((i: any) => i.url)).toEqual([
-      '/site/prayer-group.jpg',
-      '/site/digital-online.jpg',
-      '/site/skills-learning.jpg',
-      '/site/discipleship-teaching.jpg',
-      '/site/role-online.jpg',
+      '/site/moments/prayer.jpg',
+      '/site/moments/online.jpg',
+      '/site/moments/skills.jpg',
+      '/site/moments/leadership.jpg',
+      '/site/moments/community.jpg',
+      '/site/moments/role.jpg',
     ]);
     expect(en.body.items[0].caption).toBe('Together in prayer');
     const fr = await m.agent.get('/api/moments').set('X-App-Language', 'fr');
@@ -128,8 +130,8 @@ describe('Moments from our family', () => {
     const added = await a.agent.post('/api/admin/moments/photo').set('X-CSRF-Token', a.csrf).send({ storageKey: auth.body.storageKey, ...JPEG });
     expect(added.status).toBe(200);
     list = await a.agent.get('/api/admin/moments');
-    expect(list.body.items).toHaveLength(6);
-    expect(list.body.items[5].url).toContain(`/api/moment-photos/${added.body.id}`);
+    expect(list.body.items).toHaveLength(7);
+    expect(list.body.items[6].url).toContain(`/api/moment-photos/${added.body.id}`);
     const pic = await m.agent.get(`/api/moment-photos/${added.body.id}`);
     expect(pic.status).toBe(302);
 
@@ -140,6 +142,6 @@ describe('Moments from our family', () => {
 
     // Remove one.
     expect((await a.agent.delete(`/api/admin/moments/${added.body.id}`).set('X-CSRF-Token', a.csrf)).status).toBe(200);
-    expect((await a.agent.get('/api/admin/moments')).body.items).toHaveLength(5);
+    expect((await a.agent.get('/api/admin/moments')).body.items).toHaveLength(6);
   });
 });
