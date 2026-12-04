@@ -5070,6 +5070,7 @@ enum DailyShareEventKind {
   READ_END
   JOIN_TAP
   SHARED
+  QUESTION_TAP
 }
 
 model DailyShareEvent {

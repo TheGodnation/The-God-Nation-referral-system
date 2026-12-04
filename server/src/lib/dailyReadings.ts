@@ -835,7 +835,7 @@ function readingWhere(idOrDate: string): { id: string } | { date: Date } {
   return m ? { date: new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) } : { id: idOrDate };
 }
 
-/** One posted day for anyone (visitors included): the teaching as written, never the questions or the answers. */
+/** One posted day for anyone (visitors included): the teaching as written and the five questions with A, B and C — never the correct answers or the reasons. */
 export async function publicReading(readingId: string, lang: 'en' | 'fr') {
   const r = await prisma.dailyReading.findUnique({ where: readingWhere(readingId), include: { image: { select: { updatedAt: true } } } });
   if (!r || (!r.postedAt && !DATE_KEY.test(readingId))) return null;
@@ -850,6 +850,8 @@ export async function publicReading(readingId: string, lang: 'en' | 'fr') {
     body,
     excerpt: excerptOf(body),
     images: shareImagePaths(r),
+    // In the book's order (not shuffled): a visitor only reads them; the right answers stay hidden until a member answers.
+    questions: (lang === 'fr' && r.questionsFr ? asQuestions(r.questionsFr) : asQuestions(r.questions)).map((q) => ({ text: q.text, options: { A: q.options.A, B: q.options.B, C: q.options.C } })),
     // Not yet posted in the HQ Assembly (opened from the book by its date): members read and share it here, not in the app's day.
     posted: Boolean(r.postedAt),
   };

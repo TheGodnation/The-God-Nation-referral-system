@@ -6752,7 +6752,7 @@
     "picture_reset": "Utiliser l'image prête",
     "picture_type": "Choisissez une image JPEG, PNG ou WebP.",
     "picture_failed": "Impossible d'enregistrer l'image. Veuillez réessayer.",
-    "visitors_line": "{{opened}} ont ouvert · {{readToEnd}} ont lu jusqu'au bout · {{tappedJoin}} ont touché Rejoindre · {{shared}} ont partagé · {{joined}} ont rejoint",
+    "visitors_line": "{{opened}} ont ouvert · {{readToEnd}} ont lu jusqu'au bout · {{tappedQuestion}} ont touché une réponse · {{tappedJoin}} ont touché Rejoindre · {{shared}} ont partagé · {{joined}} ont rejoint",
     "visitors_title": "Visiteurs venus des liens partagés, et d'où ils viennent"
   },
   "dailyShare": {
@@ -6774,6 +6774,9 @@
     "closed_text": "Rejoignez The God Nation pour lire un nouvel enseignement chaque jour.",
     "join": "Rejoindre The God Nation",
     "visitor_block": "Rejoignez The God Nation pour répondre aux 5 questions du jour et gagner des King's Tokens par le Minage de la fidélité. Ni machines, ni argent : chaque enseignement que vous étudiez et chaque bonne réponse est votre Preuve de Fidélité. Chaque récompense est inscrite dans le bloc du jour et scellée par un sceau numérique. Ceux qui commencent tôt et restent fidèles gagnent le plus. À mesure que la communauté grandit, les King's Tokens sont appelés à devenir un moyen d'échange au sein de The God Nation.",
+    "questions_title": "Les 5 questions du jour",
+    "questions_hint": "Lisez les questions. Y répondre et gagner des King's Tokens est réservé aux membres.",
+    "question_invite": "Rejoignez The God Nation pour répondre à cette question et gagner des King's Tokens.",
     "about_title": "Qui est The God Nation ?",
     "about": "The God Nation rassemble les chrétiens nés de nouveau à travers le Cameroun en une seule famille : nous prions, étudions la Parole et grandissons ensemble, nous nous soutenons les uns les autres, et nous formons des leaders pour porter l’Évangile à travers les médias modernes. Chaque jour, un court enseignement comme celui-ci est donné dans la Maison numérique de The God Nation, et vous êtes le bienvenu parmi nous."
   },

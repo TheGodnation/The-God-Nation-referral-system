@@ -21,11 +21,13 @@ interface PublicDay {
   body: string;
   excerpt: string;
   images: { square: string; wide: string };
+  questions?: { text: string; options: Record<'A' | 'B' | 'C', string> }[];
   posted?: boolean;
 }
 
 // A day of the Dominion Clinic shared by a member (https://thegodnationacademy.org/daily/<id>?ref=CODE). Anyone reads the whole
-// teaching; in place of the questions, a visitor is invited to join to answer them and earn King's Tokens. After joining or
+// teaching and sees the day's five questions (read-only, no right answers); only then is a visitor invited to join to answer them
+// and earn King's Tokens. After joining or
 // signing in they are brought to the day's questions. A member who opens the link goes straight to the day in the app.
 // The ?ref in the link is recorded when the page opens (LandingVisitTracker), so whoever joins is counted for the member who shared it.
 export function DailySharePage() {
@@ -80,6 +82,9 @@ export function DailySharePage() {
     obs.observe(el);
     return () => obs.disconnect();
   }, [counting, dayId, teaching]);
+  // A visitor who taps an answer is told that answering and earning King's Tokens is for members (counted once per visitor).
+  const [tapped, setTapped] = useState<number | null>(null);
+  const [picked, setPicked] = useState<Record<number, string>>({});
   const onShared = counting ? () => sendDailyEvent(dayId, 'SHARED') : undefined;
 
   // A member goes to the day in the app (with its questions) once it is posted; a day from the book that is not posted yet is read
@@ -108,17 +113,48 @@ export function DailySharePage() {
                 <p className="text-xs font-bold uppercase tracking-widest text-gold-600">{day.bookTitle}</p>
                 <p className="text-sm font-semibold text-slate-600">{day.dateLine}</p>
                 <h1 className="text-3xl font-extrabold leading-tight text-brand-900" data-testid="daily-public-title">{day.hookTitle}</h1>
+                {!wantsShare && (
+                  <a href="#daily-share" className="inline-block pt-1 text-sm font-semibold text-brand-700 underline" data-testid="daily-share-jump">📤 {t('dailyShare.jump')}</a>
+                )}
               </header>
               {wantsShare && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} words={words} onShared={onShared} />}
               <ReadingText body={teaching} />
               {/* Reaching this line means the visitor read the whole teaching. */}
               <div ref={endRef} aria-hidden="true" data-testid="daily-public-end" />
 
-              {/* Whoever opens a shared day (from the app, the book or a post) first learns who The God Nation is. */}
-              <section className="rounded-2xl bg-brand-50 p-5" data-testid="daily-public-about">
-                <h2 className="text-lg font-bold text-brand-900">{t('dailyShare.about_title')}</h2>
-                <p className="mt-1 text-[15px] leading-relaxed text-slate-800">{t('dailyShare.about')}</p>
-              </section>
+              {/* The day's five questions, read-only: the visitor sees them before being told that answering earns King's Tokens. */}
+              {day.questions && day.questions.length > 0 && (
+                <section className="card space-y-4" data-testid="daily-public-questions">
+                  <h2 className="text-xl font-bold text-brand-900">{t('dailyShare.questions_title')}</h2>
+                  <p className="text-sm text-slate-600">{t('dailyShare.questions_hint')}</p>
+                  {day.questions.map((q, qi) => (
+                    <fieldset key={qi} className="space-y-2" data-testid={`daily-public-q-${qi + 1}`}>
+                      <legend className="font-semibold text-slate-900">{qi + 1}. {q.text}</legend>
+                      {(['A', 'B', 'C'] as const).map((c) => (
+                        <button key={c} type="button"
+                          onClick={() => {
+                            setPicked((p) => ({ ...p, [qi]: c }));
+                            setTapped(qi);
+                            if (counting) sendDailyEvent(day.id, 'QUESTION_TAP');
+                          }}
+                          className={`block w-full rounded-lg border px-3 py-2 text-left ${picked[qi] === c ? 'border-brand-600 bg-brand-50' : 'border-slate-200 bg-white'}`}
+                          data-testid={`daily-public-q-${qi + 1}-${c}`}>
+                          <strong>{c}.</strong> {q.options[c]}
+                        </button>
+                      ))}
+                      {tapped === qi && (
+                        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="daily-public-question-invite">
+                          👑 {t('dailyShare.question_invite')}{' '}
+                          <Link to="/member/join" onClick={() => {
+                              rememberPostToReturnTo(back);
+                              if (counting) sendDailyEvent(day.id, 'JOIN_TAP');
+                            }} className="font-semibold text-brand-700 underline">{t('dailyShare.join')}</Link>
+                        </p>
+                      )}
+                    </fieldset>
+                  ))}
+                </section>
+              )}
               <section className="rounded-2xl border-2 border-gold-400 bg-white p-6 text-center shadow-lg" data-testid="daily-public-join">
                 <p className="text-3xl" aria-hidden>👑</p>
                 <p className="mx-auto mt-2 max-w-prose text-left text-[15px] leading-relaxed text-slate-800" data-testid="daily-public-tokens">{t('dailyShare.visitor_block')}</p>
@@ -143,6 +179,11 @@ export function DailySharePage() {
                 )}
               </section>
 
+              {/* After the invitation: who The God Nation is. */}
+              <section className="rounded-2xl bg-brand-50 p-5" data-testid="daily-public-about">
+                <h2 className="text-lg font-bold text-brand-900">{t('dailyShare.about_title')}</h2>
+                <p className="mt-1 text-[15px] leading-relaxed text-slate-800">{t('dailyShare.about')}</p>
+              </section>
               {/* Then sharing, for everyone (visitors too): the day's own words, and the buttons. */}
               {!wantsShare && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} words={words} onShared={onShared} />}
             </>

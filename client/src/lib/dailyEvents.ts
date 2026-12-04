@@ -1,7 +1,7 @@
 import { api } from './api';
 import { visitDetails } from './trackVisit';
 
-export type DailyEventKind = 'OPENED' | 'READ_END' | 'JOIN_TAP' | 'SHARED';
+export type DailyEventKind = 'OPENED' | 'READ_END' | 'JOIN_TAP' | 'SHARED' | 'QUESTION_TAP';
 
 /**
  * Tells the app what a visitor did on a shared day's page (opened it, reached the end of the teaching, tapped Join or a Share

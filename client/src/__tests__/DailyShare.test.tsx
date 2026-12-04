@@ -14,7 +14,7 @@ const auth = vi.hoisted(() => ({ member: null as null | { personId: string }, lo
 vi.mock('../lib/MemberAuthContext', () => ({ useMemberAuth: () => auth }));
 
 const json = (body: unknown, status = 200) => Promise.resolve({ ok: status < 400, status, headers: { get: () => 'application/json' }, json: async () => body });
-const DAY = { id: 'd1', bookTitle: 'Dominion Clinic, Month 1', dayNumber: 1, dateLine: 'Day 1 · 1 December', hookTitle: 'You Were Made to Rule', body: '## The first word\n\nGod made you to rule.', excerpt: 'God made you to rule.', images: { square: 'daily-images/day-1-square.jpg', wide: 'daily-images/day-1-wide.jpg' } };
+const DAY = { id: 'd1', bookTitle: 'Dominion Clinic, Month 1', dayNumber: 1, dateLine: 'Day 1 · 1 December', hookTitle: 'You Were Made to Rule', body: '## The first word\n\nGod made you to rule.', excerpt: 'God made you to rule.', images: { square: 'daily-images/day-1-square.jpg', wide: 'daily-images/day-1-wide.jpg' }, questions: [1, 2, 3, 4, 5].map((n) => ({ text: `Question number ${n}?`, options: { A: `First ${n}`, B: `Second ${n}`, C: `Third ${n}` } })) };
 
 beforeEach(() => {
   localStorage.clear();
@@ -195,7 +195,7 @@ describe('the Share box and the counting of visitors', () => {
     expect(dailyShareLink('https://x.org', 'd1', 'C1', 'en', 'whatsapp')).toBe('https://x.org/daily/d1?ref=C1&utm_source=whatsapp');
   });
 
-  it('puts the explanation and Join right after the teaching, then the Share box with the day\'s own words, for a visitor too', async () => {
+  it('puts the 5 questions right after the teaching, then Join, then who The God Nation is, then the Share box with the day\'s own words, for a visitor too', async () => {
     setup();
     await screen.findByTestId('daily-public-title');
     // The book's Share paragraph is not inside the teaching any more.
@@ -205,9 +205,11 @@ describe('the Share box and the counting of visitors', () => {
     const join = screen.getByTestId('daily-public-join');
     const share = await screen.findByTestId('daily-share');
     const after = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(after(body, about)).toBe(true);
-    expect(after(about, join)).toBe(true);
-    expect(after(join, share)).toBe(true);
+    const questions = screen.getByTestId('daily-public-questions');
+    expect(after(body, questions)).toBe(true);
+    expect(after(questions, join)).toBe(true);
+    expect(after(join, about)).toBe(true);
+    expect(after(about, share)).toBe(true);
     expect(screen.getByTestId('daily-share-words')).toHaveTextContent('you will also receive a crown in Heaven');
     // A visitor has no code of their own: the "your link" hint is not shown.
     expect(share).not.toHaveTextContent('The link is yours');
@@ -225,6 +227,24 @@ describe('the Share box and the counting of visitors', () => {
     expect(posts.filter((p) => p.body.kind === 'OPENED')).toHaveLength(1);
   });
 
+  it('shows the visitor the 5 questions without the right answers, tells them about King\'s Tokens when they tap an answer, and counts it', async () => {
+    setup();
+    await screen.findByTestId('daily-public-title');
+    const qs = screen.getByTestId('daily-public-questions');
+    expect(qs).toHaveTextContent('Question number 1?');
+    expect(qs).toHaveTextContent('Question number 5?');
+    expect(screen.getByTestId('daily-public-q-3-B')).toHaveTextContent('B. Second 3');
+    expect(screen.queryByTestId('daily-public-question-invite')).toBeNull();
+    fireEvent.click(screen.getByTestId('daily-public-q-2-C'));
+    expect(screen.getByTestId('daily-public-question-invite')).toHaveTextContent("Join The God Nation to answer this question and earn King's Tokens.");
+    await waitFor(() => expect(posts.filter((p) => p.body.kind === 'QUESTION_TAP')).toHaveLength(1));
+    // The "Share this teaching" button is at the top, under the title, and leads to the Share box.
+    const jump = screen.getByTestId('daily-share-jump');
+    expect(jump).toHaveAttribute('href', '#daily-share');
+    expect(Boolean(screen.getByTestId('daily-public-title').compareDocumentPosition(jump) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(Boolean(jump.compareDocumentPosition(screen.getByTestId('daily-body')) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  });
+
   it('counts nothing for a member (they go to the day in the app)', async () => {
     auth.member = { personId: 'p1' };
     setup();
@@ -233,20 +253,20 @@ describe('the Share box and the counting of visitors', () => {
   });
 
   it('shows the central admin who opened, read to the end, tapped Join, shared and joined, by app', async () => {
-    const counts = (o: number, r: number, j: number, s: number, jd: number) => ({ opened: o, readToEnd: r, tappedJoin: j, shared: s, joined: jd });
+    const counts = (o: number, r: number, j: number, s: number, jd: number, q = 0) => ({ opened: o, readToEnd: r, tappedQuestion: q, tappedJoin: j, shared: s, joined: jd });
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string) =>
         String(url).includes('/records/d1')
-          ? json({ id: 'd1', dayNumber: 1, hookTitle: 'You Were Made to Rule', postedAt: null, postedVia: null, people: [], notRead: [], visitors: { total: counts(10, 4, 3, 2, 1), bySource: [{ source: 'whatsapp', counts: counts(6, 3, 2, 2, 1) }, { source: 'facebook', counts: counts(4, 1, 1, 0, 0) }] } })
+          ? json({ id: 'd1', dayNumber: 1, hookTitle: 'You Were Made to Rule', postedAt: null, postedVia: null, people: [], notRead: [], visitors: { total: counts(10, 4, 3, 2, 1, 5), bySource: [{ source: 'whatsapp', counts: counts(6, 3, 2, 2, 1) }, { source: 'facebook', counts: counts(4, 1, 1, 0, 0) }] } })
           : String(url).includes('/records')
-            ? json({ audience: 40, days: [{ id: 'd1', dayNumber: 1, dateLine: '1 December', hookTitle: 'You Were Made to Rule', postedAt: '2026-12-01T06:20:00Z', postedVia: 'AUTO', read: 5, answered: 3, early: 2, averageScore: 4, tokens: 12, ratings: { EXCELLENT: 1, VERY_GOOD: 0, GOOD: 0, KEEP_GOING: 0, POOR: 0 }, visitors: counts(10, 4, 3, 2, 1) }] })
+            ? json({ audience: 40, days: [{ id: 'd1', dayNumber: 1, dateLine: '1 December', hookTitle: 'You Were Made to Rule', postedAt: '2026-12-01T06:20:00Z', postedVia: 'AUTO', read: 5, answered: 3, early: 2, averageScore: 4, tokens: 12, ratings: { EXCELLENT: 1, VERY_GOOD: 0, GOOD: 0, KEEP_GOING: 0, POOR: 0 }, visitors: counts(10, 4, 3, 2, 1, 5) }] })
             : json({}),
       ),
     );
     render(<DailyRecordsPanel base="/records" />);
     const line = await screen.findByTestId('daily-record-visitors-1');
-    expect(line).toHaveTextContent('10 opened · 4 read to the end · 3 tapped Join · 2 shared · 1 joined');
+    expect(line).toHaveTextContent('10 opened · 4 read to the end · 5 tapped an answer · 3 tapped Join · 2 shared · 1 joined');
     fireEvent.click(screen.getByTestId('daily-record-day-1'));
     const detail = await screen.findByTestId('daily-record-visitors');
     expect(detail).toHaveTextContent('whatsapp: 6 opened · 3 read to the end');

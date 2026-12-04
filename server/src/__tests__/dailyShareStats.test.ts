@@ -41,7 +41,7 @@ describe('visitors on a shared day', () => {
     await prisma.dailyReading.update({ where: { id: day.id }, data: { postedAt: new Date('2026-12-01T06:20:00Z'), postedVia: 'AUTO' } });
 
     // Ada came from the WhatsApp button, read to the end, tapped Join and joined. Repeats count once.
-    const ada = await visitor('ada', [['OPENED', { utmSource: 'whatsapp' }], ['READ_END', { utmSource: 'whatsapp' }], ['READ_END', { utmSource: 'whatsapp' }], ['JOIN_TAP', { utmSource: 'whatsapp' }]], day.id);
+    const ada = await visitor('ada', [['OPENED', { utmSource: 'whatsapp' }], ['READ_END', { utmSource: 'whatsapp' }], ['READ_END', { utmSource: 'whatsapp' }], ['QUESTION_TAP', { utmSource: 'whatsapp' }], ['QUESTION_TAP', { utmSource: 'whatsapp' }], ['JOIN_TAP', { utmSource: 'whatsapp' }]], day.id);
     // Ben came from Facebook (click code), opened and left.
     await visitor('ben', [['OPENED', { fbclid: 'abc' }]], day.id);
     // Cy opened with no source (a copied link) and shared.
@@ -49,10 +49,10 @@ describe('visitors on a shared day', () => {
     await prisma.registration.create({ data: { visitorId: ada.visitorId, normalizedWhatsApp: '+237600000123', name: 'Ada New' } });
 
     const overview = await dailyRecordsOverview();
-    expect(overview.days[0].visitors).toEqual({ opened: 3, readToEnd: 1, tappedJoin: 1, shared: 1, joined: 1 });
+    expect(overview.days[0].visitors).toEqual({ opened: 3, readToEnd: 1, tappedQuestion: 1, tappedJoin: 1, shared: 1, joined: 1 });
     const detail = await dailyRecordDay(day.id);
     const by = Object.fromEntries(detail!.visitors!.bySource.map((s) => [s.source, s.counts]));
-    expect(by.whatsapp).toEqual({ opened: 1, readToEnd: 1, tappedJoin: 1, shared: 0, joined: 1 });
+    expect(by.whatsapp).toEqual({ opened: 1, readToEnd: 1, tappedQuestion: 1, tappedJoin: 1, shared: 0, joined: 1 });
     expect(by.facebook).toMatchObject({ opened: 1, readToEnd: 0 });
     expect(by.direct).toMatchObject({ opened: 1, shared: 1 });
   });
