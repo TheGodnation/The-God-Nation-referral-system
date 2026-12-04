@@ -9,6 +9,7 @@ import { AfterInstallPushAsk } from '../components/member/AfterInstallPushAsk';
 import { NotificationsAskScreen } from '../components/member/NotificationsAskScreen';
 import { Avatar } from '../components/Avatar';
 import { ChatsHero } from '../components/chat/ChatsHero';
+import { MomentsStrip } from '../components/chat/MomentsStrip';
 import { CardAction, FacesRow, MessageBubble, TagPill, cardClass, type Face } from '../components/chat/ChatCards';
 import { useOpenLeadershipChat } from '../components/contact/ContactLeadership';
 import { PaymentDeskCard } from '../components/member/PaymentDeskCard';
@@ -44,6 +45,8 @@ interface GroupMeta {
   unreadCount: number;
   /** People in the group (members and leaders, each once), and a few faces of people with a photo. */
   memberCount?: number;
+  /** People seen in the last minute or so. */
+  onlineCount?: number;
   faces?: Face[];
   /** A new member who is in the group but has not yet agreed to its rules. */
   agreementRequired?: boolean;
@@ -207,9 +210,11 @@ export function MemberChatsPage() {
   const [privateChats, setPrivateChats] = useState<number | null>(null);
   // The size of the family (Headquarters' member count) for the welcome line in the banner.
   const [familyCount, setFamilyCount] = useState<number | null>(null);
+  const [family, setFamily] = useState<{ faces: Face[]; online: number | null }>({ faces: [], online: null });
   const onGroupUnread = useCallback((id: string, n: number) => setGroupUnread((prev) => (prev[id] === n ? prev : { ...prev, [id]: n })), []);
   const onGroupMeta = useCallback((m: MembershipRow, meta: GroupMeta) => {
     if (m.generation === 0 && meta.memberCount) setFamilyCount(meta.memberCount);
+    if (m.generation === 0) setFamily({ faces: meta.faces ?? [], online: meta.onlineCount ?? null });
   }, []);
   const onPrivateUnread = useCallback((n: number, chats: number) => {
     setPrivateUnread(n);
@@ -245,7 +250,7 @@ export function MemberChatsPage() {
   return (
     <PageShell minimal>
       <section className="mx-auto max-w-2xl px-4 pb-16 pt-0">
-        <ChatsHero firstName={(member?.name ?? '').split(' ')[0] || ''} familyCount={familyCount} isNew={isNewMember} />
+        <ChatsHero firstName={(member?.name ?? '').split(' ')[0] || ''} familyCount={familyCount} isNew={isNewMember} faces={family.faces} onlineCount={family.online} />
         {/* A full screen asking to turn on notifications: on arrival (right after registering), then at most once a week until on. */}
         <NotificationsAskScreen />
         <AfterInstallPushAsk />
@@ -254,6 +259,7 @@ export function MemberChatsPage() {
         <EnableNotificationsBanner />
         <PaymentDeskCard />
         <GiftDeskCard />
+        <MomentsStrip />
         <div className="space-y-8">
           <section data-testid="assemblies-section">
             {heading(t('chatsPage.assemblies_title'), t('chatsPage.assemblies_hint'), assembliesUnread)}

@@ -1356,6 +1356,21 @@
       "created_hint": "Remember: in the Communities tab, set \"How new members join a group\" to \"By location\", and assign a leader to the new group.",
       "close": "Close"
     },
+    "moments": {
+      "title": "📸 Moments from our family",
+      "hint": "The photos in the strip under the welcome banner on every member's Chats page. They slide by themselves. Add your own photos, write a short caption in English and in French, and put them in the order you like. At most 12.",
+      "caption_en": "Caption (English)",
+      "caption_fr": "Caption (French)",
+      "save": "Save captions",
+      "saved": "Saved",
+      "earlier": "Move earlier",
+      "later": "Move later",
+      "remove": "Remove",
+      "confirm_remove": "Take this photo out of the strip?",
+      "add": "Add a photo",
+      "failed": "Could not save. Please try again.",
+      "too_many": "The strip can hold at most 12 photos. Remove one first."
+    },
     "branding": {
       "add_picture": "Add picture",
       "change_picture": "Change picture",
@@ -5441,6 +5456,9 @@
     "find_button": "Find people ›",
     "find_empty_title": "💬 Talk to someone privately",
     "find_empty_text": "Your private conversations with leaders and members will appear here, newest first.",
+    "moments_title": "Moments from our family",
+    "moments_hint": "swipe →",
+    "online_now": "{{count}} online now",
     "find_slim": "🔍 Find people to message ›"
   },
   "chatsTabs": {

@@ -15,9 +15,10 @@ interface Setup {
   group?: Record<string, unknown>;
   privateItems?: unknown[];
   onPost?: (url: string) => void;
+  moments?: unknown[];
 }
 
-function stub({ daysAgo = 200, memberships, group = {}, privateItems = [], onPost }: Setup = {}) {
+function stub({ daysAgo = 200, memberships, group = {}, privateItems = [], onPost, moments = [] }: Setup = {}) {
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
@@ -30,6 +31,7 @@ function stub({ daysAgo = 200, memberships, group = {}, privateItems = [], onPos
         return json({ member: { name: 'Grace Mbah', email: 'g@x.com', preferredLanguage: 'en', profileComplete: true, termsAccepted: true, personId: 'p1', joinedAt: new Date(Date.now() - daysAgo * 86400000).toISOString() } });
       }
       if (url.includes('/api/settings/public')) return json({ content: {} });
+      if (url.includes('/api/moments')) return json({ items: moments });
       if (url.includes('/community-memberships')) return json({ items: memberships ?? [{ communityId: 'hq', communityName: 'Headquarters', status: 'ACTIVE', generation: 0 }] });
       if (url.includes('/api/private-messages/conversations')) return json({ items: privateItems });
       if (url.includes('/conversation')) return json({ unreadCount: 0, ...group });
@@ -169,5 +171,45 @@ describe('Private messages', () => {
     expect(cards[1]).toHaveTextContent('FROM HEADQUARTERS');
     expect(screen.queryByTestId('private-empty-hint')).toBeNull();
     expect(screen.getByTestId('find-people')).toHaveAttribute('href', '/member/people');
+  });
+});
+
+describe('Moments from our family and the online count', () => {
+  it('shows the admin-chosen photos with their captions under the banner', async () => {
+    stub({
+      moments: [
+        { id: 'm1', url: '/site/prayer-group.jpg', caption: 'Together in prayer' },
+        { id: 'm2', url: '/site/digital-online.jpg', caption: 'Together, even online' },
+      ],
+    });
+    open();
+    const strip = await screen.findByTestId('moments');
+    expect(strip).toHaveTextContent('Moments from our family');
+    const photos = within(strip).getAllByTestId('moment');
+    expect(photos).toHaveLength(2);
+    expect(photos[0]).toHaveTextContent('Together in prayer');
+    expect(within(photos[1]).getByRole('img')).toHaveAttribute('src', '/site/digital-online.jpg');
+  });
+
+  it('shows nothing when there are no photos', async () => {
+    stub({ moments: [] });
+    open();
+    await screen.findByTestId('group-card');
+    expect(screen.queryByTestId('moments')).toBeNull();
+  });
+
+  it('shows how many people are online now, with faces, in the banner', async () => {
+    stub({ group: { name: 'Headquarters', memberCount: 1245, onlineCount: 42, faces } });
+    open();
+    expect(await screen.findByTestId('online-now')).toHaveTextContent('42 online now');
+    expect(screen.getByTestId('hero-people')).toBeInTheDocument();
+  });
+
+  it('shows no online line when nobody is online', async () => {
+    stub({ group: { name: 'Headquarters', memberCount: 12, onlineCount: 0 } });
+    open();
+    await screen.findByTestId('group-card');
+    await waitFor(() => expect(screen.getByTestId('chats-hero')).toHaveTextContent('a family of 12 people'));
+    expect(screen.queryByTestId('online-now')).toBeNull();
   });
 });

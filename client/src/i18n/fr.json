@@ -1356,6 +1356,21 @@
       "created_hint": "N’oubliez pas : dans l’onglet Communautés, réglez « Comment les nouveaux membres rejoignent un groupe » sur « Par localisation », et nommez un responsable pour ce groupe.",
       "close": "Fermer"
     },
+    "moments": {
+      "title": "📸 Moments de notre famille",
+      "hint": "Les photos de la bande sous la bannière de bienvenue de la page Discussions de chaque membre. Elles défilent toutes seules. Ajoutez vos propres photos, écrivez une courte légende en anglais et en français, et mettez-les dans l'ordre que vous voulez. 12 au maximum.",
+      "caption_en": "Légende (anglais)",
+      "caption_fr": "Légende (français)",
+      "save": "Enregistrer les légendes",
+      "saved": "Enregistré",
+      "earlier": "Avancer",
+      "later": "Reculer",
+      "remove": "Retirer",
+      "confirm_remove": "Retirer cette photo de la bande ?",
+      "add": "Ajouter une photo",
+      "failed": "Enregistrement impossible. Veuillez réessayer.",
+      "too_many": "La bande peut contenir 12 photos au maximum. Retirez-en une d'abord."
+    },
     "branding": {
       "add_picture": "Ajouter une image",
       "change_picture": "Changer l'image",
@@ -5441,6 +5456,9 @@
     "find_button": "Trouver des personnes ›",
     "find_empty_title": "💬 Parler en privé avec quelqu'un",
     "find_empty_text": "Vos conversations privées avec les responsables et les membres apparaîtront ici, les plus récentes en premier.",
+    "moments_title": "Moments de notre famille",
+    "moments_hint": "glissez →",
+    "online_now": "{{count}} en ligne maintenant",
     "find_slim": "🔍 Trouver des personnes à qui écrire ›"
   },
   "chatsTabs": {

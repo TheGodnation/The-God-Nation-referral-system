@@ -6,6 +6,7 @@ import { GrowthPanel } from '../components/admin/GrowthPanel';
 import { DailyRecordsPanel } from '../components/admin/DailyRecordsPanel';
 import { KnowledgePanel } from '../components/admin/KnowledgePanel';
 import { AdminWallpaperPicker } from '../components/admin/AdminWallpaperPicker';
+import { MomentsAdmin } from '../components/admin/MomentsAdmin';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
@@ -1139,6 +1140,7 @@ function ContentTab() {
       </div>
       <AdminWallpaperPicker target="home" title={t('admin.branding.home_wallpaper_title')} hint={t('admin.branding.home_wallpaper_hint')} />
       <AdminWallpaperPicker target="chat" title={t('admin.branding.chat_wallpaper_title')} hint={t('admin.branding.chat_wallpaper_hint')} />
+      <MomentsAdmin />
       {CONTENT_SECTIONS.map(({ section, fields }) => (
         <div key={section} className="card space-y-4">
           <h3 className="font-semibold text-brand-900">{t(`admin.content.sections.${section}`)}</h3>

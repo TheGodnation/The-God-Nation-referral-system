@@ -1,9 +1,23 @@
 import { useTranslation } from 'react-i18next';
 import { NotificationBell } from '../NotificationBell';
+import { Avatar } from '../Avatar';
+import type { Face } from './ChatCards';
 
 // The welcome banner at the top of the Chats page: the founder's worship photograph under a deep blue shade, the logo, a
 // greeting by name, and one line saying the member belongs to a family. Compact on purpose, so the assemblies stay in view.
-export function ChatsHero({ firstName, familyCount, isNew }: { firstName: string; familyCount: number | null; isNew: boolean }) {
+export function ChatsHero({
+  firstName,
+  familyCount,
+  isNew,
+  faces = [],
+  onlineCount = null,
+}: {
+  firstName: string;
+  familyCount: number | null;
+  isNew: boolean;
+  faces?: Face[];
+  onlineCount?: number | null;
+}) {
   const { t } = useTranslation();
   const hour = new Date().getHours();
   const greeting = isNew
@@ -30,6 +44,23 @@ export function ChatsHero({ firstName, familyCount, isNew }: { firstName: string
           {greeting}
         </h1>
         <p className="mt-2 text-[14.5px] leading-snug text-brand-100">{line}</p>
+        {(faces.length > 0 || onlineCount !== null) && (
+          <div className="mt-3 flex items-center" data-testid="hero-people">
+            <span className="flex items-center">
+              {faces.slice(0, 5).map((f, i) => (
+                <span key={f.personId} className={`rounded-full ring-[2.5px] ring-brand-800 ${i > 0 ? '-ml-2.5' : ''}`}>
+                  <Avatar name={f.name} photoUrl={f.photoUrl} size={34} />
+                </span>
+              ))}
+            </span>
+            {onlineCount !== null && onlineCount > 0 && (
+              <span className={`flex items-center gap-1.5 text-[13px] font-bold ${faces.length ? 'ml-3' : ''}`} data-testid="online-now">
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 ring-[3px] ring-emerald-400/30" aria-hidden="true" />
+                {t('chatsPage.online_now', { count: onlineCount })}
+              </span>
+            )}
+          </div>
+        )}
       </div>
     </header>
   );

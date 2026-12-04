@@ -103,10 +103,12 @@ export async function communityAudience(communityId: string): Promise<AudienceMe
  * people who have a profile photo (leaders first, then whoever was here most recently). Light on purpose: one count and
  * two small lookups, never the whole member list (Headquarters is large and the list polls every minute).
  */
-export async function groupFaces(communityId: string, max = 5): Promise<{ memberCount: number; faces: { personId: string; name: string; photoUrl: string }[] }> {
+export async function groupFaces(communityId: string, max = 5): Promise<{ memberCount: number; onlineCount: number; faces: { personId: string; name: string; photoUrl: string }[] }> {
   const select = { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } as const;
-  const [memberCount, leaders, recent] = await Promise.all([
+  const onlineSince = new Date(Date.now() - ONLINE_WINDOW_MS);
+  const [memberCount, onlineCount, leaders, recent] = await Promise.all([
     prisma.communityMembership.count({ where: { communityId, status: 'ACTIVE' } }),
+    prisma.communityMembership.count({ where: { communityId, status: 'ACTIVE', person: { lastSeenAt: { gte: onlineSince } } } }),
     prisma.roleAssignment.findMany({
       where: { communityId, roleType: 'SCOPED_LEADER', status: 'ACTIVE' },
       select: { person: { select } },
@@ -131,7 +133,7 @@ export async function groupFaces(communityId: string, max = 5): Promise<{ member
     faces.push({ personId: p.id, name: p.name, photoUrl });
     if (faces.length >= max) break;
   }
-  return { memberCount: memberCount + (leaderIds.length - leaderMembers), faces };
+  return { memberCount: memberCount + (leaderIds.length - leaderMembers), onlineCount, faces };
 }
 
 export type TickStatus = 'sent' | 'delivered' | 'read';

@@ -93,5 +93,8 @@ describe('Group card faces', () => {
     expect(meta.body.faces.map((f: any) => f.personId)).not.toContain(ada.person.id);
     expect(meta.body.faces[1].personId).toBe(people[0].person.id);
     expect(meta.body.agreementRequired).toBe(false);
+    // People seen in the last minute or so count as online now (the first photo member was just seen).
+    expect(meta.body.onlineCount).toBeGreaterThanOrEqual(1);
+    expect(meta.body.onlineCount).toBeLessThanOrEqual(8);
   });
 });
