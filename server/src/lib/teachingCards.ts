@@ -31,6 +31,8 @@ const AUTO_CARD_WINDOW_HOURS = 24;
 const AUTO_CARD_CUTOFF_DAYS = 3;
 /** The "I have finished" button is there from the start of the slot until this long after it. */
 const FINISH_WINDOW_HOURS = 24;
+/** A scheduled teaching posted this long before or after a teacher's slot counts as that slot's teaching. */
+const SCHEDULED_WINDOW_HOURS = 24;
 /** At most one phone alert per teaching in this time when people keep rating (the bell is updated every time). */
 const RATED_PUSH_EVERY_MIN = 30;
 
@@ -347,12 +349,27 @@ export async function postDueRatingCards(now = new Date()): Promise<number> {
     if (monday.getTime() < settings.startDate.getTime()) continue;
     for (const t of teachers) {
       const startsAt = slotStart(monday, t.dayOfWeek, t.startMinute);
-      if (now.getTime() < startsAt.getTime() - AUTO_CARD_EARLY_MIN * MIN) continue;
+      // (A scheduled teaching may come up to a day early; a live one up to two hours early: lastTeachingVoiceAt keeps to that.)
+      if (now.getTime() < startsAt.getTime() - SCHEDULED_WINDOW_HOURS * 60 * MIN) continue;
       const lastVoice = await lastTeachingVoiceAt(settings.ratersCommunityId, t.personId!, startsAt, now);
-      if (!lastVoice) continue; // no teaching sent (yet): no automatic card
+      // A teaching the teacher recorded ahead and scheduled: it may post by itself long before the slot (found by the founder on
+      // 4 December 2026, when such a teaching got no card). Within a day either side of the slot, it is this slot's teaching.
+      const scheduled = await prisma.scheduledTeaching.findFirst({
+        where: {
+          authorPersonId: t.personId!,
+          communityId: settings.ratersCommunityId,
+          postedAt: { gte: new Date(startsAt.getTime() - SCHEDULED_WINDOW_HOURS * 60 * MIN), lt: new Date(Math.min(startsAt.getTime() + SCHEDULED_WINDOW_HOURS * 60 * MIN, now.getTime() + 1)) },
+        },
+        orderBy: { postedAt: 'desc' },
+        select: { postedAt: true },
+      });
+      if (!lastVoice && !scheduled?.postedAt) continue; // no teaching sent (yet): no automatic card
       // 25 minutes after the last voice note, and never before 25 minutes after the slot starts: a greeting or a word sent before the
-      // teaching (up to two hours early) does not bring the card before the teaching itself.
-      const due = Math.max(lastVoice.getTime(), startsAt.getTime()) + AUTO_CARD_AFTER_MIN * MIN;
+      // teaching (up to two hours early) does not bring the card before the teaching itself. A scheduled teaching is the whole
+      // teaching at once, so its card comes 25 minutes after it (or after a later voice note), whatever the slot time.
+      const due = scheduled?.postedAt
+        ? Math.max(scheduled.postedAt.getTime(), lastVoice?.getTime() ?? 0) + AUTO_CARD_AFTER_MIN * MIN
+        : Math.max(lastVoice!.getTime(), startsAt.getTime()) + AUTO_CARD_AFTER_MIN * MIN;
       if (now.getTime() < due || now.getTime() > due + AUTO_CARD_CUTOFF_DAYS * DAY) continue;
       if (await postCard(t.id, monday)) posted++;
     }
