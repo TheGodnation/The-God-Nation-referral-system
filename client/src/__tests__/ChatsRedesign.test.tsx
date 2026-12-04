@@ -179,25 +179,9 @@ describe('Private messages', () => {
   });
 });
 
-describe('Moments from our family and the online count', () => {
-  it('shows the admin-chosen photos with their captions under the banner', async () => {
-    stub({
-      moments: [
-        { id: 'm1', url: '/site/prayer-group.jpg', caption: 'Together in prayer' },
-        { id: 'm2', url: '/site/digital-online.jpg', caption: 'Together, even online' },
-      ],
-    });
-    open();
-    const strip = await screen.findByTestId('moments');
-    expect(strip).toHaveTextContent('Moments from our family');
-    const photos = within(strip).getAllByTestId('moment');
-    expect(photos).toHaveLength(2);
-    expect(photos[0]).toHaveTextContent('Together in prayer');
-    expect(within(photos[1]).getByRole('img')).toHaveAttribute('src', '/site/digital-online.jpg');
-  });
-
-  it('shows nothing when there are no photos', async () => {
-    stub({ moments: [] });
+describe('The banner: online count, no photo strip', () => {
+  it('has no photo strip: the assemblies follow the banner', async () => {
+    stub({ moments: [{ id: 'm1', url: '/site/prayer-group.jpg', caption: 'Together in prayer' }] });
     open();
     await screen.findByTestId('group-card');
     expect(screen.queryByTestId('moments')).toBeNull();

@@ -9,7 +9,6 @@ import { AfterInstallPushAsk } from '../components/member/AfterInstallPushAsk';
 import { NotificationsAskScreen } from '../components/member/NotificationsAskScreen';
 import { Avatar } from '../components/Avatar';
 import { ChatsHero } from '../components/chat/ChatsHero';
-import { MomentsStrip } from '../components/chat/MomentsStrip';
 import { FacesRow, MessageLine, MessageRow, TagPill, UnreadPill, cardClass, type Face } from '../components/chat/ChatCards';
 import { useOpenLeadershipChat } from '../components/contact/ContactLeadership';
 import { PaymentDeskCard } from '../components/member/PaymentDeskCard';
@@ -276,7 +275,6 @@ export function MemberChatsPage() {
         <EnableNotificationsBanner compact className="mb-3" />
         <PaymentDeskCard />
         <GiftDeskCard />
-        <MomentsStrip />
         <div className="space-y-8">
           <section data-testid="assemblies-section">
             {heading(t('chatsPage.assemblies_title'), t('chatsPage.assemblies_hint'), assembliesUnread)}
