@@ -6,6 +6,7 @@ import { ShareDay, dailyShareLink } from '../components/daily/ShareDay';
 import { DailyRecordsPanel } from '../components/admin/DailyRecordsPanel';
 import { takePostToReturnTo } from '../lib/sharedPreview';
 import { visitDetails } from '../lib/trackVisit';
+import { splitShareWords } from '../lib/dailyShareWords';
 
 // Sharing a day of the Dominion Clinic: the member's own link and the agreed invitation, a button for each app, the public page a
 // visitor opens (the teaching, then the invitation to join to answer and earn King's Tokens), and the central admin's own pictures.
@@ -53,8 +54,9 @@ describe('ShareDay', () => {
     expect(text).toContain('The God Nation brings born-again Christians across Cameroon together as one family');
     expect(text).toContain('Read today\'s teaching, then join us. 👉');
     expect(text).not.toMatch(/King's Token|Share:/);
-    expect(screen.getByTestId('daily-share-whatsapp').getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(text)}`);
-    expect(screen.getByTestId('daily-share-facebook').getAttribute('href')).toBe(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}`);
+    // Each app's button marks its own link, so the central admin sees which app brought the visitor.
+    expect(screen.getByTestId('daily-share-whatsapp').getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(text.replace(link, `${link}&utm_source=whatsapp`))}`);
+    expect(screen.getByTestId('daily-share-facebook').getAttribute('href')).toBe(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(`${link}&utm_source=facebook`)}`);
     expect(screen.getByTestId('daily-share-x').getAttribute('href')).toContain(`url=${encodeURIComponent(link)}`);
     expect(screen.getByTestId('daily-share-telegram').getAttribute('href')).toContain('https://t.me/share/url?url=');
     expect(screen.getByTestId('daily-share-threads').getAttribute('href')).toContain('https://www.threads.net/intent/post?text=');
@@ -138,6 +140,117 @@ describe('the shared day for a visitor', () => {
     vi.stubGlobal('fetch', vi.fn(() => json(DAY)));
     open();
     expect(await screen.findByText('member day')).toBeInTheDocument();
+  });
+});
+
+describe('the Share box and the counting of visitors', () => {
+  const BOOK_BODY = '## The first word\n\nGod made you to rule.\n\n**Say:** *I was made to rule.*\n\n**Share:** Do you know someone who is tired of being ruled by their problems? Send them today\'s teaching. You will be blessed by God on earth, and you will also receive a crown in Heaven for helping others to hear the good news.';
+  const posts: { url: string; body: any }[] = [];
+
+  function setup(path = '/daily/d1?ref=GRACE7&utm_source=whatsapp') {
+    posts.length = 0;
+    // The browser's own address (where the visit's source is read from).
+    window.history.pushState({}, '', path);
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private cb: (e: { isIntersecting: boolean }[]) => void) {}
+        observe() {
+          this.cb([{ isIntersecting: true }]);
+        }
+        disconnect() {}
+      },
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') posts.push({ url: String(url), body: init.body ? JSON.parse(String(init.body)) : undefined });
+        if (String(url).includes('/event')) return json({ ok: true }, 201);
+        if (String(url).includes('/api/daily-share/d1')) return json({ ...DAY, body: BOOK_BODY });
+        if (String(url).includes('referrals')) return json({}, 401);
+        return json({ content: {} });
+      }),
+    );
+    return render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/daily/:id" element={<DailySharePage />} />
+          <Route path="/member/join" element={<p>join page</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it('splits the book\'s Share paragraph from the teaching, in English and French', () => {
+    const en = splitShareWords(BOOK_BODY);
+    expect(en.teaching).not.toContain('Share:');
+    expect(en.teaching).toContain('**Say:**');
+    expect(en.words).toMatch(/^Do you know someone who is tired of being ruled by their problems\?/);
+    expect(en.words).toContain('you will also receive a crown in Heaven');
+    expect(splitShareWords('Un mot.\n\n**Partagez :** Connaissez-vous quelqu\'un ? Vous recevrez une couronne.\n\n**Source :** Genèse').words).toBe("Connaissez-vous quelqu'un ? Vous recevrez une couronne.");
+    expect(splitShareWords('Only a teaching.')).toEqual({ teaching: 'Only a teaching.', words: '' });
+  });
+
+  it('marks each app\'s link, so the admin sees which app brought the visitor', () => {
+    expect(dailyShareLink('https://x.org', 'd1', 'C1', 'en', 'whatsapp')).toBe('https://x.org/daily/d1?ref=C1&utm_source=whatsapp');
+  });
+
+  it('puts the explanation and Join right after the teaching, then the Share box with the day\'s own words, for a visitor too', async () => {
+    setup();
+    await screen.findByTestId('daily-public-title');
+    // The book's Share paragraph is not inside the teaching any more.
+    expect(screen.getByTestId('daily-body')).not.toHaveTextContent('Do you know someone');
+    const body = screen.getByTestId('daily-body');
+    const about = screen.getByTestId('daily-public-about');
+    const join = screen.getByTestId('daily-public-join');
+    const share = await screen.findByTestId('daily-share');
+    const after = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(body, about)).toBe(true);
+    expect(after(about, join)).toBe(true);
+    expect(after(join, share)).toBe(true);
+    expect(screen.getByTestId('daily-share-words')).toHaveTextContent('you will also receive a crown in Heaven');
+    // A visitor has no code of their own: the "your link" hint is not shown.
+    expect(share).not.toHaveTextContent('The link is yours');
+    expect(screen.getByTestId('daily-share-whatsapp').getAttribute('href')).toContain(encodeURIComponent('utm_source=whatsapp'));
+  });
+
+  it('counts a visitor once: opened, read to the end, tapped Join, tapped a Share button, with where they came from', async () => {
+    setup();
+    await screen.findByTestId('daily-public-title');
+    await waitFor(() => expect(posts.map((p) => p.body.kind)).toEqual(expect.arrayContaining(['OPENED', 'READ_END'])));
+    expect(posts.find((p) => p.body.kind === 'OPENED')).toMatchObject({ url: '/api/daily-share/d1/event', body: { kind: 'OPENED', utmSource: 'whatsapp' } });
+    fireEvent.click(screen.getByTestId('daily-share-whatsapp'));
+    fireEvent.click(screen.getByTestId('daily-public-cta'));
+    await waitFor(() => expect(posts.map((p) => p.body.kind)).toEqual(expect.arrayContaining(['SHARED', 'JOIN_TAP'])));
+    expect(posts.filter((p) => p.body.kind === 'OPENED')).toHaveLength(1);
+  });
+
+  it('counts nothing for a member (they go to the day in the app)', async () => {
+    auth.member = { personId: 'p1' };
+    setup();
+    await waitFor(() => expect(screen.queryByTestId('daily-public-title')).toBeNull());
+    expect(posts.filter((p) => p.url.includes('/event'))).toHaveLength(0);
+  });
+
+  it('shows the central admin who opened, read to the end, tapped Join, shared and joined, by app', async () => {
+    const counts = (o: number, r: number, j: number, s: number, jd: number) => ({ opened: o, readToEnd: r, tappedJoin: j, shared: s, joined: jd });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        String(url).includes('/records/d1')
+          ? json({ id: 'd1', dayNumber: 1, hookTitle: 'You Were Made to Rule', postedAt: null, postedVia: null, people: [], notRead: [], visitors: { total: counts(10, 4, 3, 2, 1), bySource: [{ source: 'whatsapp', counts: counts(6, 3, 2, 2, 1) }, { source: 'facebook', counts: counts(4, 1, 1, 0, 0) }] } })
+          : String(url).includes('/records')
+            ? json({ audience: 40, days: [{ id: 'd1', dayNumber: 1, dateLine: '1 December', hookTitle: 'You Were Made to Rule', postedAt: '2026-12-01T06:20:00Z', postedVia: 'AUTO', read: 5, answered: 3, early: 2, averageScore: 4, tokens: 12, ratings: { EXCELLENT: 1, VERY_GOOD: 0, GOOD: 0, KEEP_GOING: 0, POOR: 0 }, visitors: counts(10, 4, 3, 2, 1) }] })
+            : json({}),
+      ),
+    );
+    render(<DailyRecordsPanel base="/records" />);
+    const line = await screen.findByTestId('daily-record-visitors-1');
+    expect(line).toHaveTextContent('10 opened · 4 read to the end · 3 tapped Join · 2 shared · 1 joined');
+    fireEvent.click(screen.getByTestId('daily-record-day-1'));
+    const detail = await screen.findByTestId('daily-record-visitors');
+    expect(detail).toHaveTextContent('whatsapp: 6 opened · 3 read to the end');
+    expect(detail).toHaveTextContent('facebook: 4 opened · 1 read to the end');
   });
 });
 

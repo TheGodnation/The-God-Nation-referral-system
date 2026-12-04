@@ -7,6 +7,7 @@ import { api, ApiError } from '../lib/api';
 import { LABEL_TONE, tokenText, whenText } from '../components/daily/dailyBits';
 import type { ScoreLabel } from '../components/chat/types';
 import { ShareDay, type ShareImages } from '../components/daily/ShareDay';
+import { splitShareWords } from '../lib/dailyShareWords';
 
 type Choice = 'A' | 'B' | 'C';
 interface Question { text: string; options: Record<Choice, string> }
@@ -165,7 +166,7 @@ export function MemberDailyReadingPage() {
                 <a href="#daily-share" className="inline-block pt-1 text-sm font-semibold text-brand-700 underline" data-testid="daily-share-jump">📤 {t('dailyShare.jump')}</a>
               )}
             </header>
-            <ReadingText body={reading.body} />
+            <ReadingText body={splitShareWords(reading.body).teaching} />
 
             <section id="daily-questions" className="card space-y-4" data-testid="daily-questions">
               <h2 className="text-xl font-bold text-brand-900">{t('daily.questions_title')}</h2>
@@ -202,7 +203,7 @@ export function MemberDailyReadingPage() {
                 <p className="text-slate-700">{t('daily.closed_long')}</p>
               )}
             </section>
-            {reading.images && <ShareDay readingId={reading.id} hookTitle={reading.hookTitle} images={reading.images} excerpt={reading.excerpt} />}
+            {reading.images && <ShareDay readingId={reading.id} hookTitle={reading.hookTitle} images={reading.images} excerpt={reading.excerpt} words={splitShareWords(reading.body).words} />}
           </>
         )}
       </article>

@@ -6751,7 +6751,9 @@
     "picture_saving": "Saving…",
     "picture_reset": "Use the ready-made picture",
     "picture_type": "Choose a JPEG, PNG or WebP picture.",
-    "picture_failed": "Could not save the picture. Please try again."
+    "picture_failed": "Could not save the picture. Please try again.",
+    "visitors_line": "{{opened}} opened · {{readToEnd}} read to the end · {{tappedJoin}} tapped Join · {{shared}} shared · {{joined}} joined",
+    "visitors_title": "Visitors from shared links, and where they came from"
   },
   "dailyShare": {
     "title": "Share today's teaching",

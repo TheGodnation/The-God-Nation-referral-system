@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
@@ -9,6 +9,8 @@ import { rememberPostToReturnTo } from '../lib/sharedPreview';
 import { openInChromeLink } from './SharedPostPage';
 import { ReadingText } from './MemberDailyReadingPage';
 import { ShareDay } from '../components/daily/ShareDay';
+import { splitShareWords } from '../lib/dailyShareWords';
+import { sendDailyEvent } from '../lib/dailyEvents';
 
 interface PublicDay {
   id: string;
@@ -29,7 +31,7 @@ interface PublicDay {
 export function DailySharePage() {
   const { id = '' } = useParams();
   const { t, i18n } = useTranslation();
-  const { member } = useMemberAuth();
+  const { member, loading: memberLoading } = useMemberAuth();
   // ?share=1: opened from a "Share this teaching" button printed in the month's book — the share buttons come first.
   const [params] = useSearchParams();
   const wantsShare = params.get('share') === '1';
@@ -54,6 +56,31 @@ export function DailySharePage() {
   }, [id, lang]);
 
   useDocumentMeta(day ? day.hookTitle : t('dailyShare.page_title'), day ? day.excerpt : '');
+
+  // The day's own words about sharing (the book's "Share:" paragraph) come after the invitation to join, in the Share box.
+  const { teaching, words } = useMemo(() => splitShareWords(day?.body ?? ''), [day]);
+
+  // What a visitor does here is counted for the central admin (anonymously, once per visitor per day): opened the page, reached the
+  // end of the teaching, tapped Join, tapped a Share button. Members are not counted: they go to the day in the app.
+  const counting = state === 'ready' && Boolean(day) && !memberLoading && !member;
+  const dayId = day?.id ?? '';
+  const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (counting) sendDailyEvent(dayId, 'OPENED');
+  }, [counting, dayId]);
+  useEffect(() => {
+    const el = endRef.current;
+    if (!counting || !el || typeof IntersectionObserver === 'undefined') return;
+    const obs = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        sendDailyEvent(dayId, 'READ_END');
+        obs.disconnect();
+      }
+    });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [counting, dayId, teaching]);
+  const onShared = counting ? () => sendDailyEvent(dayId, 'SHARED') : undefined;
 
   // A member goes to the day in the app (with its questions) once it is posted; a day from the book that is not posted yet is read
   // and shared here.
@@ -82,9 +109,10 @@ export function DailySharePage() {
                 <p className="text-sm font-semibold text-slate-600">{day.dateLine}</p>
                 <h1 className="text-3xl font-extrabold leading-tight text-brand-900" data-testid="daily-public-title">{day.hookTitle}</h1>
               </header>
-              {wantsShare && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} />}
-              <ReadingText body={day.body} />
-              {!wantsShare && member && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} />}
+              {wantsShare && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} words={words} onShared={onShared} />}
+              <ReadingText body={teaching} />
+              {/* Reaching this line means the visitor read the whole teaching. */}
+              <div ref={endRef} aria-hidden="true" data-testid="daily-public-end" />
 
               {/* Whoever opens a shared day (from the app, the book or a post) first learns who The God Nation is. */}
               <section className="rounded-2xl bg-brand-50 p-5" data-testid="daily-public-about">
@@ -94,7 +122,11 @@ export function DailySharePage() {
               <section className="rounded-2xl border-2 border-gold-400 bg-white p-6 text-center shadow-lg" data-testid="daily-public-join">
                 <p className="text-3xl" aria-hidden>👑</p>
                 <p className="mx-auto mt-2 max-w-prose text-left text-[15px] leading-relaxed text-slate-800" data-testid="daily-public-tokens">{t('dailyShare.visitor_block')}</p>
-                <Link to="/member/join" onClick={() => rememberPostToReturnTo(back)} className="mt-4 inline-block rounded-xl bg-brand-700 px-6 py-3 text-lg font-bold text-white no-underline shadow" data-testid="daily-public-cta">
+                <Link to="/member/join" onClick={() => {
+                    rememberPostToReturnTo(back);
+                    if (counting) sendDailyEvent(day.id, 'JOIN_TAP');
+                  }}
+                  className="mt-4 inline-block rounded-xl bg-brand-700 px-6 py-3 text-lg font-bold text-white no-underline shadow" data-testid="daily-public-cta">
                   {t('dailyShare.join')}
                 </Link>
                 <p className="mt-4 text-sm text-slate-600">
@@ -110,6 +142,9 @@ export function DailySharePage() {
                   </div>
                 )}
               </section>
+
+              {/* Then sharing, for everyone (visitors too): the day's own words, and the buttons. */}
+              {!wantsShare && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} words={words} onShared={onShared} />}
             </>
           )}
         </article>
