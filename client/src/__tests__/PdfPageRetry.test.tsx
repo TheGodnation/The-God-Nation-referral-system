@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { PdfPage } from '../components/chat/PdfViewer';
 
 // A PDF page that fails to draw (weak connection, phone short of memory) must not stay blank for good.
@@ -83,5 +84,26 @@ describe('Links printed in a PDF page', () => {
     expect(screen.getAllByTestId('pdf-link')).toHaveLength(1);
     expect(link).toHaveAttribute('href', 'https://wa.me/?text=hello');
     expect(link).toHaveStyle({ left: '30px', top: '60px', width: '150px', height: '30px' });
+  });
+
+  it('opens a link to our own site (the giving page) inside the app, never as a new window that closes the installed app', async () => {
+    const page = {
+      getViewport: ({ scale }: { scale: number }) => ({ width: 100 * scale, height: 141 * scale, convertToViewportRectangle: (r: number[]) => r.map((v) => v * scale) }),
+      render: () => ({ promise: Promise.resolve(), cancel: () => {} }),
+      getAnnotations: async () => [{ subtype: 'Link', url: 'https://thegodnationacademy.org/give?lang=fr', rect: [10, 20, 60, 30] }],
+    };
+    render(
+      <MemoryRouter initialEntries={['/member/chats']}>
+        <Routes>
+          <Route path="/member/chats" element={<PdfPage pdf={{ getPage: async () => page }} number={1} width={300} aspect={1.41} />} />
+          <Route path="/give" element={<p>Give page</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const link = await screen.findByTestId('pdf-link');
+    expect(link).toHaveAttribute('href', '/give?lang=fr');
+    expect(link).not.toHaveAttribute('target');
+    fireEvent.click(link);
+    expect(await screen.findByText('Give page')).toBeInTheDocument();
   });
 });
