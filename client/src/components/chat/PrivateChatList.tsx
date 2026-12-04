@@ -15,7 +15,7 @@ import { plainPreview } from '../../lib/richText';
 import { CoordinatorBadge } from '../CoordinatorBadge';
 import { MessageLine, MessageRow, TagPill, UnreadPill, cardClass } from './ChatCards';
 
-interface ConversationRow {
+export interface ConversationRow {
   id: string;
   createdAt: string;
   otherPartyType: 'CENTRAL_AUTHORITY' | 'LEADER' | 'MEMBER';
@@ -55,7 +55,7 @@ interface ListResponse {
 
 const PAGE = 100;
 
-export function PrivateChatList({ onUnread, limit }: { onUnread?: (total: number, chats: number) => void; limit?: number } = {}) {
+export function PrivateChatList({ onUnread, onRows, limit }: { onUnread?: (total: number, chats: number) => void; onRows?: (rows: ConversationRow[]) => void; limit?: number } = {}) {
   const { t, i18n } = useTranslation();
   const myLeader = useMyLeader();
   const { member } = useMemberAuth();
@@ -89,6 +89,10 @@ export function PrivateChatList({ onUnread, limit }: { onUnread?: (total: number
       window.clearInterval(timer);
     };
   }, [ownerId]);
+
+  useEffect(() => {
+    if (items) onRows?.(items);
+  }, [items, onRows]);
 
   const unreadTotal = (items ?? []).reduce((n, c) => n + (c.unreadCount ?? 0), 0);
   useEffect(() => {

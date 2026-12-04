@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
@@ -17,7 +17,8 @@ import { EventsCard } from '../components/member/EventsCard';
 import { LeadershipCard } from '../components/member/LeadershipCard';
 import { TeachingStrip } from '../components/teaching/TeachingStrip';
 import { useIsNewMember } from '../components/PageNote';
-import { PrivateChatList, chatListTime } from '../components/chat/PrivateChatList';
+import { PrivateChatList, chatListTime, type ConversationRow } from '../components/chat/PrivateChatList';
+import { WelcomeFromFounder } from '../components/chat/WelcomeFromFounder';
 import { mediaKind } from '../components/chat/types';
 import { Announcements } from '../components/Announcements';
 import { api } from '../lib/api';
@@ -217,6 +218,7 @@ export function MemberChatsPage() {
   const [groupUnread, setGroupUnread] = useState<Record<string, number>>({});
   const [privateUnread, setPrivateUnread] = useState<number | null>(null);
   const [privateChats, setPrivateChats] = useState<number | null>(null);
+  const [privateRows, setPrivateRows] = useState<ConversationRow[]>([]);
   // The size of the family (Headquarters' member count) for the welcome line in the banner.
   const [familyCount, setFamilyCount] = useState<number | null>(null);
   const [family, setFamily] = useState<{ faces: Face[]; online: number | null }>({ faces: [], online: null });
@@ -229,8 +231,15 @@ export function MemberChatsPage() {
     setPrivateUnread(n);
     setPrivateChats(chats);
   }, []);
+  const onPrivateRows = useCallback((rows: ConversationRow[]) => setPrivateRows(rows), []);
   const assembliesUnread = Object.values(groupUnread).reduce((a, b) => a + b, 0);
   const isNewMember = useIsNewMember();
+  // A new member's welcome from Headquarters (the founder): the private chat from Headquarters that still has unread messages.
+  const welcomeChat = isNewMember ? privateRows.find((r) => r.otherPartyType === 'CENTRAL_AUTHORITY' && r.unreadCount > 0) : undefined;
+  const jump = (id: string) => {
+    const el = document.getElementById(id);
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const noAssembly = memberships !== null && active.length === 0 && coordinatorOnly.length === 0;
   // Only the first two assemblies show at first, so the first private message is always in view right under them.
   const FIRST_ASSEMBLIES = 2;
@@ -249,16 +258,19 @@ export function MemberChatsPage() {
     </div>
   );
 
-  const heading = (title: string, hint: string, n: number) => (
+  const heading = (title: string, hint: string, n: number, action?: ReactNode) => (
     <div className="mb-3 px-1">
-      <h2 className="flex items-center gap-2 font-serif text-xl font-bold text-brand-900">
-        {title}
-        {n > 0 && (
-          <span className="rounded-full bg-red-600 px-2 py-0.5 font-sans text-xs font-semibold text-white" aria-label={t('groupChat.unread', { count: n }) ?? ''}>
-            {n}
-          </span>
-        )}
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 whitespace-nowrap font-serif text-[20px] font-bold text-brand-900">
+          {title}
+          {n > 0 && (
+            <span className="rounded-full bg-red-600 px-2 py-0.5 font-sans text-xs font-semibold text-white" aria-label={t('groupChat.unread', { count: n }) ?? ''}>
+              {n}
+            </span>
+          )}
+        </h2>
+        {action}
+      </div>
       <p className="text-[13.5px] leading-snug text-slate-600">{hint}</p>
     </div>
   );
@@ -267,6 +279,7 @@ export function MemberChatsPage() {
     <PageShell minimal>
       <section className="mx-auto max-w-2xl px-4 pb-16 pt-0">
         <ChatsHero firstName={(member?.name ?? '').split(' ')[0] || ''} familyCount={familyCount} isNew={isNewMember} faces={family.faces} onlineCount={family.online} />
+        {welcomeChat && <WelcomeFromFounder conversationId={welcomeChat.id} preview={welcomeChat.lastMessage?.body ?? null} />}
         {/* A full screen asking to turn on notifications: on arrival (right after registering), then at most once a week until on. */}
         <NotificationsAskScreen />
         <AfterInstallPushAsk />
@@ -276,8 +289,16 @@ export function MemberChatsPage() {
         <PaymentDeskCard />
         <GiftDeskCard />
         <div className="space-y-8">
-          <section data-testid="assemblies-section">
-            {heading(t('chatsPage.assemblies_title'), t('chatsPage.assemblies_hint'), assembliesUnread)}
+          <section id="assemblies-section" className="scroll-mt-3" data-testid="assemblies-section">
+            {heading(
+              t('chatsPage.assemblies_title'),
+              t('chatsPage.assemblies_hint'),
+              assembliesUnread,
+              <button type="button" onClick={() => jump('private-section')} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-[12px] font-extrabold text-brand-900 hover:bg-brand-100" data-testid="jump-to-private">
+                {t('chatsPage.jump_private')}
+                {(privateUnread ?? 0) > 0 && <span className="rounded-full bg-red-600 px-1.5 text-[11px] font-semibold text-white">{privateUnread}</span>}
+              </button>,
+            )}
             {memberships === null && <p className="px-1 text-sm text-slate-400">{t('memberDashboard.loading')}</p>}
             {noAssembly && <NotInAssemblyCard />}
             <ul className="space-y-3">
@@ -321,9 +342,16 @@ export function MemberChatsPage() {
               </div>
             )}
           </section>
-          <section data-testid="private-section">
-            {heading(t('chatsPage.private_title'), t('chatsPage.private_hint'), privateUnread ?? 0)}
-            <PrivateChatList onUnread={onPrivateUnread} limit={3} />
+          <section id="private-section" className="scroll-mt-3" data-testid="private-section">
+            {heading(
+              t('chatsPage.private_title'),
+              t('chatsPage.private_hint'),
+              privateUnread ?? 0,
+              <button type="button" onClick={() => jump('assemblies-section')} className="inline-flex shrink-0 items-center rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-[12px] font-extrabold text-brand-900 hover:bg-brand-100" data-testid="jump-to-assemblies">
+                {t('chatsPage.jump_assemblies')}
+              </button>,
+            )}
+            <PrivateChatList onUnread={onPrivateUnread} onRows={onPrivateRows} limit={3} />
             {privateChats === 0 && (
               <div className="rounded-3xl border-2 border-dashed border-brand-200 bg-white p-4 text-center" data-testid="private-empty-hint">
                 <b className="block text-[15.5px] text-brand-900">{t('chatsPage.find_empty_title')}</b>

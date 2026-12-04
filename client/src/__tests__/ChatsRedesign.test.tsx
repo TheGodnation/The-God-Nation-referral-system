@@ -261,3 +261,54 @@ describe('First two assemblies, then the private messages', () => {
     expect(cards[1].compareDocumentPosition(priv) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
+
+describe("The founder's welcome card and the jump buttons", () => {
+  const hqChat = (unread: number) => ({ id: 'w1', createdAt: '2026-11-18T10:00:00Z', otherPartyType: 'CENTRAL_AUTHORITY', otherPartyName: null, unreadCount: unread, lastMessage: { body: 'Welcome to The God Nation family, we are glad you are here', attachmentMimeType: null, isOwn: false, createdAt: '2026-11-18T10:00:00Z' } });
+
+  it('a new member sees the founder\'s welcome card at the top, with the start of the message and a link to read it', async () => {
+    stub({ daysAgo: 2, privateItems: [hqChat(1)] });
+    open();
+    const card = await screen.findByTestId('welcome-from-founder');
+    expect(card).toHaveTextContent('A message from Evangelist Stanley, just for you');
+    expect(screen.getByTestId('welcome-preview')).toHaveTextContent('Welcome to The God Nation family');
+    expect(card).toHaveAttribute('href', '/member/chats/private/w1');
+    // It comes before the assemblies.
+    const assemblies = screen.getByTestId('assemblies-section');
+    expect(card.compareDocumentPosition(assemblies) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('is gone once the message has been read (no unread left)', async () => {
+    stub({ daysAgo: 2, privateItems: [hqChat(0)] });
+    open();
+    await screen.findByTestId('private-card');
+    expect(screen.queryByTestId('welcome-from-founder')).toBeNull();
+  });
+
+  it('is only for new members', async () => {
+    stub({ daysAgo: 200, privateItems: [hqChat(1)] });
+    open();
+    await screen.findByTestId('private-card');
+    expect(screen.queryByTestId('welcome-from-founder')).toBeNull();
+  });
+
+  it('is not shown for an ordinary private chat, only for the one from Headquarters', async () => {
+    stub({ daysAgo: 2, privateItems: [{ ...hqChat(1), otherPartyType: 'MEMBER', otherPartyName: 'Mama Ngum', otherPartyPersonId: 'x' }] });
+    open();
+    await screen.findByTestId('private-card');
+    expect(screen.queryByTestId('welcome-from-founder')).toBeNull();
+  });
+
+  it('the button beside "My assemblies" scrolls to the private messages, and the one beside them scrolls back', async () => {
+    const spy = vi.fn();
+    Element.prototype.scrollIntoView = spy;
+    stub({ privateItems: [hqChat(2)] });
+    open();
+    const toPrivate = await screen.findByTestId('jump-to-private');
+    await waitFor(() => expect(toPrivate).toHaveTextContent('2'));
+    fireEvent.click(toPrivate);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect((spy.mock.instances[0] as Element).id).toBe('private-section');
+    fireEvent.click(screen.getByTestId('jump-to-assemblies'));
+    expect((spy.mock.instances[1] as Element).id).toBe('assemblies-section');
+  });
+});
