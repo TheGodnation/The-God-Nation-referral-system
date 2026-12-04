@@ -13,7 +13,7 @@ import { Ticks } from './MessageBubble';
 import { DraftPreview, useChatDraft } from './DraftTag';
 import { plainPreview } from '../../lib/richText';
 import { CoordinatorBadge } from '../CoordinatorBadge';
-import { CardAction, MessageBubble, TagPill, cardClass } from './ChatCards';
+import { MessageLine, MessageRow, TagPill, UnreadPill, cardClass } from './ChatCards';
 
 interface ConversationRow {
   id: string;
@@ -168,23 +168,30 @@ export function PrivateChatList({ onUnread }: { onUnread?: (total: number, chats
                         </span>
                       )}
                     </span>
-                    <TagPill tone={hq ? 'star' : 'private'}>{hq ? t('chatsPage.tag_hq') : t('chatsPage.tag_private', { name: name.split(' ')[0] })}</TagPill>
+                    <span className="flex items-center justify-between gap-2">
+                      <TagPill tone={hq ? 'star' : 'private'}>{hq ? t('chatsPage.tag_hq') : t('chatsPage.tag_private', { name: name.split(' ')[0] })}</TagPill>
+                      {c.unreadCount > 0 && <UnreadPill count={c.unreadCount} />}
+                    </span>
                   </span>
                 </span>
                 <PrivatePreview
                   chatId={c.id}
                   fallback={
-                    <MessageBubble label={t('chatsPage.latest_private')} name={name} own={Boolean(c.lastMessage?.isOwn)} showName={false}>
-                      {c.lastMessage?.isOwn && c.lastMessage.status && (
-                        <>
-                          <Ticks status={c.lastMessage.status} />{' '}
-                        </>
-                      )}
-                      {preview(c)}
-                    </MessageBubble>
+                    <MessageRow
+                      label={t('chatsPage.open_chat')}
+                      line={
+                        <MessageLine name={name} own={Boolean(c.lastMessage?.isOwn)} showName={false}>
+                          {c.lastMessage?.isOwn && c.lastMessage.status && (
+                            <>
+                              <Ticks status={c.lastMessage.status} />{' '}
+                            </>
+                          )}
+                          {preview(c)}
+                        </MessageLine>
+                      }
+                    />
                   }
                 />
-                <CardAction unread={c.unreadCount} label={t('chatsPage.open_chat')} />
               </Link>
             </li>
           );

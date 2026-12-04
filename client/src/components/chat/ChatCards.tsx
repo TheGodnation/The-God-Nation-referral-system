@@ -41,44 +41,51 @@ export function FacesRow({ faces, count }: { faces: Face[]; count?: number }) {
   );
 }
 
-/** The latest message as a speech bubble: who said it, and what. Your own message is a green bubble marked "You". */
-export function MessageBubble({ label, name, own, children, showName = true }: { label: string; name: string; own: boolean; children: ReactNode; showName?: boolean }) {
+/** The latest message on ONE line: who said it, then what (cut with … when it is long). Your own message is green and starts with "You". */
+export function MessageLine({ name, own, children, showName = true, dashed = false }: { name: string; own: boolean; children: ReactNode; showName?: boolean; dashed?: boolean }) {
   const { t } = useTranslation();
+  const who = own ? t('chatsPage.you') : showName ? name : '';
   return (
-    <>
-      <p className="mb-1 mt-3 px-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
-      <div className={`flex items-end gap-2 ${own ? 'flex-row-reverse' : ''}`}>
-        {!own && showName && <Avatar name={name} size={28} />}
-        <div
-          className={`min-w-0 flex-1 px-3 py-2 text-[14.5px] leading-snug text-slate-800 ${own ? 'rounded-2xl rounded-br bg-emerald-100' : 'rounded-2xl rounded-bl bg-brand-50'}`}
-          data-testid="chat-bubble"
-        >
-          {(own || showName) && <b className={`block text-[12.5px] ${own ? 'text-emerald-700' : 'text-brand-600'}`}>{own ? t('chatsPage.you') : name}</b>}
-          <span className="block truncate" data-testid="bubble-text">{children}</span>
-        </div>
-      </div>
-    </>
+    <div
+      className={`min-w-0 flex-1 px-3 py-2 text-[14.5px] leading-snug text-slate-800 ${dashed ? 'rounded-2xl border-2 border-dashed border-brand-200 text-slate-600' : own ? 'rounded-2xl rounded-br bg-emerald-100' : 'rounded-2xl rounded-bl bg-brand-50'}`}
+      data-testid="chat-bubble"
+    >
+      <span className="block truncate" data-testid="bubble-text">
+        {who && <b className={own ? 'text-emerald-700' : 'text-brand-600'}>{who}: </b>}
+        {children}
+      </span>
+    </div>
   );
 }
 
-/** "3 new messages" (or "No new messages") on the left, the "Open chat" button on the right. */
-export function CardAction({ unread, label, tone = 'blue' }: { unread: number; label: string; tone?: 'blue' | 'green' }) {
+/** The "Open chat" button. */
+export function OpenPill({ label, tone = 'blue' }: { label: string; tone?: 'blue' | 'green' }) {
+  return (
+    <span
+      className={`shrink-0 rounded-full px-3.5 py-1.5 text-[13.5px] font-extrabold text-white shadow-md ${tone === 'green' ? 'bg-gradient-to-b from-emerald-500 to-emerald-600' : 'bg-gradient-to-b from-brand-500 to-brand-600'}`}
+    >
+      {label}
+    </span>
+  );
+}
+
+/** The latest message and the "Open chat" button on the same line. */
+export function MessageRow({ line, label }: { line: ReactNode; label: string }) {
+  return (
+    <div className="mt-3 flex items-center gap-2">
+      {line}
+      <OpenPill label={label} />
+    </div>
+  );
+}
+
+/** "3 new" in green (read aloud as "3 new messages"). */
+export function UnreadPill({ count }: { count: number }) {
   const { t } = useTranslation();
   return (
-    <div className="mt-3 flex items-center justify-between gap-2">
-      {unread > 0 ? (
-        <span className="rounded-full bg-emerald-600 px-3 py-1 text-[13px] font-extrabold text-white" data-testid="card-unread" aria-label={t('groupChat.unread', { count: unread }) ?? ''}>
-          {t('chatsPage.new_messages', { count: unread })}
-        </span>
-      ) : (
-        <span className="text-[13px] font-semibold text-slate-400">{t('chatsPage.no_new')}</span>
-      )}
-      <span
-        className={`rounded-full px-[18px] py-2 text-[14.5px] font-extrabold text-white shadow-md ${tone === 'green' ? 'bg-gradient-to-b from-emerald-500 to-emerald-600' : 'bg-gradient-to-b from-brand-500 to-brand-600'}`}
-      >
-        {label}
-      </span>
-    </div>
+    <span className="shrink-0 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[12px] font-extrabold text-white" data-testid="card-unread" aria-label={t('groupChat.unread', { count }) ?? ''}>
+      {t('chatsPage.new_short', { count })}
+    </span>
   );
 }
 

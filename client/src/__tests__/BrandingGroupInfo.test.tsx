@@ -85,7 +85,7 @@ describe('Chats list group row', () => {
       </MemoryRouter>,
     );
     const row = await screen.findByRole('link', { name: /Buea Group/ });
-    await waitFor(() => expect(row).toHaveTextContent('Grace Ngwa'));
+    await waitFor(() => expect(row).toHaveTextContent('Grace'));
     expect(row).toHaveTextContent('Amen 🙏');
     expect(within(row).getByAltText('Buea Group')).toHaveAttribute('src', '/api/group-photos/g1?v=1');
     expect(within(row).getByLabelText('2 new messages')).toBeInTheDocument();

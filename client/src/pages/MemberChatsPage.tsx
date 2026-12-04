@@ -10,7 +10,7 @@ import { NotificationsAskScreen } from '../components/member/NotificationsAskScr
 import { Avatar } from '../components/Avatar';
 import { ChatsHero } from '../components/chat/ChatsHero';
 import { MomentsStrip } from '../components/chat/MomentsStrip';
-import { CardAction, FacesRow, MessageBubble, TagPill, cardClass, type Face } from '../components/chat/ChatCards';
+import { FacesRow, MessageLine, MessageRow, TagPill, UnreadPill, cardClass, type Face } from '../components/chat/ChatCards';
 import { useOpenLeadershipChat } from '../components/contact/ContactLeadership';
 import { PaymentDeskCard } from '../components/member/PaymentDeskCard';
 import { GiftDeskCard } from './MemberGiftOrderPage';
@@ -133,29 +133,39 @@ function GroupRow({
                 </span>
               )}
             </span>
-            <TagPill tone={welcome ? 'member' : 'group'}>{welcome ? t('chatsPage.tag_member') : t('chatsPage.tag_group')}</TagPill>
+            <span className="flex items-center justify-between gap-2">
+              <TagPill tone={welcome ? 'member' : 'group'}>{welcome ? t('chatsPage.tag_member') : t('chatsPage.tag_group')}</TagPill>
+              {unread > 0 && <UnreadPill count={unread} />}
+            </span>
           </span>
         </span>
         {welcome && <span className="mt-3 block text-[13.5px] leading-snug text-slate-700">{t('chatsPage.member_help')}</span>}
         <FacesRow faces={meta?.faces ?? []} count={meta?.memberCount} />
-        {draft ? (
-          <span className="mt-3 block rounded-2xl bg-brand-50 px-3 py-2 text-sm">
-            <DraftPreview draft={draft} />
-          </span>
-        ) : last ? (
-          <MessageBubble label={t('chatsPage.latest_group')} name={last.senderName} own={last.isOwn}>
-            {text}
-          </MessageBubble>
-        ) : (
-          <span className="mt-3 block rounded-2xl border-2 border-dashed border-brand-200 px-3 py-2 text-sm text-slate-600">{t('chatsPage.no_messages_yet')}</span>
-        )}
-        {welcome ? (
-          <span className="mt-3 block rounded-2xl bg-gradient-to-b from-emerald-500 to-emerald-600 py-3 text-center text-base font-extrabold text-white shadow-md">
-            {t('chatsPage.say_hi')}
-          </span>
-        ) : (
-          <CardAction unread={unread} label={t('chatsPage.open_chat')} />
-        )}
+        {(() => {
+          const line = draft ? (
+            <div className="min-w-0 flex-1 truncate rounded-2xl bg-brand-50 px-3 py-2 text-sm" data-testid="chat-bubble">
+              <DraftPreview draft={draft} />
+            </div>
+          ) : last ? (
+            <MessageLine name={last.senderName.split(' ')[0]} own={last.isOwn}>
+              {text}
+            </MessageLine>
+          ) : (
+            <MessageLine name="" own={false} dashed>
+              {t('chatsPage.no_messages_yet')}
+            </MessageLine>
+          );
+          return welcome ? (
+            <>
+              <div className="mt-3 flex">{line}</div>
+              <span className="mt-3 block rounded-2xl bg-gradient-to-b from-emerald-500 to-emerald-600 py-3 text-center text-base font-extrabold text-white shadow-md">
+                {t('chatsPage.say_hi')}
+              </span>
+            </>
+          ) : (
+            <MessageRow line={line} label={t('chatsPage.open_chat')} />
+          );
+        })()}
       </Link>
     </li>
   );

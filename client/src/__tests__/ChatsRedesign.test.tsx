@@ -93,20 +93,23 @@ describe('Group cards', () => {
     expect(card).toHaveTextContent('GROUP · everyone can read and talk');
     await waitFor(() => expect(within(card).getByTestId('group-faces')).toHaveTextContent('1,245 members'));
     expect(within(card).getByTestId('group-faces')).toHaveTextContent('+1.2K');
-    expect(within(card).getByTestId('chat-bubble')).toHaveTextContent('Evangelist Stanley');
+    expect(within(card).getByTestId('chat-bubble')).toHaveTextContent('Evangelist');
     expect(within(card).getByTestId('chat-bubble')).toHaveTextContent("Today's teaching is ready");
     // The latest message is one line (cut with … when it is long).
     expect(within(card).getByTestId('bubble-text')).toHaveClass('truncate');
-    expect(within(card).getByTestId('card-unread')).toHaveTextContent('3 new messages');
+    expect(within(card).getByTestId('card-unread')).toHaveTextContent('3 new');
+    expect(within(card).getByLabelText('3 new messages')).toBeInTheDocument();
+    // No "Latest message" caption: the message and the button share one line.
+    expect(card).not.toHaveTextContent(/latest message/i);
     expect(card).toHaveTextContent('Open chat');
   });
 
-  it('says "No new messages" when there are none, and invites the first hello when the group is empty', async () => {
+  it('shows no new-messages pill when there are none, and invites the first hello when the group is empty', async () => {
     stub({ group: { name: 'Headquarters', unreadCount: 0, memberCount: 5, faces: [] } });
     open();
     const card = await screen.findByTestId('group-card');
-    await waitFor(() => expect(card).toHaveTextContent('No new messages'));
-    expect(card).toHaveTextContent('Be the first to say hi');
+    await waitFor(() => expect(card).toHaveTextContent('Be the first to say hi'));
+    expect(within(card).queryByTestId('card-unread')).toBeNull();
   });
 
   it('a new member who has not agreed yet sees "You are a member" and a big "say hi" button', async () => {
@@ -168,7 +171,7 @@ describe('Private messages', () => {
     open();
     const cards = await screen.findAllByTestId('private-card');
     expect(cards).toHaveLength(2);
-    expect(cards[0]).toHaveTextContent('PRIVATE · only you and Mama');
+    expect(cards[0]).toHaveTextContent('PRIVATE · only you two');
     expect(cards[0]).toHaveTextContent('Thank you for the prayer');
     expect(cards[1]).toHaveTextContent('FROM HEADQUARTERS');
     expect(screen.queryByTestId('private-empty-hint')).toBeNull();
