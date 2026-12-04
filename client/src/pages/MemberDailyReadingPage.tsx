@@ -29,6 +29,8 @@ export interface DailyReading {
   /** The opening of the teaching (for the share message). */
   excerpt?: string;
   body: string;
+  /** Only for the day's teacher: the Teacher's reward given for this day. */
+  teacherReward?: number | null;
   questions: Question[];
   postedAt: string;
   doubleUntil: string;
@@ -166,6 +168,9 @@ export function MemberDailyReadingPage() {
                 <a href="#daily-share" className="inline-block pt-1 text-sm font-semibold text-brand-700 underline" data-testid="daily-share-jump">📤 {t('dailyShare.jump')}</a>
               )}
             </header>
+            {reading.teacherReward ? (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900" data-testid="daily-teacher-reward">👑 {t('daily.teacher_reward', { n: tokenText(reading.teacherReward) })}</p>
+            ) : null}
             <ReadingText body={splitShareWords(reading.body).teaching} />
 
             <section id="daily-questions" className="card space-y-4" data-testid="daily-questions">
