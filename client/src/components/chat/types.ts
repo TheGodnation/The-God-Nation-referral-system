@@ -79,6 +79,8 @@ export interface DailyCardInfo {
   answeredCount: number;
   answerers: { personId: string; name: string; photoUrl: string | null; correct: number; label: ScoreLabel; tokens: number }[];
   mine: { read: boolean; answered: boolean; correct: number | null; tokens: number | null; canAnswer: boolean };
+  /** Only for the day's teacher: the Teacher's reward given for this day. */
+  teacherReward?: number | null;
 }
 
 export interface RatingCardInfo {

@@ -68,6 +68,14 @@ describe('the daily card in Headquarters', () => {
     expect(screen.getByTestId('daily-open')).toHaveTextContent('Read and answer the 5 questions');
   });
 
+  it('shows the day\'s teacher, and only the teacher, the Teacher\'s reward on the card', () => {
+    const { unmount } = render(<MemoryRouter><DailyReadingCard messageId="m1" initial={card({ teacherReward: 25 })} /></MemoryRouter>);
+    expect(screen.getByTestId('daily-teacher-reward')).toHaveTextContent("Teacher's reward: 25 King's Tokens for teaching this day.");
+    unmount();
+    render(<MemoryRouter><DailyReadingCard messageId="m1" initial={card({ teacherReward: null })} /></MemoryRouter>);
+    expect(screen.queryByTestId('daily-teacher-reward')).toBeNull();
+  });
+
   it('shows the member\'s own score once they have answered', () => {
     render(<MemoryRouter><DailyReadingCard messageId="m1" initial={card({ mine: { read: true, answered: true, correct: 4, tokens: 8, canAnswer: false } })} /></MemoryRouter>);
     expect(screen.getByTestId('daily-mine')).toHaveTextContent('You scored 4/5');

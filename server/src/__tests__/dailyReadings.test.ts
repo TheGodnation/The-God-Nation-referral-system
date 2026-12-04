@@ -12,7 +12,7 @@ import { bootstrap } from './testUtils';
 import { tokenRanking } from '../lib/tokens';
 import { centralAdminPerson } from '../lib/trainingWelcome';
 import { backfillShares } from '../lib/tokenShares';
-import { answerReading, awardTeacherReward, backfillTeacherRewards, postReading, cameroonDay, dateLineFor, loadShippedBooks, parseBook, postDueReadings, readingForMember, scoreLabel, optionOrder } from '../lib/dailyReadings';
+import { dailyCardInfos, answerReading, awardTeacherReward, backfillTeacherRewards, postReading, cameroonDay, dateLineFor, loadShippedBooks, parseBook, postDueReadings, readingForMember, scoreLabel, optionOrder } from '../lib/dailyReadings';
 
 // The Dominion Clinic daily teaching: the month's book read from its source file, the card posted in Headquarters (after the
 // oral teaching, at 7:20 when nobody taught, or 20 minutes after the last voice note), one try at the five questions within 7
@@ -384,6 +384,39 @@ describe('the Teacher\'s reward', () => {
     expect(await backfillTeacherRewards(at('2026-12-10T09:00:00Z'))).toBe(0);
     expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { id: entry.id } })).amount.toNumber()).toBe(10);
     await prisma.tokenBlock.deleteMany({ where: { number: 1 } });
+  });
+
+  it('goes to whoever taught that morning, whoever taps or even if the card posts itself; to the central admin when nobody taught; and only the teacher sees it', async () => {
+    const admin = await member('Central Author Two', { admin: true });
+    const teacher = await member('Morning Voice Teacher');
+    const other = await member('Just A Student');
+    await loadShippedBooks();
+    await prisma.settings.updateMany({ data: { tokensStartAt: at('2026-11-01T00:00:00Z') } });
+    // Day 1: the teacher taught (voice notes) and forgot to tap: the safety net posts, and the reward is still theirs.
+    await voiceNote(teacher.person.id, at('2026-12-01T06:05:00Z'));
+    await postDueReadings(at('2026-12-01T06:40:00Z'));
+    const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
+    expect(day1.postedVia).toBe('SAFETY');
+    const r1 = await prisma.tokenEntry.findUniqueOrThrow({ where: { teacherReadingId: day1.id } });
+    expect(r1).toMatchObject({ personId: teacher.person.id, reason: 'TEACHER_REWARD' });
+    expect(r1.amount.toNumber()).toBe(25);
+    // Day 2: nobody taught; the card posts itself at 7:20 and the reward goes to the central admin, not to anyone assigned.
+    await postDueReadings(at('2026-12-02T06:20:00Z'));
+    const day2 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: at('2026-12-02T00:00:00Z') } });
+    expect(day2.postedVia).toBe('AUTO');
+    expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { teacherReadingId: day2.id } })).personId).toBe(admin.person.id);
+    // Day 3: the teacher taught and the central admin tapped the button: the teacher still gets it.
+    await voiceNote(teacher.person.id, at('2026-12-03T06:10:00Z'));
+    const day3 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: at('2026-12-03T00:00:00Z') } });
+    expect(await postReading(day3.id, 'TEACHER', admin.person.id, at('2026-12-03T06:30:00Z'))).toBe(true);
+    expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { teacherReadingId: day3.id } })).personId).toBe(teacher.person.id);
+    // Only the day's teacher sees the reward, on the day page and on the card.
+    expect((await teacher.get(`/api/member/daily-readings/${day1.id}`)).body.teacherReward).toBe(25);
+    expect((await other.get(`/api/member/daily-readings/${day1.id}`)).body.teacherReward).toBeNull();
+    const cards = await dailyCardInfos(teacher.person.id, [day1.messageId!], 'en', at('2026-12-01T09:00:00Z'));
+    expect(cards.get(day1.messageId!)?.teacherReward).toBe(25);
+    const others = await dailyCardInfos(other.person.id, [day1.messageId!], 'en', at('2026-12-01T09:00:00Z'));
+    expect(others.get(day1.messageId!)?.teacherReward).toBeNull();
   });
 
   it('keeps the central admin out of the miners\' ranking, and a teacher\'s reward out of every ranking total', async () => {

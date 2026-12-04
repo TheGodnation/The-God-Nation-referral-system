@@ -283,6 +283,24 @@ async function lastMorningVoiceNote(conversationId: string, day: Date, now: Date
   return last?.createdAt ?? null;
 }
 
+/** Who taught a morning: the sender of the first voice note in Headquarters from 6:45 (up to the moment the card was posted), else nobody. */
+async function morningTeacherOf(day: Date, until: Date): Promise<string | null> {
+  const hq = await headquartersConversation();
+  if (!hq) return null;
+  const first = await prisma.message.findFirst({
+    where: {
+      conversationId: hq.conversationId,
+      kind: 'USER',
+      deletedAt: null,
+      createdAt: { gte: cameroonTime(day, TEACHING_FROM_MINUTE), lte: until },
+      attachments: { some: { mimeType: { startsWith: 'audio/' } } },
+    },
+    orderBy: { createdAt: 'asc' },
+    select: { senderPersonId: true },
+  });
+  return first?.senderPersonId ?? null;
+}
+
 export type PostVia = 'TEACHER' | 'AUTO' | 'SAFETY';
 
 /** Posts one day's card in Headquarters (once: a second call does nothing) and tells the members. */
@@ -459,8 +477,11 @@ export async function readingForMember(personId: string, readingId: string, lang
   const attempt = await prisma.dailyReadingAttempt.findUnique({ where: { readingId_personId: { readingId, personId } } });
   const text = pick(reading, lang);
   const { doubleUntil, openUntil } = windows(reading.postedAt);
+  // Only the day's teacher sees this: what they were given for teaching it.
+  const teacherEntry = await prisma.tokenEntry.findFirst({ where: { teacherReadingId: readingId, personId }, select: { amount: true } });
   return {
     id: reading.id,
+    teacherReward: teacherEntry ? num(teacherEntry.amount) : null,
     bookTitle: bookTitleFor(reading.bookTitle, lang),
     dayNumber: reading.dayNumber,
     dateLine: dateLineFor(reading, lang),
@@ -498,23 +519,26 @@ function resultOf(attempt: { choices: Prisma.JsonValue; correct: number; tokens:
 /**
  * The day's teacher (decided by the central admin on 3 December 2026; the amount set to 25 King's Tokens on 4 December 2026):
  * whoever teaches a day of the daily teaching receives 25 King's Tokens for that day, once, openly named "Teacher's reward", in
- * the day's block with its shares, within the members' ceiling (25 halves like every reward). The teacher is whoever posted the
- * day; when it was posted automatically, the central admin, who wrote the book and its questions. A teacher who also answered
+ * the day's block with its shares, within the members' ceiling (25 halves like every reward). The teacher is whoever taught that
+ * morning (the first voice note in Headquarters from 6:45), even when the card posts itself 20 minutes after their last voice note
+ * or another person taps the button; when nobody taught (the card posted itself at 7:20), the central admin, who wrote the book
+ * and its questions. A teacher who also answered
  * that day's questions keeps 25 in all (the answers count inside it). A reward given earlier for less is raised to 25 while its
  * block is open (a sealed block is never touched). Returns the tokens given (or added).
  */
 export async function awardTeacherReward(readingId: string, now = new Date()): Promise<number> {
-  const reading = await prisma.dailyReading.findUnique({ where: { id: readingId }, select: { id: true, date: true, postedAt: true, postedByPersonId: true } });
+  const reading = await prisma.dailyReading.findUnique({ where: { id: readingId }, select: { id: true, date: true, dayNumber: true, postedAt: true, postedByPersonId: true } });
   if (!reading?.postedAt) return 0;
-  const teacher = reading.postedByPersonId ?? (await centralAdminPerson())?.id ?? null;
+  const teacher = (await morningTeacherOf(reading.date, reading.postedAt)) ?? reading.postedByPersonId ?? (await centralAdminPerson())?.id ?? null;
   if (!teacher) return 0;
   const started = await tokensStartAt();
   if (!started || started.getTime() > now.getTime()) return 0;
   const block = blockOfDay(reading.date);
   const full = teacherRewardAt(block);
   const rate = rewardPerAnswer('DAILY_EARLY', block);
+  let isNew = false;
   try {
-    return await prisma.$transaction(async (tx) => {
+    const given = await prisma.$transaction(async (tx) => {
       const answered = await tx.dailyReadingAttempt.findFirst({ where: { readingId, personId: teacher }, select: { tokens: true } });
       const wanted = round6(full - (answered ? answered.tokens.toNumber() : 0));
       const existing = await tx.tokenEntry.findUnique({ where: { teacherReadingId: readingId }, select: { id: true, amount: true } });
@@ -531,8 +555,19 @@ export async function awardTeacherReward(readingId: string, now = new Date()): P
         data: { personId: teacher, kind: 'EARNED', reason: 'TEACHER_REWARD', amount: new Prisma.Decimal(tokens), teacherReadingId: readingId, ratePerAnswer: new Prisma.Decimal(rate), blockNumber: block, createdAt: now },
       });
       await createShares(tx, { id: entry.id, amount: tokens, createdAt: now, blockNumber: block });
+      isNew = true;
       return tokens;
     });
+    // The teacher is told once, privately (the alert everyone else gets does not mention King's Tokens).
+    if (isNew && given > 0) {
+      const day = reading.dayNumber;
+      void pushToPersonsLocalized([teacher], (french) =>
+        french
+          ? { title: '👑 Récompense de l\'enseignant', body: `${given} King's Tokens pour avoir enseigné le jour ${day}.`, url: `/member/daily/${readingId}`, tag: `teacher-reward-${readingId}` }
+          : { title: '👑 Teacher\'s reward', body: `${given} King's Tokens for teaching day ${day}.`, url: `/member/daily/${readingId}`, tag: `teacher-reward-${readingId}` },
+      );
+    }
+    return given;
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return 0;
     throw err;
@@ -639,6 +674,8 @@ export interface DailyCardInfo {
   /** Everyone who answered: name, photo, score, rating and tokens; best first. */
   answerers: { personId: string; name: string; photoUrl: string | null; correct: number; label: ReturnType<typeof scoreLabel>; tokens: number }[];
   mine: { read: boolean; answered: boolean; correct: number | null; tokens: number | null; canAnswer: boolean };
+  /** Only for the day's teacher: the Teacher's reward given for this day. */
+  teacherReward: number | null;
 }
 
 /** The teaching's first lines (plain text, about 260 characters, cut at a word), for the card. */
@@ -663,9 +700,11 @@ export async function dailyCardInfos(viewerPersonId: string, messageIds: string[
       attempts: { orderBy: [{ correct: 'desc' }, { createdAt: 'asc' }], select: { personId: true, correct: true, tokens: true, person: { select: { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true, erasedAt: true } } } },
     },
   });
+  const rewards = await prisma.tokenEntry.findMany({ where: { personId: viewerPersonId, teacherReadingId: { in: readings.map((x) => x.id) } }, select: { teacherReadingId: true, amount: true } });
   for (const r of readings) {
     if (!r.messageId || !r.postedAt) continue;
     const { doubleUntil, openUntil } = windows(r.postedAt);
+    const teacherEntry = rewards.find((x) => x.teacherReadingId === r.id);
     const mine = r.attempts.find((a) => a.personId === viewerPersonId);
     out.set(r.messageId, {
       readingId: r.id,
@@ -688,6 +727,7 @@ export async function dailyCardInfos(viewerPersonId: string, messageIds: string[
         tokens: mine ? num(mine.tokens) : null,
         canAnswer: !mine && now.getTime() < openUntil.getTime(),
       },
+      teacherReward: teacherEntry ? num(teacherEntry.amount) : null,
     });
   }
   return out;
