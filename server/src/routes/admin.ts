@@ -803,6 +803,9 @@ const CONTENT_BASE_KEYS = [
   // that Leader's own referral link; for Telegram, any line containing
   // `{{link}}` is dropped instead, since Telegram attaches the link itself.
   'leaderInviteMessage',
+  // The conditions the founder sends to someone who taps "Begin your training" (Leadership Academy). `{{price}}` is the
+  // price of one book; the line holding it is left out in the Play Store app.
+  'trainingConditions',
 ] as const;
 
 const CONTENT_KEYS = CONTENT_BASE_KEYS.flatMap((k) => [`${k}En`, `${k}Fr`] as const);

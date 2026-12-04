@@ -18,6 +18,7 @@ import { resolveWallpaperStyle } from '../lib/wallpaper';
 import { usePublicSettings } from '../lib/usePublicSettings';
 import { ChatComposer, type OutgoingMessage } from '../components/chat/ChatComposer';
 import { UploadingBubble } from '../components/chat/UploadingBubble';
+import { TrainingAgreeBar } from '../components/chat/TrainingAgreeBar';
 import { useMediaUploads } from '../lib/useMediaUploads';
 import { REACTIONS, canEditMessage, canUnsendMessage, type ChatAttachment, type ChatMessage, type ChatReaction } from '../components/chat/types';
 import { ChatSearch, EditSheet, ForwardSheet, SelectionBar, copyableText, findAndJump } from '../components/chat/ChatActions';
@@ -683,6 +684,17 @@ export function MemberPrivateChatPage() {
         <div role="status" className="pointer-events-none absolute inset-x-0 bottom-28 flex justify-center px-4">
           <span className="rounded-full bg-slate-800/90 px-4 py-2 text-sm text-white">{toast}</span>
         </div>
+      )}
+
+      {!notFound && (
+        <TrainingAgreeBar
+          conversationId={conversationId}
+          onAgreed={() => {
+            stickToBottom.current = true;
+            void fetchLatest(false);
+          }}
+          onQuestion={() => document.querySelector<HTMLTextAreaElement>('textarea')?.focus()}
+        />
       )}
 
       {!notFound && (

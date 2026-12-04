@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { BookCover } from '../components/learn/BookCover';
 import { SchoolSummary, programmeTotal } from '../components/learn/schoolBits';
-import { InfoTip } from '../components/InfoTip';
 import { NotificationBell } from '../components/NotificationBell';
 import { MemberNav } from '../components/member/MemberNav';
+import { api } from '../lib/api';
 import { cachedGet } from '../lib/cachedGet';
 import { useStoreApp } from '../lib/storeApp';
 import { useMemberAuth } from '../lib/MemberAuthContext';
@@ -64,19 +64,23 @@ function OfferingBox({ instructions }: { instructions: string | null }) {
   );
 }
 
-// "Learn" for members: Exam World. This month's devotional (read it in the
-// app, free-will offering, Week 1-4 exams with the first-try score), and
-// the way into the Leadership Academy (the books opened one after another,
-// see MemberSchoolPage).
+// "Learn" for members: the front door of The God Nation Media & Leadership Academy. It shows the books, what they cost, how the
+// studies go, and one big button. "Begin your training" opens a private chat with the founder, where the conditions arrive; when the
+// person taps "Yes, I agree" there, the first book opens at once. Below it, the Dominion Clinic (the monthly book and weekly exams).
 export function MemberLearnPage() {
   const { t, i18n } = useTranslation();
   const isFr = i18n.language.startsWith('fr');
+  const navigate = useNavigate();
   const { member } = useMemberAuth();
   const [data, setData] = useState<ExamWorld | null>(null);
   const [error, setError] = useState<string | null>(null);
   // True when there is no internet and what is shown is the last copy kept on this phone.
   const [fromCache, setFromCache] = useState(false);
   const [clinicOpen, setClinicOpen] = useState(false);
+  // Someone who began and has not yet answered the conditions: the chat to go back to.
+  const [waitingChat, setWaitingChat] = useState<string | null>(null);
+  const [beginning, setBeginning] = useState(false);
+  const [beginError, setBeginError] = useState<string | null>(null);
   const store = useStoreApp();
 
   function load() {
@@ -85,94 +89,187 @@ export function MemberLearnPage() {
         setData(r.data);
         setFromCache(r.fromCache);
         setError(null);
+        if (!r.fromCache && r.data.training?.enrollment === 'REQUESTED') {
+          api
+            .get<{ pending: boolean; conversationId: string | null }>('/api/member/training/agreement')
+            .then((a) => setWaitingChat(a.pending ? a.conversationId : null))
+            .catch(() => setWaitingChat(null));
+        }
       })
       .catch(() => setError(t('learn.load_failed')));
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(load, []);
 
+  async function begin() {
+    setBeginning(true);
+    setBeginError(null);
+    try {
+      const r = await api.post<{ conversationId: string | null }>('/api/member/training/begin', store ? { approval: true } : {});
+      if (r.conversationId) navigate(`/member/chats/private/${r.conversationId}`);
+      else load();
+    } catch {
+      setBeginError(t('learn.begin_failed'));
+    } finally {
+      setBeginning(false);
+    }
+  }
+
   const tr = (en: string, fr: string | null) => (isFr ? fr || en : en);
   // A saved or older answer may have no "offering" part: the page must still open.
   const offering = data?.offering;
   const instructions = offering ? (isFr ? offering.instructionsFr || offering.instructionsEn : offering.instructionsEn) : null;
+  const training = data?.training;
+  const total = training ? programmeTotal(training) || training.books.length : 0;
+  const price = (training?.price ?? 1200).toLocaleString('fr-FR');
+  const steps = [
+    { n: 1, title: t('learn.s1_title'), text: t('learn.s1_text') },
+    { n: 2, title: t('learn.s2_title'), text: t(store ? 'learn.s2_text_store' : 'learn.s2_text') },
+    { n: 3, title: t('learn.s3_title'), text: t('learn.s3_text') },
+    { n: 4, title: t('learn.s4_title'), text: t('learn.s4_text', { total }) },
+  ];
 
   return (
     <PageShell minimal>
-      <section className="mx-auto max-w-2xl px-4 py-8">
-        <div className="mb-4 flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-brand-900">{t('learn.title')}</h1>
-          <NotificationBell />
-        </div>
-        {fromCache && <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">📶 {t('school.offline_saved')}</p>}
-        {error && <p className="mb-4 text-sm text-red-700">{error}</p>}
-        {!data && !error && <p className="text-center text-slate-400">{t('learn.loading')}</p>}
+      <section className="mx-auto max-w-2xl pb-8">
+        {/* The academy's banner: deep blue, the logo, the name, and one line about how it works. */}
+        <header className="relative overflow-hidden rounded-b-[32px] bg-gradient-to-br from-brand-900 via-brand-800 to-brand-600 px-5 pb-6 pt-4 text-white" data-testid="learn-hero">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.22em] text-gold-400">
+              <img src="/icons/icon-192.png" alt="" className="h-[30px] w-[30px] rounded-lg ring-[1.5px] ring-gold-400/70" />
+              The God Nation
+            </span>
+            <NotificationBell />
+          </div>
+          <div className="mb-2 mt-4 h-0.5 w-11 rounded bg-gold-400" aria-hidden="true" />
+          <h1 className="font-serif text-[29px] font-bold leading-[1.08]">{t('learn.hero_title')}</h1>
+          <p className="mt-1.5 text-[13px] font-extrabold uppercase tracking-[0.2em] text-gold-400">{t('learn.hero_tag')}</p>
+          <p className="mt-2 text-[15px] leading-snug text-brand-100">{t('learn.hero_line', { total: total || 16 })}</p>
+        </header>
 
-        {data && (
-          <div className="space-y-6">
-            {/* 1. The Leadership Academy: what it is, how it works in four steps, and one button. */}
-            <section className="card space-y-4 border-2 border-brand-200" data-testid="learn-school">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-xl font-bold text-brand-900">🎓 {t('school.title')}</h2>
-                <InfoTip>{t('learn.academy_info')}</InfoTip>
-              </div>
-              <p className="text-slate-700">{t('learn.academy_intro', { count: programmeTotal(data.training) || data.training.books.length })}</p>
-              <span className="flex gap-2" aria-hidden="true">
-                {data.training.books.slice(0, 5).map((b) => (
-                  <span key={b.id} className="w-14">
-                    <BookCover compact number={b.trainingOrder} title={tr(b.titleEn, b.titleFr)} coverUrl={b.coverUrl ?? null} coverUrlFr={b.coverUrlFr ?? null} />
-                  </span>
-                ))}
-              </span>
-              <div>
-                <h3 className="mb-2 font-semibold text-slate-800">{t('learn.how_it_works')}</h3>
-                <ol className="space-y-2 text-[15px] text-slate-800" data-testid="learn-steps">
-                  <li className="flex flex-wrap items-start gap-2"><span className="font-bold text-brand-700">1.</span><span className="min-w-0 flex-1">{t('learn.step_1')}</span></li>
-                  <li className="flex flex-wrap items-start gap-2">
-                    <span className="font-bold text-brand-700">2.</span>
-                    <span className="min-w-0 flex-1">{t('learn.step_2')}</span>
-                    <InfoTip>{t('learn.step_2_info')}</InfoTip>
-                  </li>
-                  <li className="flex flex-wrap items-start gap-2"><span className="font-bold text-brand-700">3.</span><span className="min-w-0 flex-1">{t('learn.step_3')}</span></li>
-                  {!store && (
-                    <li className="flex flex-wrap items-start gap-2">
-                      <span className="font-bold text-brand-700">4.</span>
-                      <span className="min-w-0 flex-1">
-                        {t('learn.step_4_price', { price: (data.training.price ?? 1200).toLocaleString('fr-FR') })} <strong>{t('learn.pay_now')}</strong>{t('learn.step_4_now')} <strong>{t('learn.pay_later')}</strong>{t('learn.step_4_later')}
-                      </span>
-                      <InfoTip>{t('learn.step_4_info')}</InfoTip>
-                    </li>
-                  )}
-                </ol>
-              </div>
-              {data.training.enrollment === 'ACTIVE' && (
-                <p className="font-semibold text-brand-900" data-testid="learn-progress">{t('school.progress', { passed: data.training.books.filter((b) => b.exam?.passed).length, total: programmeTotal(data.training) })}</p>
-              )}
-              {data.training.enrollment === 'REVOKED' && <p className="font-medium text-amber-800">{t('learn.training_stopped')}</p>}
-              <Link to="/member/school" className="btn-primary block px-6 py-3 text-center text-lg no-underline" data-testid="learn-school-open">{t('school.open')}</Link>
-            </section>
+        <div className="px-4">
+          {fromCache && <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">📶 {t('school.offline_saved')}</p>}
+          {error && <p className="mt-4 text-sm text-red-700">{error}</p>}
+          {!data && !error && <p className="mt-6 text-center text-slate-400">{t('learn.loading')}</p>}
 
-            {/* 2. The Dominion Clinic: its own heading, a few words, and two buttons; the monthly exams a tap away. */}
-            <section className="card space-y-3" data-testid="learn-clinic">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg font-bold text-brand-900">📖 {t('learn.devotional_heading')}</h2>
-                <InfoTip>{t('learn.clinic_info')}</InfoTip>
-              </div>
-              <p className="text-slate-700">{t('learn.clinic_intro')}</p>
-              {data.devotionals[0] && <p className="text-sm font-medium text-slate-600">{tr(data.devotionals[0].titleEn, data.devotionals[0].titleFr)}</p>}
-              <div className="grid grid-cols-2 gap-2">
-                <Link to="/member/daily" className="btn-primary px-3 py-2 text-center no-underline" data-testid="learn-clinic-today">{t('learn.clinic_today')}</Link>
-                {data.devotionals[0]?.bookId && data.devotionals[0].bookSent !== false ? (
-                  <Link to={`/member/read/${data.devotionals[0].bookId}`} className="btn-secondary px-3 py-2 text-center no-underline">{t('learn.clinic_book')}</Link>
-                ) : (
-                  <span className="rounded-lg bg-slate-50 px-3 py-2 text-center text-xs text-slate-500">{data.devotionals[0]?.bookId ? t('clinic.not_sent_yet') : t('learn.no_devotional')}</span>
+          {data && training && (
+            <div className="space-y-6 pt-5">
+              <div data-testid="learn-school" className="space-y-6">
+                {/* 1. The books, side by side: open ones are marked, the rest show a lock. */}
+                <section aria-labelledby="learn-books-h">
+                  <h2 id="learn-books-h" className="font-serif text-[22px] font-bold text-brand-900">{t('learn.books_heading')}</h2>
+                  <p className="text-sm text-slate-500">{t('learn.books_sub')}</p>
+                  <ul className="-mx-4 mt-3 flex gap-3 overflow-x-auto px-4 pb-2" data-testid="learn-books">
+                    {training.books.map((b) => (
+                      <li key={b.id} className="w-[112px] shrink-0">
+                        <span className="relative block">
+                          <BookCover number={b.trainingOrder} title={tr(b.titleEn, b.titleFr)} coverUrl={b.coverUrl ?? null} coverUrlFr={b.coverUrlFr ?? null} className="rounded-xl" />
+                          <span
+                            className={`absolute right-1.5 top-1.5 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${b.unlocked ? 'bg-emerald-600 text-white' : 'bg-brand-950/70 text-white'}`}
+                          >
+                            {b.unlocked ? t('learn.badge_open') : '🔒'}
+                          </span>
+                        </span>
+                        <span className="mt-1.5 block text-[13px] font-extrabold leading-tight text-brand-900">{t('learn.book', { number: b.trainingOrder })}</span>
+                        <span className="line-clamp-2 block text-[12.5px] leading-tight text-slate-600">{tr(b.titleEn, b.titleFr)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+
+                {/* 2. The price, in the open (not in the Play Store app, which shows none). */}
+                {!store && (
+                  <section className="flex items-center gap-4 rounded-2xl bg-white p-4 shadow-[0_8px_22px_rgba(15,34,96,0.08)]" data-testid="learn-price">
+                    <span className="font-serif text-[26px] font-extrabold leading-none text-brand-900">
+                      {price}
+                      <span className="block text-[22px]">FCFA</span>
+                    </span>
+                    <p className="text-[14.5px] leading-snug text-slate-700">
+                      <b>{t('learn.price_per_book')}</b> {t('learn.price_note')}
+                    </p>
+                  </section>
                 )}
+
+                {/* 3. How the studies go, in four steps. */}
+                <section aria-labelledby="learn-how-h">
+                  <h2 id="learn-how-h" className="font-serif text-[22px] font-bold text-brand-900">{t('learn.how_heading')}</h2>
+                  <p className="text-sm text-slate-500">{t('learn.how_sub')}</p>
+                  <ol className="mt-3 divide-y divide-slate-100 rounded-2xl bg-white px-4 shadow-[0_8px_22px_rgba(15,34,96,0.08)]" data-testid="learn-steps">
+                    {steps.map((st) => (
+                      <li key={st.n} className="flex gap-3 py-3.5">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-900 text-base font-extrabold text-gold-400">{st.n}</span>
+                        <span className="min-w-0">
+                          <b className="block text-[16px] text-brand-900">{st.title}</b>
+                          <span className="text-[14.5px] leading-snug text-slate-600">{st.text}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+
+                {/* 4. The one button, by where the person stands. */}
+                {training.enrollment === 'NONE' && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => void begin()}
+                      disabled={beginning}
+                      className="block w-full rounded-2xl bg-gradient-to-b from-brand-500 to-brand-700 px-5 py-4 text-center text-white shadow-lg disabled:opacity-60"
+                      data-testid="learn-begin"
+                    >
+                      <span className="block text-[19px] font-extrabold">{t('learn.begin_cta')} ›</span>
+                      <span className="block text-[13.5px] opacity-90">{t('learn.begin_sub')}</span>
+                    </button>
+                    {beginError && <p role="alert" className="mt-2 text-sm text-red-700">{beginError}</p>}
+                  </div>
+                )}
+                {training.enrollment === 'REQUESTED' && (
+                  <div className="rounded-2xl border-2 border-brand-200 bg-white p-4 text-center" data-testid="learn-requested">
+                    {waitingChat ? (
+                      <>
+                        <p className="font-semibold text-brand-900">{t('learn.waiting_answer')}</p>
+                        <Link to={`/member/chats/private/${waitingChat}`} className="btn-primary mt-3 block px-6 py-3 text-center text-lg no-underline" data-testid="learn-continue-chat">
+                          {t('learn.go_to_chat')}
+                        </Link>
+                      </>
+                    ) : (
+                      <>
+                        <p className="font-semibold text-brand-900">{t('learn.waiting_approval')}</p>
+                        <button type="button" onClick={() => void begin()} className="mt-2 text-sm font-semibold text-brand-700 underline" data-testid="learn-open-chat">
+                          {t('learn.go_to_chat')}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+                {training.enrollment === 'ACTIVE' && (
+                  <div className="space-y-2">
+                    <p className="font-semibold text-brand-900" data-testid="learn-progress">{t('school.progress', { passed: training.books.filter((b) => b.exam?.passed).length, total })}</p>
+                    <Link to="/member/school" className="btn-primary block px-6 py-3 text-center text-lg no-underline" data-testid="learn-school-open">{t('school.open')}</Link>
+                  </div>
+                )}
+                {training.enrollment === 'REVOKED' && <p className="font-medium text-amber-800">{t('learn.training_stopped')}</p>}
               </div>
-              {data.devotionals.length > 0 && (
-                <button type="button" className="text-sm font-medium text-brand-700 underline" onClick={() => setClinicOpen((o) => !o)} aria-expanded={clinicOpen} data-testid="learn-clinic-toggle">
-                  {clinicOpen ? t('learn.clinic_less') : t('learn.clinic_more')}
-                </button>
-              )}
-            </section>
+
+              {/* 5. The Dominion Clinic: its own heading, a few words, and two buttons; the monthly exams a tap away. */}
+              <section className="space-y-3 rounded-3xl border-2 border-gold-400/70 bg-amber-50/60 p-4" data-testid="learn-clinic">
+                <h2 className="font-serif text-[21px] font-bold text-brand-900">📖 {t('learn.devotional_heading')}</h2>
+                <p className="text-slate-700">{t('learn.clinic_intro')}</p>
+                {data.devotionals[0] && <p className="text-sm font-medium text-slate-600">{tr(data.devotionals[0].titleEn, data.devotionals[0].titleFr)}</p>}
+                <div className="grid grid-cols-2 gap-2">
+                  <Link to="/member/daily" className="btn-primary px-3 py-2 text-center no-underline" data-testid="learn-clinic-today">{t('learn.clinic_today')}</Link>
+                  {data.devotionals[0]?.bookId && data.devotionals[0].bookSent !== false ? (
+                    <Link to={`/member/read/${data.devotionals[0].bookId}`} className="btn-secondary px-3 py-2 text-center no-underline">{t('learn.clinic_book')}</Link>
+                  ) : (
+                    <span className="rounded-lg bg-white/70 px-3 py-2 text-center text-xs text-slate-500">{data.devotionals[0]?.bookId ? t('clinic.not_sent_yet') : t('learn.no_devotional')}</span>
+                  )}
+                </div>
+                {data.devotionals.length > 0 && (
+                  <button type="button" className="text-sm font-medium text-brand-700 underline" onClick={() => setClinicOpen((o) => !o)} aria-expanded={clinicOpen} data-testid="learn-clinic-toggle">
+                    {clinicOpen ? t('learn.clinic_less') : t('learn.clinic_more')}
+                  </button>
+                )}
+              </section>
             {clinicOpen && data.devotionals.map((d, index) => (
                 <article key={d.id} className="card space-y-3" aria-label={tr(d.titleEn, d.titleFr)}>
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -224,8 +321,9 @@ export function MemberLearnPage() {
                   </div>
                 </article>
               ))}
-          </div>
-        )}
+            </div>
+          )}
+        </div>
         <MemberNav />
       </section>
     </PageShell>
