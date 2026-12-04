@@ -24,8 +24,8 @@ describe('Privacy policy', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Privacy Policy' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '1. What we collect' })).toBeInTheDocument();
     expect(screen.getByText(/Anthropic Claude first and, when it is not available, Google Gemini/)).toBeInTheDocument();
-    // Private messages reach the translator only when someone taps "Translate" (it must never claim they never do).
-    expect(screen.getByText(/only when you or the other person in that chat tap "Translate"/)).toBeInTheDocument();
+    // Private messages are not translated any more, so the policy says nothing about translating.
+    expect(screen.queryByText(/translat/i)).toBeNull();
     expect(screen.getByText(/Prayer requests are never sent to these services/)).toBeInTheDocument();
     expect(screen.queryByText(/never receives private messages/)).toBeNull();
     expect(screen.getByText('Last updated: 16 November 2026')).toBeInTheDocument();
@@ -42,7 +42,7 @@ describe('Privacy policy', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Politique de confidentialité' })).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(10);
     expect(screen.getByText(/Nous ne vendons pas vos informations/)).toBeInTheDocument();
-    expect(screen.getByText(/que lorsque vous ou l'autre personne de cette discussion appuyez sur « Traduire »/)).toBeInTheDocument();
+    expect(screen.queryByText(/traduit|traduire/i)).toBeNull();
     expect(screen.getByText(/Les conversations de suivi entre un responsable et un membre peuvent être consultées par l'administration centrale/)).toBeInTheDocument();
   });
 });

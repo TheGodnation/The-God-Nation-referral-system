@@ -4508,7 +4508,7 @@
         "p": [
           "Nous utilisons des services de confiance. Ils traitent des données pour nous et n'ont pas le droit de les utiliser pour leurs propres besoins.",
           "Render héberge l'application et sa base de données (à Francfort, en Allemagne). Cloudflare R2 stocke les fichiers téléversés comme les photos, les notes vocales et les documents. Resend envoie nos e-mails. Le service de notifications de votre téléphone (Google ou Apple, selon votre téléphone) livre les alertes.",
-          "Deux services d'intelligence artificielle traduisent entre l'anglais et le français et aident à rédiger des questions de quiz : d'abord Anthropic Claude et, lorsqu'il n'est pas disponible, Google Gemini. Ils reçoivent le texte des publications, des messages des discussions de groupe, des enseignements et des instructions des leaders. Seul Google Gemini reçoit l'audio des notes vocales de groupe, pour les mettre par écrit. Un message privé n'est jamais traduit de lui-même : son texte n'est envoyé au traducteur que lorsque vous ou l'autre personne de cette discussion appuyez sur « Traduire », et la traduction est ensuite gardée avec le message. Il en va de même pour un message écrit à plusieurs personnes lorsque son auteur demande à voir une traduction avant de l'envoyer. Les demandes de prière ne sont jamais envoyées à ces services."
+          "Deux services d'intelligence artificielle nous aident à rédiger des questions de quiz et à mettre par écrit des notes vocales : d'abord Anthropic Claude et, lorsqu'il n'est pas disponible, Google Gemini. Seul Google Gemini reçoit l'audio des notes vocales de groupe. Les demandes de prière ne sont jamais envoyées à ces services."
         ]
       },
       {
