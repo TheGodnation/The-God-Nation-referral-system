@@ -233,6 +233,13 @@ export function MemberChatsPage() {
   const assembliesUnread = Object.values(groupUnread).reduce((a, b) => a + b, 0);
   const isNewMember = useIsNewMember();
   const noAssembly = memberships !== null && active.length === 0 && coordinatorOnly.length === 0;
+  // Only the first two assemblies show at first, so the first private message is always in view right under them.
+  const FIRST_ASSEMBLIES = 2;
+  const [moreAssemblies, setMoreAssemblies] = useState(false);
+  const firstAssemblies = active.slice(0, FIRST_ASSEMBLIES);
+  const otherAssemblies = active.slice(FIRST_ASSEMBLIES);
+  const hiddenCount = otherAssemblies.length + coordinatorOnly.length;
+  const hiddenUnread = [...otherAssemblies, ...coordinatorOnly].reduce((n, m) => n + (groupUnread[m.communityId] ?? 0), 0);
 
   // The Events and Leadership cards, and the teaching strip, sit below the chats (slim, so they never push the chats down).
   const cards = (
@@ -266,7 +273,7 @@ export function MemberChatsPage() {
         <AfterInstallPushAsk />
         {/* Only the notifications bar is shown here. The steps (install, notifications, joining us elsewhere) open from the link
             in the founder's welcome message, so a new member's first screen is not crowded. */}
-        <EnableNotificationsBanner />
+        <EnableNotificationsBanner compact className="mb-3" />
         <PaymentDeskCard />
         <GiftDeskCard />
         <MomentsStrip />
@@ -276,24 +283,49 @@ export function MemberChatsPage() {
             {memberships === null && <p className="px-1 text-sm text-slate-400">{t('memberDashboard.loading')}</p>}
             {noAssembly && <NotInAssemblyCard />}
             <ul className="space-y-3">
-              {active.map((m) => (
+              {firstAssemblies.map((m) => (
                 <GroupRow key={m.communityId} m={m} onUnread={onGroupUnread} onMeta={onGroupMeta} />
               ))}
             </ul>
-            {coordinatorOnly.length > 0 && (
-              <div className="mt-5">
-                <h3 className="mb-2 px-1 text-sm font-semibold uppercase tracking-wide text-amber-800">★ {t('groupChat.all_assemblies')}</h3>
+            {hiddenCount > 0 && !moreAssemblies && (
+              <button
+                type="button"
+                onClick={() => setMoreAssemblies(true)}
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-center text-sm font-bold text-brand-900 hover:bg-brand-100"
+                data-testid="show-more-assemblies"
+              >
+                {t('chatsPage.more_assemblies', { count: hiddenCount })}
+                {hiddenUnread > 0 && (
+                  <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white" aria-label={t('groupChat.unread', { count: hiddenUnread }) ?? ''}>
+                    {hiddenUnread}
+                  </span>
+                )}
+              </button>
+            )}
+            {/* The other assemblies stay loaded while folded, so their new messages still count in the red numbers. */}
+            {hiddenCount > 0 && (
+              <div className={moreAssemblies ? 'mt-3' : 'hidden'} data-testid="other-assemblies">
                 <ul className="space-y-3">
-                  {coordinatorOnly.map((m) => (
-                    <GroupRow key={m.communityId} m={m} onUnread={onGroupUnread} />
+                  {otherAssemblies.map((m) => (
+                    <GroupRow key={m.communityId} m={m} onUnread={onGroupUnread} onMeta={onGroupMeta} />
                   ))}
                 </ul>
+                {coordinatorOnly.length > 0 && (
+                  <div className="mt-5">
+                    <h3 className="mb-2 px-1 text-sm font-semibold uppercase tracking-wide text-amber-800">★ {t('groupChat.all_assemblies')}</h3>
+                    <ul className="space-y-3">
+                      {coordinatorOnly.map((m) => (
+                        <GroupRow key={m.communityId} m={m} onUnread={onGroupUnread} />
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             )}
           </section>
           <section data-testid="private-section">
             {heading(t('chatsPage.private_title'), t('chatsPage.private_hint'), privateUnread ?? 0)}
-            <PrivateChatList onUnread={onPrivateUnread} />
+            <PrivateChatList onUnread={onPrivateUnread} limit={3} />
             {privateChats === 0 && (
               <div className="rounded-3xl border-2 border-dashed border-brand-200 bg-white p-4 text-center" data-testid="private-empty-hint">
                 <b className="block text-[15.5px] text-brand-900">{t('chatsPage.find_empty_title')}</b>

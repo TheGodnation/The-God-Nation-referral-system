@@ -64,7 +64,7 @@ function readDismissed(): boolean {
 // Screen app, or a browser without Push), it says what to do instead of
 // silently hiding. A browser-level block can't be undone by any site, so
 // that case points the member to their device settings.
-export function EnableNotificationsBanner({ className = 'mb-4', rule = 'twiceWeekly' }: { className?: string; rule?: 'always' | 'twiceWeekly' }) {
+export function EnableNotificationsBanner({ className = 'mb-4', rule = 'twiceWeekly', compact = false }: { className?: string; rule?: 'always' | 'twiceWeekly'; compact?: boolean }) {
   const { t } = useTranslation();
   const [dismissed, setDismissed] = useState(readDismissed);
   const [status, setStatus] = useState<PushDeviceStatus | null>(null);
@@ -146,23 +146,23 @@ export function EnableNotificationsBanner({ className = 'mb-4', rule = 'twiceWee
   const canTurnOn = status === 'not_subscribed';
   const blocked = status === 'denied';
   return (
-    <div className={`${className} flex items-start gap-2 rounded-lg bg-brand-50 px-3 py-1.5 text-sm text-brand-900`} data-testid="enable-notifications">
-      <span className="text-lg leading-6" aria-hidden="true">🔔</span>
+    <div className={`${className} flex items-start gap-2 rounded-lg bg-brand-50 px-3 ${compact ? 'py-1' : 'py-1.5'} text-sm text-brand-900`} data-testid="enable-notifications">
+      <span className={compact ? 'text-base leading-5' : 'text-lg leading-6'} aria-hidden="true">🔔</span>
       <div className="min-w-0 flex-1">
-        <p className="text-xs leading-[1.1rem] text-brand-800">
-          <span className="text-sm font-semibold text-brand-900">{t('notifications.enable_title')}. </span>
+        <p className={`text-xs text-brand-800 ${compact ? 'line-clamp-2 text-[11.5px] leading-4' : 'leading-[1.1rem]'}`}>
+          <span className={`${compact ? 'text-xs' : 'text-sm'} font-semibold text-brand-900`}>{t('notifications.enable_title')}. </span>
           {message}
         </p>
         {failed && <p className="mt-1 text-xs text-red-700">{t('notifications.enable_failed')}</p>}
         {busy && lookHint && <p className="mt-1 text-xs text-amber-900" data-testid="enable-notifications-look">{t('notifyAsk.look_for_question')}</p>}
-        <div className="mt-1 flex items-center gap-3">
+        <div className={`flex items-center gap-3 ${compact ? 'mt-0.5' : 'mt-1'}`}>
           {canTurnOn && (
-            <button type="button" disabled={busy} className="btn-primary whitespace-nowrap px-3 py-1.5 text-sm disabled:opacity-60" onClick={() => void enable()}>
+            <button type="button" disabled={busy} className={`btn-primary whitespace-nowrap disabled:opacity-60 ${compact ? 'min-h-0 px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-sm'}`} onClick={() => void enable()}>
               {busy ? t('notifications.enabling') : t('notifications.enable_button')}
             </button>
           )}
           {blocked ? (
-            <GuideLink href="/phone-settings-guide/" className="btn-primary inline-block px-3 py-1.5 text-sm no-underline">
+            <GuideLink href="/phone-settings-guide/" className={`btn-primary inline-block no-underline ${compact ? 'min-h-0 px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-sm'}`}>
               {t('notifications.blocked_button')}
             </GuideLink>
           ) : (

@@ -90,7 +90,7 @@ describe('Group cards', () => {
     });
     open();
     const card = await screen.findByTestId('group-card');
-    expect(card).toHaveTextContent('GROUP · everyone can read and talk');
+    expect(card).toHaveTextContent('GROUP · all can talk');
     await waitFor(() => expect(within(card).getByTestId('group-faces')).toHaveTextContent('1,245 members'));
     expect(within(card).getByTestId('group-faces')).toHaveTextContent('+1.2K');
     expect(within(card).getByTestId('chat-bubble')).toHaveTextContent('Evangelist');
@@ -216,5 +216,64 @@ describe('Moments from our family and the online count', () => {
     await screen.findByTestId('group-card');
     await waitFor(() => expect(screen.getByTestId('chats-hero')).toHaveTextContent('a family of 12 people'));
     expect(screen.queryByTestId('online-now')).toBeNull();
+  });
+});
+
+describe('First two assemblies, then the private messages', () => {
+  const four = [
+    { communityId: 'hq', communityName: 'Headquarters', status: 'ACTIVE', generation: 0 },
+    { communityId: 'lt', communityName: 'Leadership Team', status: 'ACTIVE', generation: 1, isLeadershipTeam: true },
+    { communityId: 'g2', communityName: 'Generation 2', status: 'ACTIVE', generation: 2 },
+    { communityId: 'g3', communityName: 'Generation 3', status: 'ACTIVE', generation: 3 },
+  ];
+
+  it('shows the first two assemblies and folds the others behind one button that says how many', async () => {
+    stub({ memberships: four });
+    open();
+    const btn = await screen.findByTestId('show-more-assemblies');
+    expect(btn).toHaveTextContent('Show my other assemblies (2)');
+    expect(screen.getByTestId('other-assemblies')).toHaveClass('hidden');
+    fireEvent.click(btn);
+    expect(screen.getByTestId('other-assemblies')).not.toHaveClass('hidden');
+    expect(screen.queryByTestId('show-more-assemblies')).toBeNull();
+  });
+
+  it('has no fold button when there are two assemblies or fewer', async () => {
+    stub({ memberships: four.slice(0, 2) });
+    open();
+    await screen.findAllByTestId('group-card');
+    expect(screen.queryByTestId('show-more-assemblies')).toBeNull();
+  });
+
+  it('counts new messages in the folded assemblies on the fold button', async () => {
+    stub({ memberships: four, group: { unreadCount: 2 } });
+    open();
+    const btn = await screen.findByTestId('show-more-assemblies');
+    await waitFor(() => expect(within(btn).getByLabelText('4 new messages')).toBeInTheDocument());
+  });
+
+  it('shows the newest three private messages, and all of them after "Show all"', async () => {
+    const mk = (i: number) => ({ id: `c${i}`, createdAt: `2026-11-1${i}T10:00:00Z`, otherPartyType: 'MEMBER', otherPartyName: `Friend ${i}`, otherPartyPersonId: `x${i}`, unreadCount: 0, lastMessage: { body: `hi ${i}`, attachmentMimeType: null, isOwn: false, createdAt: `2026-11-1${i}T10:00:00Z` } });
+    stub({ privateItems: [mk(1), mk(2), mk(3), mk(4)] });
+    open();
+    expect(await screen.findAllByTestId('private-card')).toHaveLength(3);
+    // Newest first: Friend 4, 3, 2.
+    expect(screen.getAllByTestId('private-card')[0]).toHaveTextContent('Friend 4');
+    const all = screen.getByTestId('show-all-private');
+    expect(all).toHaveTextContent('Show all my private messages (4)');
+    fireEvent.click(all);
+    expect(screen.getAllByTestId('private-card')).toHaveLength(4);
+    expect(screen.queryByTestId('show-all-private')).toBeNull();
+  });
+
+  it('shows the first private message right after the two assemblies', async () => {
+    stub({ memberships: four, privateItems: [{ id: 'w', createdAt: '2026-11-18T10:00:00Z', otherPartyType: 'CENTRAL_AUTHORITY', otherPartyName: null, unreadCount: 1, lastMessage: { body: 'Welcome', attachmentMimeType: null, isOwn: false, createdAt: '2026-11-18T10:00:00Z' } }] });
+    open();
+    await screen.findAllByTestId('private-card');
+    const cards = screen.getAllByTestId('group-card');
+    const priv = screen.getByTestId('private-card');
+    // The first two group cards come before the first private message; the folded ones are hidden (and come first in the page only in the DOM, not on screen).
+    expect(cards[0].compareDocumentPosition(priv) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(cards[1].compareDocumentPosition(priv) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
