@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler';
+import { z } from 'zod';
 import { publicReading, shareImage } from '../lib/dailyReadings';
+import { recordShareEvent } from '../lib/dailyShareStats';
+import { referralVisitLimiter } from '../lib/rateLimit';
+import { requireCsrf } from '../lib/csrf';
 
 // A shared day of the Dominion Clinic, for anyone who opens the link (visitors included): the teaching only, never the
 // questions or the answers, and only once the day has been posted. Plus the day's share pictures.
@@ -11,6 +15,23 @@ router.get('/:id', asyncHandler(async (req, res) => {
   const r = await publicReading(req.params.id, lang);
   if (!r) return res.status(404).json({ error: 'This teaching is not open yet.' });
   res.json(r);
+}));
+
+// What a visitor does on the page: opened it, reached the end of the teaching, tapped Join or Share. Anonymous, once per visitor per day.
+const eventSchema = z.object({
+  kind: z.enum(['OPENED', 'READ_END', 'JOIN_TAP', 'SHARED']),
+  utmSource: z.string().max(80).optional(),
+  fbclid: z.string().max(500).optional(),
+  ttclid: z.string().max(500).optional(),
+  gclid: z.string().max(500).optional(),
+  referrer: z.string().max(2000).optional(),
+});
+router.post('/:id/event', referralVisitLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const parsed = eventSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid request.' });
+  const found = await recordShareEvent(req.params.id, req.visitorId!, parsed.data, req.hostname);
+  if (!found) return res.status(404).json({ error: 'This teaching is not open yet.' });
+  res.status(201).json({ ok: true });
 }));
 
 router.get('/:id/:kind(square|wide).jpg', asyncHandler(async (req, res) => {

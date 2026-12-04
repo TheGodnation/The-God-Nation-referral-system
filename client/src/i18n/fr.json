@@ -6751,7 +6751,9 @@
     "picture_saving": "Enregistrement…",
     "picture_reset": "Utiliser l'image prête",
     "picture_type": "Choisissez une image JPEG, PNG ou WebP.",
-    "picture_failed": "Impossible d'enregistrer l'image. Veuillez réessayer."
+    "picture_failed": "Impossible d'enregistrer l'image. Veuillez réessayer.",
+    "visitors_line": "{{opened}} ont ouvert · {{readToEnd}} ont lu jusqu'au bout · {{tappedJoin}} ont touché Rejoindre · {{shared}} ont partagé · {{joined}} ont rejoint",
+    "visitors_title": "Visiteurs venus des liens partagés, et d'où ils viennent"
   },
   "dailyShare": {
     "title": "Partager l'enseignement du jour",

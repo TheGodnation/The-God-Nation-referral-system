@@ -14,6 +14,7 @@ import { pushToPersonsLocalized } from './pushLocalized';
 import { ensureShippedClinicBooks } from './shippedClinicBook';
 import { tokensStartAt } from './tokens';
 import { createShares } from './tokenShares';
+import { visitorStats } from './dailyShareStats';
 import { blockOfDay, capToBlock, rewardPerAnswer, round6 } from './tokenProtocol';
 
 // ---------------------------------------------------------------------------
@@ -708,6 +709,7 @@ export async function dailyRecordsOverview() {
     orderBy: { date: 'desc' },
     select: { id: true, dayNumber: true, dateLine: true, hookTitle: true, postedAt: true, postedVia: true, _count: { select: { reads: true } }, attempts: { select: { correct: true, tokens: true, doubled: true } } },
   });
+  const visitors = await visitorStats(rows.map((r) => r.id));
   return {
     audience,
     days: rows.map((r) => {
@@ -726,6 +728,8 @@ export async function dailyRecordsOverview() {
         averageScore: avg(r.attempts.reduce((n, a) => n + a.correct, 0), r.attempts.length),
         tokens: Math.round(r.attempts.reduce((n, a) => n + num(a.tokens), 0) * 100) / 100,
         ratings,
+        // Visitors who opened the shared link of this day (not members): opened, read to the end, tapped Join, shared, joined.
+        visitors: visitors.get(r.id)?.total ?? { opened: 0, readToEnd: 0, tappedJoin: 0, shared: 0, joined: 0 },
       };
     }),
   };
@@ -771,6 +775,7 @@ export async function dailyRecordDay(readingId: string) {
     postedVia: reading.postedVia,
     people,
     notRead,
+    visitors: (await visitorStats([reading.id])).get(reading.id) ?? null,
   };
 }
 

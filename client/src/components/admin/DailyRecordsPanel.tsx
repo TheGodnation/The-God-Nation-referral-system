@@ -18,7 +18,9 @@ interface DayRow {
   averageScore: number | null;
   tokens: number;
   ratings: Record<ScoreLabel, number>;
+  visitors?: VisitorCounts;
 }
+type VisitorCounts = { opened: number; readToEnd: number; tappedJoin: number; shared: number; joined: number };
 interface DayDetail {
   id: string;
   dayNumber: number;
@@ -27,6 +29,7 @@ interface DayDetail {
   postedVia: string | null;
   people: { personId: string; name: string; readAt: string; answered: boolean; correct: number | null; label: ScoreLabel | null; tokens: number | null; doubled: boolean; answeredAt: string | null }[];
   notRead: { personId: string; name: string }[];
+  visitors?: { total: VisitorCounts; bySource: { source: string; counts: VisitorCounts }[] } | null;
 }
 interface PictureRow { id: string; dayNumber: number; dateLine: string; hookTitle: string; posted: boolean; images: { square: string; wide: string; custom: boolean } }
 interface MemberRow { personId: string; name: string; read: number; answered: number; correct: number; averageScore: number | null; tokens: number }
@@ -87,6 +90,9 @@ export function DailyRecordsPanel({ base }: { base: string }) {
                 <p className="text-sm text-slate-700">
                   {d.averageScore !== null && <>{t('dailyRecords.average', { score: d.averageScore })} · </>}👑 {tokenText(d.tokens)}
                 </p>
+                {d.visitors && d.visitors.opened > 0 && (
+                  <p className="text-sm text-slate-700" data-testid={`daily-record-visitors-${d.dayNumber}`}>🌍 {t('dailyRecords.visitors_line', d.visitors)}</p>
+                )}
                 <div className="flex flex-wrap gap-1">
                   {LABELS.filter((l) => d.ratings[l] > 0).map((l) => (
                     <span key={l} className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${LABEL_TONE[l]}`}>{t(`daily.label_${l}`)} {d.ratings[l]}</span>
@@ -130,6 +136,17 @@ export function DailyRecordsPanel({ base }: { base: string }) {
               </tbody>
             </table>
           </div>
+          {open.visitors && open.visitors.total.opened > 0 && (
+            <div data-testid="daily-record-visitors">
+              <p className="text-sm font-semibold text-slate-800">🌍 {t('dailyRecords.visitors_title')}</p>
+              <p className="text-sm text-slate-700">{t('dailyRecords.visitors_line', open.visitors.total)}</p>
+              <ul className="mt-1 space-y-0.5 text-sm text-slate-600">
+                {open.visitors.bySource.map((s) => (
+                  <li key={s.source}><span className="font-medium capitalize">{s.source}</span>: {t('dailyRecords.visitors_line', s.counts)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {open.notRead.length > 0 && (
             <div>
               <p className="text-sm font-semibold text-slate-800">{t('dailyRecords.not_read', { count: open.notRead.length })}</p>

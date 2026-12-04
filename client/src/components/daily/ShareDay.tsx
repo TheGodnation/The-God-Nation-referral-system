@@ -5,10 +5,12 @@ import { api } from '../../lib/api';
 export interface ShareImages { square: string; wide: string }
 
 /** The member's own link to a day: whoever joins through it is counted as theirs. */
-export function dailyShareLink(origin: string, readingId: string, referralCode: string | null, lang: 'en' | 'fr'): string {
+export function dailyShareLink(origin: string, readingId: string, referralCode: string | null, lang: 'en' | 'fr', source?: string): string {
   const q = new URLSearchParams();
   if (referralCode) q.set('ref', referralCode);
   if (lang === 'fr') q.set('lang', 'fr');
+  // Each Share button marks its own link, so the central admin sees which app brought the visitor (WhatsApp tells a website nothing).
+  if (source) q.set('utm_source', source);
   const s = q.toString();
   return `${origin}/daily/${encodeURIComponent(readingId)}${s ? `?${s}` : ''}`;
 }
@@ -24,7 +26,7 @@ export function dailyShareText(t: (k: string, o?: Record<string, unknown>) => st
 
 // "Share today's teaching": the day's picture, the invitation with the member's own link, and a button for each app.
 // Facebook reads the picture and title from the link itself; Instagram has no share link, so the picture is saved and the text copied.
-export function ShareDay({ readingId, hookTitle, images, excerpt }: { readingId: string; hookTitle: string; images: ShareImages; excerpt?: string }) {
+export function ShareDay({ readingId, hookTitle, images, excerpt, words, onShared }: { readingId: string; hookTitle: string; images: ShareImages; excerpt?: string; words?: string; onShared?: () => void }) {
   const { t, i18n } = useTranslation();
   const lang: 'en' | 'fr' = i18n.language.startsWith('fr') ? 'fr' : 'en';
   const [code, setCode] = useState<string | null>(null);
@@ -44,16 +46,19 @@ export function ShareDay({ readingId, hookTitle, images, excerpt }: { readingId:
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const link = dailyShareLink(origin, readingId, code, lang);
   const text = dailyShareText(t, hookTitle, link, excerpt);
+  // The same message with the link marked for one app.
+  const textFor = (source: string) => dailyShareText(t, hookTitle, dailyShareLink(origin, readingId, code, lang, source), excerpt);
+  const linkFor = (source: string) => dailyShareLink(origin, readingId, code, lang, source);
   const short = t('dailyShare.short', { title: hookTitle });
   const enc = encodeURIComponent;
   const square = `/${images.square}`;
 
   const apps: { key: string; label: string; href: string; tone: string }[] = [
-    { key: 'whatsapp', label: 'WhatsApp', href: `https://wa.me/?text=${enc(text)}`, tone: 'bg-[#25D366] text-white' },
-    { key: 'facebook', label: 'Facebook', href: `https://www.facebook.com/sharer/sharer.php?u=${enc(link)}`, tone: 'bg-[#1877F2] text-white' },
-    { key: 'x', label: 'X', href: `https://x.com/intent/post?text=${enc(short)}&url=${enc(link)}`, tone: 'bg-black text-white' },
-    { key: 'telegram', label: 'Telegram', href: `https://t.me/share/url?url=${enc(link)}&text=${enc(short)}`, tone: 'bg-[#229ED9] text-white' },
-    { key: 'threads', label: 'Threads', href: `https://www.threads.net/intent/post?text=${enc(text)}`, tone: 'bg-slate-900 text-white' },
+    { key: 'whatsapp', label: 'WhatsApp', href: `https://wa.me/?text=${enc(textFor('whatsapp'))}`, tone: 'bg-[#25D366] text-white' },
+    { key: 'facebook', label: 'Facebook', href: `https://www.facebook.com/sharer/sharer.php?u=${enc(linkFor('facebook'))}`, tone: 'bg-[#1877F2] text-white' },
+    { key: 'x', label: 'X', href: `https://x.com/intent/post?text=${enc(short)}&url=${enc(linkFor('x'))}`, tone: 'bg-black text-white' },
+    { key: 'telegram', label: 'Telegram', href: `https://t.me/share/url?url=${enc(linkFor('telegram'))}&text=${enc(short)}`, tone: 'bg-[#229ED9] text-white' },
+    { key: 'threads', label: 'Threads', href: `https://www.threads.net/intent/post?text=${enc(textFor('threads'))}`, tone: 'bg-slate-900 text-white' },
   ];
 
   function flash(message: string) {
@@ -61,9 +66,9 @@ export function ShareDay({ readingId, hookTitle, images, excerpt }: { readingId:
     window.setTimeout(() => setNote((n) => (n === message ? null : n)), 4000);
   }
 
-  async function copyText(): Promise<boolean> {
+  async function copyText(what: string = text): Promise<boolean> {
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(what);
       return true;
     } catch {
       return false;
@@ -95,12 +100,14 @@ export function ShareDay({ readingId, hookTitle, images, excerpt }: { readingId:
   }
 
   async function instagram() {
-    const copied = await copyText();
+    onShared?.();
+    const copied = await copyText(textFor('instagram'));
     await savePicture();
     flash(copied ? t('dailyShare.instagram_done') : t('dailyShare.saved'));
   }
 
   async function more() {
+    onShared?.();
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
     if (!nav.share) {
       flash((await copyText()) ? t('dailyShare.copied') : t('dailyShare.copy_failed'));
@@ -118,12 +125,15 @@ export function ShareDay({ readingId, hookTitle, images, excerpt }: { readingId:
   return (
     <section id="daily-share" className="card space-y-3" data-testid="daily-share">
       <h2 className="text-xl font-bold text-brand-900">📤 {t('dailyShare.title')}</h2>
-      <p className="text-sm text-slate-600">{t('dailyShare.hint')}</p>
+      {words && (
+        <p className="rounded-xl border-l-4 border-gold-400 bg-amber-50 px-4 py-3 text-[15px] leading-relaxed text-slate-800" data-testid="daily-share-words">{words}</p>
+      )}
+      {(!words || code) && <p className="text-sm text-slate-600">{t('dailyShare.hint')}</p>}
       <img src={square} alt="" className="mx-auto w-full max-w-xs rounded-xl shadow" data-testid="daily-share-picture" />
       <p className="whitespace-pre-line rounded-lg bg-slate-50 p-3 text-sm text-slate-700" data-testid="daily-share-text">{text}</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {apps.map((a) => (
-          <a key={a.key} href={a.href} target="_blank" rel="noopener noreferrer" className={`rounded-lg px-3 py-2 text-center text-sm font-semibold no-underline ${a.tone}`} data-testid={`daily-share-${a.key}`}>
+          <a key={a.key} href={a.href} target="_blank" rel="noopener noreferrer" onClick={() => onShared?.()} className={`rounded-lg px-3 py-2 text-center text-sm font-semibold no-underline ${a.tone}`} data-testid={`daily-share-${a.key}`}>
             {a.label}
           </a>
         ))}

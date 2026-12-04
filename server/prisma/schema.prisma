@@ -5015,6 +5015,7 @@ model DailyReading {
   image    DailyReadingImage?
 
   @@index([postedAt])
+  shareEvents      DailyShareEvent[]
 }
 
 // The central admin's own picture for a day's share (made from one upload into the square post image and the wide link-preview
@@ -5059,4 +5060,28 @@ model DailyReadingAttempt {
   // One attempt per person per day.
   @@unique([readingId, personId])
   @@index([personId])
+}
+
+// What a visitor does on a shared day's page (decided by the founder on 4 December 2026): opened it, reached the end of the
+// teaching, tapped Join, or tapped a Share button. Each is counted once per visitor per day, with where the visitor came from
+// (the app behind the share button, a website, an ad). See lib/dailyShareStats.ts.
+enum DailyShareEventKind {
+  OPENED
+  READ_END
+  JOIN_TAP
+  SHARED
+}
+
+model DailyShareEvent {
+  id        String              @id @default(uuid())
+  readingId String
+  visitorId String
+  kind      DailyShareEventKind
+  source    String?
+  createdAt DateTime            @default(now())
+
+  reading DailyReading @relation(fields: [readingId], references: [id], onDelete: Cascade)
+
+  @@unique([readingId, visitorId, kind])
+  @@index([readingId, kind])
 }
