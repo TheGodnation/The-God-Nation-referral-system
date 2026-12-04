@@ -6758,7 +6758,7 @@
     "jump": "Partager cet enseignement",
     "hint": "Envoyez-le à vos amis et à votre famille. Le lien est le vôtre : chaque personne qui nous rejoint par ce lien est comptée comme quelqu'un que vous avez amené.",
     "text": "📖 L'enseignement du jour de The God Nation : « {{title}} »\n\nThe God Nation rassemble les chrétiens nés de nouveau à travers le Cameroun en une seule famille : nous prions, étudions la Parole et grandissons ensemble, nous nous soutenons les uns les autres, et nous formons des leaders pour porter l'Évangile à travers les médias modernes.\n\nLisez l'enseignement du jour, puis rejoignez-nous. 👉 {{link}}",
-    "text_excerpt": "📖 L'enseignement du jour de The God Nation : « {{title}} »\n\n{{excerpt}}\n\n🙏 The God Nation rassemble les chrétiens nés de nouveau à travers le Cameroun en une seule famille : nous prions, étudions la Parole et grandissons ensemble, nous nous soutenons les uns les autres, et nous formons des leaders pour porter l'Évangile à travers les médias modernes.\n\nLisez l'enseignement complet, puis rejoignez-nous. 👉 {{link}}",
+    "text_excerpt": "📖 L'enseignement du jour de The God Nation : « {{title}} »\n\n{{excerpt}}\n\nLisez l'enseignement complet, puis rejoignez-nous. 👉 {{link}}\n\n🙏 The God Nation rassemble les chrétiens nés de nouveau à travers le Cameroun en une seule famille : nous prions, étudions la Parole et grandissons ensemble, nous nous soutenons les uns les autres, et nous formons des leaders pour porter l'Évangile à travers les médias modernes.",
     "short": "📖 L'enseignement du jour de The God Nation : « {{title}} ». Lisez l'enseignement du jour, puis rejoignez-nous.",
     "copy": "Copier le texte",
     "save": "Enregistrer l'image",

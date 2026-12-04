@@ -15,7 +15,8 @@ export function dailyShareLink(origin: string, readingId: string, referralCode: 
 
 /**
  * The invitation that goes with a shared day (the wording agreed with the founder on 3 December 2026): the day's title, the
- * opening of the teaching, then who The God Nation is, with the invitation to read and join and the member's own link.
+ * opening of the teaching, the invitation to read and join with the member's own link, and last, who The God Nation is
+ * (moved to the end on 4 December 2026).
  */
 export function dailyShareText(t: (k: string, o?: Record<string, unknown>) => string, hookTitle: string, link: string, excerpt?: string): string {
   return excerpt ? t('dailyShare.text_excerpt', { title: hookTitle, excerpt, link }) : t('dailyShare.text', { title: hookTitle, link });
