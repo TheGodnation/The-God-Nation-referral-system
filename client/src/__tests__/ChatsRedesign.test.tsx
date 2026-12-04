@@ -90,23 +90,26 @@ describe('Group cards', () => {
     });
     open();
     const card = await screen.findByTestId('group-card');
-    expect(card).toHaveTextContent('GROUP · everyone can read and talk');
+    expect(card).toHaveTextContent('GROUP · all can talk');
     await waitFor(() => expect(within(card).getByTestId('group-faces')).toHaveTextContent('1,245 members'));
     expect(within(card).getByTestId('group-faces')).toHaveTextContent('+1.2K');
-    expect(within(card).getByTestId('chat-bubble')).toHaveTextContent('Evangelist Stanley');
+    expect(within(card).getByTestId('chat-bubble')).toHaveTextContent('Evangelist');
     expect(within(card).getByTestId('chat-bubble')).toHaveTextContent("Today's teaching is ready");
     // The latest message is one line (cut with … when it is long).
     expect(within(card).getByTestId('bubble-text')).toHaveClass('truncate');
-    expect(within(card).getByTestId('card-unread')).toHaveTextContent('3 new messages');
+    expect(within(card).getByTestId('card-unread')).toHaveTextContent('3 new');
+    expect(within(card).getByLabelText('3 new messages')).toBeInTheDocument();
+    // No "Latest message" caption: the message and the button share one line.
+    expect(card).not.toHaveTextContent(/latest message/i);
     expect(card).toHaveTextContent('Open chat');
   });
 
-  it('says "No new messages" when there are none, and invites the first hello when the group is empty', async () => {
+  it('shows no new-messages pill when there are none, and invites the first hello when the group is empty', async () => {
     stub({ group: { name: 'Headquarters', unreadCount: 0, memberCount: 5, faces: [] } });
     open();
     const card = await screen.findByTestId('group-card');
-    await waitFor(() => expect(card).toHaveTextContent('No new messages'));
-    expect(card).toHaveTextContent('Be the first to say hi');
+    await waitFor(() => expect(card).toHaveTextContent('Be the first to say hi'));
+    expect(within(card).queryByTestId('card-unread')).toBeNull();
   });
 
   it('a new member who has not agreed yet sees "You are a member" and a big "say hi" button', async () => {
@@ -168,7 +171,7 @@ describe('Private messages', () => {
     open();
     const cards = await screen.findAllByTestId('private-card');
     expect(cards).toHaveLength(2);
-    expect(cards[0]).toHaveTextContent('PRIVATE · only you and Mama');
+    expect(cards[0]).toHaveTextContent('PRIVATE · only you two');
     expect(cards[0]).toHaveTextContent('Thank you for the prayer');
     expect(cards[1]).toHaveTextContent('FROM HEADQUARTERS');
     expect(screen.queryByTestId('private-empty-hint')).toBeNull();
@@ -176,25 +179,9 @@ describe('Private messages', () => {
   });
 });
 
-describe('Moments from our family and the online count', () => {
-  it('shows the admin-chosen photos with their captions under the banner', async () => {
-    stub({
-      moments: [
-        { id: 'm1', url: '/site/prayer-group.jpg', caption: 'Together in prayer' },
-        { id: 'm2', url: '/site/digital-online.jpg', caption: 'Together, even online' },
-      ],
-    });
-    open();
-    const strip = await screen.findByTestId('moments');
-    expect(strip).toHaveTextContent('Moments from our family');
-    const photos = within(strip).getAllByTestId('moment');
-    expect(photos).toHaveLength(2);
-    expect(photos[0]).toHaveTextContent('Together in prayer');
-    expect(within(photos[1]).getByRole('img')).toHaveAttribute('src', '/site/digital-online.jpg');
-  });
-
-  it('shows nothing when there are no photos', async () => {
-    stub({ moments: [] });
+describe('The banner: online count, no photo strip', () => {
+  it('has no photo strip: the assemblies follow the banner', async () => {
+    stub({ moments: [{ id: 'm1', url: '/site/prayer-group.jpg', caption: 'Together in prayer' }] });
     open();
     await screen.findByTestId('group-card');
     expect(screen.queryByTestId('moments')).toBeNull();
@@ -213,5 +200,115 @@ describe('Moments from our family and the online count', () => {
     await screen.findByTestId('group-card');
     await waitFor(() => expect(screen.getByTestId('chats-hero')).toHaveTextContent('a family of 12 people'));
     expect(screen.queryByTestId('online-now')).toBeNull();
+  });
+});
+
+describe('First two assemblies, then the private messages', () => {
+  const four = [
+    { communityId: 'hq', communityName: 'Headquarters', status: 'ACTIVE', generation: 0 },
+    { communityId: 'lt', communityName: 'Leadership Team', status: 'ACTIVE', generation: 1, isLeadershipTeam: true },
+    { communityId: 'g2', communityName: 'Generation 2', status: 'ACTIVE', generation: 2 },
+    { communityId: 'g3', communityName: 'Generation 3', status: 'ACTIVE', generation: 3 },
+  ];
+
+  it('shows the first two assemblies and folds the others behind one button that says how many', async () => {
+    stub({ memberships: four });
+    open();
+    const btn = await screen.findByTestId('show-more-assemblies');
+    expect(btn).toHaveTextContent('Show my other assemblies (2)');
+    expect(screen.getByTestId('other-assemblies')).toHaveClass('hidden');
+    fireEvent.click(btn);
+    expect(screen.getByTestId('other-assemblies')).not.toHaveClass('hidden');
+    expect(screen.queryByTestId('show-more-assemblies')).toBeNull();
+  });
+
+  it('has no fold button when there are two assemblies or fewer', async () => {
+    stub({ memberships: four.slice(0, 2) });
+    open();
+    await screen.findAllByTestId('group-card');
+    expect(screen.queryByTestId('show-more-assemblies')).toBeNull();
+  });
+
+  it('counts new messages in the folded assemblies on the fold button', async () => {
+    stub({ memberships: four, group: { unreadCount: 2 } });
+    open();
+    const btn = await screen.findByTestId('show-more-assemblies');
+    await waitFor(() => expect(within(btn).getByLabelText('4 new messages')).toBeInTheDocument());
+  });
+
+  it('shows the newest three private messages, and all of them after "Show all"', async () => {
+    const mk = (i: number) => ({ id: `c${i}`, createdAt: `2026-11-1${i}T10:00:00Z`, otherPartyType: 'MEMBER', otherPartyName: `Friend ${i}`, otherPartyPersonId: `x${i}`, unreadCount: 0, lastMessage: { body: `hi ${i}`, attachmentMimeType: null, isOwn: false, createdAt: `2026-11-1${i}T10:00:00Z` } });
+    stub({ privateItems: [mk(1), mk(2), mk(3), mk(4)] });
+    open();
+    expect(await screen.findAllByTestId('private-card')).toHaveLength(3);
+    // Newest first: Friend 4, 3, 2.
+    expect(screen.getAllByTestId('private-card')[0]).toHaveTextContent('Friend 4');
+    const all = screen.getByTestId('show-all-private');
+    expect(all).toHaveTextContent('Show all my private messages (4)');
+    fireEvent.click(all);
+    expect(screen.getAllByTestId('private-card')).toHaveLength(4);
+    expect(screen.queryByTestId('show-all-private')).toBeNull();
+  });
+
+  it('shows the first private message right after the two assemblies', async () => {
+    stub({ memberships: four, privateItems: [{ id: 'w', createdAt: '2026-11-18T10:00:00Z', otherPartyType: 'CENTRAL_AUTHORITY', otherPartyName: null, unreadCount: 1, lastMessage: { body: 'Welcome', attachmentMimeType: null, isOwn: false, createdAt: '2026-11-18T10:00:00Z' } }] });
+    open();
+    await screen.findAllByTestId('private-card');
+    const cards = screen.getAllByTestId('group-card');
+    const priv = screen.getByTestId('private-card');
+    // The first two group cards come before the first private message; the folded ones are hidden (and come first in the page only in the DOM, not on screen).
+    expect(cards[0].compareDocumentPosition(priv) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(cards[1].compareDocumentPosition(priv) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("The founder's welcome card and the jump buttons", () => {
+  const hqChat = (unread: number) => ({ id: 'w1', createdAt: '2026-11-18T10:00:00Z', otherPartyType: 'CENTRAL_AUTHORITY', otherPartyName: null, unreadCount: unread, lastMessage: { body: 'Welcome to The God Nation family, we are glad you are here', attachmentMimeType: null, isOwn: false, createdAt: '2026-11-18T10:00:00Z' } });
+
+  it('a new member sees the founder\'s welcome card at the top, with the start of the message and a link to read it', async () => {
+    stub({ daysAgo: 2, privateItems: [hqChat(1)] });
+    open();
+    const card = await screen.findByTestId('welcome-from-founder');
+    expect(card).toHaveTextContent('A message from Evangelist Stanley, just for you');
+    expect(screen.getByTestId('welcome-preview')).toHaveTextContent('Welcome to The God Nation family');
+    expect(card).toHaveAttribute('href', '/member/chats/private/w1');
+    // It comes before the assemblies.
+    const assemblies = screen.getByTestId('assemblies-section');
+    expect(card.compareDocumentPosition(assemblies) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('is gone once the message has been read (no unread left)', async () => {
+    stub({ daysAgo: 2, privateItems: [hqChat(0)] });
+    open();
+    await screen.findByTestId('private-card');
+    expect(screen.queryByTestId('welcome-from-founder')).toBeNull();
+  });
+
+  it('is only for new members', async () => {
+    stub({ daysAgo: 200, privateItems: [hqChat(1)] });
+    open();
+    await screen.findByTestId('private-card');
+    expect(screen.queryByTestId('welcome-from-founder')).toBeNull();
+  });
+
+  it('is not shown for an ordinary private chat, only for the one from Headquarters', async () => {
+    stub({ daysAgo: 2, privateItems: [{ ...hqChat(1), otherPartyType: 'MEMBER', otherPartyName: 'Mama Ngum', otherPartyPersonId: 'x' }] });
+    open();
+    await screen.findByTestId('private-card');
+    expect(screen.queryByTestId('welcome-from-founder')).toBeNull();
+  });
+
+  it('the button beside "My assemblies" scrolls to the private messages, and the one beside them scrolls back', async () => {
+    const spy = vi.fn();
+    Element.prototype.scrollIntoView = spy;
+    stub({ privateItems: [hqChat(2)] });
+    open();
+    const toPrivate = await screen.findByTestId('jump-to-private');
+    await waitFor(() => expect(toPrivate).toHaveTextContent('2'));
+    fireEvent.click(toPrivate);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect((spy.mock.instances[0] as Element).id).toBe('private-section');
+    fireEvent.click(screen.getByTestId('jump-to-assemblies'));
+    expect((spy.mock.instances[1] as Element).id).toBe('assemblies-section');
   });
 });

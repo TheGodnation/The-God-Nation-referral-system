@@ -13,9 +13,9 @@ import { Ticks } from './MessageBubble';
 import { DraftPreview, useChatDraft } from './DraftTag';
 import { plainPreview } from '../../lib/richText';
 import { CoordinatorBadge } from '../CoordinatorBadge';
-import { CardAction, MessageBubble, TagPill, cardClass } from './ChatCards';
+import { MessageLine, MessageRow, TagPill, UnreadPill, cardClass } from './ChatCards';
 
-interface ConversationRow {
+export interface ConversationRow {
   id: string;
   createdAt: string;
   otherPartyType: 'CENTRAL_AUTHORITY' | 'LEADER' | 'MEMBER';
@@ -55,7 +55,7 @@ interface ListResponse {
 
 const PAGE = 100;
 
-export function PrivateChatList({ onUnread }: { onUnread?: (total: number, chats: number) => void } = {}) {
+export function PrivateChatList({ onUnread, onRows, limit }: { onUnread?: (total: number, chats: number) => void; onRows?: (rows: ConversationRow[]) => void; limit?: number } = {}) {
   const { t, i18n } = useTranslation();
   const myLeader = useMyLeader();
   const { member } = useMemberAuth();
@@ -66,6 +66,8 @@ export function PrivateChatList({ onUnread }: { onUnread?: (total: number, chats
   const [total, setTotal] = useState(0);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [pagesLoaded, setPagesLoaded] = useState(1);
+  // With a limit, only the newest few show until the member asks for all of them.
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -87,6 +89,10 @@ export function PrivateChatList({ onUnread }: { onUnread?: (total: number, chats
       window.clearInterval(timer);
     };
   }, [ownerId]);
+
+  useEffect(() => {
+    if (items) onRows?.(items);
+  }, [items, onRows]);
 
   const unreadTotal = (items ?? []).reduce((n, c) => n + (c.unreadCount ?? 0), 0);
   useEffect(() => {
@@ -121,6 +127,9 @@ export function PrivateChatList({ onUnread }: { onUnread?: (total: number, chats
     (a, b) => new Date(b.lastMessage?.createdAt ?? b.createdAt).getTime() - new Date(a.lastMessage?.createdAt ?? a.createdAt).getTime(),
   );
 
+  const visible = limit && !showAll ? sorted.slice(0, limit) : sorted;
+  const hiddenChats = sorted.length - visible.length;
+
   function preview(c: ConversationRow) {
     const m = c.lastMessage;
     if (!m) return t('privateChat.no_messages_yet');
@@ -142,7 +151,7 @@ export function PrivateChatList({ onUnread }: { onUnread?: (total: number, chats
   return (
     <section>
       <ul className="space-y-3">
-        {sorted.map((c) => {
+        {visible.map((c) => {
           const name = c.otherPartyType === 'CENTRAL_AUTHORITY' ? t('privateChat.headquarters') : c.otherPartyName || t('privateChat.someone');
           const hq = c.otherPartyType === 'CENTRAL_AUTHORITY';
           return (
@@ -168,29 +177,41 @@ export function PrivateChatList({ onUnread }: { onUnread?: (total: number, chats
                         </span>
                       )}
                     </span>
-                    <TagPill tone={hq ? 'star' : 'private'}>{hq ? t('chatsPage.tag_hq') : t('chatsPage.tag_private', { name: name.split(' ')[0] })}</TagPill>
+                    <span className="flex items-center justify-between gap-2">
+                      <TagPill tone={hq ? 'star' : 'private'}>{hq ? t('chatsPage.tag_hq') : t('chatsPage.tag_private', { name: name.split(' ')[0] })}</TagPill>
+                      {c.unreadCount > 0 && <UnreadPill count={c.unreadCount} />}
+                    </span>
                   </span>
                 </span>
                 <PrivatePreview
                   chatId={c.id}
                   fallback={
-                    <MessageBubble label={t('chatsPage.latest_private')} name={name} own={Boolean(c.lastMessage?.isOwn)} showName={false}>
-                      {c.lastMessage?.isOwn && c.lastMessage.status && (
-                        <>
-                          <Ticks status={c.lastMessage.status} />{' '}
-                        </>
-                      )}
-                      {preview(c)}
-                    </MessageBubble>
+                    <MessageRow
+                      label={t('chatsPage.open_chat')}
+                      line={
+                        <MessageLine name={name} own={Boolean(c.lastMessage?.isOwn)} showName={false}>
+                          {c.lastMessage?.isOwn && c.lastMessage.status && (
+                            <>
+                              <Ticks status={c.lastMessage.status} />{' '}
+                            </>
+                          )}
+                          {preview(c)}
+                        </MessageLine>
+                      }
+                    />
                   }
                 />
-                <CardAction unread={c.unreadCount} label={t('chatsPage.open_chat')} />
               </Link>
             </li>
           );
         })}
       </ul>
-      {hasOlder && (
+      {hiddenChats > 0 && (
+        <button type="button" onClick={() => setShowAll(true)} className="mt-3 w-full rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-center text-sm font-bold text-brand-900 hover:bg-brand-100" data-testid="show-all-private">
+          {t('chatsPage.all_private', { count: sorted.length })}
+        </button>
+      )}
+      {hasOlder && (limit === undefined || showAll) && (
         <div className="mt-3 text-center">
           <button type="button" onClick={showOlder} disabled={loadingOlder} className="rounded-full bg-slate-100 px-4 py-1.5 text-sm font-semibold text-slate-700 disabled:opacity-60" data-testid="show-older-chats">
             {loadingOlder ? t('groupChat.loading') : t('privateChat.show_older')}
