@@ -92,6 +92,7 @@ import leaderLeadershipCollaborationRoutes from './routes/leaderLeadershipCollab
 import adminLocationsRoutes from './routes/adminLocations';
 import adminPresenceRoutes from './routes/adminPresence';
 import appBrandingRoutes from './routes/appBranding';
+import momentsRoutes from './routes/moments';
 import chatForwardRoutes from './routes/chatForward';
 import headquartersPostsRoutes from './routes/headquartersPosts';
 import adminHeadquartersPostsRoutes, { memberCentralHeadquartersPostsRoutes } from './routes/adminHeadquartersPosts';
@@ -411,6 +412,7 @@ export function createApp() {
   // Profile pictures: member upload + signed-in viewing (/api/member/me/photo*, /api/people/:id/photo).
   app.use('/api', profilePhotosRoutes);
   app.use('/api', appBrandingRoutes);
+  app.use('/api', momentsRoutes);
   // Forward a chat message to other groups / private chats.
   app.use('/api/chat', chatForwardRoutes);
   // Community-wide Updates feed (posts, photos, comments, reactions, live slot).

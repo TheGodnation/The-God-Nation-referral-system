@@ -5087,3 +5087,21 @@ model DailyShareEvent {
   @@unique([readingId, visitorId, kind])
   @@index([readingId, kind])
 }
+
+// The "Moments from our family" photos on the member Chats page. The central admin adds, removes, reorders and writes the
+// captions (English and French). A photo is either one of the website's own pictures (staticPath, a file under /site/) or an
+// uploaded one (storageKey).
+model MomentPhoto {
+  id          String   @id @default(uuid())
+  staticPath  String?
+  storageKey  String?
+  mimeType    String?
+  byteSize    Int?
+  captionEn   String   @default("")
+  captionFr   String   @default("")
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([sortOrder])
+}

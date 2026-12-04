@@ -13,6 +13,7 @@ import { Ticks } from './MessageBubble';
 import { DraftPreview, useChatDraft } from './DraftTag';
 import { plainPreview } from '../../lib/richText';
 import { CoordinatorBadge } from '../CoordinatorBadge';
+import { CardAction, MessageBubble, TagPill, cardClass } from './ChatCards';
 
 interface ConversationRow {
   id: string;
@@ -42,7 +43,7 @@ export function chatListTime(iso: string, language: string): string {
 /** The last message, or the red "Draft: …" when there is unsent text for this chat. */
 function PrivatePreview({ chatId, fallback }: { chatId: string; fallback: React.ReactNode }) {
   const draft = useChatDraft(`private:${chatId}`);
-  return <>{draft ? <DraftPreview draft={draft} /> : fallback}</>;
+  return <>{draft ? <span className="mt-3 block rounded-2xl bg-brand-50 px-3 py-2 text-sm"><DraftPreview draft={draft} /></span> : fallback}</>;
 }
 
 // Private chats as WhatsApp-style rows: photo, name, the last message and
@@ -135,67 +136,62 @@ export function PrivateChatList({ onUnread }: { onUnread?: (total: number, chats
               ? `📄 ${t('groupChat.document_label')}`
               : '';
     const text = m.deleted ? `🚫 ${m.isOwn ? t('chatActions.you_deleted') : t('chatActions.deleted')}` : plainPreview(m.body) || media;
-    return m.isOwn ? `${t('groupChat.you')}: ${text}` : text;
+    return text;
   }
 
   return (
-    <section className="card p-0">
-      <h2 className="px-4 pt-3 text-sm font-semibold uppercase tracking-wide text-slate-500">{t('privateChat.title')}</h2>
-      <ul className="divide-y divide-slate-100">
+    <section>
+      <ul className="space-y-3">
         {sorted.map((c) => {
           const name = c.otherPartyType === 'CENTRAL_AUTHORITY' ? t('privateChat.headquarters') : c.otherPartyName || t('privateChat.someone');
+          const hq = c.otherPartyType === 'CENTRAL_AUTHORITY';
           return (
             <li key={c.id}>
-              <Link to={`/member/chats/private/${c.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
-                {c.otherPartyType === 'CENTRAL_AUTHORITY' ? (
-                  <img src="/icons/icon-192.png" alt="" className="h-12 w-12 rounded-full border border-slate-200 object-contain p-0.5" />
-                ) : (
-                  <Avatar name={name} photoUrl={c.otherPartyPhotoUrl} size={48} />
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate font-semibold text-slate-900">{name}</span>
-                      {myLeader && c.otherPartyPersonId === myLeader.personId && <YourLeaderBadge />}
-                      <CoordinatorBadge badge={c.otherPartyBadge} className="ml-0" />
-                      {c.otherPartyLanguage && <span className="shrink-0 text-xs" title={t(c.otherPartyLanguage === 'fr' ? 'privateChat.lang_fr' : 'privateChat.lang_en') ?? ''} data-testid={`row-language-${c.id}`}>{c.otherPartyLanguage === 'fr' ? '🇫🇷' : '🇬🇧'}</span>}
-                    </span>
-                    {c.lastMessage && (
-                      <span className={`shrink-0 text-xs ${c.unreadCount > 0 ? 'font-semibold text-emerald-600' : 'text-slate-400'}`}>
-                        {chatListTime(c.lastMessage.createdAt, i18n.language)}
+              <Link to={`/member/chats/private/${c.id}`} className={cardClass(false)} data-testid="private-card">
+                <span className="flex items-center gap-3">
+                  {hq ? (
+                    <img src="/icons/icon-192.png" alt="" className="h-14 w-14 rounded-full border border-slate-200 object-contain p-0.5" />
+                  ) : (
+                    <Avatar name={name} photoUrl={c.otherPartyPhotoUrl} size={56} />
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate font-serif text-lg font-bold text-slate-900">{name}</span>
+                        {myLeader && c.otherPartyPersonId === myLeader.personId && <YourLeaderBadge />}
+                        <CoordinatorBadge badge={c.otherPartyBadge} className="ml-0" />
+                        {c.otherPartyLanguage && <span className="shrink-0 text-xs" title={t(c.otherPartyLanguage === 'fr' ? 'privateChat.lang_fr' : 'privateChat.lang_en') ?? ''} data-testid={`row-language-${c.id}`}>{c.otherPartyLanguage === 'fr' ? '🇫🇷' : '🇬🇧'}</span>}
                       </span>
-                    )}
-                  </span>
-                  <span className="flex items-center justify-between gap-2">
-                    <span className={`truncate text-sm ${c.unreadCount > 0 ? 'font-medium text-slate-800' : 'text-slate-500'}`}>
-                      <PrivatePreview chatId={c.id} fallback={
-                        <>
-                          {c.lastMessage?.isOwn && c.lastMessage.status && (
-                            <>
-                              <Ticks status={c.lastMessage.status} />{' '}
-                            </>
-                          )}
-                          {preview(c)}
-                        </>
-                      } />
+                      {c.lastMessage && (
+                        <span className={`shrink-0 text-xs ${c.unreadCount > 0 ? 'font-bold text-emerald-600' : 'text-slate-400'}`}>
+                          {chatListTime(c.lastMessage.createdAt, i18n.language)}
+                        </span>
+                      )}
                     </span>
-                    {c.unreadCount > 0 && (
-                      <span
-                        className="shrink-0 rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white"
-                        aria-label={t('groupChat.unread', { count: c.unreadCount }) ?? ''}
-                      >
-                        {c.unreadCount}
-                      </span>
-                    )}
+                    <TagPill tone={hq ? 'star' : 'private'}>{hq ? t('chatsPage.tag_hq') : t('chatsPage.tag_private', { name: name.split(' ')[0] })}</TagPill>
                   </span>
                 </span>
+                <PrivatePreview
+                  chatId={c.id}
+                  fallback={
+                    <MessageBubble label={t('chatsPage.latest_private')} name={name} own={Boolean(c.lastMessage?.isOwn)} showName={false}>
+                      {c.lastMessage?.isOwn && c.lastMessage.status && (
+                        <>
+                          <Ticks status={c.lastMessage.status} />{' '}
+                        </>
+                      )}
+                      {preview(c)}
+                    </MessageBubble>
+                  }
+                />
+                <CardAction unread={c.unreadCount} label={t('chatsPage.open_chat')} />
               </Link>
             </li>
           );
         })}
       </ul>
       {hasOlder && (
-        <div className="border-t border-slate-100 px-4 py-3 text-center">
+        <div className="mt-3 text-center">
           <button type="button" onClick={showOlder} disabled={loadingOlder} className="rounded-full bg-slate-100 px-4 py-1.5 text-sm font-semibold text-slate-700 disabled:opacity-60" data-testid="show-older-chats">
             {loadingOlder ? t('groupChat.loading') : t('privateChat.show_older')}
           </button>

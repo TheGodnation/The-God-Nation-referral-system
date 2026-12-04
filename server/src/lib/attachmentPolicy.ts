@@ -161,6 +161,17 @@ export function isStorageKeyForGroupPhoto(storageKey: string, communityId: strin
   return Boolean(match) && match![1] === communityId;
 }
 
+// "Moments from our family" photos on the member Chats page (Admin-uploaded; same image rules as profile pictures).
+const MOMENT_PHOTO_KEY_PATTERN = /^settings\/moments\/([0-9a-f-]{36})$/;
+
+export function generateMomentPhotoStorageKey(): string {
+  return `settings/moments/${crypto.randomUUID()}`;
+}
+
+export function isStorageKeyForMomentPhoto(storageKey: string): boolean {
+  return MOMENT_PHOTO_KEY_PATTERN.test(storageKey);
+}
+
 // Home/chat wallpaper (Admin-uploaded custom image; same image rules as
 // profile pictures) — one of two targets, never a third.
 export type WallpaperTarget = 'home' | 'chat';

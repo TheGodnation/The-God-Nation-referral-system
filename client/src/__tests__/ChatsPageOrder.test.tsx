@@ -66,7 +66,7 @@ describe('Chats page', () => {
     expect(rows).toEqual(['/member/chats/group/hq', '/member/chats/group/lt', '/member/chats/group/g1a']);
   });
 
-  it('opens on the Private messages tab when there are new private messages, with red numbers on both tabs', async () => {
+  it('shows the assemblies and the private messages together on one page, newest private chat first, with red numbers on both headings', async () => {
     mockFetch({
       'GET /api/member/me/community-memberships': () => ({ body: memberships }),
       'GET /api/communities/hq/conversation': () => ({ body: { unreadCount: 4 } }),
@@ -81,16 +81,19 @@ describe('Chats page', () => {
       }),
     });
     render(<MemoryRouter><MemberChatsPage /></MemoryRouter>);
-    const privateTab = await screen.findByRole('tab', { name: /Private messages/ }, { timeout: 5000 });
+    // No tabs: both sections are on the page at once, assemblies first.
+    const assemblies = await screen.findByTestId('assemblies-section', undefined, { timeout: 5000 });
+    const priv = screen.getByTestId('private-section');
+    expect(assemblies.compareDocumentPosition(priv) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('tab')).toBeNull();
     await screen.findByText('Newest Person', undefined, { timeout: 5000 });
-    await waitFor(() => expect(privateTab).toHaveAttribute('aria-selected', 'true'), { timeout: 5000 });
-    expect(within(privateTab).getByLabelText('2 new messages')).toBeInTheDocument();
-    await waitFor(() => expect(within(screen.getByRole('tab', { name: /Assemblies/ })).getByLabelText('4 new messages')).toBeInTheDocument(), { timeout: 5000 });
+    await waitFor(() => expect(within(assemblies).getAllByLabelText('4 new messages').length).toBeGreaterThan(0), { timeout: 5000 });
+    expect(within(priv).getAllByLabelText('2 new messages').length).toBeGreaterThan(0);
+    // The numbers beside the two headings.
+    expect(within(assemblies).getByRole('heading', { name: /My assemblies/ })).toHaveTextContent('4');
+    expect(within(priv).getByRole('heading', { name: /Private messages/ })).toHaveTextContent('2');
     // Newest first.
     const names = screen.getAllByText(/Person$/).map((n) => n.textContent);
     expect(names).toEqual(['Newest Person', 'Older Person']);
-    // The member can still switch back.
-    fireEvent.click(screen.getByRole('tab', { name: /Assemblies/ }));
-    expect(screen.getByRole('tab', { name: /Assemblies/ })).toHaveAttribute('aria-selected', 'true');
   });
 });

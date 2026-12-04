@@ -19,6 +19,7 @@ const threadKey = (ownerId: string, id: string) => `godnation:thread:${ownerId}:
 export const chatListKey = (ownerId: string) => `godnation:chatlist:${ownerId}`;
 // The member's assemblies on the Chats page, and each one's row (name, picture, last message), so the page opens without internet.
 export const membershipsKey = (ownerId: string) => `godnation:memberships:${ownerId}`;
+export const momentsKey = (ownerId: string, lang: string) => `godnation:moments:${ownerId}:${lang}`;
 export const groupMetaKey = (ownerId: string, communityId: string) => `godnation:groupmeta:${ownerId}:${communityId}`;
 
 function readIndex(ownerId: string): { id: string; at: number }[] {
@@ -93,6 +94,8 @@ export function clearChatCache(ownerId: string): void {
     localStorage.removeItem(indexKey(ownerId));
     localStorage.removeItem(chatListKey(ownerId));
     localStorage.removeItem(membershipsKey(ownerId));
+    localStorage.removeItem(momentsKey(ownerId, 'en'));
+    localStorage.removeItem(momentsKey(ownerId, 'fr'));
     const prefix = groupMetaKey(ownerId, '');
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
