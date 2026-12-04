@@ -515,6 +515,20 @@ describe('the rating card in the group', () => {
     expect(await postDueRatingCards(at('2026-11-28T20:00:00Z'))).toBe(0);
   });
 
+  it('gives a scheduled teaching that posted by itself long before the slot its card 25 minutes after it', async () => {
+    const { people } = await setUp();
+    const g = await group();
+    // Alpha (Monday 07:00 = 06:00Z) scheduled a recorded teaching that posted at 01:00Z, five hours early.
+    const voice = await send(people.alpha.id, g.id, '2026-11-23T01:00:00Z');
+    await prisma.scheduledTeaching.create({
+      data: { communityId: g.id, authorPersonId: people.alpha.id, postAt: at('2026-11-23T01:00:00Z'), status: 'POSTED', postedAt: at('2026-11-23T01:00:00Z'), messageId: voice.id },
+    });
+    expect(await postDueRatingCards(at('2026-11-23T01:24:00Z'))).toBe(0);
+    expect(await postDueRatingCards(at('2026-11-23T01:26:00Z'))).toBe(1);
+    expect(await postDueRatingCards(at('2026-11-23T06:30:00Z'))).toBe(0); // not twice
+    expect(await cardsIn(g.id)).toHaveLength(1);
+  });
+
   it('counts only the teacher’s own voice notes in the teaching group around their slot', async () => {
     const { people } = await setUp();
     const g = await group();
