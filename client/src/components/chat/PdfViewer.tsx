@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { loadPdfJs } from '../../lib/loadPdfJs';
 import { blobBytes, saveFile } from '../../lib/offlineStore';
@@ -11,8 +12,21 @@ import { blobBytes, saveFile } from '../../lib/offlineStore';
 // way instead. Once viewed, a chat PDF is kept on the phone (`keep`), like
 // WhatsApp's downloaded documents, and opens from there next time (`data`),
 // even without internet.
+/** The path inside the app when a link points to our own site (this app's address or thegodnationacademy.org), else null. */
+export function ownPath(url: string): string | null {
+  try {
+    const u = new URL(url, window.location.href);
+    const host = u.hostname.replace(/^www\./, '');
+    if (u.origin !== window.location.origin && host !== 'thegodnationacademy.org') return null;
+    return `${u.pathname}${u.search}${u.hash}`;
+  } catch {
+    return null;
+  }
+}
+
 export function PdfPage({ pdf, number, width, aspect }: { pdf: any; number: number; width: number; aspect: number }) {
   const { t } = useTranslation();
+  const inRouter = useInRouterContext();
   const holderRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [near, setNear] = useState(typeof IntersectionObserver === 'undefined');
@@ -88,18 +102,27 @@ export function PdfPage({ pdf, number, width, aspect }: { pdf: any; number: numb
     <div ref={holderRef} className="relative mx-auto bg-white shadow" style={{ width, height: Math.round(width * aspect) }}>
       <canvas ref={canvasRef} aria-label={t('reader.page', { number }) ?? ''} className="h-full w-full" />
       {near &&
-        links.map((l, i) => (
-          <a
-            key={`${l.url}-${i}`}
-            href={l.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="absolute block rounded-sm"
-            style={{ left: l.left, top: l.top, width: l.width, height: l.height }}
-            aria-label={l.url}
-            data-testid="pdf-link"
-          />
-        ))}
+        links.map((l, i) => {
+          const style = { left: l.left, top: l.top, width: l.width, height: l.height };
+          // A link to our own site (the giving page, a day's teaching) opens inside the app: on Android an installed app
+          // cannot open a new window of itself, and the phone fell back to its home screen (found by the founder,
+          // 4 December 2026). Other links (WhatsApp) still open outside.
+          const own = ownPath(l.url);
+          return own !== null && inRouter ? (
+            <Link key={`${l.url}-${i}`} to={own} className="absolute block rounded-sm" style={style} aria-label={l.url} data-testid="pdf-link" />
+          ) : (
+            <a
+              key={`${l.url}-${i}`}
+              href={own ?? l.url}
+              target={own !== null ? undefined : '_blank'}
+              rel="noopener noreferrer"
+              className="absolute block rounded-sm"
+              style={style}
+              aria-label={l.url}
+              data-testid="pdf-link"
+            />
+          );
+        })}
       {gaveUp && (
         <button
           type="button"
