@@ -6752,7 +6752,7 @@
     "picture_reset": "Use the ready-made picture",
     "picture_type": "Choose a JPEG, PNG or WebP picture.",
     "picture_failed": "Could not save the picture. Please try again.",
-    "visitors_line": "{{opened}} opened · {{readToEnd}} read to the end · {{tappedQuestion}} tapped an answer · {{tappedJoin}} tapped Join · {{shared}} shared · {{joined}} joined",
+    "visitors_line": "{{opened}} opened · {{readToEnd}} read to the end · {{tappedQuestion}} tapped an answer · {{tappedWhatsapp}} tapped WhatsApp · {{tappedJoin}} tapped Join · {{shared}} shared · {{joined}} joined",
     "visitors_title": "Visitors from shared links, and where they came from"
   },
   "dailyShare": {
@@ -6761,6 +6761,14 @@
     "hint": "Send it to your friends and family. The link is yours: everyone who joins through it is counted as someone you brought.",
     "text": "📖 Today's teaching from The God Nation: \"{{title}}\"\n\nThe God Nation brings born-again Christians across Cameroon together as one family: we pray, study the Word and grow together, support one another, and train leaders to carry the Gospel through modern media.\n\nRead today's teaching, then join us. 👉 {{link}}",
     "text_excerpt": "📖 Today's teaching from The God Nation: \"{{title}}\"\n\n{{excerpt}}\n\n👉 Read more:\n{{link}}\n\n🙏 The God Nation brings born-again Christians across Cameroon together as one family: we pray, study the Word and grow together, support one another, and train leaders to carry the Gospel through modern media.",
+    "text_group_excerpt": "📖 Today's teaching from The God Nation: \"{{title}}\"\n\n{{excerpt}}\n\n{{groups}}\n\n🙏 The God Nation brings born-again Christians across Cameroon together as one family: we pray, study the Word and grow together, support one another, and train leaders to carry the Gospel through modern media.",
+    "text_group": "📖 Today's teaching from The God Nation: \"{{title}}\"\n\n{{groups}}\n\n🙏 The God Nation brings born-again Christians across Cameroon together as one family: we pray, study the Word and grow together, support one another, and train leaders to carry the Gospel through modern media.",
+    "group_en_line": "👉 Join our WhatsApp community (English):\n{{link}}",
+    "group_fr_line": "👉 Rejoignez notre communauté WhatsApp (français) :\n{{link}}",
+    "whatsapp_title": "Not ready to join yet?",
+    "whatsapp_text": "Join our WhatsApp community first. Every day we share our vision there, and you can join the website later.",
+    "whatsapp_en": "WhatsApp: English",
+    "whatsapp_fr": "WhatsApp: Français",
     "short": "📖 Today's teaching from The God Nation: \"{{title}}\". Read today's teaching, then join us.",
     "copy": "Copy text",
     "save": "Save picture",

@@ -6752,7 +6752,7 @@
     "picture_reset": "Utiliser l'image prête",
     "picture_type": "Choisissez une image JPEG, PNG ou WebP.",
     "picture_failed": "Impossible d'enregistrer l'image. Veuillez réessayer.",
-    "visitors_line": "{{opened}} ont ouvert · {{readToEnd}} ont lu jusqu'au bout · {{tappedQuestion}} ont touché une réponse · {{tappedJoin}} ont touché Rejoindre · {{shared}} ont partagé · {{joined}} ont rejoint",
+    "visitors_line": "{{opened}} ont ouvert · {{readToEnd}} ont lu jusqu'au bout · {{tappedQuestion}} ont touché une réponse · {{tappedWhatsapp}} ont touché WhatsApp · {{tappedJoin}} ont touché Rejoindre · {{shared}} ont partagé · {{joined}} ont rejoint",
     "visitors_title": "Visiteurs venus des liens partagés, et d'où ils viennent"
   },
   "dailyShare": {
@@ -6761,6 +6761,14 @@
     "hint": "Envoyez-le à vos amis et à votre famille. Le lien est le vôtre : chaque personne qui nous rejoint par ce lien est comptée comme quelqu'un que vous avez amené.",
     "text": "📖 L'enseignement du jour de The God Nation : « {{title}} »\n\nThe God Nation rassemble les chrétiens nés de nouveau à travers le Cameroun en une seule famille : nous prions, étudions la Parole et grandissons ensemble, nous nous soutenons les uns les autres, et nous formons des leaders pour porter l'Évangile à travers les médias modernes.\n\nLisez l'enseignement du jour, puis rejoignez-nous. 👉 {{link}}",
     "text_excerpt": "📖 L'enseignement du jour de The God Nation : « {{title}} »\n\n{{excerpt}}\n\n👉 Lire la suite :\n{{link}}\n\n🙏 The God Nation rassemble les chrétiens nés de nouveau à travers le Cameroun en une seule famille : nous prions, étudions la Parole et grandissons ensemble, nous nous soutenons les uns les autres, et nous formons des leaders pour porter l'Évangile à travers les médias modernes.",
+    "text_group_excerpt": "📖 L'enseignement du jour de The God Nation : « {{title}} »\n\n{{excerpt}}\n\n{{groups}}\n\n🙏 The God Nation rassemble les chrétiens nés de nouveau à travers le Cameroun en une seule famille : nous prions, étudions la Parole et grandissons ensemble, nous nous soutenons les uns les autres, et nous formons des leaders pour porter l'Évangile à travers les médias modernes.",
+    "text_group": "📖 L'enseignement du jour de The God Nation : « {{title}} »\n\n{{groups}}\n\n🙏 The God Nation rassemble les chrétiens nés de nouveau à travers le Cameroun en une seule famille : nous prions, étudions la Parole et grandissons ensemble, nous nous soutenons les uns les autres, et nous formons des leaders pour porter l'Évangile à travers les médias modernes.",
+    "group_en_line": "👉 Join our WhatsApp community (English):\n{{link}}",
+    "group_fr_line": "👉 Rejoignez notre communauté WhatsApp (français) :\n{{link}}",
+    "whatsapp_title": "Pas encore prêt à rejoindre ?",
+    "whatsapp_text": "Rejoignez d'abord notre communauté WhatsApp. Chaque jour, nous y partageons notre vision, et vous pourrez rejoindre le site plus tard.",
+    "whatsapp_en": "WhatsApp : English",
+    "whatsapp_fr": "WhatsApp : Français",
     "short": "📖 L'enseignement du jour de The God Nation : « {{title}} ». Lisez l'enseignement du jour, puis rejoignez-nous.",
     "copy": "Copier le texte",
     "save": "Enregistrer l'image",

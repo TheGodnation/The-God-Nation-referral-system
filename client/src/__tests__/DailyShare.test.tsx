@@ -167,6 +167,7 @@ describe('the Share box and the counting of visitors', () => {
         if (init?.method === 'POST') posts.push({ url: String(url), body: init.body ? JSON.parse(String(init.body)) : undefined });
         if (String(url).includes('/event')) return json({ ok: true }, 201);
         if (String(url).includes('/api/daily-share/d1')) return json({ ...DAY, body: BOOK_BODY });
+        if (String(url).includes('settings/public')) return json({ content: {}, whatsappGroupEnUrl: 'https://chat.whatsapp.com/ENGLISH', whatsappGroupFrUrl: 'https://chat.whatsapp.com/FRANCAIS' });
         if (String(url).includes('referrals')) return json({}, 401);
         return json({ content: {} });
       }),
@@ -213,7 +214,6 @@ describe('the Share box and the counting of visitors', () => {
     expect(screen.getByTestId('daily-share-words')).toHaveTextContent('you will also receive a crown in Heaven');
     // A visitor has no code of their own: the "your link" hint is not shown.
     expect(share).not.toHaveTextContent('The link is yours');
-    expect(screen.getByTestId('daily-share-whatsapp').getAttribute('href')).toContain(encodeURIComponent('utm_source=whatsapp'));
   });
 
   it('counts a visitor once: opened, read to the end, tapped Join, tapped a Share button, with where they came from', async () => {
@@ -245,6 +245,36 @@ describe('the Share box and the counting of visitors', () => {
     expect(Boolean(jump.compareDocumentPosition(screen.getByTestId('daily-body')) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   });
 
+  it('a visitor shares the two WhatsApp community links (their language first), not the website', async () => {
+    setup();
+    await screen.findByTestId('daily-public-title');
+    await waitFor(() => expect(screen.getByTestId('daily-share-text')).toHaveTextContent('https://chat.whatsapp.com/ENGLISH'));
+    const text = screen.getByTestId('daily-share-text').textContent ?? '';
+    expect(text).toContain('👉 Join our WhatsApp community (English):\nhttps://chat.whatsapp.com/ENGLISH');
+    expect(text).toContain('👉 Rejoignez notre communauté WhatsApp (français) :\nhttps://chat.whatsapp.com/FRANCAIS');
+    expect(text.indexOf('ENGLISH')).toBeLessThan(text.indexOf('FRANCAIS'));
+    expect(text).not.toContain('/daily/d1');
+    expect(text).toContain('God made you to rule.');
+    const wa = decodeURIComponent(screen.getByTestId('daily-share-whatsapp').getAttribute('href') ?? '');
+    expect(wa).toContain('https://chat.whatsapp.com/ENGLISH');
+    expect(wa).toContain('https://chat.whatsapp.com/FRANCAIS');
+    // Facebook takes one link: the group of the visitor's language.
+    expect(decodeURIComponent(screen.getByTestId('daily-share-facebook').getAttribute('href') ?? '')).toContain('u=https://chat.whatsapp.com/ENGLISH');
+    expect(decodeURIComponent(screen.getByTestId('daily-share-x').getAttribute('href') ?? '')).toContain('https://chat.whatsapp.com/FRANCAIS');
+  });
+
+  it('puts the WhatsApp community buttons in the Join box and counts the tap once', async () => {
+    setup();
+    await screen.findByTestId('daily-public-title');
+    const box = await screen.findByTestId('daily-public-whatsapp');
+    expect(box).toHaveTextContent('Not ready to join yet?');
+    expect(screen.getByTestId('daily-public-whatsapp-en').getAttribute('href')).toBe('https://chat.whatsapp.com/ENGLISH');
+    expect(screen.getByTestId('daily-public-whatsapp-fr').getAttribute('href')).toBe('https://chat.whatsapp.com/FRANCAIS');
+    expect(Boolean(box.compareDocumentPosition(screen.getByTestId('daily-public-cta')) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    fireEvent.click(screen.getByTestId('daily-public-whatsapp-fr'));
+    await waitFor(() => expect(posts.filter((p) => p.body.kind === 'WHATSAPP_TAP')).toHaveLength(1));
+  });
+
   it('counts nothing for a member (they go to the day in the app)', async () => {
     auth.member = { personId: 'p1' };
     setup();
@@ -253,7 +283,7 @@ describe('the Share box and the counting of visitors', () => {
   });
 
   it('shows the central admin who opened, read to the end, tapped Join, shared and joined, by app', async () => {
-    const counts = (o: number, r: number, j: number, s: number, jd: number, q = 0) => ({ opened: o, readToEnd: r, tappedQuestion: q, tappedJoin: j, shared: s, joined: jd });
+    const counts = (o: number, r: number, j: number, s: number, jd: number, q = 0) => ({ opened: o, readToEnd: r, tappedQuestion: q, tappedWhatsapp: q ? 2 : 0, tappedJoin: j, shared: s, joined: jd });
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string) =>
@@ -266,7 +296,7 @@ describe('the Share box and the counting of visitors', () => {
     );
     render(<DailyRecordsPanel base="/records" />);
     const line = await screen.findByTestId('daily-record-visitors-1');
-    expect(line).toHaveTextContent('10 opened · 4 read to the end · 5 tapped an answer · 3 tapped Join · 2 shared · 1 joined');
+    expect(line).toHaveTextContent('10 opened · 4 read to the end · 5 tapped an answer · 2 tapped WhatsApp · 3 tapped Join · 2 shared · 1 joined');
     fireEvent.click(screen.getByTestId('daily-record-day-1'));
     const detail = await screen.findByTestId('daily-record-visitors');
     expect(detail).toHaveTextContent('whatsapp: 6 opened · 3 read to the end');
