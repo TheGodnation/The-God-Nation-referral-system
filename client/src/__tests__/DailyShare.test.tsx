@@ -22,7 +22,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('ShareDay', () => {
-  it('puts the opening of the teaching first, then who The God Nation is, then the invitation with the link', async () => {
+  it('puts the opening of the teaching first, then the invitation with the link, and last who The God Nation is', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => (String(url).endsWith('/api/member/referrals/links') ? json({ referralCode: 'GRACE7', links: {} }) : json({}, 404))));
     render(<ShareDay readingId="d1" hookTitle="You Were Made to Rule" images={DAY.images} excerpt="In a village, there lived a family of farmers…" />);
     const link = `${window.location.origin}/daily/d1?ref=GRACE7`;
@@ -34,9 +34,11 @@ describe('ShareDay', () => {
     const invite = text.indexOf('Read the full teaching, then join us. 👉');
     expect(title).toBeGreaterThanOrEqual(0);
     expect(opening).toBeGreaterThan(title);
-    expect(about).toBeGreaterThan(opening);
-    expect(invite).toBeGreaterThan(about);
-    expect(text.trim().endsWith(link)).toBe(true);
+    expect(invite).toBeGreaterThan(opening);
+    expect(text.indexOf(link)).toBeGreaterThan(invite);
+    // Who The God Nation is closes the message (moved to the end on 4 December 2026).
+    expect(about).toBeGreaterThan(text.indexOf(link));
+    expect(text.trim().endsWith('modern media.')).toBe(true);
   });
 
   it('builds the member\'s own link (ref) and the agreed invitation, with a button for each app', async () => {

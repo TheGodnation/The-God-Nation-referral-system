@@ -6758,7 +6758,7 @@
     "jump": "Share this teaching",
     "hint": "Send it to your friends and family. The link is yours: everyone who joins through it is counted as someone you brought.",
     "text": "📖 Today's teaching from The God Nation: \"{{title}}\"\n\nThe God Nation brings born-again Christians across Cameroon together as one family: we pray, study the Word and grow together, support one another, and train leaders to carry the Gospel through modern media.\n\nRead today's teaching, then join us. 👉 {{link}}",
-    "text_excerpt": "📖 Today's teaching from The God Nation: \"{{title}}\"\n\n{{excerpt}}\n\n🙏 The God Nation brings born-again Christians across Cameroon together as one family: we pray, study the Word and grow together, support one another, and train leaders to carry the Gospel through modern media.\n\nRead the full teaching, then join us. 👉 {{link}}",
+    "text_excerpt": "📖 Today's teaching from The God Nation: \"{{title}}\"\n\n{{excerpt}}\n\nRead the full teaching, then join us. 👉 {{link}}\n\n🙏 The God Nation brings born-again Christians across Cameroon together as one family: we pray, study the Word and grow together, support one another, and train leaders to carry the Gospel through modern media.",
     "short": "📖 Today's teaching from The God Nation: \"{{title}}\". Read today's teaching, then join us.",
     "copy": "Copy text",
     "save": "Save picture",
