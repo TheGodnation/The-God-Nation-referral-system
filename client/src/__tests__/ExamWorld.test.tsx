@@ -76,25 +76,27 @@ function renderLearn() {
 }
 
 describe('The Learn page', () => {
-  it('shows the Leadership Academy first (how it works in four steps), then the Dominion Clinic with its exams a tap away', async () => {
+  it('shows the Academy first (books, how it works in four steps, progress), then the Dominion Clinic with its exams a tap away', async () => {
     mockFetch({ 'GET /api/member/auth/me': () => ({ body: ME }), 'GET /api/member/exam-world': () => ({ body: WORLD }) });
     renderLearn();
     const schoolCard = await screen.findByTestId('learn-school');
     const clinic = screen.getByTestId('learn-clinic');
     expect(schoolCard.compareDocumentPosition(clinic) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 1, name: 'Learn' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Media & Leadership Academy' })).toBeInTheDocument();
     expect(screen.queryByText(/Exam World/)).toBeNull();
+    // The books are visible, open ones marked.
+    const books = within(screen.getByTestId('learn-books')).getAllByRole('listitem');
+    expect(books).toHaveLength(3);
+    expect(books[0]).toHaveTextContent('Open');
+    expect(books[2]).toHaveTextContent('🔒');
     const steps = within(screen.getByTestId('learn-steps')).getAllByRole('listitem');
     expect(steps).toHaveLength(4);
-    expect(steps[0]).toHaveTextContent('Book 1 is open to everyone. Start reading now, and pay for it after you finish.');
-    expect(steps[1]).toHaveTextContent('You need 70% to pass.');
-    expect(steps[3]).toHaveTextContent('You read first, then you pay');
-    expect(steps[3]).toHaveTextContent('Pay now when you finish a book, and the next one opens. Or Study now, pay later: ask the leadership for permission');
-    // The ⓘ sign opens a short explanation.
-    fireEvent.click(within(steps[3]).getByTestId('info-tip'));
-    expect(within(steps[3]).getByRole('note')).toHaveTextContent('After each exam you pass, the app asks you to choose');
+    expect(steps[0]).toHaveTextContent('A private chat opens with Evangelist Stanley');
+    expect(steps[1]).toHaveTextContent('your first book opens at once');
+    expect(steps[2]).toHaveTextContent('Pass mark 70%');
     expect(within(schoolCard).getByTestId('learn-progress')).toHaveTextContent('1 of 3 books passed');
     expect(within(schoolCard).getByRole('link', { name: 'Open the Academy' })).toHaveAttribute('href', '/member/school');
+    expect(screen.queryByTestId('learn-begin')).toBeNull();
     expect(clinic).toHaveTextContent('One short teaching every day of the month, with 5 questions.');
     expect(within(clinic).getByRole('link', { name: "This month's book" })).toHaveAttribute('href', '/member/read/book-d1');
     expect(clinic).toHaveTextContent('Walking in faith');
@@ -115,16 +117,62 @@ describe('The Learn page', () => {
     expect(screen.getByTestId('learn-offering-support')).toHaveAttribute('href', '/member/give');
   });
 
-  it('invites a non-trainee into the Leadership Academy', async () => {
+  it('for someone not yet in: the price is in the open, and "Begin your training" opens a private chat with the founder', async () => {
     mockFetch({
       'GET /api/member/auth/me': () => ({ body: ME }),
-      'GET /api/member/exam-world': () => ({ body: { ...WORLD, training: { enrollment: 'NONE', books: [], price: 1100 } } }),
+      'GET /api/member/exam-world': () => ({ body: { ...WORLD, training: { ...WORLD.training, enrollment: 'NONE', price: 1100 } } }),
+      'POST /api/member/training/begin': () => ({ body: { enrollment: 'REQUESTED', conversationId: 'chat-1', agreed: false } }),
+    });
+    render(
+      <MemoryRouter initialEntries={['/member/learn']}>
+        <MemberAuthProvider>
+          <Routes>
+            <Route path="/member/learn" element={<MemberLearnPage />} />
+            <Route path="/member/chats/private/:id" element={<p>THE CHAT</p>} />
+          </Routes>
+        </MemberAuthProvider>
+      </MemoryRouter>,
+    );
+    const price = await screen.findByTestId('learn-price');
+    expect(price).toHaveTextContent(/1.100/);
+    expect(price).toHaveTextContent('FCFA');
+    expect(screen.queryByTestId('learn-progress')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Open the Academy' })).toBeNull();
+    fireEvent.click(screen.getByTestId('learn-begin'));
+    expect(await screen.findByText('THE CHAT')).toBeInTheDocument();
+    expect(calls.find((c) => c.url.startsWith('/api/member/training/begin'))?.body).toEqual({});
+  });
+
+  it('someone who began and has not answered is taken back to the chat; the Play Store app shows no price', async () => {
+    mockFetch({
+      'GET /api/member/auth/me': () => ({ body: ME }),
+      'GET /api/member/exam-world': () => ({ body: { ...WORLD, training: { ...WORLD.training, enrollment: 'REQUESTED' } } }),
+      'GET /api/member/training/agreement': () => ({ body: { pending: true, conversationId: 'chat-9' } }),
     });
     renderLearn();
-    expect(await screen.findByText('Book 1 is open to everyone. Start reading now, and pay for it after you finish.')).toBeInTheDocument();
-    expect(screen.getByTestId('learn-steps')).toHaveTextContent(/each book is 1.100 FCFA\./);
-    expect(screen.queryByTestId('learn-progress')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Open the Academy' })).toHaveAttribute('href', '/member/school');
+    const link = await screen.findByTestId('learn-continue-chat');
+    expect(link).toHaveAttribute('href', '/member/chats/private/chat-9');
+    expect(screen.queryByTestId('learn-begin')).toBeNull();
+  });
+
+  it('shows no price and sends the approval request in the Play Store app', async () => {
+    window.history.pushState({}, '', '/?app=play');
+    try {
+      mockFetch({
+        'GET /api/member/auth/me': () => ({ body: ME }),
+        'GET /api/member/exam-world': () => ({ body: { ...WORLD, training: { ...WORLD.training, enrollment: 'NONE', price: 1100 } } }),
+        'POST /api/member/training/begin': () => ({ body: { enrollment: 'REQUESTED', conversationId: null, agreed: false } }),
+      });
+      renderLearn();
+      await screen.findByTestId('learn-begin');
+      expect(screen.queryByTestId('learn-price')).toBeNull();
+      expect(screen.getByTestId('learn-steps')).toHaveTextContent('Evangelist Stanley approves');
+      fireEvent.click(screen.getByTestId('learn-begin'));
+      await waitFor(() => expect(calls.find((c) => c.url.startsWith('/api/member/training/begin'))?.body).toEqual({ approval: true }));
+    } finally {
+      window.history.pushState({}, '', '/?app=web');
+      sessionStorage.clear();
+    }
   });
 });
 

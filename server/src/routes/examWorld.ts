@@ -17,6 +17,7 @@ import { trainingExamState } from '../lib/trainingExam';
 import { coverFrUrl, coverUrl, sendCover } from '../lib/bookCovers';
 import { notifyReadRequested, notifyTrainingGraceRequested } from '../lib/notifications';
 import { sendTrainingWelcome } from '../lib/trainingWelcome';
+import { agreeTraining, beginTraining, pendingAgreement } from '../lib/trainingBegin';
 import { getCurriculumIntro } from '../lib/curriculumIntro';
 import { DEFAULT_BOOKS_TOTAL } from '../lib/trainingTotal';
 
@@ -260,6 +261,29 @@ router.post('/training/request', socialMutationLimiter, requireCsrf, requireMemb
   // The founder's welcome in their private chat (a first start, or one that was waiting for approval).
   if (!existing || existing.status === 'REQUESTED') await sendTrainingWelcome(personId).catch(() => {});
   res.status(201).json({ enrollment: e.status });
+}));
+
+// POST /api/member/training/begin — "Begin your training": opens the member's private chat with the founder and sends the
+// conditions there. Nothing opens yet.
+router.post('/training/begin', socialMutationLimiter, requireCsrf, requireMember, asyncHandler(async (req, res) => {
+  const r = await beginTraining(req.member!.personId, req.body?.approval === true);
+  if ('error' in r) {
+    const status = r.error === 'BLOCKED' ? 403 : r.error === 'SELF' ? 400 : 404;
+    return res.status(status).json({ error: r.error === 'SELF' ? 'You are the leadership team.' : 'The leadership chat is not available right now.', code: r.error });
+  }
+  res.json(r);
+}));
+
+// POST /api/member/training/agree — "Yes, I agree": Book 1 opens at once (the Play Store app sends it to the founder to approve).
+router.post('/training/agree', socialMutationLimiter, requireCsrf, requireMember, asyncHandler(async (req, res) => {
+  const r = await agreeTraining(req.member!.personId, req.body?.approval === true);
+  if ('error' in r) return res.status(409).json({ error: 'Tap "Begin your training" first.', code: r.error });
+  res.json(r);
+}));
+
+// GET /api/member/training/agreement — is this member waiting to answer the conditions, and in which chat.
+router.get('/training/agreement', requireMember, asyncHandler(async (req, res) => {
+  res.json(await pendingAgreement(req.member!.personId));
 }));
 
 // ----------------------------- Paying for books -----------------------------

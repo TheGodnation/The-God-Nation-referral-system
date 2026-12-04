@@ -703,7 +703,8 @@
       "sections": {
         "footer": "Footer & Contact",
         "emails": "Emails",
-        "leaderInvite": "Leader Referral Message"
+        "leaderInvite": "Leader Referral Message",
+        "trainingConditions": "Training conditions (Begin your training)"
       },
       "emails_hint": "You can use {{name}} and {{link}} (or {{setupUrl}} / {{resetUrl}} where shown) inside your text — they're automatically replaced with the real value when each email is sent.",
       "leader_invite_hint": "This is the message Leaders share on WhatsApp, Telegram, or the phone's own share menu to invite people. Use {{link}} where you want each Leader's own referral link to appear. For Telegram specifically, any line containing {{link}} is left out automatically, since Telegram attaches the link on its own.",
@@ -714,8 +715,10 @@
         "emailLeaderInvitationBody": "Leader Invitation — Message",
         "emailPasswordResetSubject": "Password Reset — Subject",
         "emailPasswordResetBody": "Password Reset — Message",
-        "leaderInviteMessage": "Message Leaders Share"
-      }
+        "leaderInviteMessage": "Message Leaders Share",
+        "trainingConditions": "Training conditions — the list of how the studies go"
+      },
+      "training_conditions_hint": "This is the list of conditions sent to someone who taps “Begin your training”, before they tap “Yes, I agree”. Write one condition per line. Use {{price}} for the price of one book and {{books}} for the number of books. The welcome line and the “tap Yes, I agree” line are added for you. Leave it empty to use the standard list."
     },
     "audit": {
       "title": "Audit Log",
@@ -2323,7 +2326,32 @@
     "step_4_info": "After each exam you pass, the app asks you to choose: \"Pay now\" (Mobile Money) to open the next book, or \"Study now, pay later\", which sends your request to the leadership. You can read up to 5 books before paying.",
     "clinic_info": "The Dominion Clinic is our book of the month, read one day at a time. Each morning the day's teaching is posted in the HQ chat.",
     "clinic_intro": "One short teaching every day of the month, with 5 questions. Answer them and earn King's Tokens.",
-    "clinic_book": "This month's book"
+    "clinic_book": "This month's book",
+    "hero_title": "Media & Leadership Academy",
+    "hero_tag": "Learn · Grow · Lead",
+    "hero_line": "{{total}} books, one step at a time. You study, you take an exam, and a leader walks with you all the way.",
+    "books_heading": "The books",
+    "books_sub": "Each book opens after the one before it.",
+    "badge_open": "Open",
+    "price_per_book": "per book.",
+    "price_note": "You agree it with Evangelist Stanley before you begin.",
+    "how_heading": "How your study works",
+    "how_sub": "Four simple steps.",
+    "s1_title": "Ask to begin",
+    "s1_text": "A private chat opens with Evangelist Stanley, and the conditions arrive there.",
+    "s2_title": "Say yes",
+    "s2_text": "Tap “Yes, I agree” and your first book opens at once.",
+    "s2_text_store": "Tap “Yes, I agree”. Evangelist Stanley approves, and your first book opens.",
+    "s3_title": "Read and take the exam",
+    "s3_text": "Pass mark 70%. He and your leader follow your progress.",
+    "s4_title": "The next book opens",
+    "s4_text": "Finish all {{total}} and ask for your diploma.",
+    "begin_cta": "Begin your training",
+    "begin_sub": "A private chat opens with Evangelist Stanley",
+    "begin_failed": "We could not open the chat. Please try again.",
+    "waiting_answer": "Evangelist Stanley sent you the conditions. Read them in your chat, then tap “Yes, I agree”.",
+    "waiting_approval": "Thank you. Your request is with Evangelist Stanley. Your first book opens when he approves.",
+    "go_to_chat": "Go to my chat"
   },
   "reader": {
     "language": "Language of the book",
@@ -6963,5 +6991,12 @@
     "email_button": "Email",
     "mark_answered": "Answered",
     "mark_waiting": "Back to waiting"
+  },
+  "trainingAgree": {
+    "yes": "✅ Yes, I agree. I am ready",
+    "question": "I have a question",
+    "hint": "Book 1 opens for you as soon as you tap “Yes, I agree”.",
+    "hint_store": "Evangelist Stanley approves your request after you tap “Yes, I agree”.",
+    "failed": "Could not save your answer. Please try again."
   }
 }

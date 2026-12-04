@@ -1088,6 +1088,10 @@ const CONTENT_SECTIONS: {
     section: 'leaderInvite',
     fields: [{ key: 'leaderInviteMessage', multiline: true }],
   },
+  {
+    section: 'trainingConditions',
+    fields: [{ key: 'trainingConditions', multiline: true }],
+  },
 ];
 
 // Section 22: deliberately simple — a flat set of named bilingual text
@@ -1145,6 +1149,9 @@ function ContentTab() {
           {section === 'emails' && <p className="text-xs text-slate-400">{t('admin.content.emails_hint')}</p>}
           {section === 'leaderInvite' && (
             <p className="text-xs text-slate-400">{t('admin.content.leader_invite_hint')}</p>
+          )}
+          {section === 'trainingConditions' && (
+            <p className="text-xs text-slate-400">{t('admin.content.training_conditions_hint')}</p>
           )}
           {fields.map(({ key, multiline, bilingual = true }) => (
             <div key={key}>

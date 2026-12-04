@@ -703,7 +703,8 @@
       "sections": {
         "footer": "Pied de page et contact",
         "emails": "E-mails",
-        "leaderInvite": "Message de parrainage des Leaders"
+        "leaderInvite": "Message de parrainage des Leaders",
+        "trainingConditions": "Conditions de la formation (Commencer la formation)"
       },
       "emails_hint": "Vous pouvez utiliser {{name}} et {{link}} (ou {{setupUrl}} / {{resetUrl}} lorsqu'ils sont indiqués) dans votre texte — ils sont automatiquement remplacés par la vraie valeur lors de l'envoi de chaque e-mail.",
       "leader_invite_hint": "C'est le message que les Leaders partagent sur WhatsApp, Telegram, ou le menu de partage du téléphone pour inviter des personnes. Utilisez {{link}} à l'endroit où le lien de parrainage de chaque Leader doit apparaître. Pour Telegram en particulier, toute ligne contenant {{link}} est automatiquement omise, car Telegram joint le lien lui-même.",
@@ -714,8 +715,10 @@
         "emailLeaderInvitationBody": "Invitation Leader — Message",
         "emailPasswordResetSubject": "Réinitialisation du mot de passe — Objet",
         "emailPasswordResetBody": "Réinitialisation du mot de passe — Message",
-        "leaderInviteMessage": "Message partagé par les Leaders"
-      }
+        "leaderInviteMessage": "Message partagé par les Leaders",
+        "trainingConditions": "Conditions de la formation — la liste du déroulement des études"
+      },
+      "training_conditions_hint": "Voici la liste des conditions envoyée à celui qui touche « Commencer votre formation », avant qu’il touche « Oui, j’accepte ». Écrivez une condition par ligne. Utilisez {{price}} pour le prix d’un livre et {{books}} pour le nombre de livres. La ligne de bienvenue et la ligne « touchez Oui, j’accepte » sont ajoutées pour vous. Laissez vide pour utiliser la liste habituelle."
     },
     "audit": {
       "title": "Journal d'audit",
@@ -2323,7 +2326,32 @@
     "step_4_info": "Après chaque examen réussi, l'application vous propose : « Payer maintenant » (Mobile Money) pour ouvrir le livre suivant, ou « Étudier maintenant, payer plus tard », qui envoie votre demande à la direction. Vous pouvez lire jusqu'à 5 livres avant de payer.",
     "clinic_info": "La Clinique de la Domination est notre livre du mois, lu un jour à la fois. Chaque matin, l'enseignement du jour est publié dans le chat du QG.",
     "clinic_intro": "Un court enseignement chaque jour du mois, avec 5 questions. Répondez-y et gagnez des King's Tokens.",
-    "clinic_book": "Le livre du mois"
+    "clinic_book": "Le livre du mois",
+    "hero_title": "Media & Leadership Academy",
+    "hero_tag": "Apprendre · Grandir · Diriger",
+    "hero_line": "{{total}} livres, une étape à la fois. Vous étudiez, vous passez un examen, et un responsable marche avec vous jusqu’au bout.",
+    "books_heading": "Les livres",
+    "books_sub": "Chaque livre s’ouvre après le précédent.",
+    "badge_open": "Ouvert",
+    "price_per_book": "par livre.",
+    "price_note": "Vous en convenez avec l’Évangéliste Stanley avant de commencer.",
+    "how_heading": "Comment se déroule votre étude",
+    "how_sub": "Quatre étapes simples.",
+    "s1_title": "Demandez à commencer",
+    "s1_text": "Une discussion privée s’ouvre avec l’Évangéliste Stanley, et les conditions y arrivent.",
+    "s2_title": "Dites oui",
+    "s2_text": "Touchez « Oui, j’accepte » et votre premier livre s’ouvre aussitôt.",
+    "s2_text_store": "Touchez « Oui, j’accepte ». L’Évangéliste Stanley approuve, et votre premier livre s’ouvre.",
+    "s3_title": "Lisez et passez l’examen",
+    "s3_text": "Note de réussite 70 %. Lui et votre responsable suivent votre progression.",
+    "s4_title": "Le livre suivant s’ouvre",
+    "s4_text": "Terminez les {{total}} et demandez votre diplôme.",
+    "begin_cta": "Commencez votre formation",
+    "begin_sub": "Une discussion privée s’ouvre avec l’Évangéliste Stanley",
+    "begin_failed": "Nous n’avons pas pu ouvrir la discussion. Veuillez réessayer.",
+    "waiting_answer": "L’Évangéliste Stanley vous a envoyé les conditions. Lisez-les dans votre discussion, puis touchez « Oui, j’accepte ».",
+    "waiting_approval": "Merci. Votre demande est chez l’Évangéliste Stanley. Votre premier livre s’ouvre dès qu’il l’approuve.",
+    "go_to_chat": "Aller à ma discussion"
   },
   "reader": {
     "language": "Langue du livre",
@@ -6963,5 +6991,12 @@
     "email_button": "E-mail",
     "mark_answered": "Répondu",
     "mark_waiting": "Remettre en attente"
+  },
+  "trainingAgree": {
+    "yes": "✅ Oui, j’accepte. Je suis prêt(e)",
+    "question": "J’ai une question",
+    "hint": "Le Livre 1 s’ouvre pour vous dès que vous touchez « Oui, j’accepte ».",
+    "hint_store": "L’Évangéliste Stanley approuve votre demande après que vous avez touché « Oui, j’accepte ».",
+    "failed": "Impossible d’enregistrer votre réponse. Veuillez réessayer."
   }
 }
