@@ -95,6 +95,8 @@ describe('Group cards', () => {
     expect(within(card).getByTestId('group-faces')).toHaveTextContent('+1.2K');
     expect(within(card).getByTestId('chat-bubble')).toHaveTextContent('Evangelist Stanley');
     expect(within(card).getByTestId('chat-bubble')).toHaveTextContent("Today's teaching is ready");
+    // The latest message is one line (cut with … when it is long).
+    expect(within(card).getByTestId('bubble-text')).toHaveClass('truncate');
     expect(within(card).getByTestId('card-unread')).toHaveTextContent('3 new messages');
     expect(card).toHaveTextContent('Open chat');
   });

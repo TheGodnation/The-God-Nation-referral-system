@@ -54,7 +54,7 @@ export function MessageBubble({ label, name, own, children, showName = true }: {
           data-testid="chat-bubble"
         >
           {(own || showName) && <b className={`block text-[12.5px] ${own ? 'text-emerald-700' : 'text-brand-600'}`}>{own ? t('chatsPage.you') : name}</b>}
-          <span className="block break-words">{children}</span>
+          <span className="block truncate" data-testid="bubble-text">{children}</span>
         </div>
       </div>
     </>
