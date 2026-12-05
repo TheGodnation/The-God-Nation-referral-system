@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
-import { EventForm, formatWhen, type EventItem } from '../components/events/eventBits';
+import { EventForm, formatWhen, repeatLabel, type EventItem } from '../components/events/eventBits';
 import { api } from '../lib/api';
 
 // The calendar of the member's assemblies: what is coming, what just
@@ -32,6 +32,7 @@ function Row({ e }: { e: EventItem }) {
           {!e.presence && e.going && !e.cancelled && <span className="font-semibold text-brand-700">{t('events.you_going')}</span>}
           {e.goingCount > 0 && !e.cancelled && <span>{t('events.going_count', { count: e.goingCount })}</span>}
           {e.hasReplay && <span>🎧 {t('events.has_replay')}</span>}
+          {e.repeat && !e.cancelled && <span>🔁 {repeatLabel(e.repeat, e.startsAt, i18n.language, t)}</span>}
         </span>
       </Link>
     </li>

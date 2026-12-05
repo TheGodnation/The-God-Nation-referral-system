@@ -1875,7 +1875,10 @@
     "contact_message_open": "Open the messages",
     "writing_stops_one": "{{count}} person is still stopped from writing. Allow them again when you are ready.",
     "writing_stops_other": "{{count}} people are still stopped from writing. Allow them again when you are ready.",
-    "writing_stops_open": "See who"
+    "writing_stops_open": "See who",
+    "notif_day_before": "Tomorrow at {{time}}: {{title}} ({{community}}). Be there 🙏",
+    "notif_morning": "Today at {{time}}: {{title}} ({{community}}). Don’t miss it 🙏",
+    "notif_start": "We are starting now: {{title}} ({{community}}). Join us 🙏"
   },
   "memberHome": {
     "title": "Home",
@@ -3743,7 +3746,20 @@
     "loading": "Loading…",
     "not_found": "This event was not found.",
     "next_label": "Next event",
-    "all_events": "All events"
+    "all_events": "All events",
+    "f_description_help": "You can paste a whole announcement. *bold*, ## headings and lists show neatly.",
+    "f_repeat": "Repeat",
+    "f_repeat_help": "A repeating event appears on each date by itself, with its reminders.",
+    "repeat_none": "Does not repeat",
+    "repeat_daily": "Every day",
+    "repeat_weekly": "Every week",
+    "repeat_weekly_on": "Every week (on {{day}})",
+    "repeat_daily_label": "Every day",
+    "repeat_weekly_label": "Every {{day}}",
+    "apply_to_series": "Also change all the later dates of this repeating event",
+    "stop_repeating": "Stop repeating",
+    "stop_repeating_confirm": "Stop repeating? All the coming dates of this event will be cancelled.",
+    "open_chat": "Open the {{community}} chat"
   },
   "resetPassword": {
     "title": "Reset Password",

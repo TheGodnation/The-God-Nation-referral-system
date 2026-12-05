@@ -38,7 +38,7 @@ beforeEach(async () => {
   // Truncate all app tables between tests for isolation, preserving schema.
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
-      "AuditLog", "Event", "ReferralRelationship", "Registration",
+      "AuditLog", "Event", "EventSeries", "ReferralRelationship", "Registration",
       "ReferralVisit", "ReferralCode", "LoginAttempt", "Session", "Settings", "User",
       "ContentPage", "ContactMessage",
       "CommunityMembership", "Community", "Person",

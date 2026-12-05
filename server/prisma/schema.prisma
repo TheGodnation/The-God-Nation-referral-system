@@ -860,19 +860,19 @@ enum ContactTopic {
 }
 
 model ContactMessage {
-  id          String       @id @default(uuid())
-  name        String
+  id                 String       @id @default(uuid())
+  name               String
   // Email is optional now: most visitors give a WhatsApp number instead (at least one of the two).
-  email       String?
-  whatsapp    String?
-  topic       ContactTopic @default(OTHER)
-  message     String
-  language    Language     @default(en)
-  emailSentAt DateTime?
+  email              String?
+  whatsapp           String?
+  topic              ContactTopic @default(OTHER)
+  message            String
+  language           Language     @default(en)
+  emailSentAt        DateTime?
   // Marked "Answered" by the leadership once they have replied (on WhatsApp or by email).
-  answeredAt  DateTime?
+  answeredAt         DateTime?
   answeredByPersonId String?
-  createdAt   DateTime     @default(now())
+  createdAt          DateTime     @default(now())
 
   @@index([createdAt])
   @@index([answeredAt])
@@ -1155,6 +1155,7 @@ model Community {
   prayerRequests          PrayerRequest[]
   teachings               Teaching[]
   events                  AssemblyEvent[]
+  eventSeries             EventSeries[]
   sanctions               MemberSanction[]
   removalRequests         RemovalRequest[]
 
@@ -3279,35 +3280,35 @@ model CertificateRequest {
 }
 
 model TrainingEnrollment {
-  id                String                   @id @default(uuid())
-  personId          String                   @unique
-  status            TrainingEnrollmentStatus @default(REQUESTED)
-  requestedAt       DateTime?
-  activatedAt       DateTime?
-  activatedByUserId String?
-  note              String?
+  id                     String                   @id @default(uuid())
+  personId               String                   @unique
+  status                 TrainingEnrollmentStatus @default(REQUESTED)
+  requestedAt            DateTime?
+  activatedAt            DateTime?
+  activatedByUserId      String?
+  note                   String?
   // "Study now, pay later": how many books may be owed at once (0 = none;
   // at most 5), set when the central admin grants a grace request.
-  graceBooks        Int                      @default(0)
+  graceBooks             Int                      @default(0)
   // Books already studied and passed on WhatsApp, before the app: the first N books count as done (open, passed for the
   // certificate and "ready to lead"); whether they are paid for is the separate booksPaid. Set one person at a time by the central admin.
-  booksCredited     Int                      @default(0)
-  booksCreditedAt   DateTime?
+  booksCredited          Int                      @default(0)
+  booksCreditedAt        DateTime?
   // Books paid for on WhatsApp (the first N books): open, nothing owed on them. A person can have paid for more books than they
   // have passed (paid in advance, still studying), or have studied more than they paid for (the difference is owed).
-  booksPaid         Int                      @default(0)
+  booksPaid              Int                      @default(0)
   // When the "continue on the website" email was sent to someone the central admin approved (the Play Store app
   // shows no prices or payment, so the website link goes by email, never inside the app).
-  websiteInvitedAt  DateTime?
+  websiteInvitedAt       DateTime?
   // "Begin your training": when the founder's conditions went to the person's private chat, and when the person tapped
   // "Yes, I agree" (the first book opens at that moment, unless it is the Play Store app, where the founder approves).
-  conditionsSentAt  DateTime?
-  agreedAt          DateTime?
+  conditionsSentAt       DateTime?
+  agreedAt               DateTime?
   // The last "how far you have gone" reminder the founder's profile sent (one every 3 days, only to people who agreed through
   // "Begin your training").
   lastProgressReminderAt DateTime?
-  createdAt         DateTime                 @default(now())
-  updatedAt         DateTime                 @updatedAt
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
 
   person      Person @relation(fields: [personId], references: [id], onDelete: Cascade)
   activatedBy User?  @relation("TrainingEnrollmentActivatedBy", fields: [activatedByUserId], references: [id], onDelete: SetNull)
@@ -3733,6 +3734,12 @@ model AssemblyEvent {
   cancelledAt       DateTime?
   // When the "starts soon" reminder was sent (once).
   reminderSentAt    DateTime?
+  // The other reminders (each once): the evening before (18:00 Cameroon), the morning of the day (08:00), and "starting now".
+  dayBeforeSentAt   DateTime?
+  morningSentAt     DateTime?
+  startedSentAt     DateTime?
+  // A repeating event (every day / every week): each date is its own event, made a few days or weeks ahead.
+  seriesId          String?
   createdAt         DateTime  @default(now())
 
   community      Community         @relation(fields: [communityId], references: [id], onDelete: Cascade)
@@ -3740,9 +3747,40 @@ model AssemblyEvent {
   createdBy      Person?           @relation("EventCreator", fields: [createdByPersonId], references: [id], onDelete: SetNull)
   rsvps          EventRsvp[]
   attendances    EventAttendance[]
+  series         EventSeries?      @relation(fields: [seriesId], references: [id], onDelete: SetNull)
 
   @@index([communityId, startsAt])
   @@index([startsAt, reminderSentAt])
+  @@unique([seriesId, startsAt])
+}
+
+enum EventRepeat {
+  DAILY
+  WEEKLY
+}
+
+// A repeating event: "every day" or "every week" from the first date, until a leader stops it. The coming dates are made as
+// ordinary events (7 days ahead for every day, 4 weeks ahead for every week), so "I will come", attendance and reminders work
+// on each date as on any event. Only the first date tells the assembly "new event".
+model EventSeries {
+  id                String      @id @default(uuid())
+  communityId       String
+  repeat            EventRepeat
+  title             String
+  description       String?
+  location          String?
+  onlineUrl         String?
+  durationMs        Int
+  // The start of the last date made so far; the next one is one day / one week later.
+  lastStartsAt      DateTime
+  createdByPersonId String?
+  stoppedAt         DateTime?
+  createdAt         DateTime    @default(now())
+
+  community Community       @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  events    AssemblyEvent[]
+
+  @@index([stoppedAt])
 }
 
 model EventRsvp {
@@ -3974,7 +4012,7 @@ model GiftOrderMessage {
 // can open it (the central admin always can).
 // ---------------------------------------------------------------------------
 model BookDelivery {
-  id             String   @id @default(uuid())
+  id             String    @id @default(uuid())
   personId       String
   bookId         String
   // LEADER, ADMIN, AUTO (the fallback), or BACKFILL (books that were open to everyone before deliveries existed).
@@ -3982,7 +4020,7 @@ model BookDelivery {
   sentByPersonId String?
   // When the central admin's message for this book reached the member (with the book, or sent afterwards to those who had it).
   announcedAt    DateTime?
-  createdAt      DateTime @default(now())
+  createdAt      DateTime  @default(now())
 
   person Person      @relation(fields: [personId], references: [id], onDelete: Cascade)
   book   LibraryBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
@@ -4033,52 +4071,52 @@ enum TokenReason {
 // day's teaching can no longer come in), its rewards are fingerprinted (SHA-256) together with the seal of the block before
 // it, so changing any past reward would break every seal after it. See lib/tokenSeal.ts.
 model TokenBlock {
-  number      Int      @id
-  day         DateTime @db.Date
-  entries     Int
-  total       Decimal  @db.Decimal(24, 6)
-  entriesHash String
-  prevHash    String
-  hash        String   @unique
-  sealedAt    DateTime @default(now())
+  number           Int       @id
+  day              DateTime  @db.Date
+  entries          Int
+  total            Decimal   @db.Decimal(24, 6)
+  entriesHash      String
+  prevHash         String
+  hash             String    @unique
+  sealedAt         DateTime  @default(now())
   // The public proof in Bitcoin (OpenTimestamps, see lib/tokenAnchor.ts): what the calendar server answered, the calendar,
   // and once Bitcoin has confirmed it, the rest of the proof and the Bitcoin block height.
-  otsCalendar String?
-  otsPending  Bytes?
-  otsUpgrade  Bytes?
+  otsCalendar      String?
+  otsPending       Bytes?
+  otsUpgrade       Bytes?
   otsBitcoinHeight Int?
-  otsStampedAt DateTime?
-  otsConfirmedAt DateTime?
+  otsStampedAt     DateTime?
+  otsConfirmedAt   DateTime?
 }
 
 model TokenEntry {
-  id             String      @id @default(uuid())
-  personId       String?
-  kind           TokenKind   @default(EARNED)
-  reason         TokenReason
+  id               String      @id @default(uuid())
+  personId         String?
+  kind             TokenKind   @default(EARNED)
+  reason           TokenReason
   // Signed: gains are positive, uses and burns negative. Tokens are divisible.
-  amount         Decimal     @db.Decimal(24, 6)
+  amount           Decimal     @db.Decimal(24, 6)
   // A Dominion Clinic reward: the exam, the try that earned it, the answers and the rate used.
-  assessmentId   String?
-  attemptId      String?
-  correctAnswers Int?
-  ratePerAnswer  Decimal?    @db.Decimal(12, 6)
+  assessmentId     String?
+  attemptId        String?
+  correctAnswers   Int?
+  ratePerAnswer    Decimal?    @db.Decimal(12, 6)
   // A foundation share points at the member reward it matches.
-  sourceEntryId  String?     @unique
+  sourceEntryId    String?     @unique
   // Foundation tokens are locked until this moment.
-  lockedUntil    DateTime?
+  lockedUntil      DateTime?
   // A spend, its release, its treasury half and its burned half all point at the book payment.
-  bookPaymentId  String?
+  bookPaymentId    String?
   // A daily teaching reward points at the member's answers to that day.
-  dailyAttemptId String?     @unique
+  dailyAttemptId   String?     @unique
   // A Teacher's reward: the day of the daily teaching it was given for (once per day).
-  teacherReadingId String?   @unique
+  teacherReadingId String?     @unique
   // The King's Token block this reward belongs to (one block per day from 1 December 2026; see lib/tokenProtocol.ts).
   // A daily teaching's reward belongs to the teaching's day; an exam's to the day it was taken. A foundation share has its source's.
-  blockNumber    Int?
+  blockNumber      Int?
   // A keeper-pool or project share points at the member reward it was created with (the treasury share uses sourceEntryId).
-  shareOfEntryId String?
-  createdAt      DateTime    @default(now())
+  shareOfEntryId   String?
+  createdAt        DateTime    @default(now())
 
   person Person? @relation(fields: [personId], references: [id], onDelete: Cascade)
 
@@ -5023,12 +5061,12 @@ model DailyReading {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  reads    DailyReadingRead[]
-  attempts DailyReadingAttempt[]
-  image    DailyReadingImage?
+  reads       DailyReadingRead[]
+  attempts    DailyReadingAttempt[]
+  image       DailyReadingImage?
+  shareEvents DailyShareEvent[]
 
   @@index([postedAt])
-  shareEvents      DailyShareEvent[]
 }
 
 // The people the central admin has chosen as reward teachers of the daily teaching (a separate, smaller list than the teachers who
@@ -5115,16 +5153,16 @@ model DailyShareEvent {
 // captions (English and French). A photo is either one of the website's own pictures (staticPath, a file under /site/) or an
 // uploaded one (storageKey).
 model MomentPhoto {
-  id          String   @id @default(uuid())
-  staticPath  String?
-  storageKey  String?
-  mimeType    String?
-  byteSize    Int?
-  captionEn   String   @default("")
-  captionFr   String   @default("")
-  sortOrder   Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id         String   @id @default(uuid())
+  staticPath String?
+  storageKey String?
+  mimeType   String?
+  byteSize   Int?
+  captionEn  String   @default("")
+  captionFr  String   @default("")
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@index([sortOrder])
 }

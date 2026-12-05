@@ -1875,7 +1875,10 @@
     "contact_message_open": "Ouvrir les messages",
     "writing_stops_one": "{{count}} personne est toujours empêchée d'écrire. Permettez-lui à nouveau quand vous serez prêt.",
     "writing_stops_other": "{{count}} personnes sont toujours empêchées d'écrire. Permettez-leur à nouveau quand vous serez prêt.",
-    "writing_stops_open": "Voir qui"
+    "writing_stops_open": "Voir qui",
+    "notif_day_before": "Demain à {{time}} : {{title}} ({{community}}). Soyez présent(e) 🙏",
+    "notif_morning": "Aujourd’hui à {{time}} : {{title}} ({{community}}). Ne manquez pas 🙏",
+    "notif_start": "Nous commençons maintenant : {{title}} ({{community}}). Rejoignez-nous 🙏"
   },
   "memberHome": {
     "title": "Accueil",
@@ -3743,7 +3746,20 @@
     "loading": "Chargement…",
     "not_found": "Cet événement est introuvable.",
     "next_label": "Prochain événement",
-    "all_events": "Tous les événements"
+    "all_events": "Tous les événements",
+    "f_description_help": "Vous pouvez coller toute une annonce. *gras*, titres ## et listes s’affichent proprement.",
+    "f_repeat": "Répéter",
+    "f_repeat_help": "Un événement répété apparaît de lui-même à chaque date, avec ses rappels.",
+    "repeat_none": "Ne se répète pas",
+    "repeat_daily": "Chaque jour",
+    "repeat_weekly": "Chaque semaine",
+    "repeat_weekly_on": "Chaque semaine (le {{day}})",
+    "repeat_daily_label": "Chaque jour",
+    "repeat_weekly_label": "Chaque {{day}}",
+    "apply_to_series": "Changer aussi toutes les dates suivantes de cet événement répété",
+    "stop_repeating": "Arrêter la répétition",
+    "stop_repeating_confirm": "Arrêter la répétition ? Toutes les dates à venir de cet événement seront annulées.",
+    "open_chat": "Ouvrir la discussion {{community}}"
   },
   "resetPassword": {
     "title": "Réinitialiser le mot de passe",
