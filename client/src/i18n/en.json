@@ -2571,7 +2571,21 @@
     "trainee_message_send": "Send",
     "trainee_message_sent": "Sent.",
     "trainee_whatsapp": "WhatsApp",
-    "wa_continue_text": "Hello, greetings from The God Nation 🙏 Your Leadership Academy request is approved. To continue, open {{url}} in your phone’s browser, sign in with the same email you use in the app, and open the Leadership Academy."
+    "wa_continue_text": "Hello, greetings from The God Nation 🙏 Your Leadership Academy request is approved. To continue, open {{url}} in your phone’s browser, sign in with the same email you use in the app, and open the Leadership Academy.",
+    "pr_book": "Book {{n}} · page {{page}} of {{total}} ({{pct}}%)",
+    "pr_book_new": "Book {{n}} · not started",
+    "pr_finished": "Finished all the books",
+    "pr_waiting_next": "Next book not open yet",
+    "pr_passed": "{{a}} of {{b}} books passed",
+    "pr_ready": "ready for the exam",
+    "pr_failed": "needs a retake",
+    "pr_never_read": "Has not read yet",
+    "pr_read_today": "Read today",
+    "pr_last_read_one": "Last read {{count}} day ago",
+    "pr_last_read_other": "Last read {{count}} days ago",
+    "pr_score": "Last exam (Book {{n}}): {{score}}%",
+    "pr_reminded_one": "reminder sent {{count}} day ago",
+    "pr_reminded_other": "reminder sent {{count}} days ago"
   },
   "memberCode": {
     "sent_to": "We sent a 6-digit code to {{email}}. Type it below.",

@@ -329,3 +329,46 @@ describe('Trainees: message, WhatsApp, and emailing the website link (admin)', (
     expect(await screen.findAllByText('Everyone you approved has been emailed.')).not.toHaveLength(0);
   });
 });
+
+describe('Students list: how far each one has gone', () => {
+  const student = (over: Record<string, unknown> = {}) => ({ personId: 'p1', name: 'Ada Obi', whatsappNumber: '+237670000001', status: 'ACTIVE', language: 'en', websiteInvitedAt: null, approvedByAdmin: false, requestedAt: null, activatedAt: '2026-11-10T10:00:00Z', note: null, graceBooks: 0, owedBooks: 0, agreedAt: '2026-11-10T10:00:00Z', lastProgressReminderAt: null, progress: null, ...over });
+  const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+
+  it('shows the current book and page, books passed, when they last read, the last exam and the last reminder, and warns about a long silence', async () => {
+    mockFetch({
+      ...LIBRARY_ROUTES,
+      'GET /api/admin/library/trainees': () => ({
+        body: {
+          items: [
+            student({
+              progress: { booksPassed: 2, totalBooks: 16, currentBook: { order: 3 }, page: 45, pageCount: 90, percentRead: 50, lastReadAt: ago(9), readiness: 'READING', lastScore: { percentage: 82, passed: true, bookOrder: 2 }, finished: false },
+              lastProgressReminderAt: ago(1),
+            }),
+            student({
+              personId: 'p2',
+              name: 'Beau Fils',
+              progress: { booksPassed: 0, totalBooks: 16, currentBook: { order: 1 }, page: 95, pageCount: 100, percentRead: 95, lastReadAt: new Date().toISOString(), readiness: 'READY', lastScore: null, finished: false },
+            }),
+            student({ personId: 'p3', name: 'No Reads', progress: { booksPassed: 0, totalBooks: 16, currentBook: { order: 1 }, page: null, pageCount: null, percentRead: 0, lastReadAt: null, readiness: 'NOT_STARTED', lastScore: null, finished: false } }),
+          ],
+        },
+      }),
+      'GET /api/admin/library/website-invites': () => ({ body: { waiting: 0 } }),
+    });
+    render(<LibraryTab />);
+    const ada = await screen.findByTestId('trainee-progress-p1');
+    expect(ada).toHaveTextContent('Book 3 · page 45 of 90 (50%) · 2 of 16 books passed');
+    expect(ada).toHaveTextContent('Last read 9 days ago');
+    expect(ada).toHaveTextContent('Last exam (Book 2): 82% ✓');
+    expect(ada).toHaveTextContent('reminder sent 1 day ago');
+    expect(ada.querySelector('.text-amber-800')).not.toBeNull();
+    const beau = screen.getByTestId('trainee-progress-p2');
+    expect(beau).toHaveTextContent('ready for the exam');
+    expect(beau).toHaveTextContent('Read today');
+    expect(beau.querySelector('.text-amber-800')).toBeNull();
+    expect(screen.getByTestId('trainee-progress-p3')).toHaveTextContent('Has not read yet');
+    expect(screen.getByTestId('trainee-progress-p3')).toHaveTextContent('Book 1 · not started');
+    // The WhatsApp button stays beside each student.
+    expect(screen.getByTestId('trainee-whatsapp-p1')).toBeInTheDocument();
+  });
+});

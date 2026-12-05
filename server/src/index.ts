@@ -15,6 +15,7 @@ import { startClinicExamLoop } from './lib/clinicExams';
 import { startMemberReminderLoop } from './lib/memberReminders';
 import { startSanctionLoop } from './lib/sanctions';
 import { startWeeklyReportLoop } from './lib/weeklyReports';
+import { startTrainingReminderLoop } from './lib/trainingReminders';
 import { startTeachingReminderLoop } from './lib/teachingReminders';
 import { backfillTeacherRewards, startDailyReadingLoop } from './lib/dailyReadings';
 import { logEarlyBookSenders, moveBookChatsToAdminProfile } from './lib/clinic';
@@ -60,6 +61,7 @@ startClinicExamLoop();
 startMemberReminderLoop();
 startSanctionLoop();
 startWeeklyReportLoop();
+startTrainingReminderLoop();
 startTeachingReminderLoop();
 startDailyReadingLoop();
 // Earlier rewards get their shares first (before any block is sealed), then the seals run.
