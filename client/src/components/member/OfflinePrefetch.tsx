@@ -20,6 +20,8 @@ const MAIN_READS = [
 ];
 let readsDone = false;
 let appDone = false;
+let shellAsked = false;
+let persistAsked = false;
 /** Which build's files this phone already fetched (one fetch of everything per app update). */
 export const APP_KEPT_KEY = 'offline:app-version';
 
@@ -96,6 +98,24 @@ export function OfflinePrefetch() {
       if (!chatDone && !isDataSaverOn()) {
         chatDone = true;
         void Promise.allSettled([import('../../pages/MemberPrivateChatPage'), import('../../pages/MemberDownloadsPage')]);
+      }
+      // Asks the browser to keep this app's saved data for good (not cleared when the phone runs short of space).
+      if (!persistAsked) {
+        persistAsked = true;
+        try {
+          void navigator.storage?.persist?.().catch(() => false);
+        } catch {
+          // Not supported: the browser decides by itself.
+        }
+      }
+      // The start page for offline launches, saved by the service worker itself (once per visit, with internet).
+      if (!shellAsked && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        shellAsked = true;
+        try {
+          navigator.serviceWorker.controller.postMessage({ type: 'keep-shell' });
+        } catch {
+          // The worker will save it on its next update.
+        }
       }
       // The whole app, once per update (skipped when "Save data" is on): every screen then opens without internet.
       if (!appDone && !isDataSaverOn() && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
