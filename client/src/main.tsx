@@ -4,6 +4,8 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './i18n';
+import '@fontsource/playfair-display/latin-700.css';
+import '@fontsource/lora/latin-400-italic.css';
 import './index.css';
 import { reloadOnceForNewVersion, reportClientError } from './lib/reportError';
 import { isStoreApp } from './lib/storeApp';

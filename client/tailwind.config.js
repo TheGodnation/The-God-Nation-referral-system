@@ -24,6 +24,9 @@ export default {
       },
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        // The profile's name and description: a proper serif for the name (Playfair Display) and an italic for the quote (Lora).
+        display: ['"Playfair Display"', 'Georgia', 'serif'],
+        quote: ['Lora', 'Georgia', 'serif'],
       },
     },
   },

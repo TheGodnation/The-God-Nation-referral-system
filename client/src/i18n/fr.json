@@ -7049,6 +7049,12 @@
     "privacy": "Confidentialité",
     "delete_account": "Supprimer mon compte",
     "share_link": "Partager mon lien",
-    "my_posts": "Mes publications et photos"
+    "my_posts": "Mes publications et photos",
+    "role_member": "MEMBRE",
+    "role_leader": "RESPONSABLE",
+    "role_founder": "FONDATEUR",
+    "generation": "GÉNÉRATION {{n}}",
+    "since": "Avec nous depuis {{date}}",
+    "books_passed": "{{passed}} livres réussis sur {{total}}"
   }
 }

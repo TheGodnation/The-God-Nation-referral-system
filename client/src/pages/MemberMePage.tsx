@@ -1,5 +1,7 @@
 import { GiftDeskMeLink } from './MemberGiftOrderPage';
 import { MeHome } from '../components/me/MeHome';
+import { ProfileNumbers } from '../components/me/ProfileNumbers';
+import { useAuth } from '../lib/AuthContext';
 import { ContactMessagesMeLink } from './MemberContactMessagesPage';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -58,6 +60,7 @@ interface MembershipRow {
   communityId: string;
   communityName: string;
   status: 'ACTIVE' | 'INACTIVE';
+  generation?: number | null;
 }
 
 type Tab = 'posts' | 'photos' | 'progress' | 'needsMe' | 'instructions' | 'bulk' | 'sanctions' | 'representatives' | 'myLeaders' | 'teachingRota' | 'celebration' | 'broadcastLog' | 'groups' | 'rooms' | 'teachingDone' | 'refReport' | 'cells' | 'faith' | 'giving' | 'growth' | 'dailyRecords' | 'knowledge' | 'hqPosts' | 'scheduled' | 'groupTeachers';
@@ -176,7 +179,7 @@ function Progress() {
 // their progress. Personal details (phone, location…) are only shown on
 // the Edit profile screen, never on the wall.
 export function MemberMePage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { member, refresh, logout } = useMemberAuth();
   // A link can open a tab straight away (?tab=scheduled).
   const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.search).get('tab') === 'scheduled' ? 'scheduled' : 'posts'));
@@ -237,32 +240,20 @@ export function MemberMePage() {
   if (!member) return null;
 
   const activeGroup = groups.find((g) => g.status === 'ACTIVE');
-  // "N referred" opens the list of those people, where they can be greeted and written to straight away.
-  const subtitleParts = [
-    activeGroup ? (
-      <Link key="assembly" to={`/member/chats/group/${activeGroup.communityId}`} className="font-medium text-brand-700 underline" data-testid="assembly-link">
-        {activeGroup.communityName}
-      </Link>
-    ) : null,
-    referredCount !== null ? (
-      <Link key="referred" to="/member/referrals#people" className="font-medium text-brand-700 underline" data-testid="referred-link">
-        {t('people.referred_count', { count: referredCount })}
-      </Link>
-    ) : null,
-    communityCount !== null && member.personId ? (
-      <Link key="community" to={`/member/people/${member.personId}?show=community`} className="font-medium text-brand-700 underline" data-testid="community-link">
-        {t('people.community_count', { count: communityCount })}
-      </Link>
-    ) : null,
-  ].filter(Boolean);
-  const subtitle = subtitleParts.length
-    ? subtitleParts.map((part, i) => (
-        <span key={i}>
-          {i > 0 && ' · '}
-          {part}
-        </span>
-      ))
+  // Under the name: the role and generation in small gold capitals, when they have been with us, the assembly as a button, and then the
+  // three numbers (each one opens its list).
+  const { user } = useAuth();
+  const roleWord = member.isCentralAdmin ? t('meHome.role_founder') : user?.role === 'LEADER' ? t('meHome.role_leader') : t('meHome.role_member');
+  const generation = activeGroup?.generation;
+  const roleLine = generation && generation > 0 ? `${roleWord} · ${t('meHome.generation', { n: generation })}` : roleWord;
+  const since = member.joinedAt
+    ? t('meHome.since', { date: new Date(member.joinedAt).toLocaleDateString(i18n.language.startsWith('fr') ? 'fr-FR' : 'en-GB', { month: 'long', year: 'numeric' }) })
     : null;
+  const assemblyChip = activeGroup ? (
+    <Link to={`/member/chats/group/${activeGroup.communityId}`} className="inline-flex items-center gap-1.5 rounded-full border border-brand-100 bg-brand-50 px-3 py-1.5 text-[13px] font-bold text-brand-700 no-underline" data-testid="assembly-link">
+      <span aria-hidden="true">🏛</span> {activeGroup.communityName} <span aria-hidden="true">›</span>
+    </Link>
+  ) : null;
 
   return (
     <PageShell minimal>
@@ -277,7 +268,10 @@ export function MemberMePage() {
           photoUrl={member.photoUrl}
           coverUrl={member.coverUrl}
           bio={member.bio}
-          subtitle={subtitle}
+          roleLine={roleLine}
+          meta={since}
+          chips={assemblyChip}
+          stats={member.personId ? <ProfileNumbers personId={member.personId} referredCount={referredCount} communityCount={communityCount} /> : null}
           editable
           busy={busy}
           onPickCover={(f) => setCropFor({ kind: 'cover', file: f })}
@@ -337,7 +331,6 @@ export function MemberMePage() {
         {section === 'me' && (
           <div className="mt-4">
             <MeHome
-              referredCount={referredCount}
               onLogout={() => logout()}
               extra={
                 <div className="space-y-3 empty:hidden">

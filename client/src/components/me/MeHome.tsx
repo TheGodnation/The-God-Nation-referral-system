@@ -29,39 +29,6 @@ interface WorldSummary {
 
 const nf = (n: number, lang: string) => n.toLocaleString(lang.startsWith('fr') ? 'fr-FR' : 'en-GB');
 
-/** The three numbers: King's Tokens, books passed, people brought in. Each one opens its page. */
-function Stats({ referredCount, world }: { referredCount: number | null; world: WorldSummary | null }) {
-  const { t, i18n } = useTranslation();
-  const store = useStoreApp();
-  const [tokens, setTokens] = useState<number | null>(null);
-  useEffect(() => {
-    api
-      .get<{ balance: { earned: number; total: number } }>('/api/member/tokens')
-      .then((r) => setTokens(store ? r.balance.earned : r.balance.total))
-      .catch(() => setTokens(null));
-  }, [store]);
-  const books = world?.training.books ?? [];
-  const passed = books.filter((b) => b.exam?.passed || b.credited).length;
-  const total = Math.max(books.length, world?.training.totalBooks ?? 0);
-  const cell = 'flex-1 border-r border-slate-100 px-1 py-3 text-center last:border-r-0 no-underline';
-  return (
-    <div className="flex rounded-2xl bg-white shadow-[0_8px_22px_rgba(15,34,96,0.09)]" data-testid="me-stats">
-      <Link to="/member/tokens" className={cell}>
-        <b className="block font-serif text-xl text-brand-900">{tokens === null ? '—' : nf(tokens, i18n.language)}</b>
-        <small className="text-[11.5px] font-semibold text-slate-500">{t(store ? 'storePoints.title' : 'meHome.stat_tokens')}</small>
-      </Link>
-      <Link to="/member/school" className={cell}>
-        <b className="block font-serif text-xl text-brand-900">{total ? `${passed} / ${total}` : '—'}</b>
-        <small className="text-[11.5px] font-semibold text-slate-500">{t('meHome.stat_books')}</small>
-      </Link>
-      <Link to="/member/referrals#people" className={cell}>
-        <b className="block font-serif text-xl text-brand-900">{referredCount === null ? '—' : nf(referredCount, i18n.language)}</b>
-        <small className="text-[11.5px] font-semibold text-slate-500">{t('meHome.stat_people')}</small>
-      </Link>
-    </div>
-  );
-}
-
 /** Where to carry on studying: the current book and page, or the way into the Academy. */
 function ContinueCard({ world }: { world: WorldSummary | null }) {
   const { t, i18n } = useTranslation();
@@ -86,6 +53,7 @@ function ContinueCard({ world }: { world: WorldSummary | null }) {
             <i className="block h-[7px] rounded-full bg-gold-400" style={{ width: `${pct}%` }} />
           </span>
           <em className="mt-1 block text-xs not-italic text-brand-100">{count > 0 && page > 0 ? t('meHome.page_of', { page, total: count }) : t('meHome.not_started')} · {t('meHome.tap_continue')} ›</em>
+          <em className="mt-0.5 block text-xs not-italic text-gold-400">{t('meHome.books_passed', { passed: books.filter((b) => b.exam?.passed || b.credited).length, total: Math.max(books.length, world.training.totalBooks ?? 0) })}</em>
         </span>
       </Link>
     );
@@ -192,7 +160,7 @@ function SettingsList({ onLogout }: { onLogout: () => void }) {
  * The whole "My space" block under the profile's top. `extra` carries the small desks that only some people have (the gift desk, the
  * founder's visitor-message inbox), shown beside the leaders' tools.
  */
-export function MeHome({ referredCount, onLogout, extra }: { referredCount: number | null; onLogout: () => void; extra?: ReactNode }) {
+export function MeHome({ onLogout, extra }: { onLogout: () => void; extra?: ReactNode }) {
   const { t } = useTranslation();
   const store = useStoreApp();
   const { user } = useAuth();
@@ -206,7 +174,6 @@ export function MeHome({ referredCount, onLogout, extra }: { referredCount: numb
   const isAdmin = Boolean(member?.isCentralAdmin);
   return (
     <div className="space-y-5 px-4 sm:px-0" data-testid="me-home">
-      <Stats referredCount={referredCount} world={world} />
       <ContinueCard world={world} />
 
       <Section title={t('meHome.space_title')} sub={t('meHome.space_sub')}>

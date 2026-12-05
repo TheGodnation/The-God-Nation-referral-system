@@ -7049,6 +7049,12 @@
     "privacy": "Privacy",
     "delete_account": "Delete my account",
     "share_link": "Share my link",
-    "my_posts": "My posts and photos"
+    "my_posts": "My posts and photos",
+    "role_member": "MEMBER",
+    "role_leader": "LEADER",
+    "role_founder": "FOUNDER",
+    "generation": "GENERATION {{n}}",
+    "since": "With us since {{date}}",
+    "books_passed": "{{passed}} of {{total}} books passed"
   }
 }
