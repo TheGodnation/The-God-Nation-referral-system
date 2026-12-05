@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-vi.mock('../lib/api', () => ({ api: { post: vi.fn().mockResolvedValue({}), get: vi.fn() }, ApiError: class extends Error {} }));
+vi.mock('../lib/api', () => ({ api: { post: vi.fn().mockResolvedValue({ conversationId: null }), get: vi.fn() }, ApiError: class extends Error {} }));
 import { api } from '../lib/api';
 import { isStoreApp } from '../lib/storeApp';
 import { BookStatusLines, PayPromptCard, TrainingStatusCard, type SchoolBook, type SchoolSummary } from '../components/learn/schoolBits';
@@ -54,23 +54,25 @@ describe('the Play version asks to read instead of paying', () => {
     wrap(<TrainingStatusCard summary={summary()} onChanged={() => {}} />);
     expect(screen.getByText(/1\s?200/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Request to read' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Begin your training' })).toBeInTheDocument();
   });
 
-  it('in the Play version there is no price, and "Request to read" asks the central team', async () => {
+  it('in the Play version there is no price, and "Begin your training" opens the chat as an approval request', async () => {
     setUrl('?app=play');
     const changed = vi.fn();
     const { container } = wrap(<TrainingStatusCard summary={summary()} onChanged={changed} />);
     expect(container.textContent).not.toMatch(/FCFA|1\s?200|1\s?100/);
-    fireEvent.click(screen.getByRole('button', { name: 'Request to read' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Begin your training' }));
     await waitFor(() => expect(changed).toHaveBeenCalled());
-    expect(api.post).toHaveBeenCalledWith('/api/member/training/request', { approval: true });
+    expect(api.post).toHaveBeenCalledWith('/api/member/training/begin', { approval: true });
   });
 
-  it('after asking, it says the request is with the central team (and offers no second button)', () => {
+  it('after asking, it says the request is with the leadership team (and only offers the way back to the chat)', () => {
     setUrl('?app=play');
     wrap(<TrainingStatusCard summary={summary({ enrollment: 'REQUESTED' })} onChanged={() => {}} />);
     expect(screen.getByText(/Your request has been sent/)).toBeInTheDocument();
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Go to my chat' })).toBeInTheDocument();
   });
 
   it('once approved, the next book is asked for the same way, with no money wording', async () => {

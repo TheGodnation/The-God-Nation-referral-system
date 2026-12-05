@@ -82,18 +82,21 @@ describe('The Learn page', () => {
     const schoolCard = await screen.findByTestId('learn-school');
     const clinic = screen.getByTestId('learn-clinic');
     expect(schoolCard.compareDocumentPosition(clinic) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 1, name: 'Media & Leadership Academy' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'The God Nation Leadership Academy' })).toBeInTheDocument();
     expect(screen.queryByText(/Exam World/)).toBeNull();
     // The books are visible, open ones marked.
     const books = within(screen.getByTestId('learn-books')).getAllByRole('listitem');
     expect(books).toHaveLength(3);
     expect(books[0]).toHaveTextContent('Open');
     expect(books[2]).toHaveTextContent('🔒');
+    // Each book opens its own page, to read what it teaches.
+    expect(within(books[1]).getByRole('link')).toHaveAttribute('href', '/member/school/b2');
     const steps = within(screen.getByTestId('learn-steps')).getAllByRole('listitem');
     expect(steps).toHaveLength(4);
-    expect(steps[0]).toHaveTextContent('A private chat opens with Evangelist Stanley');
+    expect(steps[0]).toHaveTextContent('Tap “Begin your training” below.');
     expect(steps[1]).toHaveTextContent('your first book opens at once');
-    expect(steps[2]).toHaveTextContent('Pass mark 70%');
+    expect(steps[2]).toHaveTextContent('Pass mark 70%, and your leader follows your progress.');
+    expect(screen.getByTestId('learn-steps')).not.toHaveTextContent('Stanley');
     expect(within(schoolCard).getByTestId('learn-progress')).toHaveTextContent('1 of 3 books passed');
     expect(within(schoolCard).getByRole('link', { name: 'Open the Academy' })).toHaveAttribute('href', '/member/school');
     expect(screen.queryByTestId('learn-begin')).toBeNull();
@@ -120,7 +123,7 @@ describe('The Learn page', () => {
   it('for someone not yet in: the price is in the open, and "Begin your training" opens a private chat with the founder', async () => {
     mockFetch({
       'GET /api/member/auth/me': () => ({ body: ME }),
-      'GET /api/member/exam-world': () => ({ body: { ...WORLD, training: { ...WORLD.training, enrollment: 'NONE', price: 1100 } } }),
+      'GET /api/member/exam-world': () => ({ body: { ...WORLD, training: { ...WORLD.training, enrollment: 'NONE', price: 1100, books: WORLD.training.books.map((b) => ({ ...b, unlocked: false, canRead: false })) } } }),
       'POST /api/member/training/begin': () => ({ body: { enrollment: 'REQUESTED', conversationId: 'chat-1', agreed: false } }),
     });
     render(
@@ -134,8 +137,16 @@ describe('The Learn page', () => {
       </MemoryRouter>,
     );
     const price = await screen.findByTestId('learn-price');
-    expect(price).toHaveTextContent(/1.100/);
+    expect(price).toHaveTextContent('1,100');
     expect(price).toHaveTextContent('FCFA');
+    expect(price).toHaveTextContent('per book.');
+    expect(price).not.toHaveTextContent(/agree|private chat|leader/i);
+    // The chat line sits under the four steps, with the details link below the button.
+    expect(screen.getByTestId('learn-chat-line')).toHaveTextContent('A private chat begins with a member of The God Nation leadership team.');
+    expect(screen.getByTestId('learn-details')).toHaveTextContent('Click for details about the Academy');
+    expect(screen.getByTestId('learn-details')).toHaveAttribute('href', '/member/school');
+    // Book 1 says it opens first.
+    expect(screen.getByTestId('learn-book-1')).toHaveTextContent('Opens first');
     expect(screen.queryByTestId('learn-progress')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Open the Academy' })).toBeNull();
     fireEvent.click(screen.getByTestId('learn-begin'));
@@ -166,7 +177,7 @@ describe('The Learn page', () => {
       renderLearn();
       await screen.findByTestId('learn-begin');
       expect(screen.queryByTestId('learn-price')).toBeNull();
-      expect(screen.getByTestId('learn-steps')).toHaveTextContent('Evangelist Stanley approves');
+      expect(screen.getByTestId('learn-steps')).toHaveTextContent('When it is approved, your first book opens');
       fireEvent.click(screen.getByTestId('learn-begin'));
       await waitFor(() => expect(calls.find((c) => c.url.startsWith('/api/member/training/begin'))?.body).toEqual({ approval: true }));
     } finally {
