@@ -3759,7 +3759,10 @@
     "apply_to_series": "Also change all the later dates of this repeating event",
     "stop_repeating": "Stop repeating",
     "stop_repeating_confirm": "Stop repeating? All the coming dates of this event will be cancelled.",
-    "open_chat": "Open the {{community}} chat"
+    "open_chat": "Open the {{community}} chat",
+    "f_title_fr": "Title in French (optional)",
+    "f_description_fr": "Details in French (optional)",
+    "f_fr_help": "French speakers see the French title and details. When they are empty, they see the ones above."
   },
   "resetPassword": {
     "title": "Reset Password",

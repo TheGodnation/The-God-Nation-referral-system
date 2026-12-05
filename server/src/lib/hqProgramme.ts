@@ -6,7 +6,7 @@ import { notifyEventNew } from './notifications';
 import { recordAudit } from './audit';
 
 // The founder's HQ programme of December 2026, added once at start-up (as if he had added it himself in Events):
-//   - Group Bible meditation, every Monday 20:00–21:00 (Cameroon), from Monday 7 December;
+//   - Group Bible meditation (in French and English: each person sees their own language), every Monday 20:00–21:00 (Cameroon), from Monday 7 December;
 //   - Group prayer and intercession, every Saturday 20:00–21:00, from Saturday 12 December.
 // Both are held in the HQ chat. HQ members are told "new event" once for each; the reminders then run by themselves.
 // Never added twice: a programme whose title already exists in HQ (even stopped later by a leader) is left alone.
@@ -27,8 +27,6 @@ const CLOSE_FR = [
   '*La présence et la participation de chacun comptent. Grandissons ensemble !*',
 ];
 const INTRO_EN = [
-  '## In English',
-  '',
   'Hello, greetings from The God Nation 🙏',
   '',
   '*SHALOM, CITIZEN OF THE KINGDOM!*',
@@ -43,10 +41,13 @@ const CLOSE_EN = [
 
 export const HQ_PROGRAMME = [
   {
-    title: 'Méditation biblique collective / Group Bible meditation',
+    title: 'Group Bible meditation',
+    titleFr: 'Méditation biblique collective',
+    // The title it had in its first version (both languages in one line): that event is brought up to date, not added again.
+    oldTitle: 'Méditation biblique collective / Group Bible meditation',
     // Monday 7 December 2026, 20:00 in Cameroon (19:00 UTC).
     firstStartsAt: Date.UTC(2026, 11, 7, 19, 0),
-    description: [
+    descriptionFr: [
       ...INTRO_FR,
       '',
       '## Chaque lundi, à partir du lundi 7 décembre – 20 h',
@@ -56,7 +57,8 @@ export const HQ_PROGRAMME = [
       'Cela nous aidera à cultiver une habitude constante de méditer la Parole de Dieu, à approfondir notre compréhension et à grandir spirituellement.',
       '',
       ...CLOSE_FR,
-      '',
+    ].join('\n'),
+    description: [
       ...INTRO_EN,
       '',
       '## Every Monday, from Monday 7 December – 8 pm',
@@ -69,10 +71,12 @@ export const HQ_PROGRAMME = [
     ].join('\n'),
   },
   {
-    title: 'Prière et intercession collectives / Group prayer and intercession',
+    title: 'Group prayer and intercession',
+    titleFr: 'Prière et intercession collectives',
+    oldTitle: 'Prière et intercession collectives / Group prayer and intercession',
     // Saturday 12 December 2026, 20:00 in Cameroon (19:00 UTC).
     firstStartsAt: Date.UTC(2026, 11, 12, 19, 0),
-    description: [
+    descriptionFr: [
       ...INTRO_FR,
       '',
       '## Chaque samedi, à partir du samedi 12 décembre – 20 h',
@@ -80,7 +84,8 @@ export const HQ_PROGRAMME = [
       'Nous nous retrouverons pour la méditation des Écritures et la prière collective. Les membres auront l’occasion de partager leurs requêtes de prière, et ensemble nous prierons pour les personnes, les familles, les besoins personnels, le Cameroun et les nations.',
       '',
       ...CLOSE_FR,
-      '',
+    ].join('\n'),
+    description: [
       ...INTRO_EN,
       '',
       '## Every Saturday, from Saturday 12 December – 8 pm',
@@ -92,7 +97,7 @@ export const HQ_PROGRAMME = [
   },
 ] as const;
 
-export const HQ_PROGRAMME_LOCATION = 'Discussion HQ dans l’application / HQ chat in the app';
+export const HQ_PROGRAMME_LOCATION = 'HQ chat / Discussion HQ';
 
 /** Adds the HQ programme once. Returns how many programmes were added. Never throws. */
 export async function seedHqProgramme(now = Date.now()): Promise<number> {
@@ -104,6 +109,15 @@ export async function seedHqProgramme(now = Date.now()): Promise<number> {
     if (!community) return 0;
     let added = 0;
     for (const p of HQ_PROGRAMME) {
+      // The first version had both languages in one title: bring it (and all its dates) up to date, quietly.
+      const old = await prisma.eventSeries.findFirst({ where: { communityId, title: p.oldTitle }, select: { id: true } });
+      if (old) {
+        const text = { title: p.title, titleFr: p.titleFr, description: p.description, descriptionFr: p.descriptionFr, location: HQ_PROGRAMME_LOCATION };
+        await prisma.eventSeries.update({ where: { id: old.id }, data: text });
+        await prisma.assemblyEvent.updateMany({ where: { seriesId: old.id }, data: text });
+        console.log(`[events] HQ programme made bilingual: ${p.title}`);
+        continue;
+      }
       const exists = await prisma.eventSeries.findFirst({ where: { communityId, title: p.title }, select: { id: true } });
       if (exists) continue;
       // If the first date has already passed, the programme starts on the next one.
@@ -114,7 +128,9 @@ export async function seedHqProgramme(now = Date.now()): Promise<number> {
           communityId,
           repeat: 'WEEKLY',
           title: p.title,
+          titleFr: p.titleFr,
           description: p.description,
+          descriptionFr: p.descriptionFr,
           location: HQ_PROGRAMME_LOCATION,
           durationMs: HOUR,
           lastStartsAt: new Date(first),
@@ -126,7 +142,9 @@ export async function seedHqProgramme(now = Date.now()): Promise<number> {
           communityId,
           seriesId: series.id,
           title: p.title,
+          titleFr: p.titleFr,
           description: p.description,
+          descriptionFr: p.descriptionFr,
           location: HQ_PROGRAMME_LOCATION,
           startsAt: new Date(first),
           endsAt: new Date(first + HOUR),
@@ -137,7 +155,7 @@ export async function seedHqProgramme(now = Date.now()): Promise<number> {
       await recordAudit({ action: 'EVENT_CREATED', targetType: 'AssemblyEvent', targetId: event.id, metadata: { communityId, repeat: 'WEEKLY', by: 'hq-programme' } });
       const members = await prisma.communityMembership.findMany({ where: { communityId, status: 'ACTIVE', personId: { not: founder.id } }, select: { personId: true } });
       await notifyEventNew(
-        { id: event.id, title: event.title, startsAt: event.startsAt, communityName: community.name, communityNameFr: community.nameFr, repeat: 'WEEKLY' },
+        { id: event.id, title: event.title, titleFr: event.titleFr, startsAt: event.startsAt, communityName: community.name, communityNameFr: community.nameFr, repeat: 'WEEKLY' },
         members.map((m) => m.personId),
       ).catch(() => {});
       added += 1;

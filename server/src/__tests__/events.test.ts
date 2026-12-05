@@ -319,6 +319,27 @@ describe('Reminders before an event (evening before, morning, an hour before, st
   });
 });
 
+describe('Events in two languages', () => {
+  it('shows French speakers the French title and details (when written), others the main ones; a repeating event keeps both', async () => {
+    const c = await community();
+    const leader = await signedIn('Leader', { communityId: c.id, leaderOf: c.id });
+    const m = await signedIn('Member', { communityId: c.id });
+    const made = await addEvent(leader, c.id, { title: 'Group prayer', titleFr: 'Prière collective', description: 'Come and pray', descriptionFr: 'Venez prier', repeat: 'WEEKLY' });
+    const en = await m.agent.get(`/api/events/${made.body.id}`);
+    const fr = await m.agent.get(`/api/events/${made.body.id}`).set('X-App-Language', 'fr');
+    expect([en.body.title, en.body.description]).toEqual(['Group prayer', 'Come and pray']);
+    expect([fr.body.title, fr.body.description]).toEqual(['Prière collective', 'Venez prier']);
+    expect([en.body.titleEn, en.body.titleFr, en.body.descriptionFr]).toEqual(['Group prayer', 'Prière collective', 'Venez prier']);
+    const listFr = await m.agent.get('/api/events').set('X-App-Language', 'fr');
+    expect(listFr.body.upcoming.every((e: any) => e.title === 'Prière collective')).toBe(true);
+    const note = await prisma.notification.findFirst({ where: { recipientPersonId: m.person.id, type: 'EVENT_NEW' } });
+    expect((note?.metadata as any).titleFr).toBe('Prière collective');
+    // No French written: French speakers see the main title.
+    const plain = await addEvent(leader, c.id, { title: 'Sunday service' });
+    expect((await m.agent.get(`/api/events/${plain.body.id}`).set('X-App-Language', 'fr')).body.title).toBe('Sunday service');
+  });
+});
+
 describe('Repeating events', () => {
   const DAY = 24 * HOUR;
 

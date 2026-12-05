@@ -45,6 +45,8 @@ export interface EventFormValues {
   communityId: string;
   title: string;
   description: string | null;
+  titleFr?: string | null;
+  descriptionFr?: string | null;
   startsAt: string | null;
   endsAt: string | null;
   location: string | null;
@@ -73,6 +75,8 @@ export function EventForm({
   const [communityId, setCommunityId] = useState(initial?.communityId ?? assemblies[0]?.id ?? '');
   const [title, setTitle] = useState(initial?.title ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
+  const [titleFr, setTitleFr] = useState(initial?.titleFr ?? '');
+  const [descriptionFr, setDescriptionFr] = useState(initial?.descriptionFr ?? '');
   const [startsAt, setStartsAt] = useState(toLocalInput(initial?.startsAt));
   const [endsAt, setEndsAt] = useState(toLocalInput(initial?.endsAt));
   const [location, setLocation] = useState(initial?.location ?? '');
@@ -101,6 +105,8 @@ export function EventForm({
     const body = {
       title,
       description,
+      titleFr,
+      descriptionFr,
       startsAt: startsAt ? new Date(startsAt).toISOString() : undefined,
       ...(endsAt ? { endsAt: new Date(endsAt).toISOString() } : {}),
       location,
@@ -146,6 +152,16 @@ export function EventForm({
         {t('events.f_description')}
         <textarea className={field} rows={6} value={description} maxLength={6000} onChange={(e) => setDescription(e.target.value)} />
         <span className="mt-1 block text-xs font-normal text-slate-500">{t('events.f_description_help')}</span>
+      </label>
+      {/* The same in French (optional): French speakers see it; when empty they see the text above. */}
+      <label className="block text-sm font-medium text-slate-700">
+        {t('events.f_title_fr')}
+        <input className={field} value={titleFr} maxLength={200} onChange={(e) => setTitleFr(e.target.value)} />
+      </label>
+      <label className="block text-sm font-medium text-slate-700">
+        {t('events.f_description_fr')}
+        <textarea className={field} rows={6} value={descriptionFr} maxLength={6000} onChange={(e) => setDescriptionFr(e.target.value)} />
+        <span className="mt-1 block text-xs font-normal text-slate-500">{t('events.f_fr_help')}</span>
       </label>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-sm font-medium text-slate-700">

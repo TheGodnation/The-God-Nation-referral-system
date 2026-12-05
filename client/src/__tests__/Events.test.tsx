@@ -81,7 +81,7 @@ describe('Events calendar', () => {
       </MemoryRouter>,
     );
     fireEvent.click(await screen.findByRole('button', { name: '+ New event' }));
-    fireEvent.change(await screen.findByLabelText(/^Title/), { target: { value: 'Prayer night' } });
+    fireEvent.change(await screen.findByLabelText(/^Title$/), { target: { value: 'Prayer night' } });
     fireEvent.change(screen.getByLabelText(/^Starts/), { target: { value: '2030-01-05T18:00' } });
     await screen.findByRole('option', { name: 'Teaching one' });
     fireEvent.change(screen.getByLabelText(/Recording for those/), { target: { value: 't1' } });
@@ -108,7 +108,7 @@ describe('Events calendar', () => {
       </MemoryRouter>,
     );
     fireEvent.click(await screen.findByRole('button', { name: '+ New event' }));
-    fireEvent.change(await screen.findByLabelText(/^Title/), { target: { value: 'Prière collective' } });
+    fireEvent.change(await screen.findByLabelText(/^Title$/), { target: { value: 'Prière collective' } });
     fireEvent.change(screen.getByLabelText(/^Starts/), { target: { value: '2026-12-12T20:00' } });
     expect(screen.getByRole('option', { name: 'Every week (on Saturday)' })).toBeInTheDocument();
     fireEvent.change(screen.getByTestId('event-repeat'), { target: { value: 'WEEKLY' } });
@@ -150,8 +150,10 @@ describe('One event', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/events/e1/stop-repeating')).toBe(true));
     fireEvent.click(screen.getByRole('button', { name: 'Change' }));
     expect(await screen.findByTestId('apply-to-series')).toBeChecked();
+    // Both languages can be written; French speakers see the French ones.
+    fireEvent.change(screen.getByLabelText(/^Title in French/), { target: { value: 'Rassemblement du dimanche' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({ applyToSeries: true }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({ applyToSeries: true, titleFr: 'Rassemblement du dimanche' }));
   });
 
   it('says "I will come"', async () => {

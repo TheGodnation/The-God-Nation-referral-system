@@ -16,6 +16,11 @@ interface EventDetail {
   communityName: string;
   title: string;
   description: string | null;
+  /** Both languages as written (for changing the event). */
+  titleEn?: string;
+  titleFr?: string | null;
+  descriptionEn?: string | null;
+  descriptionFr?: string | null;
   startsAt: string;
   endsAt: string;
   location: string | null;
@@ -207,7 +212,7 @@ export function MemberEventPage() {
         {event && editing && (
           <EventForm
             assemblies={[]}
-            initial={{ id: event.id, communityId: event.communityId, title: event.title, description: event.description, startsAt: event.startsAt, endsAt: event.endsAt, location: event.location, onlineUrl: event.onlineUrl, replayTeachingId: event.replay?.teachingId ?? null, repeat: event.repeat ?? null }}
+            initial={{ id: event.id, communityId: event.communityId, title: event.titleEn ?? event.title, description: event.descriptionEn ?? event.description, titleFr: event.titleFr ?? null, descriptionFr: event.descriptionFr ?? null, startsAt: event.startsAt, endsAt: event.endsAt, location: event.location, onlineUrl: event.onlineUrl, replayTeachingId: event.replay?.teachingId ?? null, repeat: event.repeat ?? null }}
             onClose={() => setEditing(false)}
             onSaved={() => {
               setEditing(false);
