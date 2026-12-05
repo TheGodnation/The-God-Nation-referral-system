@@ -158,12 +158,15 @@ export function MemberEditProfilePage() {
             </div>
           </div>
           <div className="flex items-center gap-4">
-            <div className="h-12 w-20 overflow-hidden rounded-md bg-gradient-to-br from-brand-700 via-brand-500 to-amber-400">
+            <div
+              className="h-12 w-20 overflow-hidden rounded-md bg-brand-900 bg-cover bg-center"
+              style={member.coverUrl ? undefined : { backgroundImage: "linear-gradient(180deg, rgba(15,34,96,0.45), rgba(15,34,96,0.9)), url('/site/revival-worship.jpg')" }}
+            >
               {member.coverUrl && <img src={member.coverUrl} alt="" className="h-full w-full object-cover" />}
             </div>
             <div className="flex flex-wrap gap-2">
               <label className="btn-secondary cursor-pointer px-3 py-1.5 text-sm">
-                {busy === 'cover' ? t('wall.uploading') : member.coverUrl ? t('wall.change_cover') : t('wall.add_cover')}
+                {busy === 'cover' ? t('wall.uploading') : t('wall.change_cover')}
                 <input type="file" accept="image/*" className="hidden" disabled={busy !== null} onChange={(e) => { const f = e.target.files?.[0]; if (f) setCropFor({ kind: 'cover', file: f }); e.target.value = ''; }} />
               </label>
               {member.coverUrl && (
