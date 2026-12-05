@@ -2237,7 +2237,13 @@
     "posts_title": "Posts",
     "our_leaders_none": "Leaders will appear here as they are appointed.",
     "represent_button": "Request to represent your area",
-    "search_short": "Search…"
+    "search_short": "Search…",
+    "chip_for_you": "For you",
+    "chip_near": "Near you",
+    "see_all": "See all",
+    "see_more": "See more",
+    "see_less": "Show less",
+    "search_results": "Search results"
   },
   "reports": {
     "outcome_title": "What did you find? (the person who reported will be told)",

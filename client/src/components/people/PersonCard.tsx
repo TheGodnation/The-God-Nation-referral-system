@@ -20,9 +20,12 @@ export interface PersonCardData {
 export function FriendButton({
   person,
   onChange,
+  block = false,
 }: {
   person: Pick<PersonCardData, 'personId' | 'friendStatus' | 'requestId'>;
   onChange: (status: FriendStatus, requestId: string | null) => void;
+  /** Full-width buttons, for the photo cards and the request cards of the People page. */
+  block?: boolean;
 }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
@@ -46,29 +49,33 @@ export function FriendButton({
   const accept = () => run(() => api.post(`/api/member/friends/requests/${person.requestId}/accept`));
   const decline = () => run(() => api.post(`/api/member/friends/requests/${person.requestId}/decline`));
 
+  // Compact (lists) or full width (photo cards): the same actions, two looks.
+  const primary = block ? 'w-full rounded-xl bg-brand-600 py-2 text-[14px] font-bold text-white disabled:opacity-60' : 'btn-primary px-3 py-1.5 text-sm';
+  const soft = block ? 'w-full rounded-xl bg-brand-50 py-2 text-[14px] font-extrabold text-brand-700 disabled:opacity-60' : 'btn-primary px-3 py-1.5 text-sm';
+  const plain = block ? 'w-full rounded-xl bg-slate-100 py-2 text-[14px] font-bold text-slate-800 disabled:opacity-60' : 'btn-secondary px-3 py-1.5 text-sm';
   let buttons: ReactElement;
   switch (person.friendStatus) {
     case 'FRIENDS':
       buttons = (
-        <button type="button" className="btn-secondary px-3 py-1.5 text-sm" disabled={busy} onClick={() => window.confirm(t('people.confirm_unfriend') ?? '') && remove()}>
+        <button type="button" className={plain} disabled={busy} onClick={() => window.confirm(t('people.confirm_unfriend') ?? '') && remove()}>
           ✓ {t('people.friends')}
         </button>
       );
       break;
     case 'REQUEST_SENT':
       buttons = (
-        <button type="button" className="btn-secondary px-3 py-1.5 text-sm" disabled={busy} onClick={remove}>
+        <button type="button" className={plain} disabled={busy} onClick={remove}>
           {t('people.cancel_request')}
         </button>
       );
       break;
     case 'REQUEST_RECEIVED':
       buttons = (
-        <span className="flex gap-2">
-          <button type="button" className="btn-primary px-3 py-1.5 text-sm" disabled={busy} onClick={accept}>
+        <span className={`flex gap-2 ${block ? 'w-full' : ''}`}>
+          <button type="button" className={primary} disabled={busy} onClick={accept}>
             {t('people.accept')}
           </button>
-          <button type="button" className="btn-secondary px-3 py-1.5 text-sm" disabled={busy} onClick={decline}>
+          <button type="button" className={plain} disabled={busy} onClick={decline}>
             {t('people.decline')}
           </button>
         </span>
@@ -76,7 +83,7 @@ export function FriendButton({
       break;
     case 'NONE':
       buttons = (
-        <button type="button" className="btn-primary px-3 py-1.5 text-sm" disabled={busy} onClick={add}>
+        <button type="button" className={soft} disabled={busy} onClick={add}>
           ＋ {t('people.add_friend')}
         </button>
       );
@@ -85,7 +92,7 @@ export function FriendButton({
       return null;
   }
   return (
-    <span className="flex flex-col items-end gap-1">
+    <span className={`flex flex-col gap-1 ${block ? 'w-full items-stretch' : 'items-end'}`}>
       {buttons}
       {error && <span className="text-xs text-red-700">{error}</span>}
     </span>

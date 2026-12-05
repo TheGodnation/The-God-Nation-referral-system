@@ -2237,7 +2237,13 @@
     "posts_title": "Publications",
     "our_leaders_none": "Les responsables apparaîtront ici dès leur nomination.",
     "represent_button": "Demander à représenter votre zone",
-    "search_short": "Chercher…"
+    "search_short": "Chercher…",
+    "chip_for_you": "Pour vous",
+    "chip_near": "Près de vous",
+    "see_all": "Tout voir",
+    "see_more": "Voir plus",
+    "see_less": "Voir moins",
+    "search_results": "Résultats de la recherche"
   },
   "reports": {
     "outcome_title": "Qu'avez-vous constaté ? (la personne qui a signalé en sera informée)",
