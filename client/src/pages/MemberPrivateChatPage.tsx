@@ -168,15 +168,6 @@ export function MemberPrivateChatPage() {
     api.post(`${base}/read`, { messageId: latest.id }).catch(() => {});
   }
 
-  // "Translate" tapped on someone's message: made once, then stored for both people (the server decides).
-  const translateMessage = useCallback(
-    async (m: ChatMessage) => {
-      const res = await api.post<{ detectedLanguage: 'en' | 'fr'; translation: { sourceLanguage: 'en' | 'fr'; translatedBody: string } | null }>(`${base}/messages/${m.id}/translate`, {});
-      setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, translation: res.translation, translationChecked: true } : x)));
-    },
-    [base],
-  );
-
   const messagesRef = useRef<ChatMessage[]>([]);
   messagesRef.current = messages;
   const pokeRef = useRef<() => void>(() => {});
@@ -665,7 +656,6 @@ export function MemberPrivateChatPage() {
                   selecting={selected.length > 0}
                   selected={selected.includes(m.id)}
                   onToggleSelect={toggleSelect}
-                  onTranslate={translateMessage}
                 />
               </div>
             );
