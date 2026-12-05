@@ -90,10 +90,70 @@ describe('Events calendar', () => {
     const post = calls.find((c) => c.method === 'POST' && c.url === '/api/events');
     expect(post?.body).toMatchObject({ communityId: 'c1', title: 'Prayer night', replayTeachingId: 't1' });
     expect(post?.body.startsAt).toMatch(/^2030-01-0[45]T/);
+    expect(post?.body.repeat).toBe('NONE');
+  });
+
+  it('lets a leader make the event repeat every week (on the weekday of its date)', async () => {
+    mockFetch({
+      'GET /api/events/replay-options': () => ({ body: { items: [] } }),
+      'GET /api/events': () => ({ body: { upcoming: [], past: [], creatable: [{ id: 'c1', name: 'HQ' }] } }),
+      'POST /api/events': () => ({ status: 201, body: { id: 'e9' } }),
+    });
+    render(
+      <MemoryRouter initialEntries={['/member/events']}>
+        <Routes>
+          <Route path="/member/events" element={<MemberEventsPage />} />
+          <Route path="/member/events/:id" element={<div>Opened the event</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '+ New event' }));
+    fireEvent.change(await screen.findByLabelText(/^Title/), { target: { value: 'Prière collective' } });
+    fireEvent.change(screen.getByLabelText(/^Starts/), { target: { value: '2026-12-12T20:00' } });
+    expect(screen.getByRole('option', { name: 'Every week (on Saturday)' })).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('event-repeat'), { target: { value: 'WEEKLY' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add the event' }));
+    expect(await screen.findByText('Opened the event')).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'POST' && c.url === '/api/events')?.body).toMatchObject({ title: 'Prière collective', repeat: 'WEEKLY' });
+  });
+
+  it('marks repeating events in the list', async () => {
+    mockFetch({ 'GET /api/events': () => ({ body: { upcoming: [item({ repeat: 'DAILY' })], past: [], creatable: [] } }) });
+    render(<MemoryRouter><MemberEventsPage /></MemoryRouter>);
+    expect(await screen.findByText(/🔁 Every day/)).toBeInTheDocument();
   });
 });
 
 describe('One event', () => {
+  it('shows the whole announcement neatly, how it repeats, and a way into the assembly chat', async () => {
+    mockFetch({ 'GET /api/events/e1': () => ({ body: detail({ repeat: 'WEEKLY', description: '## 1. Prayer\n*Every Saturday* we pray together.' }) }) });
+    renderEvent();
+    expect((await screen.findByText('1. Prayer')).className).toContain('font-bold');
+    expect(screen.getByTestId('event-description')).not.toHaveTextContent('##');
+    expect(screen.getByText('Every Saturday').tagName).toBe('STRONG');
+    expect(screen.getByTestId('event-repeat-label')).toHaveTextContent(/🔁 Every \w+day/);
+    expect(screen.getByTestId('event-open-chat')).toHaveAttribute('href', '/member/chats/group/c1');
+    expect(screen.queryByRole('button', { name: 'Stop repeating' })).toBeNull(); // members cannot
+  });
+
+  it('lets a leader stop a repeating event, and change all the later dates at once', async () => {
+    mockFetch({
+      'GET /api/events/replay-options': () => ({ body: { items: [] } }),
+      'GET /api/events/e1/attendance': () => ({ body: { totals: { members: 0, going: 0, present: 0, live: 0, replay: 0 }, items: [] } }),
+      'GET /api/events/e1': () => ({ body: detail({ canManage: true, presentCount: 0, repeat: 'WEEKLY' }) }),
+      'POST /api/events/e1/stop-repeating': () => ({ body: { ok: true, cancelled: 3 } }),
+      'PATCH /api/events/e1': () => ({ body: { ok: true } }),
+    });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderEvent();
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop repeating' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/events/e1/stop-repeating')).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    expect(await screen.findByTestId('apply-to-series')).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({ applyToSeries: true }));
+  });
+
   it('says "I will come"', async () => {
     mockFetch({
       'GET /api/events/e1': () => ({ body: detail() }),

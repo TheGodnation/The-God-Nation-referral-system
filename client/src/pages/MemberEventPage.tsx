@@ -3,7 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { Avatar } from '../components/Avatar';
-import { EventForm, formatWhen } from '../components/events/eventBits';
+import { EventForm, formatWhen, repeatLabel } from '../components/events/eventBits';
+import { RichText } from '../lib/richText';
 import { api, ApiError } from '../lib/api';
 
 // One event: details, "I will come", "I'm here" with the code, the recording
@@ -20,6 +21,7 @@ interface EventDetail {
   location: string | null;
   onlineUrl: string | null;
   cancelled: boolean;
+  repeat?: 'DAILY' | 'WEEKLY' | null;
   going: boolean;
   goingCount: number;
   mine: { live: boolean; replayDone: boolean };
@@ -178,6 +180,16 @@ export function MemberEventPage() {
     }
   }
 
+  async function stopRepeating() {
+    if (!window.confirm(t('events.stop_repeating_confirm'))) return;
+    try {
+      await api.post(`/api/events/${id}/stop-repeating`);
+      load();
+    } catch {
+      setMessage(t('events.cancel_failed'));
+    }
+  }
+
   const present = event && (event.mine.live || event.mine.replayDone);
   const over = event ? new Date(event.endsAt).getTime() < Date.now() : false;
 
@@ -195,7 +207,7 @@ export function MemberEventPage() {
         {event && editing && (
           <EventForm
             assemblies={[]}
-            initial={{ id: event.id, communityId: event.communityId, title: event.title, description: event.description, startsAt: event.startsAt, endsAt: event.endsAt, location: event.location, onlineUrl: event.onlineUrl, replayTeachingId: event.replay?.teachingId ?? null }}
+            initial={{ id: event.id, communityId: event.communityId, title: event.title, description: event.description, startsAt: event.startsAt, endsAt: event.endsAt, location: event.location, onlineUrl: event.onlineUrl, replayTeachingId: event.replay?.teachingId ?? null, repeat: event.repeat ?? null }}
             onClose={() => setEditing(false)}
             onSaved={() => {
               setEditing(false);
@@ -212,6 +224,11 @@ export function MemberEventPage() {
                 <span className="font-semibold">{t('events.when')}: </span>
                 {formatWhen(event.startsAt, i18n.language)}
               </p>
+              {event.repeat && !event.cancelled && (
+                <p className="text-sm font-semibold text-brand-700" data-testid="event-repeat-label">
+                  🔁 {repeatLabel(event.repeat, event.startsAt, i18n.language, t)}
+                </p>
+              )}
               {event.location && (
                 <p>
                   <span className="font-semibold">{t('events.where')}: </span>
@@ -225,16 +242,28 @@ export function MemberEventPage() {
                   </a>
                 </p>
               )}
-              {event.description && <p className="whitespace-pre-wrap text-slate-700">{event.description}</p>}
+              {!event.cancelled && !over && (
+                <p>
+                  <Link to={`/member/chats/group/${event.communityId}`} className="font-semibold text-brand-700 underline" data-testid="event-open-chat">
+                    💬 {t('events.open_chat', { community: event.communityName })}
+                  </Link>
+                </p>
+              )}
+              {event.description && <RichText className="whitespace-pre-wrap break-words pt-1 text-slate-700" text={event.description} headings comfort data-testid="event-description" />}
               {!event.cancelled && event.goingCount > 0 && <p className="text-sm text-slate-500">{t('events.going_count', { count: event.goingCount })}</p>}
               {event.canManage && !event.cancelled && (
-                <div className="flex gap-2 pt-1">
+                <div className="flex flex-wrap gap-2 pt-1">
                   <button type="button" className="btn-secondary px-3 py-1.5 text-sm" onClick={() => setEditing(true)}>
                     {t('events.edit')}
                   </button>
                   <button type="button" className="btn-secondary px-3 py-1.5 text-sm text-red-700" onClick={() => void cancelEvent()}>
                     {t('events.cancel_event')}
                   </button>
+                  {event.repeat && (
+                    <button type="button" className="btn-secondary px-3 py-1.5 text-sm text-red-700" onClick={() => void stopRepeating()}>
+                      {t('events.stop_repeating')}
+                    </button>
+                  )}
                 </div>
               )}
             </div>

@@ -12,10 +12,19 @@ export interface EventItem {
   location: string | null;
   onlineUrl: string | null;
   cancelled: boolean;
+  /** "DAILY" / "WEEKLY" for a repeating event that still runs. */
+  repeat?: 'DAILY' | 'WEEKLY' | null;
   hasReplay: boolean;
   going: boolean;
   goingCount: number;
   presence: 'LIVE' | 'REPLAY' | null;
+}
+
+/** "Every day" / "Every Monday" for a repeating event. */
+export function repeatLabel(repeat: 'DAILY' | 'WEEKLY' | null | undefined, startsAt: string, lang: string, t: (k: string, o?: Record<string, unknown>) => string): string | null {
+  if (repeat === 'DAILY') return t('events.repeat_daily_label');
+  if (repeat === 'WEEKLY') return t('events.repeat_weekly_label', { day: new Date(startsAt).toLocaleDateString(lang.startsWith('fr') ? 'fr-FR' : 'en-GB', { weekday: 'long' }) });
+  return null;
 }
 
 /** "Sun 3 Nov, 10:00" in the member's language. */
@@ -41,6 +50,7 @@ export interface EventFormValues {
   location: string | null;
   onlineUrl: string | null;
   replayTeachingId: string | null;
+  repeat?: 'DAILY' | 'WEEKLY' | null;
 }
 
 /** Adding a new event, or changing one (the assembly cannot be changed afterwards). */
@@ -55,8 +65,11 @@ export function EventForm({
   onSaved: (id: string) => void;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const editing = Boolean(initial?.id);
+  const [repeat, setRepeat] = useState<'NONE' | 'DAILY' | 'WEEKLY'>('NONE');
+  // Changing one date of a repeating event: by default all the later dates change with it.
+  const [applyToSeries, setApplyToSeries] = useState(true);
   const [communityId, setCommunityId] = useState(initial?.communityId ?? assemblies[0]?.id ?? '');
   const [title, setTitle] = useState(initial?.title ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
@@ -93,13 +106,14 @@ export function EventForm({
       location,
       onlineUrl,
       replayTeachingId: replayTeachingId || null,
+      ...(editing && initial?.repeat ? { applyToSeries } : {}),
     };
     try {
       if (editing && initial?.id) {
         await api.patch(`/api/events/${initial.id}`, body);
         onSaved(initial.id);
       } else {
-        const r = await api.post<{ id: string }>('/api/events', { ...body, communityId });
+        const r = await api.post<{ id: string }>('/api/events', { ...body, communityId, repeat });
         onSaved(r.id);
       }
     } catch (err) {
@@ -130,7 +144,8 @@ export function EventForm({
       </label>
       <label className="block text-sm font-medium text-slate-700">
         {t('events.f_description')}
-        <textarea className={field} rows={3} value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} />
+        <textarea className={field} rows={6} value={description} maxLength={6000} onChange={(e) => setDescription(e.target.value)} />
+        <span className="mt-1 block text-xs font-normal text-slate-500">{t('events.f_description_help')}</span>
       </label>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-sm font-medium text-slate-700">
@@ -142,6 +157,27 @@ export function EventForm({
           <input type="datetime-local" className={field} value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
         </label>
       </div>
+      {!editing && (
+        <label className="block text-sm font-medium text-slate-700">
+          {t('events.f_repeat')}
+          <select className={field} value={repeat} onChange={(e) => setRepeat(e.target.value as 'NONE' | 'DAILY' | 'WEEKLY')} data-testid="event-repeat">
+            <option value="NONE">{t('events.repeat_none')}</option>
+            <option value="DAILY">{t('events.repeat_daily')}</option>
+            <option value="WEEKLY">
+              {startsAt
+                ? t('events.repeat_weekly_on', { day: new Date(startsAt).toLocaleDateString(i18n.language.startsWith('fr') ? 'fr-FR' : 'en-GB', { weekday: 'long' }) })
+                : t('events.repeat_weekly')}
+            </option>
+          </select>
+          <span className="mt-1 block text-xs font-normal text-slate-500">{t('events.f_repeat_help')}</span>
+        </label>
+      )}
+      {editing && initial?.repeat && (
+        <label className="flex items-start gap-2 text-sm text-slate-700">
+          <input type="checkbox" className="mt-1" checked={applyToSeries} onChange={(e) => setApplyToSeries(e.target.checked)} data-testid="apply-to-series" />
+          <span>{t('events.apply_to_series')}</span>
+        </label>
+      )}
       <label className="block text-sm font-medium text-slate-700">
         {t('events.f_place')}
         <input className={field} value={location} maxLength={200} onChange={(e) => setLocation(e.target.value)} />

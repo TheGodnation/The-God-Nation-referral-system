@@ -656,33 +656,87 @@ export async function notifyBookPassedPay(personId: string, passedNumber: number
 }
 
 /** A leader (or the central admin) added an event to an assembly's calendar. */
-export async function notifyEventNew(event: { id: string; title: string; startsAt: Date; communityName: string }, recipientPersonIds: string[]) {
+/** The people among these who read the app in French. */
+async function frenchAmong(personIds: string[]): Promise<Set<string>> {
+  const rows = await prisma.person.findMany({ where: { id: { in: personIds } }, select: { id: true, preferredLanguage: true } });
+  return new Set(rows.filter((r) => String(r.preferredLanguage ?? '').toLowerCase().startsWith('fr')).map((r) => r.id));
+}
+
+/** One phone alert in each person's language (French or English). */
+async function pushInLanguage(personIds: string[], payload: (french: boolean) => PushPayload) {
+  const fr = await frenchAmong(personIds);
+  const french = personIds.filter((id) => fr.has(id));
+  const english = personIds.filter((id) => !fr.has(id));
+  await Promise.all([pushToPersons(french, payload(true)), pushToPersons(english, payload(false))]);
+}
+
+export async function notifyEventNew(
+  event: { id: string; title: string; startsAt: Date; communityName: string; communityNameFr?: string | null; repeat?: 'DAILY' | 'WEEKLY' | null },
+  recipientPersonIds: string[],
+) {
   if (recipientPersonIds.length === 0) return;
   await prisma.notification.createMany({
     data: recipientPersonIds.map((recipientPersonId) => ({
       recipientPersonId,
       type: 'EVENT_NEW' as const,
-      metadata: { title: event.title, community: event.communityName, startsAt: event.startsAt.toISOString() } as any,
+      metadata: { title: event.title, community: event.communityName, communityFr: event.communityNameFr ?? null, startsAt: event.startsAt.toISOString(), repeat: event.repeat ?? null } as any,
       targetType: 'AssemblyEvent',
       targetId: event.id,
     })),
   });
-  pushToPersons(recipientPersonIds, { title: `📅 ${event.title}`, body: `New event in ${event.communityName}.`, url: `/member/events/${event.id}` }).catch(() => {});
+  pushInLanguage(recipientPersonIds, (fr) => ({
+    title: `📅 ${event.title}`,
+    body: fr ? `Nouvel événement dans ${event.communityNameFr || event.communityName}.` : `New event in ${event.communityName}.`,
+    url: `/member/events/${event.id}`,
+  })).catch(() => {});
 }
 
-/** The event starts within the hour. */
-export async function notifyEventSoon(event: { id: string; title: string; startsAt: Date; communityName: string }, recipientPersonIds: string[]) {
+export type EventStage = 'DAY_BEFORE' | 'MORNING' | 'HOUR' | 'START';
+
+/** "20:00" in Cameroon time (UTC+1 all year). */
+const cameroonClock = (d: Date) => {
+  const c = new Date(d.getTime() + 60 * 60 * 1000);
+  return `${String(c.getUTCHours()).padStart(2, '0')}:${String(c.getUTCMinutes()).padStart(2, '0')}`;
+};
+
+export function eventStageText(stage: EventStage, french: boolean, time: string): string {
+  if (french) {
+    return {
+      DAY_BEFORE: `Demain à ${time}. Soyez présent(e) 🙏`,
+      MORNING: `Aujourd’hui à ${time}. Ne manquez pas 🙏`,
+      HOUR: `Commence dans environ une heure (${time}).`,
+      START: 'Nous commençons maintenant. Rejoignez-nous 🙏',
+    }[stage];
+  }
+  return {
+    DAY_BEFORE: `Tomorrow at ${time}. Be there 🙏`,
+    MORNING: `Today at ${time}. Don't miss it 🙏`,
+    HOUR: `Starts in about an hour (${time}).`,
+    START: 'We are starting now. Join us 🙏',
+  }[stage];
+}
+
+/** A reminder before an event (the evening before, the morning, an hour before, or "starting now"). */
+export async function notifyEventStage(
+  event: { id: string; title: string; startsAt: Date; communityId: string; community: { name: string; nameFr: string | null }; onlineUrl: string | null },
+  stage: EventStage,
+  recipientPersonIds: string[],
+) {
   if (recipientPersonIds.length === 0) return;
   await prisma.notification.createMany({
     data: recipientPersonIds.map((recipientPersonId) => ({
       recipientPersonId,
       type: 'EVENT_REMINDER' as const,
-      metadata: { title: event.title, community: event.communityName, startsAt: event.startsAt.toISOString() } as any,
+      metadata: { title: event.title, community: event.community.name, communityFr: event.community.nameFr, startsAt: event.startsAt.toISOString(), stage } as any,
       targetType: 'AssemblyEvent',
       targetId: event.id,
     })),
   });
-  pushToPersons(recipientPersonIds, { title: `⏰ ${event.title}`, body: 'Starts in about an hour.', url: `/member/events/${event.id}` }).catch(() => {});
+  const time = cameroonClock(event.startsAt);
+  // "Starting now" opens the assembly's chat (where the meeting is held), unless the event has its own online link.
+  const url = stage === 'START' && !event.onlineUrl ? `/member/chats/group/${event.communityId}` : `/member/events/${event.id}`;
+  const icon = stage === 'START' ? '🔴' : stage === 'HOUR' ? '⏰' : '📅';
+  await pushInLanguage(recipientPersonIds, (fr) => ({ title: `${icon} ${event.title}`, body: eventStageText(stage, fr, time), url }));
 }
 
 /** Tells the person who reported something what the reviewer found (and any note). */

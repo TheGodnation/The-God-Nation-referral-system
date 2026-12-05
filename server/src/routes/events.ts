@@ -9,6 +9,7 @@ import { socialMutationLimiter } from '../lib/rateLimit';
 import { recordAudit } from '../lib/audit';
 import { profilePhotoPath } from '../lib/profilePhoto';
 import { notifyEventNew } from '../lib/notifications';
+import { changeSeriesFrom, extendSeries, stopSeries } from '../lib/eventSeries';
 import {
   canManageEvents,
   canSeeEvents,
@@ -31,7 +32,7 @@ const text = (max: number) => z.string().trim().max(max);
 const eventSchema = z.object({
   communityId: z.string().min(1),
   title: text(200).min(1, 'Please give the event a title.'),
-  description: text(2000).optional(),
+  description: text(6000).optional(),
   startsAt: z.coerce.date(),
   endsAt: z.coerce.date().optional(),
   location: text(200).optional(),
@@ -39,6 +40,10 @@ const eventSchema = z.object({
     .refine((v) => v === '' || /^https?:\/\//i.test(v), 'The online link must start with http:// or https://')
     .optional(),
   replayTeachingId: z.string().min(1).nullable().optional(),
+  // A new event can repeat every day or every week (the same time each date).
+  repeat: z.enum(['NONE', 'DAILY', 'WEEKLY']).optional(),
+  // When changing one date of a repeating event: change this date and all the later ones too.
+  applyToSeries: z.boolean().optional(),
 });
 
 const personSelect = { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } as const;
@@ -48,7 +53,7 @@ async function loadEvent(req: Request, res: Response) {
   const personId = req.member!.personId;
   const event = await prisma.assemblyEvent.findUnique({
     where: { id: req.params.id },
-    include: { community: { select: { id: true, name: true, nameFr: true } }, replayTeaching: { select: { id: true, title: true, mediaKind: true, communityId: true } } },
+    include: { series: { select: { repeat: true, stoppedAt: true } }, community: { select: { id: true, name: true, nameFr: true } }, replayTeaching: { select: { id: true, title: true, mediaKind: true, communityId: true } } },
   });
   if (!event || !(await canSeeEvents(personId, event.communityId))) {
     res.status(404).json({ error: 'Event not found.' });
@@ -63,7 +68,11 @@ async function checkReplay(communityId: string, teachingId: string | null | unde
   return Boolean(t && t.communityId === communityId);
 }
 
-type EventRow = Awaited<ReturnType<typeof prisma.assemblyEvent.findMany<{ include: { community: { select: { name: true; nameFr: true } } } }>>>[number];
+const listInclude = { community: { select: { name: true, nameFr: true } }, series: { select: { repeat: true, stoppedAt: true } } } as const;
+type EventRow = Awaited<ReturnType<typeof prisma.assemblyEvent.findMany<{ include: typeof listInclude }>>>[number];
+
+/** "DAILY" / "WEEKLY" while the series still runs, else null. */
+const repeatOf = (e: { series: { repeat: 'DAILY' | 'WEEKLY'; stoppedAt: Date | null } | null }) => (e.series && !e.series.stoppedAt ? e.series.repeat : null);
 
 function item(e: EventRow, mine: { going: boolean; presence: 'LIVE' | 'REPLAY' | null }, goingCount: number, french = false) {
   return {
@@ -76,6 +85,7 @@ function item(e: EventRow, mine: { going: boolean; presence: 'LIVE' | 'REPLAY' |
     location: e.location,
     onlineUrl: e.onlineUrl,
     cancelled: Boolean(e.cancelledAt),
+    repeat: repeatOf(e),
     hasReplay: Boolean(e.replayTeachingId),
     going: mine.going,
     goingCount,
@@ -90,12 +100,12 @@ router.get('/', asyncHandler(async (req, res) => {
   const visible = await visibleCommunityIds(personId);
   const where = visible === 'ALL' ? {} : { communityId: { in: visible } };
   const [upcoming, past] = await Promise.all([
-    prisma.assemblyEvent.findMany({ where: { ...where, endsAt: { gte: now } }, orderBy: { startsAt: 'asc' }, take: 60, include: { community: { select: { name: true, nameFr: true } } } }),
+    prisma.assemblyEvent.findMany({ where: { ...where, endsAt: { gte: now } }, orderBy: { startsAt: 'asc' }, take: 60, include: listInclude }),
     prisma.assemblyEvent.findMany({
       where: { ...where, endsAt: { lt: now, gte: new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000) } },
       orderBy: { startsAt: 'desc' },
       take: 40,
-      include: { community: { select: { name: true, nameFr: true } } },
+      include: listInclude,
     }),
   ]);
   const all = [...upcoming, ...past];
@@ -120,15 +130,32 @@ router.post('/', socialMutationLimiter, requireCsrf, asyncHandler(async (req, re
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Please check the event details.' });
   const d = parsed.data;
   if (!(await canManageEvents(personId, d.communityId))) return res.status(403).json({ error: 'Only the leaders of this assembly can add events.', code: 'NOT_ALLOWED' });
-  const community = await prisma.community.findUnique({ where: { id: d.communityId }, select: { id: true, name: true } });
+  const community = await prisma.community.findUnique({ where: { id: d.communityId }, select: { id: true, name: true, nameFr: true } });
   if (!community) return res.status(404).json({ error: 'Assembly not found.' });
   const endsAt = d.endsAt ?? new Date(d.startsAt.getTime() + DEFAULT_EVENT_MS);
   if (endsAt <= d.startsAt) return res.status(400).json({ error: 'The event must end after it starts.' });
   if (d.startsAt.getTime() > Date.now() + 366 * 24 * 60 * 60 * 1000) return res.status(400).json({ error: 'Please choose a date within the next year.' });
   if (!(await checkReplay(d.communityId, d.replayTeachingId))) return res.status(400).json({ error: 'That teaching does not belong to this assembly.' });
 
+  const repeat = d.repeat === 'DAILY' || d.repeat === 'WEEKLY' ? d.repeat : null;
+  const series = repeat
+    ? await prisma.eventSeries.create({
+        data: {
+          communityId: d.communityId,
+          repeat,
+          title: d.title,
+          description: d.description || null,
+          location: d.location || null,
+          onlineUrl: d.onlineUrl || null,
+          durationMs: endsAt.getTime() - d.startsAt.getTime(),
+          lastStartsAt: d.startsAt,
+          createdByPersonId: personId,
+        },
+      })
+    : null;
   const event = await prisma.assemblyEvent.create({
     data: {
+      seriesId: series?.id ?? null,
       communityId: d.communityId,
       title: d.title,
       description: d.description || null,
@@ -140,9 +167,11 @@ router.post('/', socialMutationLimiter, requireCsrf, asyncHandler(async (req, re
       createdByPersonId: personId,
     },
   });
-  await recordAudit({ action: 'EVENT_CREATED', targetType: 'AssemblyEvent', targetId: event.id, metadata: { communityId: d.communityId } });
+  // The coming dates of a repeating event are made at once (only the first one is announced).
+  if (series) await extendSeries(series.id);
+  await recordAudit({ action: 'EVENT_CREATED', targetType: 'AssemblyEvent', targetId: event.id, metadata: { communityId: d.communityId, repeat } });
   const members = await prisma.communityMembership.findMany({ where: { communityId: d.communityId, status: 'ACTIVE', personId: { not: personId } }, select: { personId: true } });
-  await notifyEventNew({ id: event.id, title: event.title, startsAt: event.startsAt, communityName: community.name }, members.map((m) => m.personId)).catch(() => {});
+  await notifyEventNew({ id: event.id, title: event.title, startsAt: event.startsAt, communityName: community.name, communityNameFr: community.nameFr, repeat }, members.map((m) => m.personId)).catch(() => {});
   res.status(201).json({ id: event.id });
 }));
 
@@ -205,6 +234,7 @@ router.get('/:id', asyncHandler(async (req, res) => {
     location: event.location,
     onlineUrl: event.onlineUrl,
     cancelled: Boolean(event.cancelledAt),
+    repeat: repeatOf(event),
     going: Boolean(mineRsvp),
     goingCount,
     mine: { live: Boolean(mine?.live), replayDone: Boolean(mine?.replay) },
@@ -221,7 +251,7 @@ async function presentCountFor(event: { id: string; communityId: string; replayT
   return members.filter((m) => isPresent(presence.get(event.id)?.get(m.personId))).length;
 }
 
-const patchSchema = eventSchema.omit({ communityId: true }).partial();
+const patchSchema = eventSchema.omit({ communityId: true, repeat: true }).partial();
 
 router.patch('/:id', socialMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
   const found = await loadEvent(req, res);
@@ -235,6 +265,19 @@ router.patch('/:id', socialMutationLimiter, requireCsrf, asyncHandler(async (req
   const endsAt = d.endsAt ?? (d.startsAt && !d.endsAt ? new Date(d.startsAt.getTime() + (event.endsAt.getTime() - event.startsAt.getTime())) : event.endsAt);
   if (endsAt <= startsAt) return res.status(400).json({ error: 'The event must end after it starts.' });
   if (d.replayTeachingId !== undefined && !(await checkReplay(event.communityId, d.replayTeachingId))) return res.status(400).json({ error: 'That teaching does not belong to this assembly.' });
+  if (d.applyToSeries && event.seriesId && event.series && !event.series.stoppedAt) {
+    // This date and every later one (and the dates still to come) change together.
+    await changeSeriesFrom(event.seriesId, event.startsAt, {
+      ...(d.title !== undefined ? { title: d.title } : {}),
+      ...(d.description !== undefined ? { description: d.description || null } : {}),
+      ...(d.location !== undefined ? { location: d.location || null } : {}),
+      ...(d.onlineUrl !== undefined ? { onlineUrl: d.onlineUrl || null } : {}),
+      shiftMs: startsAt.getTime() - event.startsAt.getTime(),
+      durationMs: endsAt.getTime() - startsAt.getTime(),
+    });
+    if (d.replayTeachingId !== undefined) await prisma.assemblyEvent.update({ where: { id: event.id }, data: { replayTeachingId: d.replayTeachingId } });
+    return res.json({ ok: true });
+  }
   await prisma.assemblyEvent.update({
     where: { id: event.id },
     data: {
@@ -245,8 +288,8 @@ router.patch('/:id', socialMutationLimiter, requireCsrf, asyncHandler(async (req
       ...(d.replayTeachingId !== undefined ? { replayTeachingId: d.replayTeachingId } : {}),
       startsAt,
       endsAt,
-      // A moved event gets its reminder again.
-      ...(d.startsAt ? { reminderSentAt: null } : {}),
+      // A moved event gets its reminders again.
+      ...(d.startsAt && d.startsAt.getTime() !== event.startsAt.getTime() ? { reminderSentAt: null, dayBeforeSentAt: null, morningSentAt: null, startedSentAt: null } : {}),
     },
   });
   res.json({ ok: true });
@@ -259,6 +302,17 @@ router.post('/:id/cancel', socialMutationLimiter, requireCsrf, asyncHandler(asyn
   await prisma.assemblyEvent.update({ where: { id: found.event.id }, data: { cancelledAt: new Date() } });
   await recordAudit({ action: 'EVENT_CANCELLED', targetType: 'AssemblyEvent', targetId: found.event.id });
   res.json({ ok: true });
+}));
+
+// Stop a repeating event: no more dates, and the dates that have not started are cancelled.
+router.post('/:id/stop-repeating', socialMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const found = await loadEvent(req, res);
+  if (!found) return;
+  if (!found.canManage) return res.status(403).json({ error: 'Only the leaders of this assembly can change events.', code: 'NOT_ALLOWED' });
+  if (!found.event.seriesId) return res.status(400).json({ error: 'This event does not repeat.', code: 'NOT_REPEATING' });
+  const cancelled = await stopSeries(found.event.seriesId);
+  await recordAudit({ action: 'EVENT_SERIES_STOPPED', targetType: 'AssemblyEvent', targetId: found.event.id, metadata: { seriesId: found.event.seriesId, cancelled } });
+  res.json({ ok: true, cancelled });
 }));
 
 // "I will come" / "I will not come".

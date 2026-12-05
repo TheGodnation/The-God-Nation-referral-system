@@ -359,7 +359,13 @@ export function NotificationBell() {
       case 'EVENT_NEW':
       case 'EVENT_REMINDER': {
         const when = metadata.startsAt ? new Date(String(metadata.startsAt)).toLocaleString(isFr ? 'fr-FR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '';
-        return t(n.type === 'EVENT_NEW' ? 'notifications.notif_new' : 'notifications.notif_soon', { title: metadata.title ?? '', community: metadata.community ?? '', when });
+        const community = (isFr && metadata.communityFr) || metadata.community || '';
+        const time = metadata.startsAt ? new Date(String(metadata.startsAt)).toLocaleTimeString(isFr ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+        const stage = String(metadata.stage ?? 'HOUR');
+        if (n.type === 'EVENT_REMINDER' && stage === 'DAY_BEFORE') return t('notifications.notif_day_before', { title: metadata.title ?? '', community, time });
+        if (n.type === 'EVENT_REMINDER' && stage === 'MORNING') return t('notifications.notif_morning', { title: metadata.title ?? '', community, time });
+        if (n.type === 'EVENT_REMINDER' && stage === 'START') return t('notifications.notif_start', { title: metadata.title ?? '', community });
+        return t(n.type === 'EVENT_NEW' ? 'notifications.notif_new' : 'notifications.notif_soon', { title: metadata.title ?? '', community, when });
       }
       default:
         return '';

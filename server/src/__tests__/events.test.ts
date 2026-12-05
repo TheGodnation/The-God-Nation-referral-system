@@ -264,3 +264,128 @@ describe('Reminders', () => {
     expect(await prisma.notification.count({ where: { recipientPersonId: m.person.id, type: 'EVENT_REMINDER', targetId: gone.body.id } })).toBe(0);
   });
 });
+
+describe('Reminders before an event (evening before, morning, an hour before, starting now)', () => {
+  // Saturday 12 Dec 2026, 20:00 in Cameroon = 19:00 UTC.
+  const START = Date.UTC(2026, 11, 12, 19, 0);
+  const base = {
+    startsAt: new Date(START),
+    endsAt: new Date(START + HOUR),
+    createdAt: new Date(START - 5 * 24 * HOUR),
+    repeat: null as 'DAILY' | 'WEEKLY' | null,
+    dayBeforeSentAt: null,
+    morningSentAt: null,
+    reminderSentAt: null,
+    startedSentAt: null,
+  };
+
+  it('picks the right reminder at each moment, in Cameroon time', async () => {
+    const { dueStage, cameroonTime } = await import('../lib/eventReminders');
+    const at = (h: number, m = 0, day = 12) => Date.UTC(2026, 11, day, h, m);
+    expect(cameroonTime(base.startsAt)).toBe('20:00');
+    expect(dueStage(base, at(16, 59, 11))).toBeNull(); // Friday 17:59 Cameroon
+    expect(dueStage(base, at(17, 0, 11))).toBe('DAY_BEFORE'); // Friday 18:00
+    expect(dueStage(base, at(6, 59))).toBe('DAY_BEFORE'); // still the evening reminder until 08:00
+    expect(dueStage(base, at(7, 0))).toBe('MORNING'); // Saturday 08:00
+    expect(dueStage(base, at(18, 0))).toBe('HOUR'); // 19:00
+    expect(dueStage(base, at(19, 0))).toBe('START'); // 20:00
+    expect(dueStage(base, at(19, 25))).toBeNull(); // too late for "starting now"
+    // Each only once.
+    expect(dueStage({ ...base, morningSentAt: new Date() }, at(9, 0))).toBeNull();
+    // Events that repeat every day skip the evening-before reminder.
+    expect(dueStage({ ...base, repeat: 'DAILY' }, at(17, 0, 11))).toBeNull();
+    expect(dueStage({ ...base, repeat: 'DAILY' }, at(7, 0))).toBe('MORNING');
+    // A reminder whose moment had passed before the event was added is not sent late.
+    expect(dueStage({ ...base, createdAt: new Date(at(10, 0)) }, at(10, 1))).toBeNull();
+    expect(dueStage({ ...base, createdAt: new Date(at(10, 0)) }, at(18, 0))).toBe('HOUR');
+  });
+
+  it('sends each reminder once to the assembly, in each person’s language, with "starting now" opening the chat', async () => {
+    const { processEventReminders } = await import('../lib/eventReminders');
+    const c = await community();
+    const leader = await signedIn('Leader', { communityId: c.id, leaderOf: c.id });
+    const m = await signedIn('Member', { communityId: c.id });
+    const made = await addEvent(leader, c.id, { title: 'Prière collective', startsAt: new Date(START).toISOString() });
+    await prisma.assemblyEvent.update({ where: { id: made.body.id }, data: { createdAt: new Date(START - 5 * 24 * HOUR) } });
+    const stages = async () =>
+      (await prisma.notification.findMany({ where: { recipientPersonId: m.person.id, type: 'EVENT_REMINDER' }, orderBy: { createdAt: 'asc' } })).map((x) => (x.metadata as any).stage);
+    for (const t of [Date.UTC(2026, 11, 11, 17, 5), Date.UTC(2026, 11, 11, 17, 6), Date.UTC(2026, 11, 12, 7, 1), Date.UTC(2026, 11, 12, 18, 1), Date.UTC(2026, 11, 12, 19, 1), Date.UTC(2026, 11, 12, 19, 2)]) {
+      await processEventReminders(t);
+    }
+    expect(await stages()).toEqual(['DAY_BEFORE', 'MORNING', 'HOUR', 'START']);
+    const { eventStageText } = await import('../lib/notifications');
+    expect(eventStageText('DAY_BEFORE', true, '20:00')).toBe('Demain à 20:00. Soyez présent(e) 🙏');
+    expect(eventStageText('START', false, '20:00')).toBe('We are starting now. Join us 🙏');
+  });
+});
+
+describe('Repeating events', () => {
+  const DAY = 24 * HOUR;
+
+  it('every week: the coming 4 weeks are made at once, the assembly is told once, and the list says it repeats', async () => {
+    const c = await community();
+    const leader = await signedIn('Leader', { communityId: c.id, leaderOf: c.id });
+    const m = await signedIn('Member', { communityId: c.id });
+    const first = Date.now() + 5 * HOUR;
+    const made = await addEvent(leader, c.id, { title: 'Saturday prayer', startsAt: new Date(first).toISOString(), endsAt: new Date(first + HOUR).toISOString(), repeat: 'WEEKLY' });
+    expect(made.status).toBe(201);
+    const dates = await prisma.assemblyEvent.findMany({ where: { communityId: c.id }, orderBy: { startsAt: 'asc' } });
+    expect(dates.map((d) => Math.round((d.startsAt.getTime() - first) / DAY))).toEqual([0, 7, 14, 21]);
+    expect(dates.every((d) => d.endsAt.getTime() - d.startsAt.getTime() === HOUR && d.seriesId)).toBe(true);
+    expect(await prisma.notification.count({ where: { recipientPersonId: m.person.id, type: 'EVENT_NEW' } })).toBe(1);
+    const list = await m.agent.get('/api/events');
+    expect(list.body.upcoming.map((e: any) => e.repeat)).toEqual(['WEEKLY', 'WEEKLY', 'WEEKLY', 'WEEKLY']);
+    expect((await m.agent.get(`/api/events/${made.body.id}`)).body.repeat).toBe('WEEKLY');
+
+    // A week later, the next date is made.
+    const { extendSeries } = await import('../lib/eventSeries');
+    expect(await extendSeries(undefined, Date.now() + 7 * DAY)).toBe(1);
+    expect(await extendSeries(undefined, Date.now() + 7 * DAY)).toBe(0);
+  });
+
+  it('every day: the coming 7 days are made', async () => {
+    const c = await community();
+    const leader = await signedIn('Leader', { communityId: c.id, leaderOf: c.id });
+    const first = Date.now() + 5 * HOUR;
+    await addEvent(leader, c.id, { title: 'Morning meditation', startsAt: new Date(first).toISOString(), repeat: 'DAILY' });
+    expect(await prisma.assemblyEvent.count({ where: { communityId: c.id } })).toBe(7);
+  });
+
+  it('a change can go to this date and all the later ones (also the dates still to be made)', async () => {
+    const c = await community();
+    const leader = await signedIn('Leader', { communityId: c.id, leaderOf: c.id });
+    const first = Date.now() + 5 * HOUR;
+    await addEvent(leader, c.id, { title: 'Saturday prayer', startsAt: new Date(first).toISOString(), repeat: 'WEEKLY' });
+    const dates = await prisma.assemblyEvent.findMany({ where: { communityId: c.id }, orderBy: { startsAt: 'asc' } });
+    const res = await send(leader, 'patch', `/api/events/${dates[1].id}`, {
+      onlineUrl: 'https://meet.example.com/hq',
+      startsAt: new Date(dates[1].startsAt.getTime() + 30 * 60_000).toISOString(),
+      applyToSeries: true,
+    });
+    expect(res.status).toBe(200);
+    const after = await prisma.assemblyEvent.findMany({ where: { communityId: c.id }, orderBy: { startsAt: 'asc' } });
+    expect(after.map((d) => d.onlineUrl)).toEqual([null, 'https://meet.example.com/hq', 'https://meet.example.com/hq', 'https://meet.example.com/hq']);
+    expect(after[0].startsAt.getTime()).toBe(dates[0].startsAt.getTime());
+    expect(after.slice(1).map((d, i) => d.startsAt.getTime() - dates[i + 1].startsAt.getTime())).toEqual([30 * 60_000, 30 * 60_000, 30 * 60_000]);
+    const { extendSeries } = await import('../lib/eventSeries');
+    await extendSeries(undefined, Date.now() + 7 * DAY);
+    const newest = await prisma.assemblyEvent.findFirst({ where: { communityId: c.id }, orderBy: { startsAt: 'desc' } });
+    expect(newest?.onlineUrl).toBe('https://meet.example.com/hq');
+    expect(newest!.startsAt.getTime() - after[3].startsAt.getTime()).toBe(7 * DAY);
+  });
+
+  it('a leader can stop it: the dates that have not started are cancelled and no new ones are made; members cannot', async () => {
+    const c = await community();
+    const leader = await signedIn('Leader', { communityId: c.id, leaderOf: c.id });
+    const m = await signedIn('Member', { communityId: c.id });
+    const made = await addEvent(leader, c.id, { title: 'Saturday prayer', startsAt: new Date(Date.now() + 5 * HOUR).toISOString(), repeat: 'WEEKLY' });
+    expect((await send(m, 'post', `/api/events/${made.body.id}/stop-repeating`)).status).toBe(403);
+    const stop = await send(leader, 'post', `/api/events/${made.body.id}/stop-repeating`);
+    expect(stop.body).toEqual({ ok: true, cancelled: 4 });
+    const { extendSeries } = await import('../lib/eventSeries');
+    expect(await extendSeries(undefined, Date.now() + 7 * DAY)).toBe(0);
+    expect((await m.agent.get(`/api/events/${made.body.id}`)).body.repeat).toBeNull();
+    const single = await addEvent(leader, c.id);
+    expect((await send(leader, 'post', `/api/events/${single.body.id}/stop-repeating`)).status).toBe(400);
+  });
+});

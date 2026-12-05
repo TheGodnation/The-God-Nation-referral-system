@@ -1,25 +1,101 @@
 import { prisma } from './prisma';
-import { startAdaptiveLoop } from './activity';
-import { notifyEventSoon } from './notifications';
+import { notifyEventStage, type EventStage } from './notifications';
+import { extendSeries } from './eventSeries';
 
-/** Members are told once, about an hour before an event starts. */
-export const REMIND_BEFORE_MS = 60 * 60 * 1000;
+// Reminders before an event, to every member of its assembly, by phone alert and in the bell (each once):
+//   - the evening before at 18:00 Cameroon time ("Tomorrow at 20:00") — not for events that repeat every day;
+//   - the morning of the day at 08:00 ("Today at 20:00");
+//   - about an hour before;
+//   - when it starts ("We are starting now").
+// A reminder whose moment had passed before the event was added is not sent late (except the last two).
 
-export async function processEventReminders(now = Date.now()): Promise<number> {
-  const due = await prisma.assemblyEvent.findMany({
-    where: { cancelledAt: null, reminderSentAt: null, startsAt: { gt: new Date(now), lte: new Date(now + REMIND_BEFORE_MS) } },
-    include: { community: { select: { name: true } } },
-  });
-  for (const event of due) {
-    // Mark first, so a slow send is never repeated by the next tick.
-    await prisma.assemblyEvent.update({ where: { id: event.id }, data: { reminderSentAt: new Date(now) } });
-    const members = await prisma.communityMembership.findMany({ where: { communityId: event.communityId, status: 'ACTIVE' }, select: { personId: true } });
-    await notifyEventSoon({ id: event.id, title: event.title, startsAt: event.startsAt, communityName: event.community.name }, members.map((m) => m.personId)).catch(() => {});
-  }
-  return due.length;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+/** Cameroon is UTC+1 all year (no summer time). */
+const CAMEROON_OFFSET_MS = HOUR;
+export const REMIND_BEFORE_MS = HOUR;
+/** "Starting now" is still sent up to this long after the start (the check runs every minute). */
+export const START_GRACE_MS = 20 * 60 * 1000;
+
+const cameroonMidnight = (t: number) => Math.floor((t + CAMEROON_OFFSET_MS) / DAY) * DAY - CAMEROON_OFFSET_MS;
+export const dayBeforeAt = (startsAt: number) => cameroonMidnight(startsAt) - DAY + 18 * HOUR;
+export const morningAt = (startsAt: number) => cameroonMidnight(startsAt) + 8 * HOUR;
+
+/** "20:00" in Cameroon time. */
+export function cameroonTime(d: Date): string {
+  const c = new Date(d.getTime() + CAMEROON_OFFSET_MS);
+  return `${String(c.getUTCHours()).padStart(2, '0')}:${String(c.getUTCMinutes()).padStart(2, '0')}`;
 }
 
-/** Looks for events starting soon (every minute while the app is in use, every 30 minutes when quiet); never overlaps, never throws. */
+export interface StageInput {
+  startsAt: Date;
+  endsAt: Date;
+  createdAt: Date;
+  repeat: 'DAILY' | 'WEEKLY' | null;
+  dayBeforeSentAt: Date | null;
+  morningSentAt: Date | null;
+  reminderSentAt: Date | null;
+  startedSentAt: Date | null;
+}
+
+/** Which reminder is due for this event now, if any. Pure. */
+export function dueStage(e: StageInput, now: number): EventStage | null {
+  const s = e.startsAt.getTime();
+  const created = e.createdAt.getTime();
+  if (now >= s) return !e.startedSentAt && now < s + START_GRACE_MS && now < e.endsAt.getTime() ? 'START' : null;
+  if (now >= s - REMIND_BEFORE_MS) return e.reminderSentAt ? null : 'HOUR';
+  const morning = morningAt(s);
+  if (now >= morning) return !e.morningSentAt && morning >= created ? 'MORNING' : null;
+  const eve = dayBeforeAt(s);
+  if (now >= eve) return !e.dayBeforeSentAt && e.repeat !== 'DAILY' && eve >= created ? 'DAY_BEFORE' : null;
+  return null;
+}
+
+const FIELD = { DAY_BEFORE: 'dayBeforeSentAt', MORNING: 'morningSentAt', HOUR: 'reminderSentAt', START: 'startedSentAt' } as const;
+
+export async function processEventReminders(now = Date.now()): Promise<number> {
+  const events = await prisma.assemblyEvent.findMany({
+    where: {
+      cancelledAt: null,
+      startsAt: { gt: new Date(now - START_GRACE_MS), lte: new Date(now + 2 * DAY) },
+      OR: [{ dayBeforeSentAt: null }, { morningSentAt: null }, { reminderSentAt: null }, { startedSentAt: null }],
+    },
+    include: { community: { select: { name: true, nameFr: true } }, series: { select: { repeat: true } } },
+  });
+  let sent = 0;
+  for (const event of events) {
+    const stage = dueStage({ ...event, repeat: event.series?.repeat ?? null }, now);
+    if (!stage) continue;
+    // Mark first (only if still unmarked), so a slow send is never repeated by the next tick.
+    const field = FIELD[stage];
+    const marked = await prisma.assemblyEvent.updateMany({ where: { id: event.id, [field]: null }, data: { [field]: new Date(now) } });
+    if (marked.count === 0) continue;
+    const members = await prisma.communityMembership.findMany({ where: { communityId: event.communityId, status: 'ACTIVE' }, select: { personId: true } });
+    await notifyEventStage(
+      { id: event.id, title: event.title, startsAt: event.startsAt, communityId: event.communityId, community: event.community, onlineUrl: event.onlineUrl },
+      stage,
+      members.map((m) => m.personId),
+    ).catch(() => {});
+    sent += 1;
+  }
+  return sent;
+}
+
+/** Every minute: makes the coming dates of repeating events, then sends the reminders that are due. Never overlaps, never throws. */
 export function startEventReminderLoop(): void {
-  startAdaptiveLoop(processEventReminders, (err) => console.error('[events] reminder tick failed', { error: err instanceof Error ? err.message : String(err) }));
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      await extendSeries();
+      await processEventReminders();
+    } catch (err) {
+      console.error('[events] reminder tick failed', { error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      running = false;
+    }
+  };
+  setTimeout(() => void tick(), 15_000).unref();
+  setInterval(() => void tick(), 60_000).unref();
 }
