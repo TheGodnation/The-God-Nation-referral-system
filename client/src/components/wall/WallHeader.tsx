@@ -40,7 +40,12 @@ export function WallHeader({
 
   return (
     <div className="overflow-hidden rounded-b-2xl bg-white shadow-sm sm:rounded-2xl">
-      <div className="relative aspect-[1640/624] w-full bg-gradient-to-br from-brand-700 via-brand-500 to-amber-400">
+      <div
+        className="relative aspect-[1640/624] w-full bg-brand-900 bg-cover bg-center"
+        style={showCover ? undefined : { backgroundImage: "linear-gradient(180deg, rgba(15,34,96,0.45), rgba(15,34,96,0.9)), url('/site/revival-worship.jpg')" }}
+        data-testid="wall-cover"
+        data-default-cover={showCover ? undefined : 'true'}
+      >
         {showCover && (
           <button type="button" onClick={() => setZoom('cover')} aria-label={t('wall.cover_alt', { name }) ?? ''} className="block h-full w-full">
             <img

@@ -148,6 +148,23 @@ describe('Me wall', () => {
     expect(screen.getByRole('tab', { name: 'Growth' })).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('shows the worship photo with the blue shade behind someone who has no cover picture of their own', async () => {
+    mockFetch(baseRoutes({ 'GET /api/member/auth/me': () => ({ body: { member: { ...ME.member, coverUrl: null } } }) }));
+    renderAt('/member/me');
+    await screen.findByRole('heading', { name: 'Grace Ngwa' });
+    const cover = screen.getByTestId('wall-cover');
+    expect(cover).toHaveAttribute('data-default-cover', 'true');
+    expect(cover.getAttribute('style')).toContain('/site/revival-worship.jpg');
+    expect(screen.queryByAltText("Grace Ngwa's cover picture")).toBeNull();
+  });
+
+  it('keeps their own cover picture, with no default photo behind it, when they have one', async () => {
+    mockFetch(baseRoutes());
+    renderAt('/member/me');
+    await screen.findByRole('heading', { name: 'Grace Ngwa' });
+    expect(screen.getByTestId('wall-cover')).not.toHaveAttribute('data-default-cover');
+  });
+
   it('tapping the cover picture zooms it full-screen, like Facebook', async () => {
     mockFetch(baseRoutes());
     renderAt('/member/me');
