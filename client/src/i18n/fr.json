@@ -4200,7 +4200,11 @@
     "reason_teacher": "Récompense de l'enseignant : pour avoir enseigné l'enseignement du jour",
     "lock_release": "Bloqué jusqu'au {{date}}, puis au plus 5 % par mois",
     "lock_listing": "Uniquement pour le pool d'échange, en une seule fois le jour de la cotation ; le pool est ensuite bloqué pour des années",
-    "alloc_release": "Tout le monde avance au même rythme : la trésorerie générale, le fondateur et l'équipe de développement sont entièrement bloqués jusqu'au 1er décembre 2030, puis au plus 5 % de chacun peut être libéré par mois, le même rythme que les membres. La trésorerie n'est dépensée que sur décision, pour la communauté. Celui qui enseigne l'enseignement d'un jour reçoit 25 King's Tokens pour chaque enseignement, affichés comme Récompense de l'enseignant."
+    "alloc_release": "Tout le monde avance au même rythme : la trésorerie générale, le fondateur et l'équipe de développement sont entièrement bloqués jusqu'au 1er décembre 2030, puis au plus 5 % de chacun peut être libéré par mois, le même rythme que les membres. La trésorerie n'est dépensée que sur décision, pour la communauté. Celui qui enseigne l'enseignement d'un jour reçoit 25 King's Tokens pour chaque enseignement, affichés comme Récompense de l'enseignant.",
+    "bd_earned": "Gagnés en étudiant",
+    "bd_used": "Utilisés pour des livres de formation",
+    "bd_left": "Vos jetons",
+    "bd_waiting": "{{n}} d’entre eux attendent la confirmation du paiement. Ils vous reviennent s’il n’est pas confirmé."
   },
   "tokensAdmin": {
     "spend_title": "Dépenser des jetons pour les livres",

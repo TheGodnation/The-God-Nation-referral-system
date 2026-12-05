@@ -93,6 +93,25 @@ describe('MemberTokensPage in the Play Store version', () => {
 });
 
 describe('MemberTokensPage', () => {
+  it('says why the balance is what it is: earned 100, used 15 toward training books (waiting for the payment), 85 left', async () => {
+    mockFetch({ '/api/member/tokens': () => ({ ...started, balance: { earned: 85, bought: 0, total: 85 }, breakdown: { studied: 100, usedOnBooks: 15, waiting: 15 } }) });
+    render(<MemoryRouter><MemberTokensPage /></MemoryRouter>);
+    const bd = await screen.findByTestId('tokens-breakdown');
+    expect(bd).toHaveTextContent('Earned by studying100');
+    expect(bd).toHaveTextContent('Used toward training books−15');
+    expect(bd).toHaveTextContent('Your tokens85');
+    expect(screen.getByTestId('tokens-waiting')).toHaveTextContent('15 of these are waiting for the payment to be confirmed');
+  });
+
+  it('shows no "used" line and no waiting note when nothing was used', async () => {
+    mockFetch({ '/api/member/tokens': () => ({ ...started, breakdown: { studied: 7, usedOnBooks: 0, waiting: 0 } }) });
+    render(<MemoryRouter><MemberTokensPage /></MemoryRouter>);
+    const bd = await screen.findByTestId('tokens-breakdown');
+    expect(bd).toHaveTextContent('Earned by studying7');
+    expect(bd).not.toHaveTextContent('Used toward');
+    expect(screen.queryByTestId('tokens-waiting')).toBeNull();
+  });
+
   it('shows the balance, that it cannot be used yet, the rate now with the next halving, the history and the foundation', async () => {
     mockFetch({ '/api/member/tokens': () => started });
     render(<MemoryRouter><MemberTokensPage /></MemoryRouter>);

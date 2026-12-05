@@ -4200,7 +4200,11 @@
     "reason_teacher": "Teacher's reward: for teaching the day's teaching",
     "lock_release": "Locked until {{date}}, then at most 5% a month",
     "lock_listing": "Only for the exchange pool, all at once on the day of listing; the pool is then locked for years",
-    "alloc_release": "Everyone goes at the same pace: the general treasury, the founder and the development team are fully locked until 1 December 2030, then at most 5% of each can be released per month, the same pace as members. The treasury is only spent by decision, for the community. Whoever teaches a day's teaching receives 25 King's Tokens for each teaching, shown as the Teacher's reward."
+    "alloc_release": "Everyone goes at the same pace: the general treasury, the founder and the development team are fully locked until 1 December 2030, then at most 5% of each can be released per month, the same pace as members. The treasury is only spent by decision, for the community. Whoever teaches a day's teaching receives 25 King's Tokens for each teaching, shown as the Teacher's reward.",
+    "bd_earned": "Earned by studying",
+    "bd_used": "Used toward training books",
+    "bd_left": "Your tokens",
+    "bd_waiting": "{{n}} of these are waiting for the payment to be confirmed. They come back to you if it is not."
   },
   "tokensAdmin": {
     "spend_title": "Spending tokens on books",

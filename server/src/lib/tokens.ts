@@ -273,6 +273,34 @@ function protocolView(started: boolean, mined: { total: number; thisBlock: numbe
 }
 
 /** What the member sees: their own balance and history, the foundation's balance, the rate now and the next halving. */
+export interface TokenBreakdown {
+  /** Everything earned by studying and teaching (Dominion Clinic exams, teaching quizzes, daily teaching, teacher's reward). */
+  studied: number;
+  /** Tokens used toward training books: held when the member says "I have paid", given back if the payment is rejected. */
+  usedOnBooks: number;
+  /** Of those, the ones still waiting for the payment to be confirmed (they come back if it is not). */
+  waiting: number;
+}
+
+/** Why a member's balance is what it is: what they earned, and what they used toward training books. */
+export async function breakdownOf(personId: string): Promise<TokenBreakdown> {
+  const rows = await prisma.tokenEntry.groupBy({ by: ['reason'], where: { personId }, _sum: { amount: true } });
+  const sum = (reason: string) => num(rows.find((r) => r.reason === reason)?._sum.amount);
+  const studied = MEMBER_REASONS.reduce((n, r) => n + sum(r), 0);
+  // A hold is negative and its release positive: what is left is what was really used.
+  const usedOnBooks = -(sum('SPEND_HOLD') + sum('SPEND_RELEASE'));
+  // Holds with no settlement and no release yet are still waiting for the payment to be confirmed.
+  const holds = await prisma.tokenEntry.findMany({ where: { personId, reason: 'SPEND_HOLD', bookPaymentId: { not: null } }, select: { bookPaymentId: true, amount: true } });
+  let waiting = 0;
+  if (holds.length) {
+    const ids = holds.map((h) => h.bookPaymentId as string);
+    const done = await prisma.tokenEntry.findMany({ where: { bookPaymentId: { in: ids }, reason: { in: ['TREASURY_SHARE', 'SPEND_RELEASE'] } }, select: { bookPaymentId: true } });
+    const finished = new Set(done.map((d) => d.bookPaymentId));
+    waiting = holds.filter((h) => !finished.has(h.bookPaymentId as string)).reduce((n, h) => n - num(h.amount), 0);
+  }
+  return { studied: round6(studied), usedOnBooks: round6(Math.max(0, usedOnBooks)), waiting: round6(Math.max(0, waiting)) };
+}
+
 export async function memberTokenView(personId: string, now = new Date()) {
   await settleClinicTokens(personId);
   await reconcileHolds(personId);
@@ -286,6 +314,7 @@ export async function memberTokenView(personId: string, now = new Date()) {
     usable: spend.enabled,
     spend,
     balance,
+    breakdown: await breakdownOf(personId),
     foundation: { total: foundation.total },
     ...protocolView(started, mined, now),
     chain: await chainView(now),
