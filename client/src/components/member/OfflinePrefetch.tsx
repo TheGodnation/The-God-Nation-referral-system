@@ -19,13 +19,71 @@ const MAIN_READS = [
   '/api/notifications?page=1&pageSize=20',
 ];
 let readsDone = false;
+let appDone = false;
+/** Which build's files this phone already fetched (one fetch of everything per app update). */
+export const APP_KEPT_KEY = 'offline:app-version';
+
+/** The phone's copies of files from earlier app versions are let go, so the kept app never grows with each update. */
+const ASSET_CACHE = 'god-nation-v7'; // the same name as in public/sw.js
+async function dropOldAppFiles(current: string[]): Promise<void> {
+  try {
+    if (typeof caches === 'undefined') return;
+    const keep = new Set(current);
+    const cache = await caches.open(ASSET_CACHE);
+    for (const req of await cache.keys()) {
+      const path = new URL(req.url).pathname;
+      if (path.startsWith('/assets/') && !keep.has(path)) await cache.delete(req);
+    }
+  } catch {
+    // Nothing to do: old copies simply stay a little longer.
+  }
+}
+
+/** Fetches every file of this build once (public/sw.js keeps each one), so every screen opens offline. Never throws. */
+export async function keepWholeApp(): Promise<number> {
+  try {
+    const res = await fetch('/asset-list.json', { cache: 'no-store' });
+    if (!res.ok) return 0;
+    const list = (await res.json()) as { version?: string; files?: string[] };
+    if (!list?.version || !Array.isArray(list.files)) return 0;
+    try {
+      if (localStorage.getItem(APP_KEPT_KEY) === list.version) return 0;
+    } catch {
+      // No storage: fetch anyway (the phone's own cache makes repeats cheap).
+    }
+    // The dashboards of the admin and the leaders are not needed in the members' app.
+    const files = list.files.filter((f) => !/^\/assets\/(Admin|Leader)/.test(f));
+    let fetched = 0;
+    // One after another, so the network is never crowded while the member is using the app.
+    for (const file of files) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return fetched;
+      try {
+        const r = await fetch(file);
+        if (r.ok) fetched += 1;
+      } catch {
+        // This one will be kept the next time.
+        return fetched;
+      }
+    }
+    try {
+      localStorage.setItem(APP_KEPT_KEY, list.version);
+    } catch {
+      // Not remembered: it will simply check again next visit.
+    }
+    void dropOldAppFiles(list.files);
+    return fetched;
+  } catch {
+    return 0;
+  }
+}
 let chatDone = false;
 let filesDone = false;
 
 // Quietly fetches (with internet, once per visit) the parts of the app needed to use what is kept on the phone when there
 // is no internet — so the phone keeps them (public/sw.js):
 //  - the private chat page, so a chat opens offline and shows its last messages (skipped when "Save data" is on);
-//  - when books, PDFs or photos are kept: the reader, Downloads, Learn, the school pages and PDF.js.
+//  - when books, PDFs or photos are kept: the reader, Downloads, Learn, the school pages and PDF.js;
+//  - once per app update: every file of the app (asset-list.json), so every screen opens offline.
 // It also runs right after a file is kept, so a PDF just viewed opens offline straight away (not only after the next visit).
 export function OfflinePrefetch() {
   const { member } = useMemberAuth();
@@ -38,6 +96,11 @@ export function OfflinePrefetch() {
       if (!chatDone && !isDataSaverOn()) {
         chatDone = true;
         void Promise.allSettled([import('../../pages/MemberPrivateChatPage'), import('../../pages/MemberDownloadsPage')]);
+      }
+      // The whole app, once per update (skipped when "Save data" is on): every screen then opens without internet.
+      if (!appDone && !isDataSaverOn() && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        appDone = true;
+        void keepWholeApp();
       }
       if (!readsDone && !isDataSaverOn()) {
         readsDone = true;

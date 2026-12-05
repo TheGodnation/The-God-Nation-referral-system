@@ -3,6 +3,28 @@ import { api, ApiError } from './api';
 import { isAllowedAttachmentMime, maxBytesForMime } from './attachmentLimits';
 import { useMemberAuth } from './MemberAuthContext';
 import { getFile, mediaKey, saveMedia, MEDIA_FILE_MAX_BYTES } from './offlineStore';
+import { isDataSaverOn } from './dataSaver';
+
+// Voice notes on screen are kept on the phone in the background (WhatsApp style auto-download), one at a time so the
+// network is never crowded, so they can be listened to later without internet. Not when "Save data" is on.
+const keepQueue: (() => Promise<void>)[] = [];
+let keepRunning = false;
+function queueKeep(job: () => Promise<void>) {
+  keepQueue.push(job);
+  if (keepRunning) return;
+  keepRunning = true;
+  void (async () => {
+    while (keepQueue.length > 0) {
+      const next = keepQueue.shift()!;
+      try {
+        await next();
+      } catch {
+        // This one stays a plain link; the next goes on.
+      }
+    }
+    keepRunning = false;
+  })();
+}
 
 // Helpers for the WhatsApp-style group chat: uploading photos, voice notes
 // and videos straight to storage, shrinking big photos first (so they send
@@ -370,8 +392,25 @@ export function useAttachmentUrl(
           if (saved) return show(URL.createObjectURL(saved.blob), true);
         }
         const link = await getAttachmentUrl(mediaBase, messageId, attachmentId);
-        // A voice note is shown as soon as its link is known; the offline copy is kept later (keepCopy), not waited for.
-        if (keep && opts.instant) return show(link);
+        // A voice note is shown as soon as its link is known; the offline copy is kept in the background, not waited for.
+        if (keep && opts.instant) {
+          show(link);
+          if (ownerId && !copyKept.current && keep.byteSize > 0 && keep.byteSize <= MEDIA_FILE_MAX_BYTES && !isDataSaverOn() && navigator.onLine !== false) {
+            copyKept.current = true;
+            const mime = keep.mime;
+            queueKeep(async () => {
+              if (await getFile(mediaKey(ownerId, attachmentId))) return;
+              const res = await fetch(link);
+              if (!res.ok) {
+                copyKept.current = false;
+                return;
+              }
+              const blob = await res.blob();
+              await saveMedia(ownerId, attachmentId, blob.type ? blob : new Blob([blob], { type: mime }), mime);
+            });
+          }
+          return;
+        }
         if (keep && ownerId && keep.byteSize > 0 && keep.byteSize <= MEDIA_FILE_MAX_BYTES) {
           try {
             const res = await fetch(link);
