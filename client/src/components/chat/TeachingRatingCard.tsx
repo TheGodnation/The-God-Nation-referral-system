@@ -79,7 +79,7 @@ export function TeachingRatingCard({ messageId, initial, onRemove }: { messageId
             <ul className="mt-1.5 space-y-1.5" data-testid="rating-raters">
               {(showAll ? raters : raters.slice(0, RATERS_SHOWN)).map((r) => (
                 <li key={r.personId} className="flex items-center gap-2" data-testid={r.isCoordinator ? 'coordinator-rating' : 'rating-rater'}>
-                  <Avatar name={r.name} photoUrl={r.photoUrl} size={28} />
+                  <Avatar name={r.name} photoUrl={r.photoUrl} size={28} personId={r.personId} />
                   <span className="min-w-0 flex-1 truncate font-medium text-slate-800">{r.isCoordinator && <span aria-hidden>⭐ </span>}{r.name}</span>
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${TONE[r.level]}`}>{t(`teachingRota.level_${r.level}`)}</span>
                 </li>

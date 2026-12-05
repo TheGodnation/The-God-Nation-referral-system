@@ -485,7 +485,7 @@ function CommentBubble({
 
   return (
     <div className="flex gap-2" aria-label={t('updates.comment_by', { name: c.author.name }) ?? ''} role="group">
-      <Avatar name={c.author.name} photoUrl={c.author.photoUrl} size={small ? 24 : 32} />
+      <Avatar name={c.author.name} photoUrl={c.author.photoUrl} size={small ? 24 : 32} personId={c.author.personId} />
       <div className="min-w-0 flex-1">
         <div className="relative inline-block max-w-full rounded-2xl bg-slate-100 px-3 py-2">
           <span className="block text-sm font-semibold text-slate-900">
@@ -1013,7 +1013,7 @@ function PostCard({
         />
       )}
       <header className="flex items-center gap-2.5 px-3.5 py-2.5">
-        <Avatar name={item.author.name} photoUrl={item.author.photoUrl} size={34} />
+        <Avatar name={item.author.name} photoUrl={item.author.photoUrl} size={34} personId={linkAuthors ? item.author.personId : null} />
         <div className="min-w-0 flex-1">
           {linkAuthors ? (
             <Link to={`/member/people/${item.author.personId}`} className="block truncate text-[14px] font-bold text-slate-900 hover:underline">
@@ -1223,7 +1223,7 @@ function PostCard({
       {!showComments && item.latestComment && (
         <div className="px-3.5 pb-3 pt-1" data-testid="latest-comment">
           <div className="flex gap-2">
-            <Avatar name={item.latestComment.author.name} photoUrl={item.latestComment.author.photoUrl} size={30} />
+            <Avatar name={item.latestComment.author.name} photoUrl={item.latestComment.author.photoUrl} size={30} personId={item.latestComment.author.personId} />
             <button type="button" onClick={() => setShowComments(true)} className="min-w-0 rounded-2xl bg-slate-100 px-3 py-1.5 text-left">
               <span className="block truncate text-[12.5px] font-bold text-slate-900">{item.latestComment.author.name}</span>
               <span className="line-clamp-2 block break-words text-[13.5px] text-slate-800">{item.latestComment.body}</span>

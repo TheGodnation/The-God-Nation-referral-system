@@ -245,7 +245,7 @@ export function HeadquartersFeedCard({
     >
       <header className="flex items-center gap-2.5 px-3.5 py-2.5">
         {item.author ? (
-          <Avatar name={item.author.name} photoUrl={item.author.photoUrl} size={34} />
+          <Avatar name={item.author.name} photoUrl={item.author.photoUrl} size={34} personId={item.author.personId} />
         ) : (
           <img src="/icons/icon-192.png" alt="" className="h-[34px] w-[34px] rounded-full border border-slate-200 bg-white object-contain p-0.5" />
         )}

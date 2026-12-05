@@ -98,7 +98,7 @@ function LeaderPanel({ event, onChanged }: { event: EventDetail; onChanged: () =
           <ul className="divide-y divide-slate-100">
             {sheet.items.map((r) => (
               <li key={r.personId} className="flex items-center gap-3 py-2">
-                <Avatar name={r.name} photoUrl={r.photoUrl} size={36} />
+                <Avatar name={r.name} photoUrl={r.photoUrl} size={36} personId={r.personId} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-slate-900">{r.name}</span>
                   <span className="block text-xs text-slate-500">
@@ -133,7 +133,7 @@ function LeaderPanel({ event, onChanged }: { event: EventDetail; onChanged: () =
               <ul className="divide-y divide-slate-100">
                 {summary.items.map((m) => (
                   <li key={m.personId} className="flex items-center gap-3 py-1.5 text-sm">
-                    <Avatar name={m.name} photoUrl={m.photoUrl} size={28} />
+                    <Avatar name={m.name} photoUrl={m.photoUrl} size={28} personId={m.personId} />
                     <span className="min-w-0 flex-1 truncate">{m.name}</span>
                     <span className="text-slate-600">{t('events.summary_line', { present: m.present, total: summary.total })}</span>
                   </li>
