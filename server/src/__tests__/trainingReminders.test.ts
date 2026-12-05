@@ -114,18 +114,28 @@ describe('The 3-day reminder', () => {
     expect(await textsTo(s.id)).toHaveLength(2);
   });
 
-  it('does not go to someone who agreed less than 3 days ago, an older student who never went through "Begin", a stopped training, or at night', async () => {
+  it('does not go to someone who agreed less than 3 days ago, a stopped training, or at night', async () => {
     await founder();
     await book(1);
     const fresh = await student('Fresh', { agreedDaysAgo: 1 });
-    const older = await student('Older', { agreedDaysAgo: null });
     const stopped = await student('Stopped', { status: 'REVOKED' });
     expect(await processTrainingReminders(NOON)).toBe(0);
-    for (const p of [fresh, older, stopped]) expect(await textsTo(p.id)).toHaveLength(0);
+    for (const p of [fresh, stopped]) expect(await textsTo(p.id)).toHaveLength(0);
     // At night in Cameroon (23:00 UTC = 00:00 there) nothing goes even to a due student.
     const due = await student('Due');
     expect(await processTrainingReminders(new Date('2026-12-05T23:00:00Z'))).toBe(0);
     expect(await textsTo(due.id)).toHaveLength(0);
+  });
+
+  it('goes to older students too (who never went through "Begin"), counted from when their training started', async () => {
+    await founder();
+    await book(1);
+    const older = await student('Older', { agreedDaysAgo: null }); // training started 10 days ago
+    const newOlder = await student('New Older', { agreedDaysAgo: null });
+    await prisma.trainingEnrollment.update({ where: { personId: newOlder.id }, data: { activatedAt: new Date(NOON.getTime() - 1 * DAY) } });
+    expect(await processTrainingReminders(NOON)).toBe(1);
+    expect(await textsTo(older.id)).toHaveLength(1);
+    expect(await textsTo(newOlder.id)).toHaveLength(0);
   });
 
   it('writes in French to a French speaker and stops for someone who has passed every book', async () => {
