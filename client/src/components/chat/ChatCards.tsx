@@ -31,11 +31,7 @@ export function FacesRow({ faces, count }: { faces: Face[]; count?: number }) {
         )}
       </span>
       {count ? (
-        <span className="ml-3 text-[13px] font-semibold leading-tight text-slate-600">
-          <b className="text-brand-900">{t('chatsPage.members_count', { n: count.toLocaleString() })}</b>
-          <br />
-          {t('chatsPage.faces_hint')}
-        </span>
+        <span className="ml-3 text-[14px] font-bold leading-tight text-brand-900">{t('chatsPage.members_count', { n: count.toLocaleString() })}</span>
       ) : null}
     </div>
   );

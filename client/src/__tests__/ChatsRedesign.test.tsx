@@ -91,7 +91,7 @@ describe('Group cards', () => {
     open();
     const card = await screen.findByTestId('group-card');
     expect(card).toHaveTextContent('GROUP · all can talk');
-    await waitFor(() => expect(within(card).getByTestId('group-faces')).toHaveTextContent('1,245 members'));
+    await waitFor(() => expect(within(card).getByTestId('group-faces')).toHaveTextContent('1,245 members in this assembly'));
     expect(within(card).getByTestId('group-faces')).toHaveTextContent('+1.2K');
     expect(within(card).getByTestId('chat-bubble')).toHaveTextContent('Evangelist');
     expect(within(card).getByTestId('chat-bubble')).toHaveTextContent("Today's teaching is ready");
