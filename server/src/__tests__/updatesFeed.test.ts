@@ -342,15 +342,18 @@ describe('Updates feed — deleting (only the central admin removes posts; membe
     expect(audit).toBeTruthy();
   });
 
-  it('a leader can remove a bad comment, but not a post (for now only the central admin removes posts)', async () => {
+  it('a leader can remove neither a post nor someone else\'s comment (for now only the central admin removes them)', async () => {
     const a = await loginAsMember('Poster X');
     const leader = await loginAsMember('Leader Y');
     await makeLeader(leader.person.id);
     const { body } = await post(a.agent, a.csrf, { body: 'needs removing' });
     const c = await a.agent.post(`/api/updates/${body.id}/comments`).set('X-CSRF-Token', a.csrf).send({ body: 'bad comment' });
 
-    expect((await leader.agent.delete(`/api/updates/comments/${c.body.id}`).set('X-CSRF-Token', leader.csrf)).status).toBe(200);
+    expect((await leader.agent.get(`/api/updates/${body.id}/comments`)).body.items[0].canDelete).toBe(false);
+    expect((await leader.agent.delete(`/api/updates/comments/${c.body.id}`).set('X-CSRF-Token', leader.csrf)).status).toBe(403);
     expect((await leader.agent.get('/api/updates')).body.items[0].canDelete).toBe(false);
+    // The writer can still take back their own comment.
+    expect((await a.agent.delete(`/api/updates/comments/${c.body.id}`).set('X-CSRF-Token', a.csrf)).status).toBe(200);
     expect((await leader.agent.delete(`/api/updates/${body.id}`).set('X-CSRF-Token', leader.csrf)).status).toBe(403);
     const stored = await prisma.updatePost.findUnique({ where: { id: body.id } });
     expect(stored?.deletedAt).toBeNull();

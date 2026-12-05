@@ -217,7 +217,8 @@ router.delete('/comments/:commentId', updateCommentLimiter, requireCsrf, require
   const comment = await prisma.updateComment.findUnique({ where: { id: req.params.commentId } });
   if (!comment || comment.deletedAt) return res.status(404).json({ error: 'Comment not found.' });
   const isAuthor = viewer.personId !== null && comment.authorPersonId === viewer.personId;
-  if (!isAuthor && !viewer.canModerate) return res.status(403).json({ error: 'You cannot delete this comment.' });
+  // The writer, or the central admin (not the leaders, for now).
+  if (!isAuthor && !viewer.canRemovePosts) return res.status(403).json({ error: 'You cannot delete this comment.' });
 
   await prisma.updateComment.update({
     where: { id: comment.id },
@@ -641,7 +642,7 @@ router.get('/:id/comments', requireViewer, asyncHandler(async (req, res) => {
         createdAt: c.createdAt,
         reactionCounts,
         myReaction: viewer.personId ? c.reactions.find((r) => r.personId === viewer.personId)?.type ?? null : null,
-        canDelete: viewer.canModerate || (viewer.personId !== null && c.author.id === viewer.personId),
+        canDelete: viewer.canRemovePosts || (viewer.personId !== null && c.author.id === viewer.personId),
       };
     }),
   });
