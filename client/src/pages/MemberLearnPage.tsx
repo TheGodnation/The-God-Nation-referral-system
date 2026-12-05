@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { BookCover } from '../components/learn/BookCover';
+import { useBeginTraining } from '../components/learn/useBeginTraining';
 import { SchoolSummary, programmeTotal } from '../components/learn/schoolBits';
 import { NotificationBell } from '../components/NotificationBell';
 import { MemberNav } from '../components/member/MemberNav';
@@ -70,7 +71,6 @@ function OfferingBox({ instructions }: { instructions: string | null }) {
 export function MemberLearnPage() {
   const { t, i18n } = useTranslation();
   const isFr = i18n.language.startsWith('fr');
-  const navigate = useNavigate();
   const { member } = useMemberAuth();
   const [data, setData] = useState<ExamWorld | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -79,8 +79,6 @@ export function MemberLearnPage() {
   const [clinicOpen, setClinicOpen] = useState(false);
   // Someone who began and has not yet answered the conditions: the chat to go back to.
   const [waitingChat, setWaitingChat] = useState<string | null>(null);
-  const [beginning, setBeginning] = useState(false);
-  const [beginError, setBeginError] = useState<string | null>(null);
   const store = useStoreApp();
 
   function load() {
@@ -101,19 +99,7 @@ export function MemberLearnPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(load, []);
 
-  async function begin() {
-    setBeginning(true);
-    setBeginError(null);
-    try {
-      const r = await api.post<{ conversationId: string | null }>('/api/member/training/begin', store ? { approval: true } : {});
-      if (r.conversationId) navigate(`/member/chats/private/${r.conversationId}`);
-      else load();
-    } catch {
-      setBeginError(t('learn.begin_failed'));
-    } finally {
-      setBeginning(false);
-    }
-  }
+  const beginning = useBeginTraining(load);
 
   const tr = (en: string, fr: string | null) => (isFr ? fr || en : en);
   // A saved or older answer may have no "offering" part: the page must still open.
@@ -121,7 +107,7 @@ export function MemberLearnPage() {
   const instructions = offering ? (isFr ? offering.instructionsFr || offering.instructionsEn : offering.instructionsEn) : null;
   const training = data?.training;
   const total = training ? programmeTotal(training) || training.books.length : 0;
-  const price = (training?.price ?? 1200).toLocaleString('fr-FR');
+  const price = (training?.price ?? 1200).toLocaleString(isFr ? 'fr-FR' : 'en-GB');
   const steps = [
     { n: 1, title: t('learn.s1_title'), text: t('learn.s1_text') },
     { n: 2, title: t('learn.s2_title'), text: t(store ? 'learn.s2_text_store' : 'learn.s2_text') },
@@ -136,13 +122,12 @@ export function MemberLearnPage() {
         <header className="relative overflow-hidden rounded-b-[32px] bg-gradient-to-br from-brand-900 via-brand-800 to-brand-600 px-5 pb-6 pt-4 text-white" data-testid="learn-hero">
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.22em] text-gold-400">
-              <img src="/icons/icon-192.png" alt="" className="h-[30px] w-[30px] rounded-lg ring-[1.5px] ring-gold-400/70" />
-              The God Nation
+              <img src="/icons/icon-192.png" alt="" className="h-[34px] w-[34px] rounded-lg ring-[1.5px] ring-gold-400/70" />
             </span>
             <NotificationBell />
           </div>
           <div className="mb-2 mt-4 h-0.5 w-11 rounded bg-gold-400" aria-hidden="true" />
-          <h1 className="font-serif text-[29px] font-bold leading-[1.08]">{t('learn.hero_title')}</h1>
+          <h1 className="font-serif text-[29px] font-bold leading-[1.08]">{t('school.title')}</h1>
           <p className="mt-1.5 text-[13px] font-extrabold uppercase tracking-[0.2em] text-gold-400">{t('learn.hero_tag')}</p>
           <p className="mt-2 text-[15px] leading-snug text-brand-100">{t('learn.hero_line', { total: total || 16 })}</p>
         </header>
@@ -162,16 +147,18 @@ export function MemberLearnPage() {
                   <ul className="-mx-4 mt-3 flex gap-3 overflow-x-auto px-4 pb-2" data-testid="learn-books">
                     {training.books.map((b) => (
                       <li key={b.id} className="w-[112px] shrink-0">
-                        <span className="relative block">
-                          <BookCover number={b.trainingOrder} title={tr(b.titleEn, b.titleFr)} coverUrl={b.coverUrl ?? null} coverUrlFr={b.coverUrlFr ?? null} className="rounded-xl" />
-                          <span
-                            className={`absolute right-1.5 top-1.5 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${b.unlocked ? 'bg-emerald-600 text-white' : 'bg-brand-950/70 text-white'}`}
-                          >
-                            {b.unlocked ? t('learn.badge_open') : '🔒'}
+                        <Link to={`/member/school/${b.id}`} className="block no-underline" data-testid={`learn-book-${b.trainingOrder}`}>
+                          <span className="relative block">
+                            <BookCover number={b.trainingOrder} title={tr(b.titleEn, b.titleFr)} coverUrl={b.coverUrl ?? null} coverUrlFr={b.coverUrlFr ?? null} className="rounded-xl" />
+                            <span
+                              className={`absolute right-1.5 top-1.5 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${b.unlocked ? 'bg-emerald-600 text-white' : b.trainingOrder === 1 ? 'bg-gold-400 text-brand-950' : 'bg-brand-950/70 text-white'}`}
+                            >
+                              {b.unlocked ? t('learn.badge_open') : b.trainingOrder === 1 ? t('learn.badge_first') : '🔒'}
+                            </span>
                           </span>
-                        </span>
-                        <span className="mt-1.5 block text-[13px] font-extrabold leading-tight text-brand-900">{t('learn.book', { number: b.trainingOrder })}</span>
-                        <span className="line-clamp-2 block text-[12.5px] leading-tight text-slate-600">{tr(b.titleEn, b.titleFr)}</span>
+                          <span className="mt-1.5 block text-[13px] font-extrabold leading-tight text-brand-900">{t('learn.book', { number: b.trainingOrder })}</span>
+                          <span className="line-clamp-2 block text-[12.5px] leading-tight text-slate-600">{tr(b.titleEn, b.titleFr)}</span>
+                        </Link>
                       </li>
                     ))}
                   </ul>
@@ -179,14 +166,12 @@ export function MemberLearnPage() {
 
                 {/* 2. The price, in the open (not in the Play Store app, which shows none). */}
                 {!store && (
-                  <section className="flex items-center gap-4 rounded-2xl bg-white p-4 shadow-[0_8px_22px_rgba(15,34,96,0.08)]" data-testid="learn-price">
+                  <section className="flex items-center gap-3 rounded-2xl bg-white p-4 shadow-[0_8px_22px_rgba(15,34,96,0.08)]" data-testid="learn-price">
                     <span className="font-serif text-[26px] font-extrabold leading-none text-brand-900">
                       {price}
                       <span className="block text-[22px]">FCFA</span>
                     </span>
-                    <p className="text-[14.5px] leading-snug text-slate-700">
-                      <b>{t('learn.price_per_book')}</b> {t('learn.price_note')}
-                    </p>
+                    <b className="text-[17px] text-slate-700">{t('learn.price_per_book')}</b>
                   </section>
                 )}
 
@@ -209,18 +194,21 @@ export function MemberLearnPage() {
 
                 {/* 4. The one button, by where the person stands. */}
                 {training.enrollment === 'NONE' && (
-                  <div>
+                  <div className="space-y-3">
+                    <p className="text-center text-[14.5px] leading-snug text-slate-700" data-testid="learn-chat-line">{t('learn.chat_line')}</p>
                     <button
                       type="button"
-                      onClick={() => void begin()}
-                      disabled={beginning}
-                      className="block w-full rounded-2xl bg-gradient-to-b from-brand-500 to-brand-700 px-5 py-4 text-center text-white shadow-lg disabled:opacity-60"
+                      onClick={() => void beginning.begin()}
+                      disabled={beginning.busy}
+                      className="block w-full rounded-2xl bg-gradient-to-b from-brand-500 to-brand-700 px-5 py-4 text-center text-[19px] font-extrabold text-white shadow-lg disabled:opacity-60"
                       data-testid="learn-begin"
                     >
-                      <span className="block text-[19px] font-extrabold">{t('learn.begin_cta')} ›</span>
-                      <span className="block text-[13.5px] opacity-90">{t('learn.begin_sub')}</span>
+                      {t('learn.begin_cta')} ›
                     </button>
-                    {beginError && <p role="alert" className="mt-2 text-sm text-red-700">{beginError}</p>}
+                    {beginning.error && <p role="alert" className="text-sm text-red-700">{beginning.error}</p>}
+                    <Link to="/member/school" className="block text-center text-[15px] font-semibold text-brand-700 underline" data-testid="learn-details">
+                      {t('learn.details_link')}
+                    </Link>
                   </div>
                 )}
                 {training.enrollment === 'REQUESTED' && (
@@ -235,7 +223,7 @@ export function MemberLearnPage() {
                     ) : (
                       <>
                         <p className="font-semibold text-brand-900">{t('learn.waiting_approval')}</p>
-                        <button type="button" onClick={() => void begin()} className="mt-2 text-sm font-semibold text-brand-700 underline" data-testid="learn-open-chat">
+                        <button type="button" onClick={() => void beginning.begin()} className="mt-2 text-sm font-semibold text-brand-700 underline" data-testid="learn-open-chat">
                           {t('learn.go_to_chat')}
                         </button>
                       </>

@@ -102,7 +102,7 @@ describe('Begin your training, then "Yes, I agree"', () => {
     expect(begin.body.conversationId).toEqual(expect.any(String));
     let sent = await textsFrom(f.person.id, m.person.id);
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatch(/Welcome to The God Nation Media & Leadership Academy/);
+    expect(sent[0]).toMatch(/Welcome to The God Nation Leadership Academy/);
     expect(sent[0]).toMatch(/1,200 FCFA/);
     // Nothing is open yet, and the person is waiting to answer.
     expect((await m.agent.get('/api/member/exam-world')).body.training.enrollment).toBe('REQUESTED');
@@ -151,7 +151,7 @@ describe('Begin your training, then "Yes, I agree"', () => {
       const m = await member('Francophone', 'fr');
       await post(m, '/api/member/training/begin');
       const [text] = await textsFrom(f.person.id, m.person.id);
-      expect(text).toMatch(/Bienvenue à The God Nation Media & Leadership Academy/);
+      expect(text).toMatch(/Bienvenue à l’Académie de leadership de The God Nation/);
       expect(text).toContain('Lisez chaque livre.');
       expect(text).toContain('Chaque livre : 1');
       await post(m, '/api/member/training/agree');

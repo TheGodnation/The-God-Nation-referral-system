@@ -153,7 +153,7 @@ describe('Leadership Academy page', () => {
     });
     renderAt('/member/school');
     const ask = await screen.findByTestId('certificate-ask');
-    const begin = screen.getByRole('button', { name: 'Begin my training' });
+    const begin = screen.getByRole('button', { name: 'Begin your training' });
     expect(begin.compareDocumentPosition(ask) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId('certificate-intro')).toHaveTextContent('pass all 16 books (0 passed so far)');
   });
@@ -168,7 +168,7 @@ describe('Leadership Academy page', () => {
     expect(within(before).getByText('About this diploma')).toBeInTheDocument();
     const after = screen.getByTestId('academy-intro-after');
     const levels = screen.getByTestId('academy-levels');
-    const begin = screen.getByRole('button', { name: 'Begin my training' });
+    const begin = screen.getByRole('button', { name: 'Begin your training' });
     // Order on the page: introduction, books, the rest of the introduction, then the Begin button.
     expect(before.compareDocumentPosition(levels) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(levels.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -187,21 +187,19 @@ describe('Leadership Academy page', () => {
     sessionStorage.removeItem('godnation:store-app');
   });
 
-  it('lets someone who has not started begin, explaining the price first', async () => {
-    let started = false;
+  it('lets someone who has not started begin: a private chat opens with the conditions, the price explained first', async () => {
     mockFetch({
       'GET /api/member/auth/me': () => ({ body: ME }),
-      'GET /api/member/school': () => ({ body: { ...SUMMARY, enrollment: started ? 'ACTIVE' : 'NONE', books: BOOKS.map((b) => ({ ...b, unlocked: false, lockedBecause: 'NOT_STARTED' })) } }),
-      'POST /api/member/training/request': () => {
-        started = true;
-        return { status: 201, body: { enrollment: 'ACTIVE' } };
-      },
+      'GET /api/member/school': () => ({ body: { ...SUMMARY, enrollment: 'NONE', books: BOOKS.map((b) => ({ ...b, unlocked: false, lockedBecause: 'NOT_STARTED' })) } }),
+      'POST /api/member/training/begin': () => ({ body: { enrollment: 'REQUESTED', conversationId: 'chat-5', agreed: false } }),
     });
     renderAt('/member/school');
     expect(await screen.findByText(/You read first, then you pay: each book costs 1\s100 FCFA, paid when you finish it, before the next book opens/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Begin my training' }));
-    await waitFor(() => expect(calls.some((c) => c.url === '/api/member/training/request')).toBe(true));
-    expect(await screen.findByText(/of 3 books passed/)).toBeInTheDocument();
+    expect(screen.queryByText(/opens straight away/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Begin your training' }));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/member/training/begin')).toBe(true));
+    // It never starts the training on trust any more.
+    expect(calls.some((c) => c.url === '/api/member/training/request')).toBe(false);
   });
 });
 

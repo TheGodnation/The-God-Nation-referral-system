@@ -162,15 +162,16 @@ export function MemberSchoolBookPage() {
                   />
                 )}
               </div>
-            ) : b.lockedBecause === 'NOT_STARTED' ? (
-              <TrainingStatusCard summary={data} onChanged={load} />
-            ) : (
+            ) : b.lockedBecause === 'NOT_STARTED' ? null : (
               // Closed until the books already read are paid for: right here, pay now or continue studying and pay later.
               b.lockedBecause === 'PAYMENT' && !fromCache && waitingBook(data)?.id === b.id && <NextBookChoice summary={data} onDone={load} />
             )}
 
             {/* What the student becomes after reading this book: one short description per book (the Academy page carries the introduction). */}
             {description && <BookPageBody hideEmpty description={description} chapters={[]} />}
+
+            {/* Before the person has begun: what the book teaches comes first, and "Begin your training" is at the bottom. */}
+            {!b.unlocked && b.lockedBecause === 'NOT_STARTED' && <TrainingStatusCard summary={data} onChanged={load} />}
           </div>
         )}
         <MemberNav />

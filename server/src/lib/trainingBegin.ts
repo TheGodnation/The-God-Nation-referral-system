@@ -56,7 +56,7 @@ export function conditionsText(i: ConditionsInput): string {
   const first = firstName(i.name);
   return i.french
     ? [
-        'Bienvenue à The God Nation Media & Leadership Academy 🙏',
+        'Bienvenue à l’Académie de leadership de The God Nation 🙏',
         `Salutations, ${first}. Avant l’ouverture de votre premier livre, voici comment se déroulent les études :`,
         ...body,
         '',
@@ -64,7 +64,7 @@ export function conditionsText(i: ConditionsInput): string {
         i.signature,
       ].join('\n')
     : [
-        'Welcome to The God Nation Media & Leadership Academy 🙏',
+        'Welcome to The God Nation Leadership Academy 🙏',
         `Greetings, ${first}. Before your first book opens, here is how the studies go:`,
         ...body,
         '',

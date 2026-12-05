@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
 import { GraceBox, PayManyPanel } from './TrainingPayments';
 import { AskToContinue, PayNowNote, waitingBook } from './NextBookChoice';
+import { useBeginTraining } from './useBeginTraining';
 import { useStoreApp } from '../../lib/storeApp';
 
 // Shared by the Leadership Academy page, each book's page and the Learn page.
@@ -123,6 +124,7 @@ function StoreReadCard({ summary, onChanged }: { summary: SchoolSummary; onChang
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const beginning = useBeginTraining(onChanged);
 
   async function send(path: string, body?: Record<string, unknown>) {
     setBusy(true);
@@ -148,16 +150,21 @@ function StoreReadCard({ summary, onChanged }: { summary: SchoolSummary; onChang
     return (
       <div className="card space-y-2 text-sm" data-testid="store-read-card">
         {summary.enrollment === 'REQUESTED' ? (
-          <p className="font-medium text-amber-800">{t('storeRead.requested')}</p>
+          <>
+            <p className="font-medium text-amber-800">{t('storeRead.requested')}</p>
+            <button type="button" className="btn-secondary" disabled={beginning.busy} onClick={() => void beginning.begin()} data-testid="go-to-chat">
+              {t('learn.go_to_chat')}
+            </button>
+          </>
         ) : (
           <>
             <p className="text-slate-700">{t('storeRead.explain')}</p>
-            <button type="button" className="btn-primary" disabled={busy} onClick={() => send('/api/member/training/request', { approval: true })}>
-              {t('storeRead.request_button')}
+            <button type="button" className="btn-primary" disabled={beginning.busy} onClick={() => void beginning.begin()} data-testid="begin-training">
+              {t('learn.begin_cta')}
             </button>
           </>
         )}
-        {error && <p className="text-red-700">{error}</p>}
+        {(error || beginning.error) && <p className="text-red-700">{error || beginning.error}</p>}
       </div>
     );
   }
@@ -184,21 +191,7 @@ function StoreReadCard({ summary, onChanged }: { summary: SchoolSummary; onChang
 function TrainingStatusCardWithPrices({ summary, onChanged }: { summary: SchoolSummary; onChanged: () => void }) {
   const { t } = useTranslation();
   const tr = useTr();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function begin() {
-    setBusy(true);
-    setError(null);
-    try {
-      await api.post('/api/member/training/request');
-      onChanged();
-    } catch {
-      setError(t('learn.failed'));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const beginning = useBeginTraining(onChanged);
 
   if (summary.enrollment !== 'ACTIVE') {
     return (
@@ -207,11 +200,11 @@ function TrainingStatusCardWithPrices({ summary, onChanged }: { summary: SchoolS
         {summary.enrollment === 'REVOKED' ? (
           <p className="font-medium text-amber-800">{t('learn.training_stopped')}</p>
         ) : (
-          <button type="button" className="btn-primary" disabled={busy} onClick={begin}>
-            {t('learn.training_begin')}
+          <button type="button" className="btn-primary" disabled={beginning.busy} onClick={() => void beginning.begin()} data-testid="begin-training">
+            {summary.enrollment === 'REQUESTED' ? t('learn.go_to_chat') : t('learn.begin_cta')}
           </button>
         )}
-        {error && <p className="text-red-700">{error}</p>}
+        {beginning.error && <p className="text-red-700">{beginning.error}</p>}
       </div>
     );
   }
