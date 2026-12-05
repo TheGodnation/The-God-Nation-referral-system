@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError, NetworkError, RequestCancelled } from '../lib/api';
 import { AUTO_OLDER_RETRY_MS, nearTop, notFilled } from '../lib/autoOlder';
 import { refreshAfterSend } from '../lib/chatRefresh';
-import { loadThread, saveThread } from '../lib/chatCache';
+import { KEPT_WAIT_MS, loadThread, saveThread } from '../lib/chatCache';
 import { isOfflineError } from '../lib/offlineStore';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { appendNew, applyRecent, lastServerId, useAdaptivePoll, useOutbox, type RecentChange } from '../lib/chatSync';
@@ -198,7 +198,8 @@ export function MemberPrivateChatPage() {
     (first = false): Promise<boolean> => {
       const lastId = first ? null : lastServerId(messagesRef.current);
       return api
-        .get<PrivateResponse>(`${base}/messages${lastId ? `?after=${encodeURIComponent(lastId)}` : ''}`)
+        // When the kept messages are already on screen, a slow network gets only a short wait.
+        .get<PrivateResponse>(`${base}/messages${lastId ? `?after=${encodeURIComponent(lastId)}` : ''}`, first && keptShown.current ? { timeoutMs: KEPT_WAIT_MS } : undefined)
         .then((raw): boolean | Promise<boolean> => {
           refreshFailed.current = false;
           // A reply that is not a proper list of messages is treated as "nothing new", never a crash.
@@ -254,9 +255,21 @@ export function MemberPrivateChatPage() {
     [conversationId, toChat],
   );
 
+  // Opening a chat: the last messages kept on this phone show at once (WhatsApp style); the server's answer then replaces them.
+  const keptShown = useRef(false);
   useEffect(() => {
     stickToBottom.current = true;
+    const kept = loadThread<typeof other>(member?.personId, conversationId);
+    keptShown.current = false;
+    if (kept && kept.messages.length > 0) {
+      keptShown.current = true;
+      if (kept.other) setOther(kept.other);
+      otherNameRef.current = kept.other?.otherPartyType === 'CENTRAL_AUTHORITY' ? t('privateChat.headquarters') : kept.other?.otherPartyName || t('privateChat.someone');
+      setMessages(kept.messages);
+      setLoaded(true);
+    }
     void fetchLatest(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchLatest]);
 
   // Checks every few seconds while chatting, up to every 30 s when quiet.

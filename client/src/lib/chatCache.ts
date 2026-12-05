@@ -7,6 +7,8 @@ import type { ChatMessage } from '../components/chat/types';
 
 export const THREAD_MESSAGES = 50;
 export const THREADS_KEPT = 20;
+/** When a chat's kept messages are already on screen, how long a slow network is waited for before they stay as they are. */
+export const KEPT_WAIT_MS = 8000;
 
 export interface CachedThread<O = unknown> {
   other: O;

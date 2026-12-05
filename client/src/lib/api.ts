@@ -1,5 +1,5 @@
 import { readCookie } from './cookies';
-import { keepRead, readCacheOwner, savedRead } from './readCache';
+import { isKeepable, keepRead, readCacheOwner, savedRead } from './readCache';
 import i18n from '../i18n';
 
 // In dev, Vite proxies /api to the server. In production, both are served
@@ -66,7 +66,17 @@ const MUTATING = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 // a saved copy (books, chats, the School) show it instead of waiting for ever.
 export const GET_TIMEOUT_MS = 25000;
 
-async function request<T>(method: string, path: string, body?: unknown, options?: { keepalive?: boolean; noSaved?: boolean; signal?: AbortSignal }): Promise<T> {
+// Offline first (WhatsApp style): when this screen was read before, its saved copy is shown if the network does not answer
+// quickly — at once when the phone says it has no network, after SAVED_WAIT_MS on a weak network (SAVED_WAIT_DOWN_MS when the
+// server could not be reached a moment ago). The slow answer still comes in the background and refreshes the saved copy.
+export const SAVED_WAIT_MS = 6000;
+export const SAVED_WAIT_DOWN_MS = 2500;
+
+const phoneOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+
+type RequestOptions = { keepalive?: boolean; noSaved?: boolean; signal?: AbortSignal; timeoutMs?: number };
+
+async function request<T>(method: string, path: string, body?: unknown, options?: RequestOptions): Promise<T> {
   const headers: Record<string, string> = {};
   let payload: string | undefined;
 
@@ -84,68 +94,103 @@ async function request<T>(method: string, path: string, body?: unknown, options?
     if (csrf) headers['X-CSRF-Token'] = csrf;
   }
 
-  const controller = method === 'GET' && typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), GET_TIMEOUT_MS) : null;
-  let res: Response;
-  try {
-    res = await fetch(`${API_BASE}${path}`, {
-      method,
-      headers,
-      body: payload,
-      credentials: 'include',
-      // keepalive: still sent if the page is closing (e.g. the reader's bookmark).
-      ...(options?.keepalive ? { keepalive: true } : {}),
-      ...(controller ? { signal: controller.signal } : options?.signal ? { signal: options.signal } : {}),
-    });
-  } catch {
-    if (timer) clearTimeout(timer);
-    // Stopped by the person on purpose: not a network problem, and nothing to retry.
-    if (options?.signal?.aborted) throw new RequestCancelled();
+  // A reading kept from an earlier visit: the phone's copy, used when the network is absent or slow (see above).
+  const useSaved = method === 'GET' && !options?.noSaved && readCacheOwner() !== null && isKeepable(path);
+  const saved = useSaved ? await savedRead<T>(path, appLanguage()) : null;
+  if (saved !== null && phoneOffline()) {
     reportReachable(false);
-    // No internet: a signed-in member sees what this screen last showed (see lib/readCache.ts).
-    const saved = options?.noSaved ? null : await offlineCopy<T>(method, path);
-    if (saved !== null) return saved;
-    throw new NetworkError();
+    announceSaved(path);
+    return saved;
   }
-  reportReachable(true);
-  lastRequestAt = Date.now();
 
-  const contentType = res.headers.get('content-type') || '';
-  const data = contentType.includes('application/json') ? await res.json().catch(() => ({})) : undefined;
-  if (timer) clearTimeout(timer);
-
-  if (!res.ok) {
-    // The server is not answering properly (502-504): the saved copy, if there is one, rather than an error.
-    if (res.status >= 502 && res.status <= 504 && !options?.noSaved) {
-      const saved = await offlineCopy<T>(method, path);
-      if (saved !== null) return saved;
+  const network = (async (): Promise<T> => {
+    // No network at all on this phone: nothing to wait for.
+    if (phoneOffline()) {
+      reportReachable(false);
+      throw new NetworkError();
     }
-    const message = (data && (data as any).error) || `Request failed (${res.status})`;
-    const code = data && (data as any).code;
-    const field = data && (data as any).field;
-    throw new ApiError(res.status, message, code, field);
+    const controller = method === 'GET' && typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), options?.timeoutMs ?? GET_TIMEOUT_MS) : null;
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE}${path}`, {
+        method,
+        headers,
+        body: payload,
+        credentials: 'include',
+        // keepalive: still sent if the page is closing (e.g. the reader's bookmark).
+        ...(options?.keepalive ? { keepalive: true } : {}),
+        ...(controller ? { signal: controller.signal } : options?.signal ? { signal: options.signal } : {}),
+      });
+    } catch {
+      if (timer) clearTimeout(timer);
+      // Stopped by the person on purpose: not a network problem, and nothing to retry.
+      if (options?.signal?.aborted) throw new RequestCancelled();
+      reportReachable(false);
+      throw new NetworkError();
+    }
+    reportReachable(true);
+    lastRequestAt = Date.now();
+
+    const contentType = res.headers.get('content-type') || '';
+    const data = contentType.includes('application/json') ? await res.json().catch(() => ({})) : undefined;
+    if (timer) clearTimeout(timer);
+
+    if (!res.ok) {
+      const message = (data && (data as any).error) || `Request failed (${res.status})`;
+      const code = data && (data as any).code;
+      const field = data && (data as any).field;
+      throw new ApiError(res.status, message, code, field);
+    }
+
+    // Keep the answer (a reading only) so this screen can open without internet next time.
+    if (method === 'GET' && data !== undefined && !options?.noSaved && readCacheOwner()) {
+      void keepRead(path, appLanguage(), data);
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('api-fresh', { detail: path }));
+    }
+    return data as T;
+  })();
+
+  if (saved !== null) {
+    // Whichever comes first: the network's answer, or (after a short wait) the saved copy.
+    const wait = isServerReachable() ? SAVED_WAIT_MS : SAVED_WAIT_DOWN_MS;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const slow = new Promise<'slow'>((resolve) => {
+      timer = setTimeout(() => resolve('slow'), wait);
+    });
+    try {
+      const first = await Promise.race([network, slow]);
+      if (first === 'slow') {
+        network.catch(() => {});
+        announceSaved(path);
+        return saved;
+      }
+      return first as T;
+    } catch (err) {
+      // No internet, or the server not answering properly (502-504): the saved copy rather than an error.
+      if (err instanceof NetworkError || (err instanceof ApiError && err.status >= 502 && err.status <= 504)) {
+        announceSaved(path);
+        return saved;
+      }
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
-  // Keep the answer (a reading only) so this screen can open without internet next time.
-  if (method === 'GET' && data !== undefined && !options?.noSaved && readCacheOwner()) void keepRead(path, appLanguage(), data);
+  return network;
+}
 
-  return data as T;
+function announceSaved(path: string) {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('api-served-saved', { detail: path }));
 }
 
 const appLanguage = () => (i18n.language?.startsWith('fr') ? 'fr' : 'en');
 
-/** The saved answer for a reading when there is no internet, or null (then the usual error follows). */
-async function offlineCopy<T>(method: string, path: string): Promise<T | null> {
-  if (method !== 'GET' || !readCacheOwner()) return null;
-  const saved = await savedRead<T>(path, appLanguage());
-  if (saved !== null && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('api-served-saved', { detail: path }));
-  return saved;
-}
-
 export const api = {
-  get: <T>(path: string) => request<T>('GET', path),
+  get: <T>(path: string, options?: { timeoutMs?: number }) => request<T>('GET', path, undefined, options),
   // A reading that must fail when there is no internet (the caller keeps and shows its own saved copy, with a note).
-  getLive: <T>(path: string) => request<T>('GET', path, undefined, { noSaved: true }),
+  getLive: <T>(path: string, options?: { timeoutMs?: number }) => request<T>('GET', path, undefined, { noSaved: true, ...options }),
   post: <T>(path: string, body?: unknown, options?: { signal?: AbortSignal }) => request<T>('POST', path, body ?? {}, options),
   put: <T>(path: string, body?: unknown, options?: { keepalive?: boolean }) => request<T>('PUT', path, body ?? {}, options),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body ?? {}),
