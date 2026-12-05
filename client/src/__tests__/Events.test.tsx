@@ -169,6 +169,19 @@ describe('Events card', () => {
   it('shows the next event', async () => {
     mockFetch({ 'GET /api/events': () => ({ body: { upcoming: [item({ cancelled: true, title: 'Gone' }), item()], past: [], creatable: [] } }) });
     render(<MemoryRouter><EventsCard /></MemoryRouter>);
-    expect(await screen.findByText(/Next: Sunday gathering/)).toBeInTheDocument();
+    const card = await screen.findByTestId('events-card');
+    await waitFor(() => expect(card).toHaveTextContent('Sunday gathering'));
+    expect(card).toHaveTextContent('Next event');
+    expect(card).toHaveTextContent('All events');
+    expect(card).not.toHaveTextContent('Gone');
+    expect(card).toHaveAttribute('href', '/member/events');
+  });
+
+  it('still opens the calendar when there is no event coming', async () => {
+    mockFetch({ 'GET /api/events': () => ({ body: { upcoming: [], past: [], creatable: [] } }) });
+    render(<MemoryRouter><EventsCard /></MemoryRouter>);
+    const card = await screen.findByTestId('events-card');
+    await waitFor(() => expect(card).toHaveTextContent(/no event/i));
+    expect(card).toHaveAttribute('href', '/member/events');
   });
 });

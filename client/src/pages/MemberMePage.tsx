@@ -1,6 +1,6 @@
 import { GiftDeskMeLink } from './MemberGiftOrderPage';
+import { MeHome } from '../components/me/MeHome';
 import { ContactMessagesMeLink } from './MemberContactMessagesPage';
-import { ContactLeadershipLink } from '../components/contact/ContactLeadership';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +8,6 @@ import { PageShell } from '../components/PageShell';
 import { NotificationBell } from '../components/NotificationBell';
 import { MemberNav } from '../components/member/MemberNav';
 import { EnableNotificationsBanner } from '../components/member/EnableNotificationsBanner';
-import { ContactPreferencesCard } from '../components/member/ContactPreferencesCard';
 import { GrowthPanel } from '../components/admin/GrowthPanel';
 import { DailyRecordsPanel } from '../components/admin/DailyRecordsPanel';
 import { KnowledgePanel } from '../components/admin/KnowledgePanel';
@@ -23,7 +22,6 @@ import { useMemberAuth } from '../lib/MemberAuthContext';
 import { ProfileImageError, uploadProfileImage } from '../lib/profileImages';
 import { ImageCropper } from '../components/ImageCropper';
 import { CellsPanel } from '../components/admin/CellsPanel';
-import { useStoreApp } from '../lib/storeApp';
 import { GivingPanel } from '../components/admin/GivingPanel';
 import { GroupLeadersPanel } from '../components/admin/GroupLeadersPanel';
 import { ManageCommunitiesPanel } from '../components/admin/ManageCommunitiesPanel';
@@ -69,9 +67,8 @@ const ADMIN_TABS: Tab[] = ['hqPosts', 'scheduled', 'groupTeachers', 'instruction
 
 // "My progress" tab: this month's devotional exam scores, leadership
 // training books passed, and the member's group(s).
-function Progress({ groups }: { groups: MembershipRow[] }) {
+function Progress() {
   const { t, i18n } = useTranslation();
-  const store = useStoreApp();
   const isFr = i18n.language.startsWith('fr');
   const [data, setData] = useState<ExamWorld | null>(null);
   const [failed, setFailed] = useState(false);
@@ -169,75 +166,7 @@ function Progress({ groups }: { groups: MembershipRow[] }) {
         </>
       )}
 
-      <section className="card">
-        <h2 className="mb-2 font-semibold text-brand-900">👥 {t('wall.my_groups')}</h2>
-        {groups.length === 0 ? (
-          <p className="text-sm text-slate-500">{t('memberDashboard.no_memberships')}</p>
-        ) : (
-          <ul className="space-y-1 text-sm text-slate-700">
-            {groups.map((g) => (
-              <li key={g.communityId}>
-                {g.communityName}
-                {g.status !== 'ACTIVE' && <span className="text-slate-400"> — {t('memberDashboard.inactive')}</span>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
       <MyResources />
-
-      <section className="card">
-        <h2 className="mb-2 font-semibold text-brand-900">👥 {t('wall.my_referrals')}</h2>
-        <Link to="/member/referrals" className="text-sm font-medium text-brand-700 underline">
-          {t('wall.my_referrals_link')}
-        </Link>
-      </section>
-
-      <section className="card">
-        <h2 className="mb-2 font-semibold text-brand-900">🩺 {t('clinicPage.title')}</h2>
-        <Link to="/member/clinic" className="text-sm font-medium text-brand-700 underline">
-          {t('clinicPage.link_help')}
-        </Link>
-      </section>
-
-      <section className="card">
-        <h2 className="mb-2 font-semibold text-brand-900">{store ? '⭐' : '👑'} {t(store ? 'storePoints.title' : 'tokens.title')}</h2>
-        <Link to="/member/tokens" className="text-sm font-medium text-brand-700 underline">
-          {t(store ? 'storePoints.link_help' : 'tokens.link_help')}
-        </Link>
-      </section>
-
-      {!store && (
-        <>
-          <GiftDeskMeLink />
-
-          <section className="card">
-            <h2 className="mb-2 font-semibold text-brand-900">🙏 {t('giving.link_title')}</h2>
-            <Link to="/member/give" className="text-sm font-medium text-brand-700 underline">
-              {t('giving.link_help')}
-            </Link>
-          </section>
-
-          <section className="card">
-            <h2 className="mb-2 font-semibold text-brand-900">💰 {t('earnings.link_title')}</h2>
-            <Link to="/member/earnings" className="text-sm font-medium text-brand-700 underline">
-              {t('earnings.link_help')}
-            </Link>
-          </section>
-        </>
-      )}
-
-      <ContactMessagesMeLink />
-
-      <ContactLeadershipLink card />
-
-      <section className="card">
-        <h2 className="mb-2 font-semibold text-brand-900">📥 {t('downloads.title')}</h2>
-        <Link to="/member/downloads" className="text-sm font-medium text-brand-700 underline">
-          {t('downloads.me_link')}
-        </Link>
-      </section>
     </div>
   );
 }
@@ -310,13 +239,21 @@ export function MemberMePage() {
   const activeGroup = groups.find((g) => g.status === 'ACTIVE');
   // "N referred" opens the list of those people, where they can be greeted and written to straight away.
   const subtitleParts = [
-    activeGroup?.communityName ?? null,
+    activeGroup ? (
+      <Link key="assembly" to={`/member/chats/group/${activeGroup.communityId}`} className="font-medium text-brand-700 underline" data-testid="assembly-link">
+        {activeGroup.communityName}
+      </Link>
+    ) : null,
     referredCount !== null ? (
       <Link key="referred" to="/member/referrals#people" className="font-medium text-brand-700 underline" data-testid="referred-link">
         {t('people.referred_count', { count: referredCount })}
       </Link>
     ) : null,
-    communityCount !== null ? t('people.community_count', { count: communityCount }) : null,
+    communityCount !== null && member.personId ? (
+      <Link key="community" to={`/member/people/${member.personId}?show=community`} className="font-medium text-brand-700 underline" data-testid="community-link">
+        {t('people.community_count', { count: communityCount })}
+      </Link>
+    ) : null,
   ].filter(Boolean);
   const subtitle = subtitleParts.length
     ? subtitleParts.map((part, i) => (
@@ -355,12 +292,12 @@ export function MemberMePage() {
             <Link to="/member/me/edit" className="btn-primary px-4 py-2 text-sm">
               ✏️ {t('wall.edit_profile')}
             </Link>
+            <Link to="/member/referrals" className="btn-secondary px-4 py-2 text-sm" data-testid="share-link">
+              🔗 {t('meHome.share_link')}
+            </Link>
             <span className="ml-auto">
               <NotificationBell />
             </span>
-            <button type="button" onClick={() => logout()} className="btn-secondary px-3 py-2 text-sm">
-              {t('memberDashboard.logout')}
-            </button>
           </div>
           {error && (
             <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -386,11 +323,6 @@ export function MemberMePage() {
           <EnableNotificationsBanner className="" rule="always" />
         </div>
 
-        <details className="mt-3 rounded-xl bg-white px-4 py-3 shadow-sm sm:mx-0" data-testid="prefs-fold">
-          <summary className="cursor-pointer text-sm font-semibold text-brand-900">{t('contactPrefs.title')}</summary>
-          <ContactPreferencesCard embedded />
-        </details>
-
         {member.isCentralAdmin && (
           <div role="group" aria-label={t('wall.sections') ?? ''} className="mt-3 grid grid-cols-2 gap-2 px-4 sm:px-0" data-testid="profile-sections">
             {([['me', t('wall.section_me'), '🙋'], ['admin', t('wall.section_admin'), '🛠️']] as const).map(([id, label, icon]) => (
@@ -399,6 +331,22 @@ export function MemberMePage() {
                 {icon} {label}
               </button>
             ))}
+          </div>
+        )}
+
+        {section === 'me' && (
+          <div className="mt-4">
+            <MeHome
+              referredCount={referredCount}
+              onLogout={() => logout()}
+              extra={
+                <div className="space-y-3 empty:hidden">
+                  <GiftDeskMeLink />
+                  <ContactMessagesMeLink />
+                </div>
+              }
+            />
+            <h2 className="mt-5 px-4 font-serif text-[21px] font-bold text-brand-900 sm:px-0">{t('meHome.my_posts')}</h2>
           </div>
         )}
 
@@ -430,7 +378,7 @@ export function MemberMePage() {
         <div className="mt-4 px-4 sm:px-0">
           {tab === 'posts' && member.personId && <UpdatesFeed authorPersonId={member.personId} linkAuthors />}
           {tab === 'photos' && member.personId && <PhotoGrid personId={member.personId} />}
-          {tab === 'progress' && <Progress groups={groups} />}
+          {tab === 'progress' && <Progress />}
           {tab === 'needsMe' && member.isCentralAdmin && <NeedsMePanel base="/api/member/central-needs-me" />}
           {tab === 'instructions' && member.isCentralAdmin && <InstructionsPanel base="/api/member/central-instructions" />}
           {tab === 'bulk' && member.isCentralAdmin && <BulkMembersPanel base="/api/member/central-bulk-members" />}

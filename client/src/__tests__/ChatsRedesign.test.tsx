@@ -66,7 +66,7 @@ describe('Chats page banner', () => {
     stub({ group: { memberCount: 1245 } });
     open();
     expect(await screen.findByTestId('chats-greeting')).toHaveTextContent(/^Good (morning|afternoon|evening), Grace$/);
-    await waitFor(() => expect(screen.getByTestId('chats-hero')).toHaveTextContent('a family of 1,245 people'));
+    await waitFor(() => expect(screen.getByTestId('chats-hero')).toHaveTextContent('You are part of a kingdom family, where we learn, pray, and propagate the Gospel of the Kingdom together.'));
   });
 
   it('welcomes a member who joined recently', async () => {
@@ -91,7 +91,7 @@ describe('Group cards', () => {
     open();
     const card = await screen.findByTestId('group-card');
     expect(card).toHaveTextContent('GROUP · all can talk');
-    await waitFor(() => expect(within(card).getByTestId('group-faces')).toHaveTextContent('1,245 members'));
+    await waitFor(() => expect(within(card).getByTestId('group-faces')).toHaveTextContent('1,245 members in this assembly'));
     expect(within(card).getByTestId('group-faces')).toHaveTextContent('+1.2K');
     expect(within(card).getByTestId('chat-bubble')).toHaveTextContent('Evangelist');
     expect(within(card).getByTestId('chat-bubble')).toHaveTextContent("Today's teaching is ready");
@@ -198,7 +198,7 @@ describe('The banner: online count, no photo strip', () => {
     stub({ group: { name: 'Headquarters', memberCount: 12, onlineCount: 0 } });
     open();
     await screen.findByTestId('group-card');
-    await waitFor(() => expect(screen.getByTestId('chats-hero')).toHaveTextContent('a family of 12 people'));
+    await waitFor(() => expect(screen.getByTestId('chats-hero')).toHaveTextContent('kingdom family'));
     expect(screen.queryByTestId('online-now')).toBeNull();
   });
 });
@@ -236,17 +236,14 @@ describe('First two assemblies, then the private messages', () => {
     await waitFor(() => expect(within(btn).getByLabelText('4 new messages')).toBeInTheDocument());
   });
 
-  it('shows the newest three private messages, and all of them after "Show all"', async () => {
+  it('lets the private chats flow: all of them show, newest first, with no "Show all" button', async () => {
     const mk = (i: number) => ({ id: `c${i}`, createdAt: `2026-11-1${i}T10:00:00Z`, otherPartyType: 'MEMBER', otherPartyName: `Friend ${i}`, otherPartyPersonId: `x${i}`, unreadCount: 0, lastMessage: { body: `hi ${i}`, attachmentMimeType: null, isOwn: false, createdAt: `2026-11-1${i}T10:00:00Z` } });
     stub({ privateItems: [mk(1), mk(2), mk(3), mk(4)] });
     open();
-    expect(await screen.findAllByTestId('private-card')).toHaveLength(3);
-    // Newest first: Friend 4, 3, 2.
+    expect(await screen.findAllByTestId('private-card')).toHaveLength(4);
+    // Newest first: Friend 4, 3, 2, 1.
     expect(screen.getAllByTestId('private-card')[0]).toHaveTextContent('Friend 4');
-    const all = screen.getByTestId('show-all-private');
-    expect(all).toHaveTextContent('Show all my private messages (4)');
-    fireEvent.click(all);
-    expect(screen.getAllByTestId('private-card')).toHaveLength(4);
+    expect(screen.getAllByTestId('private-card')[3]).toHaveTextContent('Friend 1');
     expect(screen.queryByTestId('show-all-private')).toBeNull();
   });
 
