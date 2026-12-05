@@ -66,7 +66,7 @@ describe('Chats page banner', () => {
     stub({ group: { memberCount: 1245 } });
     open();
     expect(await screen.findByTestId('chats-greeting')).toHaveTextContent(/^Good (morning|afternoon|evening), Grace$/);
-    await waitFor(() => expect(screen.getByTestId('chats-hero')).toHaveTextContent('a family of 1,245 people'));
+    await waitFor(() => expect(screen.getByTestId('chats-hero')).toHaveTextContent('You are part of a kingdom family, where we learn, pray, and propagate the Gospel of the Kingdom together.'));
   });
 
   it('welcomes a member who joined recently', async () => {
@@ -198,7 +198,7 @@ describe('The banner: online count, no photo strip', () => {
     stub({ group: { name: 'Headquarters', memberCount: 12, onlineCount: 0 } });
     open();
     await screen.findByTestId('group-card');
-    await waitFor(() => expect(screen.getByTestId('chats-hero')).toHaveTextContent('a family of 12 people'));
+    await waitFor(() => expect(screen.getByTestId('chats-hero')).toHaveTextContent('kingdom family'));
     expect(screen.queryByTestId('online-now')).toBeNull();
   });
 });
