@@ -81,6 +81,8 @@ export interface DailyCardInfo {
   mine: { read: boolean; answered: boolean; correct: number | null; tokens: number | null; canAnswer: boolean };
   /** Only for the day's teacher: the Teacher's reward given for this day. */
   teacherReward?: number | null;
+  /** The reward teacher the central admin confirmed for the day. */
+  taughtBy?: string | null;
 }
 
 export interface RatingCardInfo {

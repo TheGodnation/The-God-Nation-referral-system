@@ -914,6 +914,7 @@ model Person {
   gifts                    Gift[]
   tokenEntries             TokenEntry[]
   dailyReadingReads        DailyReadingRead[]
+  dailyTeacher             DailyTeacher?
   dailyReadingAttempts     DailyReadingAttempt[]
   contactConsents          ContactConsent[]
   reminders                MemberReminder[]
@@ -5014,6 +5015,11 @@ model DailyReading {
   postedVia        String?
   postedByPersonId String?
   messageId        String?   @unique
+  // The Teacher's reward is the author's by default. The central admin may name one of the reward teachers for a day, and the
+  // reward moves to them only once he confirms "Taught" (while the day's token block is still open).
+  teacherPersonId  String?
+  teacherDecision  String?
+  teacherDecidedAt DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -5023,6 +5029,16 @@ model DailyReading {
 
   @@index([postedAt])
   shareEvents      DailyShareEvent[]
+}
+
+// The people the central admin has chosen as reward teachers of the daily teaching (a separate, smaller list than the teachers who
+// practise in the weekly rota). Only they can be named as a day's teacher.
+model DailyTeacher {
+  id       String   @id @default(uuid())
+  personId String   @unique
+  addedAt  DateTime @default(now())
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
 }
 
 // The central admin's own picture for a day's share (made from one upload into the square post image and the wide link-preview

@@ -6830,7 +6830,8 @@
     "list_double": "Tokens doublés maintenant",
     "list_open": "Ouvert : répondez aux questions",
     "list_closed": "Fermé aux réponses",
-    "read_more": "Lire la suite"
+    "read_more": "Lire la suite",
+    "taught_by": "Enseigné par {{name}}"
   },
   "dailyRecords": {
     "tab": "Suivi de l’enseignement du jour",
@@ -7060,5 +7061,28 @@
     "generation": "GÉNÉRATION {{n}}",
     "since": "Avec nous depuis {{date}}",
     "books_passed": "{{passed}} livres réussis sur {{total}}"
+  },
+  "dailyTeachers": {
+    "tab": "Enseignants récompensés",
+    "title": "Enseignants récompensés de l'enseignement du jour",
+    "hint": "La récompense de l'enseignant est la vôtre, en tant qu'auteur, chaque jour. Vous pouvez nommer l'une de ces personnes pour un jour, et la récompense ne passe à elle que lorsque vous confirmez « A enseigné ». Personne d'autre ne peut être nommé, et un message vocal ne décide de rien.",
+    "none": "Aucun enseignant récompensé pour l'instant. Ajoutez-en ci-dessous.",
+    "remove": "Retirer",
+    "from_list": "Parmi vos enseignants",
+    "from_list_hint": "Des enseignants qui s'exercent. Ajoutez seulement ceux que vous choisissez.",
+    "add": "Ajouter",
+    "add_member": "Ajouter n'importe quel membre",
+    "search": "Chercher un membre par son nom",
+    "search_button": "Chercher",
+    "failed": "Cela n'a pas marché. Veuillez réessayer.",
+    "day_title": "Qui a enseigné ce jour ?",
+    "owner": "La récompense ({{amount}}) est à {{name}}.",
+    "no_reward": "Aucune récompense n'est enregistrée pour ce jour.",
+    "name_label": "Nommer l'enseignant",
+    "nobody": "Personne (la récompense reste la vôtre)",
+    "taught": "A enseigné",
+    "not_taught": "N'a pas enseigné",
+    "confirmed": "Confirmé : enseigné par {{name}}.",
+    "closed": "Le bloc de jetons de ce jour est fermé : la récompense ne peut plus bouger."
   }
 }

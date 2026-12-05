@@ -54,6 +54,7 @@ export function DailyReadingCard({ messageId, initial }: { messageId: string; in
         )}
         {open && !doubleNow && <p className="text-xs text-slate-600">{t('daily.single_until', { ...rates, when: whenText(info.openUntil, i18n.language) })}</p>}
         {!open && <p className="text-xs text-slate-600">{t('daily.closed')}</p>}
+        {info.taughtBy && <p className="text-sm font-semibold text-brand-700" data-testid="daily-taught-by">🎙 {t('daily.taught_by', { name: info.taughtBy })}</p>}
         {info.teacherReward ? (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900" data-testid="daily-teacher-reward">👑 {t('daily.teacher_reward', { n: tokenText(info.teacherReward) })}</p>
         ) : null}

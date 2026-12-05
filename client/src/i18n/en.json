@@ -6830,7 +6830,8 @@
     "list_double": "Double tokens now",
     "list_open": "Open: answer the questions",
     "list_closed": "Closed for answers",
-    "read_more": "Read more"
+    "read_more": "Read more",
+    "taught_by": "Taught by {{name}}"
   },
   "dailyRecords": {
     "tab": "Daily teaching records",
@@ -7060,5 +7061,28 @@
     "generation": "GENERATION {{n}}",
     "since": "With us since {{date}}",
     "books_passed": "{{passed}} of {{total}} books passed"
+  },
+  "dailyTeachers": {
+    "tab": "Reward teachers",
+    "title": "Reward teachers of the daily teaching",
+    "hint": "The Teacher's reward is yours, as the author, every day. You may name one of these people for a day, and the reward moves to them only when you confirm \"Taught\". Nobody else can be named, and a voice note decides nothing.",
+    "none": "No reward teachers yet. Add some below.",
+    "remove": "Remove",
+    "from_list": "From your teachers",
+    "from_list_hint": "Teachers who practise. Add only the ones you choose.",
+    "add": "Add",
+    "add_member": "Add any member",
+    "search": "Search a member by name",
+    "search_button": "Search",
+    "failed": "That did not work. Please try again.",
+    "day_title": "Who taught this day?",
+    "owner": "The reward ({{amount}}) is {{name}}'s.",
+    "no_reward": "No reward has been recorded for this day.",
+    "name_label": "Name the teacher",
+    "nobody": "Nobody (the reward stays yours)",
+    "taught": "Taught",
+    "not_taught": "Did not teach",
+    "confirmed": "Confirmed: taught by {{name}}.",
+    "closed": "This day's token block is closed, so the reward can no longer move."
   }
 }

@@ -283,24 +283,6 @@ async function lastMorningVoiceNote(conversationId: string, day: Date, now: Date
   return last?.createdAt ?? null;
 }
 
-/** Who taught a morning: the sender of the first voice note in Headquarters from 6:45 (up to the moment the card was posted), else nobody. */
-async function morningTeacherOf(day: Date, until: Date): Promise<string | null> {
-  const hq = await headquartersConversation();
-  if (!hq) return null;
-  const first = await prisma.message.findFirst({
-    where: {
-      conversationId: hq.conversationId,
-      kind: 'USER',
-      deletedAt: null,
-      createdAt: { gte: cameroonTime(day, TEACHING_FROM_MINUTE), lte: until },
-      attachments: { some: { mimeType: { startsWith: 'audio/' } } },
-    },
-    orderBy: { createdAt: 'asc' },
-    select: { senderPersonId: true },
-  });
-  return first?.senderPersonId ?? null;
-}
-
 export type PostVia = 'TEACHER' | 'AUTO' | 'SAFETY';
 
 /** Posts one day's card in Headquarters (once: a second call does nothing) and tells the members. */
@@ -482,6 +464,7 @@ export async function readingForMember(personId: string, readingId: string, lang
   return {
     id: reading.id,
     teacherReward: teacherEntry ? num(teacherEntry.amount) : null,
+    taughtBy: (await taughtByNames([reading.id])).get(reading.id) ?? null,
     bookTitle: bookTitleFor(reading.bookTitle, lang),
     dayNumber: reading.dayNumber,
     dateLine: dateLineFor(reading, lang),
@@ -527,9 +510,13 @@ function resultOf(attempt: { choices: Prisma.JsonValue; correct: number; tokens:
  * block is open (a sealed block is never touched). Returns the tokens given (or added).
  */
 export async function awardTeacherReward(readingId: string, now = new Date()): Promise<number> {
-  const reading = await prisma.dailyReading.findUnique({ where: { id: readingId }, select: { id: true, date: true, dayNumber: true, postedAt: true, postedByPersonId: true } });
+  const reading = await prisma.dailyReading.findUnique({ where: { id: readingId }, select: { id: true, date: true, dayNumber: true, postedAt: true, teacherPersonId: true, teacherDecision: true } });
   if (!reading?.postedAt) return 0;
-  const teacher = (await morningTeacherOf(reading.date, reading.postedAt)) ?? reading.postedByPersonId ?? (await centralAdminPerson())?.id ?? null;
+  // The reward is the author's (the central admin's), unless he has named a reward teacher for the day and confirmed "Taught".
+  // A voice note decides nothing.
+  const author = (await centralAdminPerson())?.id ?? null;
+  const confirmed = reading.teacherDecision === 'TAUGHT' ? reading.teacherPersonId : null;
+  const teacher = confirmed ?? author;
   if (!teacher) return 0;
   const started = await tokensStartAt();
   if (!started || started.getTime() > now.getTime()) return 0;
@@ -539,9 +526,11 @@ export async function awardTeacherReward(readingId: string, now = new Date()): P
   let isNew = false;
   try {
     const given = await prisma.$transaction(async (tx) => {
-      const answered = await tx.dailyReadingAttempt.findFirst({ where: { readingId, personId: teacher }, select: { tokens: true } });
+      const existing = await tx.tokenEntry.findUnique({ where: { teacherReadingId: readingId }, select: { id: true, amount: true, personId: true } });
+      // An entry that already exists keeps its owner: only its amount can be raised (a past day is never handed to someone else here).
+      const owner = existing?.personId ?? teacher;
+      const answered = await tx.dailyReadingAttempt.findFirst({ where: { readingId, personId: owner }, select: { tokens: true } });
       const wanted = round6(full - (answered ? answered.tokens.toNumber() : 0));
-      const existing = await tx.tokenEntry.findUnique({ where: { teacherReadingId: readingId }, select: { id: true, amount: true } });
       if (existing) {
         // Given earlier for less (10 before 4 December 2026): raised to the full amount, if the block is still open.
         const more = await capToBlock(tx, block, round6(wanted - existing.amount.toNumber()));
@@ -552,7 +541,7 @@ export async function awardTeacherReward(readingId: string, now = new Date()): P
       const tokens = await capToBlock(tx, block, wanted);
       if (tokens <= 0) return 0;
       const entry = await tx.tokenEntry.create({
-        data: { personId: teacher, kind: 'EARNED', reason: 'TEACHER_REWARD', amount: new Prisma.Decimal(tokens), teacherReadingId: readingId, ratePerAnswer: new Prisma.Decimal(rate), blockNumber: block, createdAt: now },
+        data: { personId: owner, kind: 'EARNED', reason: 'TEACHER_REWARD', amount: new Prisma.Decimal(tokens), teacherReadingId: readingId, ratePerAnswer: new Prisma.Decimal(rate), blockNumber: block, createdAt: now },
       });
       await createShares(tx, { id: entry.id, amount: tokens, createdAt: now, blockNumber: block });
       isNew = true;
@@ -676,6 +665,23 @@ export interface DailyCardInfo {
   mine: { read: boolean; answered: boolean; correct: number | null; tokens: number | null; canAnswer: boolean };
   /** Only for the day's teacher: the Teacher's reward given for this day. */
   teacherReward: number | null;
+  /** The reward teacher the central admin confirmed for this day ("Taught by …"), for everyone to see. */
+  taughtBy: string | null;
+}
+
+/** Who the central admin confirmed as the teacher of each day ("Taught by …"); days with no confirmed reward teacher are left out. */
+export async function taughtByNames(readingIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (readingIds.length === 0) return out;
+  const rows = await prisma.dailyReading.findMany({ where: { id: { in: readingIds }, teacherDecision: 'TAUGHT', teacherPersonId: { not: null } }, select: { id: true, teacherPersonId: true } });
+  if (rows.length === 0) return out;
+  const people = await prisma.person.findMany({ where: { id: { in: rows.map((r) => r.teacherPersonId as string) } }, select: { id: true, name: true } });
+  const name = new Map(people.map((p) => [p.id, p.name]));
+  for (const r of rows) {
+    const n = name.get(r.teacherPersonId as string);
+    if (n) out.set(r.id, n);
+  }
+  return out;
 }
 
 /** The teaching's first lines (plain text, about 260 characters, cut at a word), for the card. */
@@ -701,6 +707,7 @@ export async function dailyCardInfos(viewerPersonId: string, messageIds: string[
     },
   });
   const rewards = await prisma.tokenEntry.findMany({ where: { personId: viewerPersonId, teacherReadingId: { in: readings.map((x) => x.id) } }, select: { teacherReadingId: true, amount: true } });
+  const taught = await taughtByNames(readings.map((x) => x.id));
   for (const r of readings) {
     if (!r.messageId || !r.postedAt) continue;
     const { doubleUntil, openUntil } = windows(r.postedAt);
@@ -728,6 +735,7 @@ export async function dailyCardInfos(viewerPersonId: string, messageIds: string[
         canAnswer: !mine && now.getTime() < openUntil.getTime(),
       },
       teacherReward: teacherEntry ? num(teacherEntry.amount) : null,
+      taughtBy: taught.get(r.id) ?? null,
     });
   }
   return out;
