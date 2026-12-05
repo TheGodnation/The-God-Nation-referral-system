@@ -253,9 +253,12 @@ export function MemberChatsPage() {
     </div>
   );
 
+  // The two "jump" buttons (to the private messages / back to the assemblies): big enough to read, with a clear arrow.
+  const jumpClass = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-brand-300 bg-brand-50 py-1.5 pl-3.5 pr-1.5 text-[13.5px] font-extrabold text-brand-900 shadow-sm hover:bg-brand-100 active:bg-brand-100';
+  const jumpArrow = 'flex h-[22px] w-[22px] items-center justify-center rounded-full bg-brand-700 text-[14px] font-black leading-none text-white';
   const heading = (title: string, hint: string | null, n: number, action?: ReactNode) => (
     <div className="mb-3 px-1">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 whitespace-nowrap font-serif text-[20px] font-bold text-brand-900">
           {title}
           {n > 0 && (
@@ -288,8 +291,9 @@ export function MemberChatsPage() {
               t('chatsPage.assemblies_title'),
               null,
               assembliesUnread,
-              <button type="button" onClick={() => jump('private-section')} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-[12px] font-extrabold text-brand-900 hover:bg-brand-100" data-testid="jump-to-private">
+              <button type="button" onClick={() => jump('private-section')} className={jumpClass} data-testid="jump-to-private">
                 {t('chatsPage.jump_private')}
+                <span aria-hidden="true" className={jumpArrow}>↓</span>
                 {(privateUnread ?? 0) > 0 && <span className="rounded-full bg-red-600 px-1.5 text-[11px] font-semibold text-white">{privateUnread}</span>}
               </button>,
             )}
@@ -341,7 +345,8 @@ export function MemberChatsPage() {
               t('chatsPage.private_title'),
               null,
               privateUnread ?? 0,
-              <button type="button" onClick={() => jump('assemblies-section')} className="inline-flex shrink-0 items-center rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-[12px] font-extrabold text-brand-900 hover:bg-brand-100" data-testid="jump-to-assemblies">
+              <button type="button" onClick={() => jump('assemblies-section')} className={`${jumpClass} !pl-1.5 !pr-3.5`} data-testid="jump-to-assemblies">
+                <span aria-hidden="true" className={jumpArrow}>↑</span>
                 {t('chatsPage.jump_assemblies')}
               </button>,
             )}

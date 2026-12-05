@@ -7,6 +7,7 @@ import { startTranslationRetryLoop } from './lib/translationRetry';
 import { startLeaderAlertLoop } from './lib/leaderAlertLoop';
 import { startPaymentReminderLoop } from './lib/paymentReminders';
 import { startEventReminderLoop } from './lib/eventReminders';
+import { seedHqProgramme } from './lib/hqProgramme';
 import { startEscalationLoop } from './lib/escalations';
 import { startSchoolProgressLoop } from './lib/schoolProgressPost';
 import { startGivingPostLoop } from './lib/givingPost';
@@ -53,6 +54,8 @@ startTranslationRetryLoop();
 startLeaderAlertLoop();
 startPaymentReminderLoop();
 startEventReminderLoop();
+// The founder's HQ programme (Monday meditation, Saturday prayer): added once.
+void seedHqProgramme();
 startEscalationLoop();
 startSchoolProgressLoop();
 startGivingPostLoop();
