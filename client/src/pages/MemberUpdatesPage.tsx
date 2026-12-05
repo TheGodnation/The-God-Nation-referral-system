@@ -39,7 +39,9 @@ export function MemberUpdatesPage() {
               <LiveBanner />
             </div>
             <HeadquartersPosts variant="feed" openId={openId} />
-            <UpdatesFeed showComposer={false} linkAuthors wall />
+            {/* The members' posts: a slim title, the "What's on your heart?" bar, then the posts. */}
+            <h2 className="px-4 pt-2 text-[12px] font-extrabold uppercase tracking-[0.12em] text-slate-500 sm:px-0">{t('updates.from_family')}</h2>
+            <UpdatesFeed composer="launcher" linkAuthors wall />
           </div>
           <MemberNav />
         </section>

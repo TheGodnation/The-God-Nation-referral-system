@@ -117,7 +117,7 @@ export function Announcements() {
           <>
             {detail.author && (
               <div className="mb-3 flex items-center gap-2">
-                <Avatar name={detail.author.name} photoUrl={detail.author.photoUrl} size={36} />
+                <Avatar name={detail.author.name} photoUrl={detail.author.photoUrl} size={36} personId={detail.author.personId} />
                 <div>
                   <p className="text-sm font-medium text-brand-900">{detail.author.name}</p>
                   {detail.author.title && <p className="text-xs text-slate-500">{detail.author.title}</p>}

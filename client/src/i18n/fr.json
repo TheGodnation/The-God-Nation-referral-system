@@ -2052,7 +2052,7 @@
     "delete_failed": "Suppression impossible. Veuillez réessayer.",
     "confirm_delete_post": "Supprimer cette publication ?",
     "confirm_delete_comment": "Supprimer ce commentaire ?",
-    "react": "Réagir",
+    "react": "J’aime",
     "react_failed": "Votre réaction n’a pas pu être enregistrée.",
     "reaction_like": "J’aime",
     "reaction_love": "J’adore",
@@ -2117,7 +2117,13 @@
     "save_edit": "Enregistrer",
     "cancel_edit": "Annuler",
     "saving": "Enregistrement…",
-    "edit_failed": "Impossible d’enregistrer la modification. Veuillez réessayer."
+    "edit_failed": "Impossible d’enregistrer la modification. Veuillez réessayer.",
+    "create_post": "Créer une publication",
+    "close_composer": "Fermer",
+    "launcher": "Qu’avez-vous sur le cœur ?",
+    "launcher_named": "Qu’avez-vous sur le cœur, {{name}} ?",
+    "view_all_comments": "Voir les {{count}} commentaires",
+    "from_family": "De la famille"
   },
   "prayerRequests": {
     "title": "Demandes de prière",

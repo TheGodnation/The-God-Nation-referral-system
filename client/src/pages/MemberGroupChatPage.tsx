@@ -1158,7 +1158,7 @@ export function MemberGroupChatPage() {
                 <ul className="mb-4 space-y-2">
                   {info.data.readBy.map((p) => (
                     <li key={p.personId} className="flex items-center gap-2 text-sm">
-                      <Avatar name={p.name} photoUrl={p.photoUrl} size={28} />
+                      <Avatar name={p.name} photoUrl={p.photoUrl} size={28} personId={p.personId} />
                       {p.name}
                     </li>
                   ))}
@@ -1171,7 +1171,7 @@ export function MemberGroupChatPage() {
                     <ul className="space-y-2">
                       {info.data.deliveredTo.map((p) => (
                         <li key={p.personId} className="flex items-center gap-2 text-sm text-slate-600">
-                          <Avatar name={p.name} photoUrl={p.photoUrl} size={28} />
+                          <Avatar name={p.name} photoUrl={p.photoUrl} size={28} personId={p.personId} />
                           {p.name}
                         </li>
                       ))}

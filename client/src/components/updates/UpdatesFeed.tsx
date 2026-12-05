@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../lib/api';
 import { Avatar } from '../Avatar';
+import { useMemberAuth } from '../../lib/MemberAuthContext';
 import { VoiceInputButton } from '../VoiceInputButton';
 import { TranslationNote } from '../TranslationNote';
 import { YoutubeEmbed } from './YoutubeEmbed';
@@ -34,6 +35,18 @@ export const REACTIONS = [
 ] as const;
 type ReactionType = (typeof REACTIONS)[number]['type'];
 const EMOJI_OF = (r: string) => REACTIONS.find((x) => x.type === r)?.emoji ?? r;
+/** The soft colour behind each reaction bubble. */
+const BUBBLE_BG: Record<string, string> = { LIKE: 'bg-blue-100', LOVE: 'bg-rose-100', PRAY: 'bg-amber-100', PRAISE: 'bg-yellow-100', JOY: 'bg-orange-100', SAD: 'bg-sky-100' };
+const ICON_LIKE = 'M7 11v9H4v-9zM7 11l4-8c1.5 0 2.5 1 2.2 2.6L12.5 9H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 20H7';
+const ICON_COMMENT = 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.5A8 8 0 1 1 21 12z';
+/** A clean line icon (as in modern apps) instead of an emoji. */
+function LineIcon({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className="h-[19px] w-[19px]" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+}
 const REFRESH_REACTIONS_MS = 30000;
 
 interface Author {
@@ -63,6 +76,8 @@ export interface UpdateItem {
   canDelete: boolean;
   /** Only the author may change the text. */
   canEdit?: boolean;
+  /** The newest comment, shown under the post. */
+  latestComment?: { id: string; body: string; createdAt: string; author: Author } | null;
 }
 
 interface FeedResponse {
@@ -129,7 +144,9 @@ function revokeUrl(u: string | null) {
   if (u && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(u);
 }
 
-function Composer({ onPosted, wall }: { onPosted: () => void; wall: boolean }) {
+function Composer({ onPosted, wall, onClose }: { onPosted: () => void; wall: boolean; /** Set when the composer is the "Create a post" panel: it shows ✕ and Post at the top. */ onClose?: () => void }) {
+  const sheet = Boolean(onClose);
+  const { member } = useMemberAuth();
   const { t } = useTranslation();
   const fileInput = useRef<HTMLInputElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -211,6 +228,7 @@ function Composer({ onPosted, wall }: { onPosted: () => void; wall: boolean }) {
       setFiles([]);
       if (textRef.current) textRef.current.style.height = '';
       onPosted();
+      onClose?.();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'STORAGE_UNAVAILABLE') setError(t('updates.photos_unavailable'));
       else if (err instanceof ApiError) setError(err.message);
@@ -221,11 +239,30 @@ function Composer({ onPosted, wall }: { onPosted: () => void; wall: boolean }) {
   }
 
   return (
-    <form onSubmit={submit} className={`space-y-2 bg-white p-3 shadow-sm ${wall ? 'sm:rounded-xl' : 'rounded-xl border border-slate-100'}`}>
+    <form onSubmit={submit} className={sheet ? 'space-y-3' : `space-y-2 bg-white p-3 shadow-sm ${wall ? 'sm:rounded-xl' : 'rounded-xl border border-slate-100'}`}>
+      {sheet && (
+        <>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={onClose} className="rounded-full p-1.5 text-2xl leading-none text-slate-500 hover:bg-slate-100" aria-label={t('updates.close_composer') ?? ''}>
+              ✕
+            </button>
+            <h2 className="flex-1 text-center text-[16px] font-extrabold text-slate-900">{t('updates.create_post')}</h2>
+            <button type="submit" className="rounded-full bg-brand-600 px-5 py-2 text-[14px] font-extrabold text-white disabled:opacity-50" disabled={posting || preparing || isTooLong(body, MAX_POST_CHARS)}>
+              {posting ? t('updates.posting') : t('updates.post')}
+            </button>
+          </div>
+          {member && (
+            <div className="flex items-center gap-2.5">
+              <Avatar name={member.name} photoUrl={member.photoUrl ?? null} size={44} />
+              <span className="text-[15px] font-bold text-slate-900">{member.name}</span>
+            </div>
+          )}
+        </>
+      )}
       <FormattedTextarea
         textareaRef={textRef}
-        className="w-full resize-none rounded-2xl border-0 bg-slate-100 px-4 py-2.5 text-[16px] outline-none focus:ring-2 focus:ring-brand-200"
-        rows={2}
+        className={sheet ? 'min-h-[7.5rem] w-full resize-none border-0 bg-transparent px-1 py-1 text-[18px] leading-snug outline-none' : 'w-full resize-none rounded-2xl border-0 bg-slate-100 px-4 py-2.5 text-[16px] outline-none focus:ring-2 focus:ring-brand-200'}
+        rows={sheet ? 4 : 2}
         headings
         compact
         aria-label={t('updates.compose_label') ?? ''}
@@ -245,7 +282,7 @@ function Composer({ onPosted, wall }: { onPosted: () => void; wall: boolean }) {
       {files.length > 0 && (
         <ul className="grid grid-cols-4 gap-2">
           {files.map((f) => (
-            <li key={f.key} className="relative aspect-square overflow-hidden rounded-lg bg-slate-200">
+            <li key={f.key} className={`relative aspect-square overflow-hidden bg-slate-200 ${sheet ? 'rounded-xl' : 'rounded-lg'}`}>
               {f.preview ? (
                 <img src={f.preview} alt={f.name} className="h-full w-full object-cover" />
               ) : (
@@ -307,11 +344,57 @@ function Composer({ onPosted, wall }: { onPosted: () => void; wall: boolean }) {
             className="rounded-lg p-2 text-lg hover:bg-slate-100"
           />
         </div>
-        <button type="submit" className="btn-primary px-5 py-1.5" disabled={posting || preparing || isTooLong(body, MAX_POST_CHARS)}>
-          {posting ? t('updates.posting') : t('updates.post')}
-        </button>
+        {!sheet && (
+          <button type="submit" className="btn-primary px-5 py-1.5" disabled={posting || preparing || isTooLong(body, MAX_POST_CHARS)}>
+            {posting ? t('updates.posting') : t('updates.post')}
+          </button>
+        )}
       </div>
     </form>
+  );
+}
+
+/** Home: one slim bar ("What's on your heart?") that opens the "Create a post" panel from the bottom of the screen. */
+function ComposerLauncher({ onPosted }: { onPosted: () => void }) {
+  const { t } = useTranslation();
+  const { member } = useMemberAuth();
+  const [open, setOpen] = useState(false);
+  const first = (member?.name ?? '').trim().split(/\s+/)[0] ?? '';
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [open]);
+  return (
+    <>
+      <div className="flex items-center gap-2.5 bg-white px-3.5 py-3 sm:rounded-xl" data-testid="composer-launcher">
+        {member && <Avatar name={member.name} photoUrl={member.photoUrl ?? null} size={40} />}
+        <button type="button" onClick={() => setOpen(true)} className="min-w-0 flex-1 truncate rounded-full bg-slate-100 px-4 py-2.5 text-left text-[14.5px] text-slate-500 hover:bg-slate-200">
+          {first ? t('updates.launcher_named', { name: first }) : t('updates.launcher')}
+        </button>
+        <button type="button" onClick={() => setOpen(true)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600" aria-label={t('updates.add_photos') ?? ''}>
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="14" rx="3" />
+            <circle cx="9" cy="11" r="2" />
+            <path d="M21 16l-5-5-8 8" />
+          </svg>
+        </button>
+      </div>
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/45" role="dialog" aria-modal="true" aria-label={t('updates.create_post') ?? ''} onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
+          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-[22px] bg-white px-4 pb-6 pt-2.5 shadow-2xl sm:mb-6 sm:rounded-[22px]">
+            <div aria-hidden className="mx-auto mb-2.5 h-1.5 w-11 rounded-full bg-slate-300" />
+            <Composer onPosted={onPosted} wall onClose={() => setOpen(false)} />
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -402,7 +485,7 @@ function CommentBubble({
 
   return (
     <div className="flex gap-2" aria-label={t('updates.comment_by', { name: c.author.name }) ?? ''} role="group">
-      <Avatar name={c.author.name} photoUrl={c.author.photoUrl} size={small ? 24 : 32} />
+      <Avatar name={c.author.name} photoUrl={c.author.photoUrl} size={small ? 24 : 32} personId={c.author.personId} />
       <div className="min-w-0 flex-1">
         <div className="relative inline-block max-w-full rounded-2xl bg-slate-100 px-3 py-2">
           <span className="block text-sm font-semibold text-slate-900">
@@ -825,7 +908,9 @@ function PostCard({
   const translation = body === item.body ? item.translation : null;
 
   const totalReactions = Object.values(counts).reduce((a, b) => a + (b ?? 0), 0);
-  const topEmojis = REACTIONS.filter((r) => (counts[r.type] ?? 0) > 0).map((r) => r.emoji).join('');
+  const topReactions = [...REACTIONS].filter((r) => (counts[r.type] ?? 0) > 0).sort((a, b) => (counts[b.type] ?? 0) - (counts[a.type] ?? 0)).slice(0, 3);
+  // Shared by link (with the member's own link): only the central admin's posts for everyone, as before.
+  const shareable = !item.canEdit && item.author.badge === 'NATIONAL_COORDINATOR' && item.audience !== 'FRIENDS';
   const displayBody = translation && !showOriginal ? translation.translatedBody : body;
   const isLong = displayBody.length > LONG_POST_CHARS || displayBody.split('\n').length > 7;
 
@@ -928,7 +1013,7 @@ function PostCard({
         />
       )}
       <header className="flex items-center gap-2.5 px-3.5 py-2.5">
-        <Avatar name={item.author.name} photoUrl={item.author.photoUrl} size={34} />
+        <Avatar name={item.author.name} photoUrl={item.author.photoUrl} size={34} personId={linkAuthors ? item.author.personId : null} />
         <div className="min-w-0 flex-1">
           {linkAuthors ? (
             <Link to={`/member/people/${item.author.personId}`} className="block truncate text-[14px] font-bold text-slate-900 hover:underline">
@@ -962,10 +1047,6 @@ function PostCard({
           <button type="button" className="rounded-full p-2 text-slate-500 hover:bg-slate-100" aria-label={t('updates.delete') ?? ''} title={t('updates.delete') ?? ''} onClick={remove}>
             🗑
           </button>
-        )}
-        {/* The central admin's posts for everyone can be shared by any member with their own link (the admin has the menu below). */}
-        {!item.canEdit && item.author.badge === 'NATIONAL_COORDINATOR' && item.audience !== 'FRIENDS' && (
-          <MemberShareButton kind="update" id={item.id} title={item.body.split('\n').find((l) => l.trim())?.slice(0, 90) ?? ''} teaser={{ en: item.body, fr: item.body }} />
         )}
         {item.canEdit && !editing && (
           <PostMenu
@@ -1058,10 +1139,18 @@ function PostCard({
       )}
 
       {(totalReactions > 0 || commentCount > 0) && (
-        <div className="flex items-center justify-between px-4 pt-2 text-sm text-slate-500">
+        <div className="flex items-center justify-between px-3.5 pt-2.5 text-[13px] text-slate-500">
           {totalReactions > 0 ? (
-            <button type="button" className="hover:underline" aria-label={t('reactions.who_reacted', { count: totalReactions }) ?? ''} onClick={() => setShowWho(true)}>
-              {`${topEmojis} ${totalReactions}`}
+            <button type="button" className="flex items-center gap-1.5 hover:underline" aria-label={t('reactions.who_reacted', { count: totalReactions }) ?? ''} onClick={() => setShowWho(true)}>
+              {/* Small round bubbles of the reactions given, the most common first. */}
+              <span className="flex" aria-hidden="true">
+                {topReactions.map((r, i) => (
+                  <span key={r.type} className={`flex h-5 w-5 items-center justify-center rounded-full border-2 border-white text-[11px] ${BUBBLE_BG[r.type]} ${i > 0 ? '-ml-1.5' : ''}`}>
+                    {r.emoji}
+                  </span>
+                ))}
+              </span>
+              <span>{totalReactions}</span>
             </button>
           ) : (
             <span />
@@ -1076,20 +1165,37 @@ function PostCard({
         </div>
       )}
 
-      <div className="relative mx-4 mt-2 flex border-t border-slate-200 py-1">
+      <div className="relative mx-2 mt-2 flex border-t border-slate-100 py-0.5">
         {canReact && (
           <button
             type="button"
-            className={`flex-1 rounded-lg py-2 text-sm font-semibold hover:bg-slate-100 ${myReaction ? 'text-brand-700' : 'text-slate-600'}`}
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[13.5px] font-semibold hover:bg-slate-50 ${myReaction ? 'text-brand-700' : 'text-slate-600'}`}
             onClick={() => setPickerOpen((v) => !v)}
             aria-expanded={pickerOpen}
           >
-            {mine ? `${mine.emoji} ${t(`updates.reaction_${mine.type.toLowerCase()}`)}` : `👍 ${t('updates.react')}`}
+            {mine ? (
+              <>
+                <span aria-hidden="true">{mine.emoji}</span> {t(`updates.reaction_${mine.type.toLowerCase()}`)}
+              </>
+            ) : (
+              <>
+                <LineIcon d={ICON_LIKE} /> {t('updates.react')}
+              </>
+            )}
           </button>
         )}
-        <button type="button" className="flex-1 rounded-lg py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100" onClick={() => setShowComments((v) => !v)}>
-          💬 {t('updates.comments')}
+        <button type="button" className="flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[13.5px] font-semibold text-slate-600 hover:bg-slate-50" onClick={() => setShowComments((v) => !v)}>
+          <LineIcon d={ICON_COMMENT} /> {t('updates.comments')}
         </button>
+        {shareable && (
+          <MemberShareButton
+            kind="update"
+            id={item.id}
+            title={item.body.split('\n').find((l) => l.trim())?.slice(0, 90) ?? ''}
+            teaser={{ en: item.body, fr: item.body }}
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[13.5px] font-semibold text-slate-600 hover:bg-slate-50"
+          />
+        )}
         {pickerOpen && (
           <div role="menu" className="absolute bottom-full left-0 z-10 mb-1 flex gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 shadow-lg">
             {REACTIONS.map((r) => (
@@ -1113,6 +1219,23 @@ function PostCard({
           <CommentThread postId={item.id} canComment={canReact} onCountChange={setCommentCount} />
         </div>
       )}
+      {/* The newest comment under the post, then "View all comments" (opens the full thread here). */}
+      {!showComments && item.latestComment && (
+        <div className="px-3.5 pb-3 pt-1" data-testid="latest-comment">
+          <div className="flex gap-2">
+            <Avatar name={item.latestComment.author.name} photoUrl={item.latestComment.author.photoUrl} size={30} personId={item.latestComment.author.personId} />
+            <button type="button" onClick={() => setShowComments(true)} className="min-w-0 rounded-2xl bg-slate-100 px-3 py-1.5 text-left">
+              <span className="block truncate text-[12.5px] font-bold text-slate-900">{item.latestComment.author.name}</span>
+              <span className="line-clamp-2 block break-words text-[13.5px] text-slate-800">{item.latestComment.body}</span>
+            </button>
+          </div>
+          {commentCount > 1 && (
+            <button type="button" onClick={() => setShowComments(true)} className="ml-[38px] mt-1 text-[13px] font-bold text-slate-500 hover:underline">
+              {t('updates.view_all_comments', { count: commentCount })}
+            </button>
+          )}
+        </div>
+      )}
       {error && <p className="px-4 pb-3 text-sm text-red-700">{error}</p>}
       {viewerAt !== null && <PhotoViewer photos={item.photos} start={viewerAt} onClose={() => setViewerAt(null)} />}
     </article>
@@ -1126,12 +1249,15 @@ const NEW_POSTS_CHECK_MS = 2 * 60 * 1000;
 export function UpdatesFeed({
   authorPersonId,
   showComposer = true,
+  composer = 'inline',
   friendsOnly = false,
   linkAuthors = false,
   wall = false,
 }: {
   authorPersonId?: string;
   showComposer?: boolean;
+  /** "launcher": a slim bar that opens the "Create a post" panel (Home); "inline": the full writing box. */
+  composer?: 'inline' | 'launcher';
   /** Only posts from the viewer's friends (and the viewer). */
   friendsOnly?: boolean;
   /** Make author names open their profile (member pages only). */
@@ -1263,7 +1389,7 @@ export function UpdatesFeed({
           </button>
         </div>
       )}
-      {showComposer && data?.viewer.canPost && <Composer onPosted={load} wall={wall} />}
+      {showComposer && data?.viewer.canPost && (composer === 'launcher' ? <ComposerLauncher onPosted={load} /> : <Composer onPosted={load} wall={wall} />)}
       {error && <p className="px-4 text-sm text-red-700">{error}</p>}
       {!data && !error && <p className="py-6 text-center text-slate-400">{t('updates.loading')}</p>}
       {data && data.items.length === 0 && <p className="py-6 text-center text-slate-500">{t('updates.empty')}</p>}

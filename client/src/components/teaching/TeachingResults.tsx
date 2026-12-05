@@ -99,7 +99,7 @@ export function TeachingResults({
                 const mine = p.personId === myPersonId;
                 return (
                   <li key={p.personId} className={`flex items-center gap-3 py-2 ${mine ? 'rounded-lg bg-emerald-50 px-2' : ''}`}>
-                    <Avatar name={p.name} photoUrl={p.photoUrl} size={36} />
+                    <Avatar name={p.name} photoUrl={p.photoUrl} size={36} personId={p.personId} />
                     <div className="min-w-0 flex-1">
                       <Link to={mine ? '/member/me' : `/member/people/${p.personId}`} className="block truncate font-medium text-slate-900 no-underline">
                         {p.name}
@@ -143,7 +143,7 @@ export function TeachingResults({
                       const mine = m.personId === myPersonId;
                       return (
                         <li key={m.personId} className={`flex items-center gap-1.5 rounded-full py-1 pl-1 pr-3 text-sm ${mine ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-700'}`}>
-                          <Avatar name={m.name} photoUrl={m.photoUrl} size={24} />
+                          <Avatar name={m.name} photoUrl={m.photoUrl} size={24} personId={m.personId} />
                           <span className="max-w-[10rem] truncate">
                             {m.name}
                             {mine && ` (${t('teaching.you')})`}

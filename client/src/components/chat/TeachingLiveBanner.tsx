@@ -47,7 +47,7 @@ export function TeachingLiveBanner({ communityId, refreshKey, onListen }: { comm
         const topic = (french ? i.topicFr : i.topicEn) ?? i.topicEn ?? i.topicFr;
         return (
           <div key={i.personId} className="flex items-center gap-2 px-3 py-2" data-testid="teaching-live-item">
-            <Avatar name={i.name} photoUrl={i.photoUrl} size={32} />
+            <Avatar name={i.name} photoUrl={i.photoUrl} size={32} personId={i.personId} />
             <p className="min-w-0 flex-1 text-sm leading-tight">
               <span className="flex items-center gap-1.5 font-semibold">
                 <span aria-hidden className="inline-block h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-600" />

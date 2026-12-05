@@ -79,7 +79,7 @@ export function GroupNotifications({ communityId }: { communityId: string }) {
           <ul className="mt-1 divide-y divide-slate-100" data-testid="group-notifications-list">
             {shown.map((m) => (
               <li key={m.personId} className="flex items-center gap-3 py-2">
-                <Avatar name={m.name} photoUrl={m.photoUrl} size={36} />
+                <Avatar name={m.name} photoUrl={m.photoUrl} size={36} personId={m.personId} />
                 <span className="min-w-0 flex-1">
                   {m.isYou ? (
                     <span className="block truncate font-medium text-slate-900">{t('groupChat.you')}</span>

@@ -53,7 +53,7 @@ export function LiveBanner() {
       </div>
       {live.author && (
         <div className="flex items-center gap-2">
-          <Avatar name={live.author.name} photoUrl={live.author.photoUrl} size={32} />
+          <Avatar name={live.author.name} photoUrl={live.author.photoUrl} size={32} personId={live.author.personId} />
           <div>
             <p className="text-sm font-medium text-brand-900">{live.author.name}</p>
             {live.author.title && <p className="text-xs text-slate-500">{live.author.title}</p>}

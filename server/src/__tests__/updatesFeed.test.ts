@@ -219,7 +219,7 @@ describe('Updates feed — reactions and comments', () => {
   });
 });
 
-describe('Updates feed — deleting (admin and assigned leaders only; members report)', () => {
+describe('Updates feed — deleting (only the central admin removes posts; members report)', () => {
   it('gives no delete to ordinary members, not even for their own post', async () => {
     const a = await loginAsMember('Owner');
     const b = await loginAsMember('Not Owner');
@@ -342,17 +342,35 @@ describe('Updates feed — deleting (admin and assigned leaders only; members re
     expect(audit).toBeTruthy();
   });
 
-  it('lets a member with an active leader role remove posts and comments', async () => {
+  it('a leader can remove neither a post nor someone else\'s comment (for now only the central admin removes them)', async () => {
     const a = await loginAsMember('Poster X');
     const leader = await loginAsMember('Leader Y');
     await makeLeader(leader.person.id);
     const { body } = await post(a.agent, a.csrf, { body: 'needs removing' });
     const c = await a.agent.post(`/api/updates/${body.id}/comments`).set('X-CSRF-Token', a.csrf).send({ body: 'bad comment' });
 
-    expect((await leader.agent.delete(`/api/updates/comments/${c.body.id}`).set('X-CSRF-Token', leader.csrf)).status).toBe(200);
-    expect((await leader.agent.delete(`/api/updates/${body.id}`).set('X-CSRF-Token', leader.csrf)).status).toBe(200);
+    expect((await leader.agent.get(`/api/updates/${body.id}/comments`)).body.items[0].canDelete).toBe(false);
+    expect((await leader.agent.delete(`/api/updates/comments/${c.body.id}`).set('X-CSRF-Token', leader.csrf)).status).toBe(403);
+    expect((await leader.agent.get('/api/updates')).body.items[0].canDelete).toBe(false);
+    // The writer can still take back their own comment.
+    expect((await a.agent.delete(`/api/updates/comments/${c.body.id}`).set('X-CSRF-Token', a.csrf)).status).toBe(200);
+    expect((await leader.agent.delete(`/api/updates/${body.id}`).set('X-CSRF-Token', leader.csrf)).status).toBe(403);
     const stored = await prisma.updatePost.findUnique({ where: { id: body.id } });
-    expect(stored?.deletedByPersonId).toBe(leader.person.id);
+    expect(stored?.deletedAt).toBeNull();
+  });
+
+  it('shows the newest comment under each post (not a reply, not a removed one)', async () => {
+    const a = await loginAsMember('Poster Q');
+    const b = await loginAsMember('Commenter Q');
+    const { body } = await post(a.agent, a.csrf, { body: 'hello' });
+    const first = await b.agent.post(`/api/updates/${body.id}/comments`).set('X-CSRF-Token', b.csrf).send({ body: 'first' });
+    const second = await a.agent.post(`/api/updates/${body.id}/comments`).set('X-CSRF-Token', a.csrf).send({ body: 'second' });
+    await prisma.updateComment.update({ where: { id: second.body.id }, data: { createdAt: new Date(Date.now() + 1000) } });
+    let feed = await b.agent.get('/api/updates');
+    expect(feed.body.items[0].latestComment).toMatchObject({ body: 'second', author: { name: 'Poster Q' } });
+    await prisma.updateComment.update({ where: { id: second.body.id }, data: { deletedAt: new Date() } });
+    feed = await b.agent.get('/api/updates');
+    expect(feed.body.items[0].latestComment).toMatchObject({ id: first.body.id, body: 'first' });
   });
 
   it('hides photos of a deleted post', async () => {

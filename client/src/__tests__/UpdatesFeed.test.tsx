@@ -60,7 +60,7 @@ describe('UpdatesFeed', () => {
     render(<UpdatesFeed />);
     const card = await screen.findByRole('article', { name: 'Post by Ada Obi' });
     expect(within(card).getByText('Praise God for this week!')).toBeInTheDocument();
-    expect(within(card).getByText('👍 2')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: '2 reactions — see who' })).toHaveTextContent('👍2');
     expect(within(card).queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
   });
 
@@ -210,12 +210,12 @@ describe('UpdatesFeed', () => {
       'PUT /api/updates/post-1/reaction': (_m, body) => ({ body: { myReaction: body.type } }),
     });
     render(<UpdatesFeed />);
-    fireEvent.click(await screen.findByRole('button', { name: /React/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Like$/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Praying' }));
     await waitFor(() =>
       expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ type: 'PRAY' }),
     );
-    expect(screen.getByText('👍🙏 3')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '3 reactions — see who' })).toHaveTextContent(/👍.*🙏.*3|🙏.*👍.*3/);
   });
 });
 

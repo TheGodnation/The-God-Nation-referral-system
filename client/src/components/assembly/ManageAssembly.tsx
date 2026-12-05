@@ -106,7 +106,7 @@ function AddPeopleSheet({ communityId, communityName, onClose, onChanged }: { co
           const isIn = state ? state === 'added' : p.isMember;
           return (
             <li key={p.id} className="flex items-center gap-3 py-2">
-              <Avatar name={p.name} photoUrl={p.photoUrl} size={36} />
+              <Avatar name={p.name} photoUrl={p.photoUrl} size={36} personId={p.id} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium text-slate-900">{p.name}</span>
                 {state ? (

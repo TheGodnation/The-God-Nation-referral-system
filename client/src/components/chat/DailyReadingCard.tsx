@@ -75,7 +75,7 @@ export function DailyReadingCard({ messageId, initial }: { messageId: string; in
             <ul className="mt-1.5 space-y-1.5" data-testid="daily-answerers">
               {list.map((a) => (
                 <li key={a.personId} className="flex items-center gap-2">
-                  <Avatar name={a.name} photoUrl={a.photoUrl} size={26} />
+                  <Avatar name={a.name} photoUrl={a.photoUrl} size={26} personId={a.personId} />
                   <span className="min-w-0 flex-1 truncate font-medium text-slate-800">{a.name}</span>
                   <span className="shrink-0 text-xs text-slate-500">{a.correct}/5 · 👑 {tokenText(a.tokens)}</span>
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${LABEL_TONE[a.label]}`}>{t(`daily.label_${a.label}`)}</span>

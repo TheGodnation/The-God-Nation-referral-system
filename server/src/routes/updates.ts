@@ -217,7 +217,8 @@ router.delete('/comments/:commentId', updateCommentLimiter, requireCsrf, require
   const comment = await prisma.updateComment.findUnique({ where: { id: req.params.commentId } });
   if (!comment || comment.deletedAt) return res.status(404).json({ error: 'Comment not found.' });
   const isAuthor = viewer.personId !== null && comment.authorPersonId === viewer.personId;
-  if (!isAuthor && !viewer.canModerate) return res.status(403).json({ error: 'You cannot delete this comment.' });
+  // The writer, or the central admin (not the leaders, for now).
+  if (!isAuthor && !viewer.canRemovePosts) return res.status(403).json({ error: 'You cannot delete this comment.' });
 
   await prisma.updateComment.update({
     where: { id: comment.id },
@@ -380,6 +381,19 @@ router.get('/', requireViewer, asyncHandler(async (req, res) => {
   }
   const mine = new Map(myReactions.map((r) => [r.postId, r.type]));
   const coordinators = await centralAdminAmong(page.map((p) => p.author.id));
+  // The newest top-level comment of each post (one query), from someone the viewer has not blocked.
+  const blockedForComments = viewer.personId ? await getBlockedIds(viewer.personId) : [];
+  const latestRows = ids.length
+    ? await prisma.updateComment.findMany({
+        where: { postId: { in: ids }, deletedAt: null, parentCommentId: null, ...(blockedForComments.length ? { authorPersonId: { notIn: blockedForComments } } : {}) },
+        orderBy: { createdAt: 'desc' },
+        distinct: ['postId'],
+        select: { postId: true, id: true, body: true, createdAt: true, author: { select: { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } } },
+      })
+    : [];
+  const latestByPost = new Map(
+    latestRows.map((c) => [c.postId, { id: c.id, body: c.body, createdAt: c.createdAt, author: { personId: c.author.id, name: c.author.name, photoUrl: profilePhotoPath(c.author) } }]),
+  );
 
   res.json({
     viewer: { canPost: viewer.personId !== null, canModerate: viewer.canModerate, personId: viewer.personId },
@@ -403,8 +417,10 @@ router.get('/', requireViewer, asyncHandler(async (req, res) => {
       reactionCounts: countsByPost.get(p.id) ?? {},
       myReaction: mine.get(p.id) ?? null,
       commentCount: p._count.comments,
-      // Only leaders and the central admin remove posts; everyone else reports them.
-      canDelete: viewer.canModerate,
+      // Only the central admin removes posts; everyone else reports them.
+      canDelete: viewer.canRemovePosts,
+      // The newest comment, shown under the post (with "View all comments").
+      latestComment: latestByPost.get(p.id) ?? null,
       // Only the person who wrote it can change its text.
       canEdit: viewer.personId !== null && p.author.id === viewer.personId,
     })),
@@ -530,9 +546,9 @@ router.delete('/:id', updatePostLimiter, requireCsrf, requireViewer, asyncHandle
   const viewer = req.updatesViewer!;
   const post = await prisma.updatePost.findUnique({ where: { id: req.params.id } });
   if (!post || post.deletedAt) return res.status(404).json({ error: 'Post not found.' });
-  // Only leaders and the central admin remove a post; a member who finds one
-  // that does not follow Christian standards reports it (POST /api/member/reports).
-  if (!viewer.canModerate) return res.status(403).json({ error: 'You cannot delete this post.' });
+  // Only the central admin removes a post (the leaders too, later); a member who finds one that does not follow
+  // Christian standards reports it (POST /api/member/reports).
+  if (!viewer.canRemovePosts) return res.status(403).json({ error: 'You cannot delete this post.' });
 
   await prisma.updatePost.update({ where: { id: post.id }, data: { deletedAt: new Date(), ...deletedByFields(viewer) } });
   await recordAudit({
@@ -626,7 +642,7 @@ router.get('/:id/comments', requireViewer, asyncHandler(async (req, res) => {
         createdAt: c.createdAt,
         reactionCounts,
         myReaction: viewer.personId ? c.reactions.find((r) => r.personId === viewer.personId)?.type ?? null : null,
-        canDelete: viewer.canModerate || (viewer.personId !== null && c.author.id === viewer.personId),
+        canDelete: viewer.canRemovePosts || (viewer.personId !== null && c.author.id === viewer.personId),
       };
     }),
   });
