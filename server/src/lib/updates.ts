@@ -19,6 +19,8 @@ export interface UpdatesViewer {
   isAdmin: boolean;
   /** Central admin, or any person with an ACTIVE leadership role. */
   canModerate: boolean;
+  /** Only the central admin (or an ADMIN account) removes posts — for now, not the leaders. */
+  canRemovePosts: boolean;
   /** Null for a viewer with no Person (never happens for auto-translation
    * purposes below — those checks also require personId). */
   preferredLanguage: Language | null;
@@ -40,7 +42,8 @@ export async function resolveUpdatesViewer(req: Request): Promise<UpdatesViewer 
   const leaderPersonId = req.user?.role === 'LEADER' ? await resolveActingPersonId(req.user.id) : null;
   const personId = req.member?.personId ?? leaderPersonId ?? null;
 
-  let canModerate = isAdmin || (await isCentralAdminPerson(req.member?.personId));
+  const isCentralAdmin = isAdmin || (await isCentralAdminPerson(req.member?.personId)) || (leaderPersonId ? await isCentralAdminPerson(leaderPersonId) : false);
+  let canModerate = isCentralAdmin;
   if (!canModerate) {
     const candidates = [req.member?.personId, leaderPersonId].filter((id): id is string => Boolean(id));
     if (candidates.length > 0) {
@@ -55,7 +58,7 @@ export async function resolveUpdatesViewer(req: Request): Promise<UpdatesViewer 
     ? (await prisma.person.findUnique({ where: { id: personId }, select: { preferredLanguage: true } }))?.preferredLanguage ?? null
     : null;
 
-  return { personId, userId: req.user?.id ?? null, isAdmin, canModerate, preferredLanguage };
+  return { personId, userId: req.user?.id ?? null, isAdmin, canModerate, canRemovePosts: isCentralAdmin, preferredLanguage };
 }
 
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;

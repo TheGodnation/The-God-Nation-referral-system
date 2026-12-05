@@ -91,6 +91,29 @@ describe('Updates wall', () => {
     expect(tile.querySelector('img:not([aria-hidden])')!.className).toContain('max-h-[25rem]');
   });
 
+  it('Home: a slim "What\'s on your heart?" bar opens the "Create a post" panel; posting closes it', async () => {
+    const calls = mockFeed([post()], { 'POST /api/updates': () => ({ status: 201, body: { id: 'new' } }) });
+    render(<UpdatesFeed wall composer="launcher" />);
+    fireEvent.click(await screen.findByRole('button', { name: "What's on your heart?" }));
+    const panel = screen.getByRole('dialog', { name: 'Create a post' });
+    fireEvent.change(within(panel).getByLabelText('Write a post'), { target: { value: 'Glory to God' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Post' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(calls.find((c) => c.method === 'POST' && c.url === '/api/updates')?.body).toMatchObject({ body: 'Glory to God', audience: 'EVERYONE' });
+  });
+
+  it('shows the newest comment under the post and "View all 5 comments", which opens the comments', async () => {
+    mockFeed([post({ commentCount: 5, latestComment: { id: 'c9', body: 'Amen! It was powerful', createdAt: new Date().toISOString(), author: { personId: 'p2', name: 'Paul Tchinda', photoUrl: null } } })], {
+      'GET /api/updates/u1/comments': () => ({ body: { items: [], hasMore: false } }),
+    });
+    render(<UpdatesFeed wall />);
+    const preview = await screen.findByTestId('latest-comment');
+    expect(preview).toHaveTextContent('Paul Tchinda');
+    expect(preview).toHaveTextContent('Amen! It was powerful');
+    fireEvent.click(within(preview).getByRole('button', { name: 'View all 5 comments' }));
+    expect(screen.queryByTestId('latest-comment')).toBeNull();
+  });
+
   it('says so when a photo cannot be shown, instead of a broken picture', async () => {
     mockFeed([post({ photos: [{ id: 'ph1', url: '/api/updates/photos/ph1' }] })]);
     render(<UpdatesFeed wall />);

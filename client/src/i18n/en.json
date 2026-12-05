@@ -2052,7 +2052,7 @@
     "delete_failed": "Could not delete. Please try again.",
     "confirm_delete_post": "Delete this post?",
     "confirm_delete_comment": "Delete this comment?",
-    "react": "React",
+    "react": "Like",
     "react_failed": "Could not save your reaction.",
     "reaction_like": "Like",
     "reaction_love": "Love",
@@ -2117,7 +2117,13 @@
     "save_edit": "Save",
     "cancel_edit": "Cancel",
     "saving": "Saving…",
-    "edit_failed": "Could not save your change. Please try again."
+    "edit_failed": "Could not save your change. Please try again.",
+    "create_post": "Create a post",
+    "close_composer": "Close",
+    "launcher": "What's on your heart?",
+    "launcher_named": "What's on your heart, {{name}}?",
+    "view_all_comments": "View all {{count}} comments",
+    "from_family": "From the family"
   },
   "prayerRequests": {
     "title": "Prayer Requests",

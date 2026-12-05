@@ -89,15 +89,15 @@ describe('Who reacted to a post', () => {
     });
     vi.useFakeTimers({ shouldAdvanceTime: true });
     render(<UpdatesFeed showComposer={false} />);
-    expect(await screen.findByText('👍❤️ 2')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '👍 React' }));
+    expect(await screen.findByRole('button', { name: '2 reactions — see who' })).toHaveTextContent('2');
+    fireEvent.click(screen.getByRole('button', { name: 'Like' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Like' }));
-    expect(await screen.findByText('👍❤️ 4')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '4 reactions — see who' })).toHaveTextContent('4');
 
     await act(async () => {
       vi.advanceTimersByTime(31000);
     });
-    await waitFor(() => expect(screen.getByText('👍❤️🙏 5')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: '5 reactions — see who' })).toHaveTextContent('🙏'));
     expect(calls.some((c) => c.url.startsWith(`/api/updates/reaction-counts?ids=${POST.id}`))).toBe(true);
   });
 });
