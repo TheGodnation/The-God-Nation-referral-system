@@ -84,6 +84,39 @@ describe('People page', () => {
     expect(calls.find((c) => c.method === 'POST' && c.url === '/api/member/friends/requests')?.body).toEqual({ personId: 'p2' });
   });
 
+  it('is laid out like the best apps: quick buttons, photo cards, two-by-two suggestions with "See more", friends as faces, a folded setting', async () => {
+    mockFetch({
+      'GET /api/member/auth/me': () => ({ body: ME }),
+      'GET /api/member/friends/requests': () => ({ body: { incoming: [card('p1', 'Ada Req', { friendStatus: 'REQUEST_RECEIVED', requestId: 'r1' })], outgoing: [] } }),
+      'GET /api/member/people/near': () => ({ body: { items: [card('p2', 'Neighbour Ben'), card('p3', 'Neighbour Cleo')] } }),
+      'GET /api/member/people/suggested': () => ({ body: { items: ['A', 'B', 'C', 'D', 'E'].map((x) => card(`s${x}`, `Suggested ${x}`, { mutualFriends: 2 })) } }),
+      'GET /api/member/friends': () => ({ body: { items: [card('f1', 'Friendly Fay', { friendStatus: 'FRIENDS' })] } }),
+      'GET /api/member/me/social-settings': () => ({ body: { friendRequestPolicy: 'EVERYONE' } }),
+      'PATCH /api/member/me/social-settings': () => ({ body: { ok: true } }),
+    });
+    renderAt('/member/people');
+    const chips = await screen.findByTestId('people-chips');
+    await waitFor(() => expect(within(chips).getByRole('button', { name: /Friend requests 1/ })).toBeInTheDocument());
+    expect(within(chips).getByRole('button', { name: /My friends · 1/ })).toBeInTheDocument();
+    // Photo cards: name, place and the friend button inside each.
+    const near = screen.getByRole('heading', { name: 'People near you' }).closest('section')!;
+    expect(within(near).getAllByTestId('person-tile')).toHaveLength(2);
+    // Four suggestions at first, the fifth after "See more".
+    const may = screen.getByRole('heading', { name: 'People you may know' }).closest('section')!;
+    expect(within(may).getAllByTestId('person-tile')).toHaveLength(4);
+    expect(within(may).getAllByText('2 mutual friends')).toHaveLength(4);
+    fireEvent.click(within(may).getByRole('button', { name: 'See more' }));
+    expect(within(may).getAllByTestId('person-tile')).toHaveLength(5);
+    // Friends as round faces with the first name.
+    const friendsBand = screen.getByRole('heading', { name: 'My friends' }).closest('section')!;
+    expect(within(friendsBand).getByText('Friendly')).toBeInTheDocument();
+    // The setting is folded: one row that opens the two choices.
+    expect(screen.queryByRole('radio')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Who can send you friend requests/ }));
+    fireEvent.click(screen.getByLabelText('Only people in my assembly'));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ friendRequestPolicy: 'SAME_GROUP' }));
+  });
+
   it('searches by name', async () => {
     mockFetch({
       'GET /api/member/auth/me': () => ({ body: ME }),
