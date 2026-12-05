@@ -31,6 +31,7 @@ export interface DailyReading {
   body: string;
   /** Only for the day's teacher: the Teacher's reward given for this day. */
   teacherReward?: number | null;
+  taughtBy?: string | null;
   questions: Question[];
   postedAt: string;
   doubleUntil: string;
@@ -168,6 +169,7 @@ export function MemberDailyReadingPage() {
                 <a href="#daily-share" className="inline-block pt-1 text-sm font-semibold text-brand-700 underline" data-testid="daily-share-jump">📤 {t('dailyShare.jump')}</a>
               )}
             </header>
+            {reading.taughtBy && <p className="text-sm font-semibold text-brand-700" data-testid="daily-taught-by">🎙 {t('daily.taught_by', { name: reading.taughtBy })}</p>}
             {reading.teacherReward ? (
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900" data-testid="daily-teacher-reward">👑 {t('daily.teacher_reward', { n: tokenText(reading.teacherReward) })}</p>
             ) : null}

@@ -4,6 +4,7 @@ import { api } from '../../lib/api';
 import { LABEL_TONE, tokenText } from '../daily/dailyBits';
 import type { ScoreLabel } from '../chat/types';
 import { shrinkPhoto } from '../../lib/chatMedia';
+import { SearchPicker } from './SearchPicker';
 
 interface DayRow {
   id: string;
@@ -29,8 +30,18 @@ interface DayDetail {
   postedVia: string | null;
   people: { personId: string; name: string; readAt: string; answered: boolean; correct: number | null; label: ScoreLabel | null; tokens: number | null; doubled: boolean; answeredAt: string | null }[];
   notRead: { personId: string; name: string }[];
+  teacher?: DayTeacher | null;
   visitors?: { total: VisitorCounts; bySource: { source: string; counts: VisitorCounts }[] } | null;
 }
+interface DayTeacher {
+  named: { personId: string; name: string } | null;
+  decision: 'TAUGHT' | 'NOT_TAUGHT' | null;
+  decidedAt: string | null;
+  rewardOwner: { personId: string; name: string } | null;
+  rewardAmount: number | null;
+  blockClosed: boolean;
+}
+interface RewardTeachers { teachers: { personId: string; name: string }[]; candidates: { personId: string; name: string }[] }
 interface PictureRow { id: string; dayNumber: number; dateLine: string; hookTitle: string; posted: boolean; images: { square: string; wide: string; custom: boolean } }
 interface MemberRow { personId: string; name: string; read: number; answered: number; correct: number; averageScore: number | null; tokens: number }
 
@@ -40,7 +51,7 @@ const LABELS: ScoreLabel[] = ['EXCELLENT', 'VERY_GOOD', 'GOOD', 'KEEP_GOING', 'P
 // given, the ratings; tap a day for who read, who answered with what score, and who has not read yet), and each member's month.
 export function DailyRecordsPanel({ base }: { base: string }) {
   const { t, i18n } = useTranslation();
-  const [view, setView] = useState<'days' | 'members' | 'pictures'>('days');
+  const [view, setView] = useState<'days' | 'members' | 'pictures' | 'teachers'>('days');
   const [days, setDays] = useState<{ audience: number; days: DayRow[] } | null>(null);
   const [members, setMembers] = useState<{ daysPosted: number; members: MemberRow[] } | null>(null);
   const [open, setOpen] = useState<DayDetail | null>(null);
@@ -72,6 +83,7 @@ export function DailyRecordsPanel({ base }: { base: string }) {
           <button type="button" className={view === 'days' ? 'btn-primary' : 'btn-secondary'} onClick={() => setView('days')}>{t('dailyRecords.by_day')}</button>
           <button type="button" className={view === 'members' ? 'btn-primary' : 'btn-secondary'} onClick={() => setView('members')} data-testid="daily-records-members-tab">{t('dailyRecords.by_member')}</button>
           <button type="button" className={view === 'pictures' ? 'btn-primary' : 'btn-secondary'} onClick={() => setView('pictures')} data-testid="daily-records-pictures-tab">{t('dailyRecords.pictures')}</button>
+          <button type="button" className={view === 'teachers' ? 'btn-primary' : 'btn-secondary'} onClick={() => setView('teachers')} data-testid="daily-records-teachers-tab">{t('dailyTeachers.tab')}</button>
         </div>
       </div>
       {failed && <p role="alert" className="text-sm text-red-700">{t('dailyRecords.failed')}</p>}
@@ -108,6 +120,7 @@ export function DailyRecordsPanel({ base }: { base: string }) {
         <div className="card space-y-3" data-testid="daily-record-detail">
           <button type="button" className="text-sm font-medium text-brand-700 underline" onClick={() => setOpen(null)}>← {t('dailyRecords.back')}</button>
           <h3 className="font-semibold text-brand-900">{t('daily.card_kicker', { day: open.dayNumber })}: {open.hookTitle}</h3>
+          <DayTeacherBox base={base} dayId={open.id} teacher={open.teacher ?? null} postedAt={open.postedAt} onChanged={(teacher) => setOpen((o) => (o ? { ...o, teacher } : o))} />
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -157,6 +170,8 @@ export function DailyRecordsPanel({ base }: { base: string }) {
       )}
 
       {view === 'pictures' && <SharePictures base={base} />}
+
+      {view === 'teachers' && <RewardTeachersList base={base} />}
 
       {view === 'members' && members && (
         <div className="card overflow-x-auto" data-testid="daily-records-month">
@@ -264,6 +279,126 @@ function SharePictures({ base }: { base: string }) {
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** The central admin's own short list of reward teachers: pick from the teachers who practise, or add any member. Only they can be named for a day. */
+function RewardTeachersList({ base }: { base: string }) {
+  const { t } = useTranslation();
+  const [data, setData] = useState<RewardTeachers | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => api.get<RewardTeachers>(`${base}/teachers`).then(setData).catch(() => setError(t('dailyTeachers.failed')));
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base]);
+  async function add(personId: string) {
+    setError(null);
+    try {
+      setData(await api.post<RewardTeachers>(`${base}/teachers`, { personId }));
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : t('dailyTeachers.failed'));
+    }
+  }
+  async function remove(personId: string) {
+    setError(null);
+    try {
+      setData(await api.delete<RewardTeachers>(`${base}/teachers/${personId}`));
+    } catch {
+      setError(t('dailyTeachers.failed'));
+    }
+  }
+  return (
+    <div className="space-y-3" data-testid="reward-teachers">
+      <div className="card space-y-2">
+        <h3 className="font-semibold text-brand-900">{t('dailyTeachers.title')}</h3>
+        <p className="text-xs text-slate-500">{t('dailyTeachers.hint')}</p>
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        {data && data.teachers.length === 0 && <p className="text-sm text-slate-600">{t('dailyTeachers.none')}</p>}
+        <ul className="divide-y divide-slate-100">
+          {data?.teachers.map((tc) => (
+            <li key={tc.personId} className="flex items-center justify-between gap-2 py-2 text-sm">
+              <span className="font-medium text-slate-800">{tc.name}</span>
+              <button type="button" className="text-xs text-slate-500 underline" onClick={() => void remove(tc.personId)} data-testid={`reward-teacher-remove-${tc.personId}`}>{t('dailyTeachers.remove')}</button>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {data && data.candidates.length > 0 && (
+        <div className="card space-y-2">
+          <h3 className="font-semibold text-brand-900">{t('dailyTeachers.from_list')}</h3>
+          <p className="text-xs text-slate-500">{t('dailyTeachers.from_list_hint')}</p>
+          <ul className="divide-y divide-slate-100">
+            {data.candidates.map((c) => (
+              <li key={c.personId} className="flex items-center justify-between gap-2 py-2 text-sm">
+                <span className="text-slate-800">{c.name}</span>
+                <button type="button" className="btn-secondary px-3 py-1 text-xs" onClick={() => void add(c.personId)} data-testid={`reward-teacher-add-${c.personId}`}>{t('dailyTeachers.add')}</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="card space-y-2">
+        <h3 className="font-semibold text-brand-900">{t('dailyTeachers.add_member')}</h3>
+        <SearchPicker
+          placeholder={t('dailyTeachers.search') ?? ''}
+          searchPath={`${base}/people?search=`}
+          renderLabel={(p) => p.name}
+          actionLabel={t('dailyTeachers.add')}
+          searchButtonLabel={t('dailyTeachers.search_button')}
+          onPick={(p) => void add(p.personId)}
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * On a day's record: who is named as the teacher, and the two taps. Naming pays nothing; "Taught" moves the day's reward from the
+ * author to the named reward teacher (while the day's token block is open); "Did not teach" keeps it the author's.
+ */
+function DayTeacherBox({ base, dayId, teacher, postedAt, onChanged }: { base: string; dayId: string; teacher: DayTeacher | null; postedAt: string | null; onChanged: (t: DayTeacher) => void }) {
+  const { t } = useTranslation();
+  const [teachers, setTeachers] = useState<{ personId: string; name: string }[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.get<RewardTeachers>(`${base}/teachers`).then((r) => setTeachers(r.teachers)).catch(() => setTeachers([]));
+  }, [base]);
+  if (!postedAt) return null;
+  async function run(call: () => Promise<DayTeacher>) {
+    setBusy(true);
+    setError(null);
+    try {
+      onChanged(await call());
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : t('dailyTeachers.failed'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const named = teacher?.named?.personId ?? '';
+  const taught = teacher?.decision === 'TAUGHT';
+  return (
+    <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/60 p-3" data-testid="day-teacher-box">
+      <p className="text-sm font-semibold text-amber-900">🎙 {t('dailyTeachers.day_title')}</p>
+      <p className="text-xs text-slate-600">
+        {teacher?.rewardOwner ? t('dailyTeachers.owner', { name: teacher.rewardOwner.name, amount: tokenText(teacher.rewardAmount ?? 0) }) : t('dailyTeachers.no_reward')}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <select className="input w-auto py-1 text-sm" value={named} disabled={busy || taught} aria-label={t('dailyTeachers.name_label') ?? ''} onChange={(e) => void run(() => api.put<DayTeacher>(`${base}/${dayId}/teacher`, { personId: e.target.value || null }))} data-testid="day-teacher-select">
+          <option value="">{t('dailyTeachers.nobody')}</option>
+          {(teachers ?? []).map((tc) => (
+            <option key={tc.personId} value={tc.personId}>{tc.name}</option>
+          ))}
+        </select>
+        <button type="button" className="btn-primary px-3 py-1 text-sm" disabled={busy || !named || taught || Boolean(teacher?.blockClosed)} onClick={() => void run(() => api.post<DayTeacher>(`${base}/${dayId}/teacher-decision`, { decision: 'TAUGHT' }))} data-testid="day-teacher-taught">{t('dailyTeachers.taught')}</button>
+        <button type="button" className="btn-secondary px-3 py-1 text-sm" disabled={busy || !taught || Boolean(teacher?.blockClosed)} onClick={() => void run(() => api.post<DayTeacher>(`${base}/${dayId}/teacher-decision`, { decision: 'NOT_TAUGHT' }))} data-testid="day-teacher-not-taught">{t('dailyTeachers.not_taught')}</button>
+      </div>
+      {taught && <p className="text-xs font-semibold text-green-800">✓ {t('dailyTeachers.confirmed', { name: teacher?.named?.name ?? '' })}</p>}
+      {teacher?.blockClosed && <p className="text-xs text-slate-600">{t('dailyTeachers.closed')}</p>}
+      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
     </div>
   );
 }

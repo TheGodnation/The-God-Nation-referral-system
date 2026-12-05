@@ -45,7 +45,7 @@ beforeEach(async () => {
       "ParticipationEvent", "Answer", "Attempt", "Option", "Question", "Assessment", "MonthlyDevotional",
       "MemberSession", "MemberLoginToken", "MemberAccount",
       "FollowUpContact", "FollowUpAssignment", "RoleAssignment", "GeographicArea",
-      "TranslationRetry", "Gift", "GiftCampaign", "TokenEntry", "TokenBlock", "Lead", "ContactConsent", "MemberReminder", "ContactBlock", "TrainingLevel", "CertificateRequest", "AdEventLog", "KnowledgeMedia", "KnowledgeArticleLink", "KnowledgeArticleTranslation", "KnowledgeArticle", "KnowledgeAuthor", "MomentPhoto"
+      "TranslationRetry", "Gift", "GiftCampaign", "TokenEntry", "TokenBlock", "Lead", "ContactConsent", "MemberReminder", "ContactBlock", "TrainingLevel", "CertificateRequest", "AdEventLog", "KnowledgeMedia", "KnowledgeArticleLink", "KnowledgeArticleTranslation", "KnowledgeArticle", "KnowledgeAuthor", "MomentPhoto", "DailyTeacher"
     RESTART IDENTITY CASCADE;
   `);
 });
