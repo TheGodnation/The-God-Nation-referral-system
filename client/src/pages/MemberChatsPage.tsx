@@ -11,10 +11,7 @@ import { Avatar } from '../components/Avatar';
 import { ChatsHero } from '../components/chat/ChatsHero';
 import { FacesRow, MessageLine, MessageRow, TagPill, UnreadPill, cardClass, type Face } from '../components/chat/ChatCards';
 import { useOpenLeadershipChat } from '../components/contact/ContactLeadership';
-import { PaymentDeskCard } from '../components/member/PaymentDeskCard';
 import { GiftDeskCard } from './MemberGiftOrderPage';
-import { EventsCard } from '../components/member/EventsCard';
-import { LeadershipCard } from '../components/member/LeadershipCard';
 import { TeachingStrip } from '../components/teaching/TeachingStrip';
 import { useIsNewMember } from '../components/PageNote';
 import { PrivateChatList, chatListTime, type ConversationRow } from '../components/chat/PrivateChatList';
@@ -249,11 +246,9 @@ export function MemberChatsPage() {
   const hiddenCount = otherAssemblies.length + coordinatorOnly.length;
   const hiddenUnread = [...otherAssemblies, ...coordinatorOnly].reduce((n, m) => n + (groupUnread[m.communityId] ?? 0), 0);
 
-  // The Events and Leadership cards, and the teaching strip, sit below the chats (slim, so they never push the chats down).
+  // The teaching strip sits below the chats (slim, so it never pushes the chats down).
   const cards = (
     <div className="space-y-3">
-      <EventsCard />
-      <LeadershipCard />
       <TeachingStrip />
     </div>
   );
@@ -286,7 +281,6 @@ export function MemberChatsPage() {
         {/* Only the notifications bar is shown here. The steps (install, notifications, joining us elsewhere) open from the link
             in the founder's welcome message, so a new member's first screen is not crowded. */}
         <EnableNotificationsBanner compact className="mb-3" />
-        <PaymentDeskCard />
         <GiftDeskCard />
         <div className="space-y-8">
           <section id="assemblies-section" className="scroll-mt-3" data-testid="assemblies-section">

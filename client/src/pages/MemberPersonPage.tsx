@@ -1,6 +1,6 @@
 import { CoordinatorBadge } from '../components/CoordinatorBadge';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PersonFaithCard } from '../components/faith/PersonFaithCard';
 import { PageShell } from '../components/PageShell';
@@ -128,6 +128,19 @@ export function MemberPersonPage() {
       .then((res) => setBucketItems(res.items))
       .catch(() => setBucketItems([]));
   }
+
+  // "N community" on someone's own profile opens this page with that list already showing (?show=community or ?show=referred).
+  const [searchParams] = useSearchParams();
+  const showWanted = searchParams.get('show');
+  const [openedFromLink, setOpenedFromLink] = useState(false);
+  useEffect(() => {
+    if (openedFromLink || !profile) return;
+    if (showWanted === 'community' || showWanted === 'referred') {
+      setOpenedFromLink(true);
+      toggleBucket(showWanted);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile, showWanted, openedFromLink]);
 
   const isMe = member?.personId === personId;
 
