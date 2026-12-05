@@ -74,9 +74,9 @@ export function WallHeader({
               type="button"
               onClick={() => coverInput.current?.click()}
               disabled={busy !== null}
-              className="absolute bottom-3 right-3 rounded-full bg-black/55 px-3 py-1.5 text-sm font-medium text-white backdrop-blur"
+              className="absolute bottom-3 right-3 rounded-full border border-white/40 bg-black/60 px-3 py-1.5 text-sm font-medium text-white shadow backdrop-blur"
             >
-              {busy === 'cover' ? t('wall.uploading') : `📷 ${coverUrl ? t('wall.change_cover') : t('wall.add_cover')}`}
+              {busy === 'cover' ? t('wall.uploading') : `📷 ${t('wall.change_cover')}`}
             </button>
             <input
               ref={coverInput}

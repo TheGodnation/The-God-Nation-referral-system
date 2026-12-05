@@ -160,6 +160,9 @@ describe('Me wall', () => {
     expect(cover).toHaveAttribute('data-default-cover', 'true');
     expect(cover.getAttribute('style')).toContain('/site/revival-worship.jpg');
     expect(screen.queryByAltText("Grace Ngwa's cover picture")).toBeNull();
+    // The default picture stays, and the owner can still change it.
+    expect(within(cover).getByRole('button', { name: /Change cover/ })).toBeInTheDocument();
+    expect(screen.getByTestId('cover-input')).toBeInTheDocument();
   });
 
   it('keeps their own cover picture, with no default photo behind it, when they have one', async () => {
