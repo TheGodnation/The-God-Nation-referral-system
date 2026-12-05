@@ -133,6 +133,10 @@ function Probe({ keep = true }: { keep?: boolean }) {
   const { url, failed } = useAttachmentUrl('/api/private-messages/conversations/c1', 'm1', 'att1', true, keep ? { mime: 'image/jpeg', byteSize: 5 } : undefined);
   return <p data-testid="probe">{failed ? 'failed' : url ?? 'loading'}</p>;
 }
+function VoiceProbe() {
+  const { url } = useAttachmentUrl('/api/private-messages/conversations/c1', 'm2', 'att2', true, { mime: 'audio/webm', byteSize: 5 }, { instant: true });
+  return <p data-testid="voice">{url ?? 'loading'}</p>;
+}
 // In the app, pages only open once the member is known (RequireMember); the tests wait for that too.
 function Gate({ children }: { children: React.ReactNode }) {
   const { member } = useMemberAuth();
@@ -169,6 +173,19 @@ describe('A photo or voice note seen once shows again without internet', () => {
     }));
     render(withMember(<Probe />));
     await waitFor(() => expect(screen.getByTestId('probe').textContent).toMatch(/^blob:/));
+  });
+
+  it('a voice note on screen plays from its link at once, and is kept on the phone in the background (WhatsApp style)', async () => {
+    const bytes = new Blob([new Uint8Array(5)], { type: 'audio/webm' });
+    mockFetch({
+      'GET /api/member/auth/me': () => ({ body: me() }),
+      'GET /api/private-messages/conversations/c1/messages/m2/attachments/att2/download-url': () => ({ body: { url: 'https://storage.example/att2' } }),
+      'GET https://storage.example/att2': () => ({ blob: bytes }),
+    });
+    render(withMember(<VoiceProbe />));
+    await waitFor(() => expect(screen.getByTestId('voice').textContent).toBe('https://storage.example/att2'));
+    // Never played, but kept: it can be heard later without internet.
+    await waitFor(async () => expect(await getFile(mediaKey(personId, 'att2'))).not.toBeNull());
   });
 
   it('falls back to the plain link when the file cannot be fetched as a file', async () => {

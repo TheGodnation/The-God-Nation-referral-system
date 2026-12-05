@@ -97,3 +97,21 @@ describe('opening the app', () => {
     await waitFor(() => expect(screen.getByText('nobody from phone')).toBeInTheDocument());
   });
 });
+
+describe('the whole app kept on the phone', () => {
+  it('fetches every file of this build once per update (not the admin and leader dashboards), then not again', async () => {
+    const { keepWholeApp, APP_KEPT_KEY } = await import('../components/member/OfflinePrefetch');
+    const got: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      got.push(String(url));
+      if (url === '/asset-list.json') return { ok: true, json: async () => ({ version: 'v1', files: ['/assets/A-1.js', '/assets/AdminDashboardPage-2.js', '/assets/LeaderDashboardPage-3.js', '/assets/B-4.css'] }) };
+      return { ok: true };
+    }));
+    expect(await keepWholeApp()).toBe(2);
+    expect(got).toEqual(['/asset-list.json', '/assets/A-1.js', '/assets/B-4.css']);
+    expect(localStorage.getItem(APP_KEPT_KEY)).toBe('v1');
+    got.length = 0;
+    expect(await keepWholeApp()).toBe(0);
+    expect(got).toEqual(['/asset-list.json']);
+  });
+});

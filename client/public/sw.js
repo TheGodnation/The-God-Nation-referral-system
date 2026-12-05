@@ -162,6 +162,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
   if (isGuidePath(url.pathname) || isPublicSitePath(url.pathname)) return;
+  // The list of this build's files changes with every update: always from the network, never kept.
+  if (url.pathname === '/asset-list.json') return;
 
   event.respondWith(
     (async () => {

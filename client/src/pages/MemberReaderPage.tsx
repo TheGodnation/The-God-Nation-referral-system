@@ -2,11 +2,11 @@ import { normalPages } from '../lib/bookPages';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api, ApiError } from '../lib/api';
+import { api, ApiError, SAVED_WAIT_MS } from '../lib/api';
 import { loadPdfJs } from '../lib/loadPdfJs';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { PdfPage } from '../components/chat/PdfViewer';
-import { blobBytes, bookKey, deleteSaved, getFile, isOfflineError, lastSaveProblem, saveFile, updateMeta } from '../lib/offlineStore';
+import { blobBytes, bookKey, deleteSaved, getFile, getInfo, isOfflineError, lastSaveProblem, saveFile, updateMeta } from '../lib/offlineStore';
 import { newestBookmark, readLocalBookmark, syncBookmark, writeLocalBookmark } from '../lib/readingProgress';
 
 interface BookInfo {
@@ -111,8 +111,10 @@ export function MemberReaderPage() {
       let info: BookInfo | null = null;
       let blob: Blob | null = null;
       let usingCopy = false;
+      // A copy already on this phone: a slow network gets only a short wait before the copy opens (none without network).
+      const hasCopy = Boolean((await getInfo(keyFor(lang))) || (await getInfo(keyFor(lang === 'fr' ? 'en' : 'fr'))));
       try {
-        info = await api.getLive<BookInfo>(`/api/member/library/books/${bookId}?lang=${lang}`);
+        info = await api.getLive<BookInfo>(`/api/member/library/books/${bookId}?lang=${lang}`, hasCopy ? { timeoutMs: SAVED_WAIT_MS } : undefined);
         key = keyFor(info.language ?? 'en');
       } catch (err) {
         if (cancelled) return;
