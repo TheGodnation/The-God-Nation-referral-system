@@ -81,16 +81,18 @@ function HeadquartersImage({ postId, mediaId, extraCount, onOpen }: { postId: st
   }, [inView, url, postId, mediaId, saver, wanted]);
 
   return (
-    <div ref={ref} className="relative bg-slate-100">
+    <div ref={ref} className="relative overflow-hidden bg-slate-900">
       {url && !failed ? (
-        <button type="button" onClick={onOpen} className="block w-full" aria-label={t('headquartersPosts.media_image_alt') ?? ''}>
-          <img src={url} alt={t('headquartersPosts.media_image_alt') ?? ''} className="max-h-[32rem] w-full bg-slate-100 object-contain" onError={() => setFailed(true)} />
+        <button type="button" onClick={onOpen} className="relative flex w-full justify-center" aria-label={t('headquartersPosts.media_image_alt') ?? ''}>
+          {/* The whole picture (never cropped), at most 25rem high, on a soft blurred copy of itself. */}
+          <img src={url} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-2xl" />
+          <img src={url} alt={t('headquartersPosts.media_image_alt') ?? ''} className="relative block h-auto max-h-[25rem] w-auto max-w-full object-contain" onError={() => setFailed(true)} />
           {extraCount > 0 && (
             <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-0.5 text-xs font-semibold text-white">+{extraCount}</span>
           )}
         </button>
       ) : (
-        <div className="flex aspect-[16/9] w-full flex-col items-center justify-center gap-1 text-sm text-slate-500">
+        <div className="flex aspect-[16/10] w-full flex-col items-center justify-center gap-1 bg-slate-100 text-sm text-slate-500">
           <span className="text-3xl">📷</span>
           {failed ? (
             t('headquartersPosts.photo_unavailable')
@@ -241,29 +243,29 @@ export function HeadquartersFeedCard({
       className="overflow-hidden border-t-4 border-amber-400 bg-white shadow-sm sm:rounded-xl"
       aria-label={t('headquartersPosts.post_label', { title: title || t('headquartersPosts.hq_name') }) ?? ''}
     >
-      <header className="flex items-center gap-3 px-4 pt-3">
+      <header className="flex items-center gap-2.5 px-3.5 py-2.5">
         {item.author ? (
-          <Avatar name={item.author.name} photoUrl={item.author.photoUrl} size={44} />
+          <Avatar name={item.author.name} photoUrl={item.author.photoUrl} size={34} />
         ) : (
-          <img src="/icons/icon-192.png" alt="" className="h-11 w-11 rounded-full border border-slate-200 bg-white object-contain p-0.5" />
+          <img src="/icons/icon-192.png" alt="" className="h-[34px] w-[34px] rounded-full border border-slate-200 bg-white object-contain p-0.5" />
         )}
         <div className="min-w-0 flex-1">
           {item.author ? (
-            <p className="truncate font-semibold text-slate-900" data-testid="hq-post-author">
+            <p className="truncate text-[14px] font-bold text-slate-900" data-testid="hq-post-author">
               <Link to={`/member/people/${item.author.personId}`} className="hover:underline">
                 {item.author.name}
               </Link>
               {item.author.title && <span className="ml-1 text-xs font-normal text-slate-500">· {item.author.title}</span>}
             </p>
           ) : (
-            <p className="flex items-center gap-1 truncate font-semibold text-slate-900">
+            <p className="flex items-center gap-1 truncate text-[14px] font-bold text-slate-900">
               {item.voice === 'COMMUNICATION_DEPARTMENT' ? t('headquartersPosts.comm_dept_name') : t('headquartersPosts.hq_name')}
               <span className="rounded-full bg-brand-600 px-1.5 text-[10px] font-bold text-white" aria-label={t('headquartersPosts.official') ?? ''}>
                 ✓
               </span>
             </p>
           )}
-          <p className="text-xs text-slate-500">
+          <p className="text-[11.5px] text-slate-500">
             📌 {t('headquartersPosts.pinned')} · {date}
             {item.editedAt ? ` · ${t('headquartersPosts.edited')}` : ''}
           </p>
@@ -302,12 +304,16 @@ export function HeadquartersFeedCard({
         </form>
       )}
 
-      <div className="px-4 pt-3">
-        {title && <h3 className="text-lg font-bold leading-snug text-brand-900">{title}</h3>}
+      {/* Magazine style: the picture first, right under the name, then the title and the start of the message. */}
+      {!expanded && !editing && firstMedia?.mediaType === 'IMAGE' && (
+        <HeadquartersImage postId={item.id} mediaId={firstMedia.id} extraCount={item.media.length - 1} onOpen={onOpen} />
+      )}
+      <div className="px-3.5 pt-2.5">
+        {title && <h3 className="font-display text-[20px] font-bold leading-tight text-brand-900">{title}</h3>}
         {body && (
-          <RichText className={`mt-1 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-slate-800 ${expanded ? '' : firstMedia?.mediaType === 'IMAGE' ? 'line-clamp-2' : 'line-clamp-3'}`} text={body} headings comfort />
+          <RichText className={`mt-1 whitespace-pre-wrap break-words text-[14.5px] leading-relaxed text-slate-700 ${expanded ? '' : 'line-clamp-2'}`} text={body} headings comfort />
         )}
-        <button type="button" onClick={expanded ? onCollapse : onOpen} className="mt-1 text-sm font-semibold text-brand-700 hover:underline">
+        <button type="button" onClick={expanded ? onCollapse : onOpen} className="mt-0.5 text-[13.5px] font-bold text-brand-700 hover:underline">
           {t(expanded ? 'headquartersPosts.read_less' : 'headquartersPosts.read_more')}
         </button>
       </div>
@@ -318,11 +324,6 @@ export function HeadquartersFeedCard({
         </div>
       )}
 
-      {!expanded && firstMedia?.mediaType === 'IMAGE' && (
-        <div className="mt-3">
-          <HeadquartersImage postId={item.id} mediaId={firstMedia.id} extraCount={item.media.length - 1} onOpen={onOpen} />
-        </div>
-      )}
       {!expanded && mediaLabel && (
         <button type="button" onClick={onOpen} className="mx-4 mt-3 flex w-[calc(100%-2rem)] items-center gap-2 rounded-lg bg-slate-100 px-3 py-3 text-left text-sm font-medium text-slate-700">
           {mediaLabel}

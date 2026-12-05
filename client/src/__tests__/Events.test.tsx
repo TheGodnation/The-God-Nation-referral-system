@@ -232,8 +232,10 @@ describe('Events card', () => {
     const card = await screen.findByTestId('events-card');
     await waitFor(() => expect(card).toHaveTextContent('Sunday gathering'));
     expect(card).toHaveTextContent('Next event');
-    expect(card).toHaveTextContent('All events');
+    expect(card).toHaveTextContent('Events ›');
     expect(card).not.toHaveTextContent('Gone');
+    // One thin line: the day and time sit in front of the title.
+    expect(card.className).toContain('py-1.5');
     expect(card).toHaveAttribute('href', '/member/events');
   });
 
