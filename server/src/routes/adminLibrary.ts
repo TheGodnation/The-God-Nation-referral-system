@@ -22,6 +22,7 @@ import { MAX_MESSAGE_CHARS } from '../lib/textLimits';
 import { DEFAULT_INTRO_EN, DEFAULT_INTRO_FR, getCurriculumIntro } from '../lib/curriculumIntro';
 import { DEFAULT_BOOKS_TOTAL, MAX_BOOKS_TOTAL, configuredBooksTotal, programmeBookTotal } from '../lib/trainingTotal';
 import { PROGRAMME_LEVEL_IDS, programmeDescription } from '../lib/programmeDescriptions';
+import { progressFor } from '../lib/studentProgress';
 import { insertBook, loadStructure, moveBook, moveBookToLevel, moveLevel, removeBook, saveStructure } from '../lib/trainingStructure';
 
 // ---------------------------------------------------------------------------
@@ -967,6 +968,7 @@ router.get('/trainees', asyncHandler(async (req, res) => {
     prisma.bookPayment.findMany({ where: { personId: { in: personIds }, status: 'CONFIRMED' }, select: { personId: true, bookId: true } }),
   ]);
   const paidKeys = new Set(paid.map((p) => `${p.personId}:${p.bookId}`));
+  const progress = await progressFor(rows.filter((r) => r.status === 'ACTIVE').map((r) => r.personId));
   const owedOf = (personId: string) => opens.filter((o) => o.personId === personId && !paidKeys.has(`${o.personId}:${o.bookId}`)).length;
   res.json({
     items: rows.map((r) => ({
@@ -983,6 +985,9 @@ router.get('/trainees', asyncHandler(async (req, res) => {
       graceBooks: r.graceBooks,
       booksCredited: r.booksCredited,
       owedBooks: owedOf(r.personId),
+      agreedAt: r.agreedAt,
+      lastProgressReminderAt: r.lastProgressReminderAt,
+      progress: progress.get(r.personId) ?? null,
     })),
   });
 }));

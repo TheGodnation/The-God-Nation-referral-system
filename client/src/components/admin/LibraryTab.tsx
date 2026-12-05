@@ -79,6 +79,56 @@ interface TraineeRow {
   language?: 'en' | 'fr';
   websiteInvitedAt?: string | null;
   approvedByAdmin?: boolean;
+  agreedAt?: string | null;
+  lastProgressReminderAt?: string | null;
+  progress?: StudentProgressRow | null;
+}
+
+/** How far a student has gone (worked out by the server from the pages read, the books opened and the exam tries). */
+interface StudentProgressRow {
+  booksPassed: number;
+  totalBooks: number;
+  currentBook: { order: number } | null;
+  page: number | null;
+  pageCount: number | null;
+  percentRead: number | null;
+  lastReadAt: string | null;
+  readiness: 'NOT_STARTED' | 'READING' | 'READY' | 'FAILED' | 'WAITING_NEXT';
+  lastScore: { percentage: number; passed: boolean; bookOrder: number } | null;
+  finished: boolean;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysSince = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / DAY_MS));
+
+/** The short progress lines under a student's name in the Students list: where they are, when they last read, the last exam, the last reminder. */
+function StudentProgressLines({ tr }: { tr: TraineeRow }) {
+  const { t } = useTranslation();
+  const p = tr.progress;
+  if (!p) return null;
+  const idle = p.lastReadAt ? daysSince(p.lastReadAt) : null;
+  const idleLong = idle !== null ? idle >= 7 : Boolean(tr.activatedAt && daysSince(tr.activatedAt) >= 7);
+  const where = p.currentBook
+    ? p.page && p.pageCount
+      ? t('library.pr_book', { n: p.currentBook.order, page: p.page, total: p.pageCount, pct: p.percentRead ?? 0 })
+      : t('library.pr_book_new', { n: p.currentBook.order })
+    : p.finished
+      ? t('library.pr_finished')
+      : t('library.pr_waiting_next');
+  return (
+    <span className="mt-0.5 block text-xs text-slate-600" data-testid={`trainee-progress-${tr.personId}`}>
+      <span className="block">
+        {where} · {t('library.pr_passed', { a: p.booksPassed, b: p.totalBooks })}
+        {p.readiness === 'READY' && <b className="ml-1 text-green-700">· {t('library.pr_ready')}</b>}
+        {p.readiness === 'FAILED' && <b className="ml-1 text-red-700">· {t('library.pr_failed')}</b>}
+      </span>
+      <span className={`block ${idleLong ? 'font-semibold text-amber-800' : ''}`}>
+        {idle === null ? t('library.pr_never_read') : idle === 0 ? t('library.pr_read_today') : t('library.pr_last_read', { count: idle })}
+        {p.lastScore && ` · ${t('library.pr_score', { score: p.lastScore.percentage, n: p.lastScore.bookOrder })} ${p.lastScore.passed ? '✓' : '✗'}`}
+        {tr.lastProgressReminderAt && ` · ${t('library.pr_reminded', { count: daysSince(tr.lastProgressReminderAt) })}`}
+      </span>
+    </span>
+  );
 }
 
 const MAX_PDF_BYTES = 50 * 1024 * 1024;
@@ -487,6 +537,7 @@ export function LibraryTab() {
                     {(tr.graceBooks ?? 0) > 0 && ` · ${t('library.trainee_grace', { count: tr.graceBooks })}`}
                   </span>
                 )}
+                {tr.status === 'ACTIVE' && <StudentProgressLines tr={tr} />}
               </span>
               {tr.status === 'ACTIVE' ? (
                 <span className="flex items-center gap-3">

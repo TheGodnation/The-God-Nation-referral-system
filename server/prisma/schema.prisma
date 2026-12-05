@@ -3302,6 +3302,9 @@ model TrainingEnrollment {
   // "Yes, I agree" (the first book opens at that moment, unless it is the Play Store app, where the founder approves).
   conditionsSentAt  DateTime?
   agreedAt          DateTime?
+  // The last "how far you have gone" reminder the founder's profile sent (one every 3 days, only to people who agreed through
+  // "Begin your training").
+  lastProgressReminderAt DateTime?
   createdAt         DateTime                 @default(now())
   updatedAt         DateTime                 @updatedAt
 

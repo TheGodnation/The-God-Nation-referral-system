@@ -2571,7 +2571,21 @@
     "trainee_message_send": "Envoyer",
     "trainee_message_sent": "Envoyé.",
     "trainee_whatsapp": "WhatsApp",
-    "wa_continue_text": "Bonjour, salutations de The God Nation 🙏 Votre demande à l’Académie de leadership est approuvée. Pour continuer, ouvrez {{url}} dans le navigateur de votre téléphone, connectez-vous avec la même adresse e-mail que dans l’application, puis ouvrez l’Académie de leadership."
+    "wa_continue_text": "Bonjour, salutations de The God Nation 🙏 Votre demande à l’Académie de leadership est approuvée. Pour continuer, ouvrez {{url}} dans le navigateur de votre téléphone, connectez-vous avec la même adresse e-mail que dans l’application, puis ouvrez l’Académie de leadership.",
+    "pr_book": "Livre {{n}} · page {{page}} sur {{total}} ({{pct}} %)",
+    "pr_book_new": "Livre {{n}} · pas encore commencé",
+    "pr_finished": "A terminé tous les livres",
+    "pr_waiting_next": "Livre suivant pas encore ouvert",
+    "pr_passed": "{{a}} livres réussis sur {{b}}",
+    "pr_ready": "prêt(e) pour l’examen",
+    "pr_failed": "doit reprendre l’examen",
+    "pr_never_read": "N’a pas encore lu",
+    "pr_read_today": "A lu aujourd’hui",
+    "pr_last_read_one": "Dernière lecture il y a {{count}} jour",
+    "pr_last_read_other": "Dernière lecture il y a {{count}} jours",
+    "pr_score": "Dernier examen (Livre {{n}}) : {{score}} %",
+    "pr_reminded_one": "rappel envoyé il y a {{count}} jour",
+    "pr_reminded_other": "rappel envoyé il y a {{count}} jours"
   },
   "memberCode": {
     "sent_to": "Nous avons envoyé un code à 6 chiffres à {{email}}. Tapez-le ci-dessous.",

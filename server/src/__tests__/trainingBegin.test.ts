@@ -189,4 +189,18 @@ describe('Begin your training, then "Yes, I agree"', () => {
     const self = await post({ agent: f.agent, csrf: f.csrf }, '/api/member/training/begin');
     expect([400, 401, 403]).toContain(self.status);
   });
+
+  it('the founder\'s Students list shows when each student agreed and how far they have gone', async () => {
+    const f = await founder();
+    const m = await member('Listed');
+    await post(m, '/api/member/training/begin');
+    await post(m, '/api/member/training/agree');
+    const list = await f.agent.get('/api/admin/library/trainees?status=ACTIVE');
+    const row = list.body.items.find((i: { personId: string }) => i.personId === m.person.id);
+    expect(row).toBeTruthy();
+    expect(row.agreedAt).toEqual(expect.any(String));
+    expect(row.lastProgressReminderAt).toBeNull();
+    expect(row.whatsappNumber).toBe(m.person.whatsappNumber);
+    expect(row.progress).toMatchObject({ personId: m.person.id, booksPassed: 0, readiness: expect.any(String) });
+  });
 });
