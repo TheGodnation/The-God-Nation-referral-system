@@ -13,6 +13,10 @@ export function WallHeader({
   coverUrl,
   bio,
   subtitle,
+  roleLine,
+  meta,
+  chips,
+  stats,
   editable = false,
   busy = null,
   onPickCover,
@@ -24,6 +28,14 @@ export function WallHeader({
   coverUrl?: string | null;
   bio?: string | null;
   subtitle?: ReactNode;
+  /** The small gold line under the name, e.g. "MEMBER · GENERATION 3". */
+  roleLine?: ReactNode;
+  /** A quiet grey line, e.g. "With us since November 2026". */
+  meta?: ReactNode;
+  /** Tap-to-open pills (the assembly). */
+  chips?: ReactNode;
+  /** A row of numbers under the description. */
+  stats?: ReactNode;
   editable?: boolean;
   busy?: 'cover' | 'photo' | null;
   onPickCover?: (file: File) => void;
@@ -40,7 +52,12 @@ export function WallHeader({
 
   return (
     <div className="overflow-hidden rounded-b-2xl bg-white shadow-sm sm:rounded-2xl">
-      <div className="relative aspect-[1640/624] w-full bg-gradient-to-br from-brand-700 via-brand-500 to-amber-400">
+      <div
+        className="relative aspect-[1640/624] w-full bg-brand-900 bg-cover bg-center"
+        style={showCover ? undefined : { backgroundImage: "linear-gradient(180deg, rgba(15,34,96,0.45), rgba(15,34,96,0.9)), url('/site/revival-worship.jpg')" }}
+        data-testid="wall-cover"
+        data-default-cover={showCover ? undefined : 'true'}
+      >
         {showCover && (
           <button type="button" onClick={() => setZoom('cover')} aria-label={t('wall.cover_alt', { name }) ?? ''} className="block h-full w-full">
             <img
@@ -122,9 +139,24 @@ export function WallHeader({
           </div>
         </div>
 
-        <h1 className="mt-2 text-2xl font-bold text-slate-900">{name}</h1>
-        {bio && <p className="mt-1 whitespace-pre-wrap text-[15px] font-semibold text-slate-800" data-testid="wall-bio">{bio}</p>}
+        <h1 className="mt-3 font-display text-[30px] font-bold leading-[1.1] tracking-[-0.2px] text-brand-900">{name}</h1>
+        {roleLine && (
+          <p className="mt-1.5 text-[11.5px] font-extrabold uppercase tracking-[0.2em] text-amber-700" data-testid="wall-role">
+            {roleLine}
+          </p>
+        )}
+        {bio && (
+          <p className="mt-3.5 whitespace-pre-wrap border-l-[3px] border-gold-400 pl-3.5 font-quote text-[17px] italic leading-[1.55] text-slate-700" data-testid="wall-bio">
+            <span aria-hidden="true" className="mr-1 align-[-10px] font-display text-[34px] not-italic leading-none text-gold-400">
+              “
+            </span>
+            {bio}
+          </p>
+        )}
+        {meta && <p className="mt-3 text-[13px] text-slate-500" data-testid="wall-meta">{meta}</p>}
+        {chips && <div className="mt-3 flex flex-wrap gap-1.5">{chips}</div>}
         {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+        {stats}
         {children && <div className="mt-3">{children}</div>}
       </div>
 

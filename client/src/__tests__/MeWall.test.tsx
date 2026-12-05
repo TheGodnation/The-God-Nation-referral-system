@@ -89,14 +89,18 @@ describe('Me wall', () => {
     expect(await screen.findByRole('heading', { name: 'Grace Ngwa' })).toBeInTheDocument();
     expect(screen.getByAltText("Grace Ngwa's cover picture")).toHaveAttribute('src', '/api/people/me1/cover?v=1');
     expect(screen.getByText('Serving God in Buea')).toBeInTheDocument();
-    // The description is bold (and the page's other writing is not changed).
-    expect(screen.getByTestId('wall-bio').className).toContain('font-semibold');
-    expect(screen.getByTestId('wall-bio').className).not.toContain('font-medium');
+    // The description is shown as an italic quote with a gold bar, and the name in the display serif.
+    expect(screen.getByTestId('wall-bio').className).toContain('font-quote');
+    expect(screen.getByTestId('wall-bio').className).toContain('italic');
+    expect(screen.getByRole('heading', { name: 'Grace Ngwa' }).className).toContain('font-display');
+    expect(screen.getByTestId('wall-role')).toHaveTextContent('MEMBER');
+    // The assembly is a button, and the three numbers each open their list.
+    expect(await screen.findByTestId('assembly-link')).toHaveAttribute('href', '/member/chats/group/g1');
     const referred = await screen.findByTestId('referred-link');
-    expect(referred).toHaveTextContent('3 referred');
-    // Tapping "referred" goes straight to the people, with the ways to greet and write to them.
+    expect(referred).toHaveTextContent('3');
+    expect(referred).toHaveTextContent('Referred');
     expect(referred).toHaveAttribute('href', '/member/referrals#people');
-    expect(referred.closest('p')).toHaveTextContent('Buea Group · 3 referred · 2 community');
+    expect(screen.getByTestId('community-link')).toHaveTextContent('2');
     expect(screen.queryByText(/Molyko/)).not.toBeInTheDocument();
     expect(screen.queryByText(/grace@example.com/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Edit profile/ })).toHaveAttribute('href', '/member/me/edit');
@@ -146,6 +150,23 @@ describe('Me wall', () => {
     expect(screen.getByRole('tab', { name: 'Posts' })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(within(switcher).getByRole('button', { name: /Admin tools/ }));
     expect(screen.getByRole('tab', { name: 'Growth' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('shows the worship photo with the blue shade behind someone who has no cover picture of their own', async () => {
+    mockFetch(baseRoutes({ 'GET /api/member/auth/me': () => ({ body: { member: { ...ME.member, coverUrl: null } } }) }));
+    renderAt('/member/me');
+    await screen.findByRole('heading', { name: 'Grace Ngwa' });
+    const cover = screen.getByTestId('wall-cover');
+    expect(cover).toHaveAttribute('data-default-cover', 'true');
+    expect(cover.getAttribute('style')).toContain('/site/revival-worship.jpg');
+    expect(screen.queryByAltText("Grace Ngwa's cover picture")).toBeNull();
+  });
+
+  it('keeps their own cover picture, with no default photo behind it, when they have one', async () => {
+    mockFetch(baseRoutes());
+    renderAt('/member/me');
+    await screen.findByRole('heading', { name: 'Grace Ngwa' });
+    expect(screen.getByTestId('wall-cover')).not.toHaveAttribute('data-default-cover');
   });
 
   it('tapping the cover picture zooms it full-screen, like Facebook', async () => {

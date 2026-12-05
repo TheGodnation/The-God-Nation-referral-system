@@ -15,6 +15,8 @@ interface TokensData {
   usable: boolean;
   spend?: { enabled: boolean; valueFcfa: number; maxPercent: number };
   balance: { earned: number; bought: number; total: number };
+  /** Why the balance is what it is (absent from an older server). */
+  breakdown?: { studied: number; usedOnBooks: number; waiting: number };
   foundation: { total: number };
   clinicRate: number | null;
   nextHalving: { at: string; rate: number } | null;
@@ -83,10 +85,40 @@ export function MemberTokensPage() {
               <p className="text-3xl font-bold text-slate-900">{fmt(store ? data.balance.earned : data.balance.total, i18n.language)}</p>
               {!store && (
                 <>
-                  <p className="text-sm text-slate-600">
-                    {t('tokens.earned')}: {fmt(data.balance.earned, i18n.language)}
-                    {data.balance.bought > 0 && <> · {t('tokens.bought')}: {fmt(data.balance.bought, i18n.language)}</>}
-                  </p>
+                  {data.breakdown ? (
+                    <div className="rounded-xl bg-slate-50 p-3 text-sm" data-testid="tokens-breakdown">
+                      <p className="flex justify-between gap-3 text-slate-700">
+                        <span>{t('tokens.bd_earned')}</span>
+                        <b>{fmt(data.breakdown.studied, i18n.language)}</b>
+                      </p>
+                      {data.breakdown.usedOnBooks > 0 && (
+                        <p className="flex justify-between gap-3 text-slate-700">
+                          <span>{t('tokens.bd_used')}</span>
+                          <b className="text-red-700">−{fmt(data.breakdown.usedOnBooks, i18n.language)}</b>
+                        </p>
+                      )}
+                      {data.balance.bought > 0 && (
+                        <p className="flex justify-between gap-3 text-slate-700">
+                          <span>{t('tokens.bought')}</span>
+                          <b>{fmt(data.balance.bought, i18n.language)}</b>
+                        </p>
+                      )}
+                      <p className="mt-1 flex justify-between gap-3 border-t border-slate-200 pt-1 text-brand-900">
+                        <span className="font-semibold">{t('tokens.bd_left')}</span>
+                        <b>{fmt(data.balance.total, i18n.language)}</b>
+                      </p>
+                      {data.breakdown.waiting > 0 && (
+                        <p className="mt-1.5 text-xs text-slate-500" data-testid="tokens-waiting">
+                          {t('tokens.bd_waiting', { n: fmt(data.breakdown.waiting, i18n.language) })}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-slate-600">
+                      {t('tokens.earned')}: {fmt(data.balance.earned, i18n.language)}
+                      {data.balance.bought > 0 && <> · {t('tokens.bought')}: {fmt(data.balance.bought, i18n.language)}</>}
+                    </p>
+                  )}
                   <p className="text-sm text-slate-500">{data.usable && data.spend ? t('tokens.can_use', { percent: data.spend.maxPercent }) : t('tokens.cannot_use_yet')}</p>
                 </>
               )}

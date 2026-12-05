@@ -61,17 +61,19 @@ const renderMe = () =>
   );
 
 describe('The new Me page', () => {
-  it('shows the three numbers, where to carry on studying, and a tile for everything that is mine', async () => {
+  it('shows the three numbers under the description, where to carry on studying, and a tile for everything that is mine', async () => {
     mockFetch(routes());
     renderMe();
-    const stats = await screen.findByTestId('me-stats');
-    await waitFor(() => expect(stats).toHaveTextContent('120'));
-    expect(stats).toHaveTextContent('2 / 16');
-    expect(stats).toHaveTextContent('Books passed');
-    expect(stats).toHaveTextContent('5');
+    const numbers = await screen.findByTestId('profile-numbers');
+    await waitFor(() => expect(numbers).toHaveTextContent('120'));
+    expect(numbers).toHaveTextContent('Referred');
+    expect(numbers).toHaveTextContent('Community');
+    expect(numbers).toHaveTextContent("King's Tokens");
+    expect(screen.getByTestId('tokens-link')).toHaveAttribute('href', '/member/tokens');
     const cont = await screen.findByTestId('me-continue');
     expect(cont).toHaveTextContent('Book 3 · Book title 3');
     expect(cont).toHaveTextContent('Page 45 of 90');
+    expect(cont).toHaveTextContent('2 of 16 books passed');
     expect(cont).toHaveAttribute('href', '/member/read/b3');
     for (const [id, href] of [
       ['academy', '/member/school'],
@@ -88,16 +90,18 @@ describe('The new Me page', () => {
     }
   });
 
-  it('makes the assembly, the referred and the community under the name tappable', async () => {
-    mockFetch(routes());
+  it('makes the assembly (a button) and the referred and community numbers under the name tappable, with the role in gold', async () => {
+    mockFetch(routes({ 'GET /api/member/me/community-memberships': () => ({ body: { items: [{ communityId: 'g1', communityName: 'Generation 3 · Douala', status: 'ACTIVE', generation: 3 }] } }) }));
     renderMe();
     const assembly = await screen.findByTestId('assembly-link');
     expect(assembly).toHaveAttribute('href', '/member/chats/group/g1');
     expect(assembly).toHaveTextContent('Generation 3 · Douala');
     expect(await screen.findByTestId('referred-link')).toHaveAttribute('href', '/member/referrals#people');
+    expect(screen.getByTestId('referred-link')).toHaveTextContent('5');
     const community = await screen.findByTestId('community-link');
     expect(community).toHaveAttribute('href', '/member/people/me1?show=community');
-    expect(community).toHaveTextContent('7 community');
+    expect(community).toHaveTextContent('7');
+    await waitFor(() => expect(screen.getByTestId('wall-role')).toHaveTextContent('MEMBER · GENERATION 3'));
   });
 
   it('puts the Leadership dashboard (with a lock for a member who is not a leader) in the leaders box, and the Payment desk only for payment agents', async () => {
