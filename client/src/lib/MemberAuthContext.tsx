@@ -40,6 +40,8 @@ export interface CurrentMember {
 interface MemberAuthContextValue {
   member: CurrentMember | null;
   loading: boolean;
+  /** True once the server has answered with this member's full details (until then `member` may be the short copy kept on the phone). */
+  verified: boolean;
   refresh: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -81,16 +83,28 @@ function remembered(): CurrentMember | null {
 const MemberAuthContext = createContext<MemberAuthContextValue>({
   member: null,
   loading: true,
+  verified: false,
   refresh: async () => {},
   logout: async () => {},
 });
 
 export function MemberAuthProvider({ children }: { children: ReactNode }) {
-  const [member, setMember] = useState<CurrentMember | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Opening the app: the member signed in last on this phone is used at once (WhatsApp style), so the saved chats, books and
+  // screens show straight away; the server is asked in the background and corrects it (a member who was signed out goes back
+  // to the sign-in page as soon as the server says so).
+  const [member, setMember] = useState<CurrentMember | null>(() => {
+    const m = remembered();
+    // Set now (not in an effect), so the very first readings of the screens can already use this member's saved copies.
+    setReadCacheOwner(m?.personId ?? null);
+    return m;
+  });
+  const [loading, setLoading] = useState(() => remembered() === null);
+  const [checked, setChecked] = useState(false);
+  const [verified, setVerified] = useState(false);
 
   async function refresh() {
-    setLoading(true);
+    // Only the first check (with nobody remembered) shows "loading"; later checks happen quietly.
+    if (!checked && member === null) setLoading(true);
     try {
       let res: { member: CurrentMember | null };
       try {
@@ -113,6 +127,7 @@ export function MemberAuthProvider({ children }: { children: ReactNode }) {
       // login screen and discard whatever they were in the middle of doing.
       setMember(res.member);
       remember(res.member);
+      setVerified(res.member !== null);
     } catch (err) {
       // Intentionally left as-is: keep whatever `member` we already had.
       // With no internet at all (the app opened offline), use the member
@@ -121,6 +136,7 @@ export function MemberAuthProvider({ children }: { children: ReactNode }) {
       if (err instanceof NetworkError) setMember((current) => current ?? remembered());
     } finally {
       setLoading(false);
+      setChecked(true);
     }
   }
 
@@ -155,7 +171,7 @@ export function MemberAuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return <MemberAuthContext.Provider value={{ member, loading, refresh, logout }}>{children}</MemberAuthContext.Provider>;
+  return <MemberAuthContext.Provider value={{ member, loading, verified, refresh, logout }}>{children}</MemberAuthContext.Provider>;
 }
 
 export function useMemberAuth() {

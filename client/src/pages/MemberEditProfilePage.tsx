@@ -18,7 +18,7 @@ const BIO_MAX = 160;
 export function MemberEditProfilePage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { member, refresh } = useMemberAuth();
+  const { member, refresh, verified } = useMemberAuth();
   const [name, setName] = useState('');
   const [bio, setBio] = useState('');
   const [preferredLanguage, setPreferredLanguage] = useState<'en' | 'fr'>('en');
@@ -30,7 +30,9 @@ export function MemberEditProfilePage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!member) return;
+    // Only the server's full details fill the form (the short copy kept on the phone has no description or places, and saving
+    // it would erase them).
+    if (!member || !verified) return;
     setName(member.name);
     setBio(member.bio ?? '');
     setPreferredLanguage(member.preferredLanguage);
@@ -45,9 +47,10 @@ export function MemberEditProfilePage() {
     );
     // Only when the member first loads; later refreshes must not wipe typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [member?.personId]);
+  }, [member?.personId, verified]);
 
   if (!member) return null;
+  if (!verified) return <p className="p-6 text-center text-sm text-slate-500">{t('people.loading')}</p>;
 
   function problem(err: unknown) {
     const reason = err instanceof ProfileImageError ? err.reason : 'failed';

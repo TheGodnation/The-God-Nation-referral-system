@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError, NetworkError, RequestCancelled } from '../lib/api';
 import { AUTO_OLDER_RETRY_MS, nearTop, notFilled } from '../lib/autoOlder';
 import { refreshAfterSend } from '../lib/chatRefresh';
-import { loadThread, saveThread } from '../lib/chatCache';
+import { KEPT_WAIT_MS, loadThread, saveThread } from '../lib/chatCache';
 import { isOfflineError } from '../lib/offlineStore';
 import { appendNew, applyRecent, lastServerId, useAdaptivePoll, useOutbox, type RecentChange } from '../lib/chatSync';
 import { Avatar } from '../components/Avatar';
@@ -317,7 +317,8 @@ export function MemberGroupChatPage() {
       const lastId = first ? null : lastServerId(messagesRef.current);
       const query = lastId ? `?after=${encodeURIComponent(lastId)}` : '';
       return api
-        .get<MessagesResponse>(`/api/communities/${communityId}/conversation/messages${query}`)
+        // When the kept messages are already on screen, a slow network gets only a short wait.
+        .get<MessagesResponse>(`/api/communities/${communityId}/conversation/messages${query}`, first && keptShown.current ? { timeoutMs: KEPT_WAIT_MS } : undefined)
         .then((raw) => {
           refreshFailed.current = false;
           // A reply that is not a proper list of messages (a half-loaded or odd answer) is treated as "nothing new", never a crash.
@@ -370,9 +371,21 @@ export function MemberGroupChatPage() {
     [communityId],
   );
 
+  // Opening a chat: the last messages kept on this phone show at once (WhatsApp style); the server's answer then replaces them.
+  const keptShown = useRef(false);
   useEffect(() => {
     stickToBottom.current = true;
+    const kept = loadThread<{ name: string; photoUrl: string | null }>(member?.personId, `group:${communityId}`);
+    keptShown.current = false;
+    if (kept && kept.messages.length > 0) {
+      keptShown.current = true;
+      if (kept.other?.name) setGroupName((cur) => cur || kept.other.name);
+      setGroupPhoto((cur) => cur ?? kept.other?.photoUrl ?? null);
+      setMessages(kept.messages);
+      setLoaded(true);
+    }
     void fetchLatest(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchLatest]);
 
   // Keep the latest messages on the phone (a moment after they change), so this chat opens without internet.

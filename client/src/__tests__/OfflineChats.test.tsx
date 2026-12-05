@@ -240,6 +240,22 @@ describe('A private chat opens without internet', () => {
     expect(screen.queryByText(/could not load/i)).toBeNull();
   });
 
+  it('opens at once from the phone\'s copy (no waiting for a slow network), then the server\'s messages replace it', async () => {
+    saveThread(personId, 'c1', { otherPartyType: 'MEMBER', otherPartyName: 'Grace Ngwa', otherPartyPersonId: 'p2' }, [msg(1, { body: 'Kept on the phone' })]);
+    localStorage.setItem('member:last', JSON.stringify({ name: 'Mary', email: 'm@x.com', preferredLanguage: 'en', personId, profileComplete: true }));
+    let answer: (v: unknown) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (String(url).includes('/api/member/auth/me')) return Promise.resolve({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => me() });
+      if (String(url).includes('/conversations/c1/messages')) return new Promise((resolve) => (answer = resolve));
+      return Promise.resolve({ ok: false, status: 404, headers: { get: () => 'application/json' }, json: async () => ({}) });
+    }));
+    renderChat();
+    expect(await screen.findByText('Kept on the phone')).toBeInTheDocument();
+    answer({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => MESSAGES });
+    expect(await screen.findByText('Are you coming to the prayer?')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Kept on the phone')).toBeNull());
+  });
+
   it('shows the usual "could not load" message when nothing was kept', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (String(url).includes('/api/member/auth/me')) return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => me() };
