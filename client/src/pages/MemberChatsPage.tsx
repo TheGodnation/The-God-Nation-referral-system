@@ -254,12 +254,12 @@ export function MemberChatsPage() {
   );
 
   // The two "jump" buttons (to the private messages / back to the assemblies): big enough to read, with a clear arrow.
-  const jumpClass = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-brand-300 bg-brand-50 py-1.5 pl-3.5 pr-1.5 text-[13.5px] font-extrabold text-brand-900 shadow-sm hover:bg-brand-100 active:bg-brand-100';
-  const jumpArrow = 'flex h-[22px] w-[22px] items-center justify-center rounded-full bg-brand-700 text-[14px] font-black leading-none text-white';
+  const jumpClass = 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border-2 border-brand-300 bg-brand-50 py-1 pl-3 pr-1 text-[13px] font-extrabold text-brand-900 shadow-sm hover:bg-brand-100 active:bg-brand-100';
+  const jumpArrow = 'flex h-5 w-5 items-center justify-center rounded-full bg-brand-700 text-[13px] font-black leading-none text-white';
   const heading = (title: string, hint: string | null, n: number, action?: ReactNode) => (
     <div className="mb-3 px-1">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 whitespace-nowrap font-serif text-[20px] font-bold text-brand-900">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 whitespace-nowrap font-serif text-[18px] font-bold text-brand-900 min-[400px]:text-[20px]">
           {title}
           {n > 0 && (
             <span className="rounded-full bg-red-600 px-2 py-0.5 font-sans text-xs font-semibold text-white" aria-label={t('groupChat.unread', { count: n }) ?? ''}>
@@ -345,7 +345,7 @@ export function MemberChatsPage() {
               t('chatsPage.private_title'),
               null,
               privateUnread ?? 0,
-              <button type="button" onClick={() => jump('assemblies-section')} className={`${jumpClass} !pl-1.5 !pr-3.5`} data-testid="jump-to-assemblies">
+              <button type="button" onClick={() => jump('assemblies-section')} className={`${jumpClass} !pl-1 !pr-3`} data-testid="jump-to-assemblies">
                 <span aria-hidden="true" className={jumpArrow}>↑</span>
                 {t('chatsPage.jump_assemblies')}
               </button>,

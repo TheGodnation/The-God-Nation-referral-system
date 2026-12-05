@@ -72,7 +72,7 @@ export async function processEventReminders(now = Date.now()): Promise<number> {
     if (marked.count === 0) continue;
     const members = await prisma.communityMembership.findMany({ where: { communityId: event.communityId, status: 'ACTIVE' }, select: { personId: true } });
     await notifyEventStage(
-      { id: event.id, title: event.title, startsAt: event.startsAt, communityId: event.communityId, community: event.community, onlineUrl: event.onlineUrl },
+      { id: event.id, title: event.title, titleFr: event.titleFr, startsAt: event.startsAt, communityId: event.communityId, community: event.community, onlineUrl: event.onlineUrl },
       stage,
       members.map((m) => m.personId),
     ).catch(() => {});

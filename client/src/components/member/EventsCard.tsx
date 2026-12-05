@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
-import { formatWhen, type EventItem } from '../events/eventBits';
+import { type EventItem } from '../events/eventBits';
 
 // The way into the calendar, with the next event under it.
 export function EventsCard() {
@@ -22,22 +22,29 @@ export function EventsCard() {
 
   const when = next ? new Date(next.startsAt) : null;
   const locale = i18n.language.startsWith('fr') ? 'fr-FR' : 'en-GB';
+  // One thin line, so the posts and their pictures come into view at once.
   return (
-    <Link to="/member/events" className="mx-4 flex items-center gap-3 rounded-[18px] border border-slate-200 bg-white p-3 no-underline shadow-[0_5px_14px_rgba(15,34,96,0.07)] sm:mx-0" data-testid="events-card">
+    <Link to="/member/events" className="mx-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 no-underline shadow-sm sm:mx-0" data-testid="events-card">
       {when ? (
-        <span className="w-[50px] shrink-0 rounded-xl bg-brand-900 py-1.5 text-center text-white" aria-hidden="true">
-          <b className="block font-serif text-[19px] leading-none text-gold-400">{when.toLocaleDateString(locale, { day: 'numeric' })}</b>
-          <small className="text-[10.5px] font-bold uppercase tracking-[0.1em]">{when.toLocaleDateString(locale, { month: 'short' }).replace('.', '')}</small>
+        <span className="shrink-0 rounded-md bg-brand-900 px-1.5 py-0.5 text-[11.5px] font-extrabold uppercase tracking-wide text-gold-400" aria-hidden="true">
+          {when.toLocaleDateString(locale, { weekday: 'short' }).replace('.', '')} {when.toLocaleDateString(locale, { day: 'numeric' })}
         </span>
       ) : (
-        <span aria-hidden className="text-2xl">📅</span>
+        <span aria-hidden className="text-base">📅</span>
       )}
-      <span className="min-w-0 flex-1">
-        <small className="block text-[11px] font-extrabold uppercase tracking-[0.08em] text-slate-500">{next ? t('events.next_label') : t('events.card_title')}</small>
-        <b className="block truncate text-[14.5px] text-brand-900">{next ? next.title : next === null ? t('events.card_none') : t('events.card_sub')}</b>
-        {next && <small className="block truncate text-xs text-slate-500">{formatWhen(next.startsAt, i18n.language)}</small>}
+      <span className="min-w-0 flex-1 truncate text-[13.5px] font-bold text-brand-900">
+        {next ? (
+          <>
+            <span className="sr-only">{t('events.next_label')}: </span>
+            {when!.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })} · {next.title}
+          </>
+        ) : next === null ? (
+          t('events.card_none')
+        ) : (
+          t('events.card_title')
+        )}
       </span>
-      <span className="shrink-0 text-[13px] font-extrabold text-brand-700">{t('events.all_events')} ›</span>
+      <span className="shrink-0 text-[12.5px] font-extrabold text-brand-700">{t('events.title')} ›</span>
     </Link>
   );
 }

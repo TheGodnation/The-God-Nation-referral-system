@@ -27,10 +27,31 @@ describe('HQ programme', () => {
     expect(events.every((e) => e.endsAt.getTime() - e.startsAt.getTime() === 3600_000 && e.createdByPersonId === founder.id)).toBe(true);
     expect(await prisma.notification.count({ where: { recipientPersonId: member.id, type: 'EVENT_NEW' } })).toBe(2);
     expect(await prisma.notification.count({ where: { recipientPersonId: founder.id, type: 'EVENT_NEW' } })).toBe(0);
+    // Each language on its own: English speakers see English, French speakers see French.
+    expect(firstMonday.title).toBe('Group Bible meditation');
+    expect(firstMonday.titleFr).toBe('Méditation biblique collective');
+    expect(firstMonday.description).toContain('Every Monday');
+    expect(firstMonday.description).not.toContain('Chaque lundi');
+    expect(firstMonday.descriptionFr).toContain('Chaque lundi');
+    expect(firstMonday.descriptionFr).not.toContain('Every Monday');
     for (const p of HQ_PROGRAMME) {
       expect(p.description.length).toBeLessThanOrEqual(6000);
+      expect(p.descriptionFr.length).toBeLessThanOrEqual(6000);
       expect(p.title.length).toBeLessThanOrEqual(200);
     }
+  });
+
+  it('brings the first version (both languages in one title) up to date, quietly, without adding it again', async () => {
+    const { hq, founder, member } = await setup();
+    const series = await prisma.eventSeries.create({
+      data: { communityId: hq.id, repeat: 'WEEKLY', title: HQ_PROGRAMME[0].oldTitle, description: 'old', durationMs: 3600_000, lastStartsAt: new Date(HQ_PROGRAMME[0].firstStartsAt), createdByPersonId: founder.id },
+    });
+    await prisma.assemblyEvent.create({ data: { communityId: hq.id, seriesId: series.id, title: HQ_PROGRAMME[0].oldTitle, description: 'old', startsAt: new Date(HQ_PROGRAMME[0].firstStartsAt), endsAt: new Date(HQ_PROGRAMME[0].firstStartsAt + 3600_000) } });
+    expect(await seedHqProgramme(Date.UTC(2026, 11, 5, 12, 0))).toBe(1); // only the Saturday prayer is new
+    const fixed = await prisma.assemblyEvent.findFirst({ where: { seriesId: series.id } });
+    expect([fixed?.title, fixed?.titleFr]).toEqual(['Group Bible meditation', 'Méditation biblique collective']);
+    expect(await prisma.eventSeries.count({ where: { communityId: hq.id } })).toBe(2);
+    expect(await prisma.notification.count({ where: { recipientPersonId: member.id, type: 'EVENT_NEW' } })).toBe(1);
   });
 
   it('starts on the next week when the first date has passed', async () => {

@@ -31,6 +31,8 @@ export async function extendSeries(seriesId?: string, now = Date.now()): Promise
         communityId: s.communityId,
         title: s.title,
         description: s.description,
+        titleFr: s.titleFr,
+        descriptionFr: s.descriptionFr,
         location: s.location,
         onlineUrl: s.onlineUrl,
         startsAt: r.startsAt,
@@ -56,6 +58,8 @@ export async function stopSeries(seriesId: string, now = new Date()): Promise<nu
 export interface SeriesChange {
   title?: string;
   description?: string | null;
+  titleFr?: string | null;
+  descriptionFr?: string | null;
   location?: string | null;
   onlineUrl?: string | null;
   /** How far the start moves (ms); 0 when the time stays. */
@@ -69,6 +73,8 @@ export async function changeSeriesFrom(seriesId: string, fromStartsAt: Date, cha
   const text = {
     ...(change.title !== undefined ? { title: change.title } : {}),
     ...(change.description !== undefined ? { description: change.description } : {}),
+    ...(change.titleFr !== undefined ? { titleFr: change.titleFr } : {}),
+    ...(change.descriptionFr !== undefined ? { descriptionFr: change.descriptionFr } : {}),
     ...(change.location !== undefined ? { location: change.location } : {}),
     ...(change.onlineUrl !== undefined ? { onlineUrl: change.onlineUrl } : {}),
   };

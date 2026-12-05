@@ -671,7 +671,7 @@ async function pushInLanguage(personIds: string[], payload: (french: boolean) =>
 }
 
 export async function notifyEventNew(
-  event: { id: string; title: string; startsAt: Date; communityName: string; communityNameFr?: string | null; repeat?: 'DAILY' | 'WEEKLY' | null },
+  event: { id: string; title: string; titleFr?: string | null; startsAt: Date; communityName: string; communityNameFr?: string | null; repeat?: 'DAILY' | 'WEEKLY' | null },
   recipientPersonIds: string[],
 ) {
   if (recipientPersonIds.length === 0) return;
@@ -679,13 +679,13 @@ export async function notifyEventNew(
     data: recipientPersonIds.map((recipientPersonId) => ({
       recipientPersonId,
       type: 'EVENT_NEW' as const,
-      metadata: { title: event.title, community: event.communityName, communityFr: event.communityNameFr ?? null, startsAt: event.startsAt.toISOString(), repeat: event.repeat ?? null } as any,
+      metadata: { title: event.title, titleFr: event.titleFr ?? null, community: event.communityName, communityFr: event.communityNameFr ?? null, startsAt: event.startsAt.toISOString(), repeat: event.repeat ?? null } as any,
       targetType: 'AssemblyEvent',
       targetId: event.id,
     })),
   });
   pushInLanguage(recipientPersonIds, (fr) => ({
-    title: `📅 ${event.title}`,
+    title: `📅 ${(fr && event.titleFr) || event.title}`,
     body: fr ? `Nouvel événement dans ${event.communityNameFr || event.communityName}.` : `New event in ${event.communityName}.`,
     url: `/member/events/${event.id}`,
   })).catch(() => {});
@@ -718,7 +718,7 @@ export function eventStageText(stage: EventStage, french: boolean, time: string)
 
 /** A reminder before an event (the evening before, the morning, an hour before, or "starting now"). */
 export async function notifyEventStage(
-  event: { id: string; title: string; startsAt: Date; communityId: string; community: { name: string; nameFr: string | null }; onlineUrl: string | null },
+  event: { id: string; title: string; titleFr?: string | null; startsAt: Date; communityId: string; community: { name: string; nameFr: string | null }; onlineUrl: string | null },
   stage: EventStage,
   recipientPersonIds: string[],
 ) {
@@ -727,7 +727,7 @@ export async function notifyEventStage(
     data: recipientPersonIds.map((recipientPersonId) => ({
       recipientPersonId,
       type: 'EVENT_REMINDER' as const,
-      metadata: { title: event.title, community: event.community.name, communityFr: event.community.nameFr, startsAt: event.startsAt.toISOString(), stage } as any,
+      metadata: { title: event.title, titleFr: event.titleFr ?? null, community: event.community.name, communityFr: event.community.nameFr, startsAt: event.startsAt.toISOString(), stage } as any,
       targetType: 'AssemblyEvent',
       targetId: event.id,
     })),
@@ -736,7 +736,7 @@ export async function notifyEventStage(
   // "Starting now" opens the assembly's chat (where the meeting is held), unless the event has its own online link.
   const url = stage === 'START' && !event.onlineUrl ? `/member/chats/group/${event.communityId}` : `/member/events/${event.id}`;
   const icon = stage === 'START' ? '🔴' : stage === 'HOUR' ? '⏰' : '📅';
-  await pushInLanguage(recipientPersonIds, (fr) => ({ title: `${icon} ${event.title}`, body: eventStageText(stage, fr, time), url }));
+  await pushInLanguage(recipientPersonIds, (fr) => ({ title: `${icon} ${(fr && event.titleFr) || event.title}`, body: eventStageText(stage, fr, time), url }));
 }
 
 /** Tells the person who reported something what the reviewer found (and any note). */

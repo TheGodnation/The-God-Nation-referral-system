@@ -3759,7 +3759,10 @@
     "apply_to_series": "Changer aussi toutes les dates suivantes de cet événement répété",
     "stop_repeating": "Arrêter la répétition",
     "stop_repeating_confirm": "Arrêter la répétition ? Toutes les dates à venir de cet événement seront annulées.",
-    "open_chat": "Ouvrir la discussion {{community}}"
+    "open_chat": "Ouvrir la discussion {{community}}",
+    "f_title_fr": "Titre en français (facultatif)",
+    "f_description_fr": "Détails en français (facultatif)",
+    "f_fr_help": "Les francophones voient le titre et les détails en français. S’ils sont vides, ils voient ceux du dessus."
   },
   "resetPassword": {
     "title": "Réinitialiser le mot de passe",

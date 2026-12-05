@@ -73,9 +73,22 @@ describe('Updates wall', () => {
     render(<UpdatesFeed wall />);
     const tile = await screen.findByRole('button', { name: 'Open photo' });
     const img = tile.querySelector('img')!;
-    expect(img.className).toContain('object-contain');
+    fireEvent.load(img);
+    expect(tile.querySelector('img:not([aria-hidden])')!.className).toContain('object-contain');
     expect(img.className).not.toContain('object-cover');
     expect(tile.className).not.toContain('aspect-');
+  });
+
+  it('on Home, the picture comes first (right under the name), the words after it, cut to three lines with "See more"', async () => {
+    mockFeed([post({ body: 'Our gathering today. '.repeat(20), photos: [{ id: 'ph1', url: '/api/updates/photos/ph1' }] })]);
+    render(<UpdatesFeed wall />);
+    const tile = await screen.findByRole('button', { name: 'Open photo' });
+    const words = screen.getByText(/Our gathering today/);
+    expect(tile.compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(words.closest('[class*="line-clamp-3"]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'See more' })).toBeInTheDocument();
+    // The whole picture is kept (never cropped) but never taller than 25rem.
+    expect(tile.querySelector('img:not([aria-hidden])')!.className).toContain('max-h-[25rem]');
   });
 
   it('says so when a photo cannot be shown, instead of a broken picture', async () => {

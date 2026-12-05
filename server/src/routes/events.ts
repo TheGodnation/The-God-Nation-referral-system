@@ -33,6 +33,9 @@ const eventSchema = z.object({
   communityId: z.string().min(1),
   title: text(200).min(1, 'Please give the event a title.'),
   description: text(6000).optional(),
+  // The same in French (optional): French speakers see it.
+  titleFr: text(200).optional(),
+  descriptionFr: text(6000).optional(),
   startsAt: z.coerce.date(),
   endsAt: z.coerce.date().optional(),
   location: text(200).optional(),
@@ -79,7 +82,7 @@ function item(e: EventRow, mine: { going: boolean; presence: 'LIVE' | 'REPLAY' |
     id: e.id,
     communityId: e.communityId,
     communityName: communityNameFor(e.community, french),
-    title: e.title,
+    title: (french && e.titleFr) || e.title,
     startsAt: e.startsAt,
     endsAt: e.endsAt,
     location: e.location,
@@ -145,6 +148,8 @@ router.post('/', socialMutationLimiter, requireCsrf, asyncHandler(async (req, re
           repeat,
           title: d.title,
           description: d.description || null,
+          titleFr: d.titleFr || null,
+          descriptionFr: d.descriptionFr || null,
           location: d.location || null,
           onlineUrl: d.onlineUrl || null,
           durationMs: endsAt.getTime() - d.startsAt.getTime(),
@@ -159,6 +164,8 @@ router.post('/', socialMutationLimiter, requireCsrf, asyncHandler(async (req, re
       communityId: d.communityId,
       title: d.title,
       description: d.description || null,
+      titleFr: d.titleFr || null,
+      descriptionFr: d.descriptionFr || null,
       startsAt: d.startsAt,
       endsAt,
       location: d.location || null,
@@ -171,7 +178,7 @@ router.post('/', socialMutationLimiter, requireCsrf, asyncHandler(async (req, re
   if (series) await extendSeries(series.id);
   await recordAudit({ action: 'EVENT_CREATED', targetType: 'AssemblyEvent', targetId: event.id, metadata: { communityId: d.communityId, repeat } });
   const members = await prisma.communityMembership.findMany({ where: { communityId: d.communityId, status: 'ACTIVE', personId: { not: personId } }, select: { personId: true } });
-  await notifyEventNew({ id: event.id, title: event.title, startsAt: event.startsAt, communityName: community.name, communityNameFr: community.nameFr, repeat }, members.map((m) => m.personId)).catch(() => {});
+  await notifyEventNew({ id: event.id, title: event.title, titleFr: event.titleFr, startsAt: event.startsAt, communityName: community.name, communityNameFr: community.nameFr, repeat }, members.map((m) => m.personId)).catch(() => {});
   res.status(201).json({ id: event.id });
 }));
 
@@ -227,8 +234,13 @@ router.get('/:id', asyncHandler(async (req, res) => {
     id: event.id,
     communityId: event.communityId,
     communityName: communityNameFor(event.community, wantsFrench(req)),
-    title: event.title,
-    description: event.description,
+    title: (wantsFrench(req) && event.titleFr) || event.title,
+    description: (wantsFrench(req) && event.descriptionFr) || event.description,
+    // Both languages as written (for changing the event).
+    titleEn: event.title,
+    titleFr: event.titleFr,
+    descriptionEn: event.description,
+    descriptionFr: event.descriptionFr,
     startsAt: event.startsAt,
     endsAt: event.endsAt,
     location: event.location,
@@ -270,6 +282,8 @@ router.patch('/:id', socialMutationLimiter, requireCsrf, asyncHandler(async (req
     await changeSeriesFrom(event.seriesId, event.startsAt, {
       ...(d.title !== undefined ? { title: d.title } : {}),
       ...(d.description !== undefined ? { description: d.description || null } : {}),
+      ...(d.titleFr !== undefined ? { titleFr: d.titleFr || null } : {}),
+      ...(d.descriptionFr !== undefined ? { descriptionFr: d.descriptionFr || null } : {}),
       ...(d.location !== undefined ? { location: d.location || null } : {}),
       ...(d.onlineUrl !== undefined ? { onlineUrl: d.onlineUrl || null } : {}),
       shiftMs: startsAt.getTime() - event.startsAt.getTime(),
@@ -283,6 +297,8 @@ router.patch('/:id', socialMutationLimiter, requireCsrf, asyncHandler(async (req
     data: {
       ...(d.title !== undefined ? { title: d.title } : {}),
       ...(d.description !== undefined ? { description: d.description || null } : {}),
+      ...(d.titleFr !== undefined ? { titleFr: d.titleFr || null } : {}),
+      ...(d.descriptionFr !== undefined ? { descriptionFr: d.descriptionFr || null } : {}),
       ...(d.location !== undefined ? { location: d.location || null } : {}),
       ...(d.onlineUrl !== undefined ? { onlineUrl: d.onlineUrl || null } : {}),
       ...(d.replayTeachingId !== undefined ? { replayTeachingId: d.replayTeachingId } : {}),

@@ -650,9 +650,11 @@ function PhotoTile({ url, onOpen, className, whole = false }: { url: string; onO
     <button
       type="button"
       onClick={onOpen}
-      className={`relative block overflow-hidden ${whole ? 'bg-slate-100' : 'bg-slate-200'} ${state === 'loading' && whole ? 'min-h-[12rem]' : ''} ${state === 'failed' && whole ? 'min-h-[8rem]' : ''} ${className}`}
+      className={`relative block overflow-hidden ${whole ? 'bg-slate-900' : 'bg-slate-200'} ${state === 'loading' && whole ? 'min-h-[12rem]' : ''} ${state === 'failed' && whole ? 'min-h-[8rem]' : ''} ${className}`}
       aria-label={t('updates.open_photo') ?? ''}
     >
+      {/* One photo: shown whole (never cropped), at most 25rem high, on a soft blurred copy of itself. */}
+      {whole && state === 'ok' && <img src={url} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-2xl" />}
       {state !== 'failed' && (
         <img
           src={url}
@@ -660,7 +662,7 @@ function PhotoTile({ url, onOpen, className, whole = false }: { url: string; onO
           loading="lazy"
           onLoad={() => setState('ok')}
           onError={() => setState('failed')}
-          className={`w-full transition-opacity ${whole ? 'mx-auto block h-auto max-h-[85vh] object-contain' : 'h-full object-cover'} ${state === 'ok' ? 'opacity-100' : 'opacity-0'}`}
+          className={`transition-opacity ${whole ? 'relative mx-auto block h-auto max-h-[25rem] w-auto max-w-full object-contain' : 'h-full w-full object-cover'} ${state === 'ok' ? 'opacity-100' : 'opacity-0'}`}
         />
       )}
       {state === 'loading' && <span className="absolute inset-0 animate-pulse bg-slate-200" aria-hidden />}
@@ -907,6 +909,10 @@ function PostCard({
   }
 
   const mine = REACTIONS.find((r) => r.type === myReaction);
+  // On the Home feed a post's pictures come first, so they are always in view.
+  const photosFirst = wall && item.photos.length > 0;
+  // About three lines of words: anything longer gets "See more" under a post with pictures.
+  const longForPhoto = displayBody.length > 160 || displayBody.split('\n').length > 3;
 
   return (
     <article
@@ -921,21 +927,21 @@ function PostCard({
           onClose={() => setShowWho(false)}
         />
       )}
-      <header className="flex items-center gap-3 px-4 pt-3">
-        <Avatar name={item.author.name} photoUrl={item.author.photoUrl} size={42} />
+      <header className="flex items-center gap-2.5 px-3.5 py-2.5">
+        <Avatar name={item.author.name} photoUrl={item.author.photoUrl} size={34} />
         <div className="min-w-0 flex-1">
           {linkAuthors ? (
-            <Link to={`/member/people/${item.author.personId}`} className="block truncate font-semibold text-slate-900 hover:underline">
+            <Link to={`/member/people/${item.author.personId}`} className="block truncate text-[14px] font-bold text-slate-900 hover:underline">
               {item.author.name}
               <CoordinatorBadge badge={item.author.badge} />
             </Link>
           ) : (
-            <p className="truncate font-semibold text-slate-900">
+            <p className="truncate text-[14px] font-bold text-slate-900">
               {item.author.name}
               <CoordinatorBadge badge={item.author.badge} />
             </p>
           )}
-          <p className="text-xs text-slate-500" title={formatWhen(item.createdAt, i18n.language)}>
+          <p className="text-[11.5px] text-slate-500" title={formatWhen(item.createdAt, i18n.language)}>
             {relativeWhen(item.createdAt, t, i18n.language)} ·{' '}
             {editedAt && <span data-testid="post-edited">{t('updates.edited')} · </span>}
             {item.audience === 'FRIENDS' ? <span title={t('updates.friends_only_title') ?? ''} aria-label={t('updates.friends_only_title') ?? ''}>👥</span> : '🌍'}
@@ -1022,11 +1028,13 @@ function PostCard({
         </form>
       )}
 
+      {/* Home: magazine style, the pictures first, right under the name, then the words. */}
+      {item.photos.length > 0 && photosFirst && !editing && <PhotoLayout photos={item.photos} onOpen={setViewerAt} />}
       {body && !editing && (
-        <div className="px-4 pt-2">
-          <RichText className={`whitespace-pre-wrap break-words text-[15px] leading-relaxed text-slate-900 ${isLong && !expanded ? 'line-clamp-6' : ''}`} text={displayBody} headings comfort />
+        <div className="px-3.5 pt-2">
+          <RichText className={`whitespace-pre-wrap break-words text-[15px] leading-relaxed text-slate-900 ${!expanded && photosFirst ? 'line-clamp-3' : isLong && !expanded ? 'line-clamp-6' : ''}`} text={displayBody} headings comfort />
           <LinkPreviewCard text={displayBody} />
-          {isLong && (
+          {(isLong || (photosFirst && longForPhoto)) && (
             <button type="button" className="text-sm font-semibold text-slate-500 hover:underline" onClick={() => setExpanded((v) => !v)}>
               {expanded ? t('updates.see_less') : t('updates.see_more')}
             </button>
@@ -1037,7 +1045,7 @@ function PostCard({
         </div>
       )}
 
-      {item.photos.length > 0 && (
+      {item.photos.length > 0 && !photosFirst && (
         <div className="mt-3">
           <PhotoLayout photos={item.photos} onOpen={setViewerAt} />
         </div>
