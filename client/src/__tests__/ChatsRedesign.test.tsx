@@ -236,17 +236,14 @@ describe('First two assemblies, then the private messages', () => {
     await waitFor(() => expect(within(btn).getByLabelText('4 new messages')).toBeInTheDocument());
   });
 
-  it('shows the newest three private messages, and all of them after "Show all"', async () => {
+  it('lets the private chats flow: all of them show, newest first, with no "Show all" button', async () => {
     const mk = (i: number) => ({ id: `c${i}`, createdAt: `2026-11-1${i}T10:00:00Z`, otherPartyType: 'MEMBER', otherPartyName: `Friend ${i}`, otherPartyPersonId: `x${i}`, unreadCount: 0, lastMessage: { body: `hi ${i}`, attachmentMimeType: null, isOwn: false, createdAt: `2026-11-1${i}T10:00:00Z` } });
     stub({ privateItems: [mk(1), mk(2), mk(3), mk(4)] });
     open();
-    expect(await screen.findAllByTestId('private-card')).toHaveLength(3);
-    // Newest first: Friend 4, 3, 2.
+    expect(await screen.findAllByTestId('private-card')).toHaveLength(4);
+    // Newest first: Friend 4, 3, 2, 1.
     expect(screen.getAllByTestId('private-card')[0]).toHaveTextContent('Friend 4');
-    const all = screen.getByTestId('show-all-private');
-    expect(all).toHaveTextContent('Show all my private messages (4)');
-    fireEvent.click(all);
-    expect(screen.getAllByTestId('private-card')).toHaveLength(4);
+    expect(screen.getAllByTestId('private-card')[3]).toHaveTextContent('Friend 1');
     expect(screen.queryByTestId('show-all-private')).toBeNull();
   });
 

@@ -351,7 +351,7 @@ export function MemberChatsPage() {
                 {t('chatsPage.jump_assemblies')}
               </button>,
             )}
-            <PrivateChatList onUnread={onPrivateUnread} onRows={onPrivateRows} limit={3} />
+            <PrivateChatList onUnread={onPrivateUnread} onRows={onPrivateRows} />
             {privateChats === 0 && (
               <div className="rounded-3xl border-2 border-dashed border-brand-200 bg-white p-4 text-center" data-testid="private-empty-hint">
                 <b className="block text-[15.5px] text-brand-900">{t('chatsPage.find_empty_title')}</b>
