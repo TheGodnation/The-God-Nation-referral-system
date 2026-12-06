@@ -11,6 +11,7 @@ import { isAllowedAttachmentMime, isStorageKeyForCommunity, maxBytesForMime } fr
 import { headObject, isStorageConfigured } from './storage';
 import { pushToPersonsLocalized } from './pushLocalized';
 import { prayerInfo } from './prayerRounds';
+import { getHeadquartersCommunityId } from './tree';
 
 // A gathering: a group Bible meditation or a group prayer, held in the assembly's chat (decided by the founder on 6 December
 // 2026). A card is posted in the chat a few minutes before it starts. On it:
@@ -115,10 +116,18 @@ export async function postDueGatheringCards(now = Date.now()): Promise<number> {
   return posted;
 }
 
+/** Whether this gathering gives King's Tokens for presence: those of Headquarters only (decided by the founder on 6 December 2026). */
+export async function givesTokens(eventId: string): Promise<boolean> {
+  const [event, hq] = await Promise.all([prisma.assemblyEvent.findUnique({ where: { id: eventId }, select: { communityId: true } }), getHeadquartersCommunityId()]);
+  return Boolean(event && hq && event.communityId === hq);
+}
+
 /** The King's Tokens for being present at the start and at the end (once per gathering). Returns what was given. */
 export async function awardPresence(presenceId: string, now = new Date()): Promise<number> {
   const presence = await prisma.gatheringPresence.findUnique({ where: { id: presenceId }, select: { id: true, personId: true, eventId: true, startAt: true, endAt: true } });
   if (!presence?.startAt || !presence.endAt) return 0;
+  // Only the gatherings of Headquarters give King's Tokens: a gathering in another group (a test group) gives none.
+  if (!(await givesTokens(presence.eventId))) return 0;
   const started = await tokensStartAt();
   if (!started || started.getTime() > now.getTime()) return 0;
   const block = blockAt(now);
@@ -245,7 +254,7 @@ export async function gatheringInfo(eventId: string, viewerId: string, lang: 'en
     prisma.gatheringPresence.findMany({ where: { eventId, startAt: { not: null } }, orderBy: { startAt: 'asc' }, take: FACES, select: { person: { select: personSelect } } }),
     prisma.gatheringPresence.findUnique({ where: { eventId_personId: { eventId, personId: viewerId } }, select: { id: true, startAt: true, endAt: true } }),
     prisma.gatheringSharing.findMany({ where: { eventId }, orderBy: { createdAt: 'desc' }, include: { person: { select: personSelect } } }),
-    Promise.resolve(teacherRewardAt(blockAt(now))),
+    givesTokens(eventId).then((yes) => (yes ? teacherRewardAt(blockAt(now)) : 0)),
   ]);
   const myTokens = mine ? await prisma.tokenEntry.findUnique({ where: { gatheringPresenceId: mine.id }, select: { amount: true } }) : null;
   const french = lang === 'fr';

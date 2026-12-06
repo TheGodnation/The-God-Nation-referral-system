@@ -369,11 +369,12 @@ export function GatheringCard({ eventId, canRemoveAll = false }: { eventId: stri
           {presenceButton('START', startState)}
           {presenceButton('END', endState)}
         </div>
-        {info.reward > 0 && (
+        {/* No promise of King's Tokens on the card (the founder, 6 December 2026): only the member who received them sees it, afterwards. */}
+        {info.mine.tokens ? (
           <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11.5px] font-semibold text-amber-900" data-testid="gathering-reward">
-            👑 {info.mine.tokens ? t('gathering.reward_got', { n: tokenText(info.mine.tokens) }) : t('gathering.reward_note', { n: tokenText(info.reward) })}
+            👑 {t('gathering.reward_got', { n: tokenText(info.mine.tokens) })}
           </p>
-        )}
+        ) : null}
       </div>
 
       {prayer ? (

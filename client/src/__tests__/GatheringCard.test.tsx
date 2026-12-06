@@ -63,7 +63,9 @@ describe('Gathering card', () => {
     expect(rows[1]).not.toHaveTextContent('🇬🇧');
     fireEvent.click(screen.getByTestId('gathering-see-all'));
     expect(screen.getByTestId('gathering-sharings').querySelectorAll('li')).toHaveLength(4);
-    expect(screen.getByTestId('gathering-reward')).toHaveTextContent("+25 King's Tokens");
+    // No promise of King's Tokens on the card.
+    expect(screen.queryByTestId('gathering-reward')).toBeNull();
+    expect(screen.getByTestId(`gathering-card-e1`)).not.toHaveTextContent("King's Tokens");
     // Start is closed (35 minutes in), the end opens later.
     expect(screen.getByTestId('presence-start')).toBeDisabled();
     expect(screen.getByTestId('presence-end')).toBeDisabled();

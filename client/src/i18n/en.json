@@ -3778,7 +3778,7 @@
     "f_card": "Card in the chat",
     "card_meditation": "Group Bible meditation",
     "card_prayer": "Group prayer",
-    "f_card_help": "The card is posted in the assembly's chat 5 minutes before the start: the scripture, who is present, and the voice sharings. Present at the start and at the end: King's Tokens.",
+    "f_card_help": "The card is posted in the assembly's chat 5 minutes before the start: the scripture, who is present, and the voice sharings.",
     "scripture_help": "The scripture for this date (each date has its own). Write it in English and in French: each member reads their own language.",
     "f_scripture_ref": "Scripture reference",
     "scripture_ref_ph": "e.g. Psalm 1:1–3",
