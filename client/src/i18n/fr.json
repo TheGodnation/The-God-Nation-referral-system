@@ -7278,7 +7278,12 @@
     "start_now_other": "Commencer · {{count}} min",
     "record_voice": "Enregistrer",
     "take_part_meditation": "Participez aussi : partagez ce qui vous a touché.",
-    "take_part_prayer": "Participez aussi : donnez un sujet de prière ou rejoignez une prière."
+    "take_part_prayer": "Participez aussi : donnez un sujet de prière ou rejoignez une prière.",
+    "share_out": "Partager sur WhatsApp / Facebook",
+    "share_out_help": "Les personnes qui ne sont pas membres peuvent suivre en direct avec ce lien. Pour participer, elles s'inscrivent. Qui s'inscrit par votre lien compte comme votre invité.",
+    "share_text": "🙏 {{title}} — {{when}}. Suivez en direct avec The God Nation : {{link}}",
+    "copy_link": "Copier le lien",
+    "copied": "Lien copié"
   },
   "kingsInfo": {
     "kicker": "Preuve de fidélité",
@@ -7311,5 +7316,20 @@
     "see_ranking": "Voir le classement",
     "how_link": "Comment fonctionnent les King's Tokens",
     "per_invite": "{{half}} + {{half}}"
+  },
+  "gatheringPublic": {
+    "page_title": "Méditation et prière collectives",
+    "missing": "Cette méditation ou cette prière est introuvable. Elle a peut-être été retirée.",
+    "live": "En direct",
+    "for_topic": "Pour un sujet de prière ci-dessous",
+    "share_short": "Partager ce qui m'a touché",
+    "sharings_one": "{{count}} membre a partagé ce qui l'a touché",
+    "sharings_other": "{{count}} membres ont partagé ce qui les a touchés",
+    "join_title": "Inscrivez-vous pour participer. C'est gratuit.",
+    "join_text_meditation": "Les membres disent qu'ils sont présents, partagent en 2 à 3 minutes ce qui les a touchés et s'écoutent les uns les autres.",
+    "join_text_prayer": "Les membres disent qu'ils sont présents, donnent leurs sujets de prière et prient ensemble avec la communauté.",
+    "join": "S'inscrire pour participer",
+    "have_account": "J'ai déjà un compte",
+    "open_in_chat": "L'ouvrir dans la discussion HQ pour participer"
   }
 }

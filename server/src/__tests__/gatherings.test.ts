@@ -388,3 +388,52 @@ describe('The ranking', () => {
     expect(JSON.stringify(ranking.body)).toContain('Faithful');
   });
 });
+
+describe('The card shared on WhatsApp / Facebook (public, read-only)', () => {
+  it('shows the card to anyone without an account: photos but never names, public topics only, no member sharings', async () => {
+    const c = await prisma.community.create({ data: { name: `HQ ${n++}` } });
+    const founder = await signedIn('Founder', { admin: true });
+    const marie = await signedIn('Marie Secret', { communityId: c.id });
+    const e = await gathering(c.id, new Date(Date.now() - 20 * MIN), { gatheringKind: 'PRAYER', title: 'Group prayer', directionEn: 'Pray with faith' });
+    await prisma.person.update({ where: { id: marie.person.id }, data: { photoStorageKey: `profile-photos/${marie.person.id}/x.jpg` } });
+    await send(marie, 'post', `/api/gatherings/${e.id}/presence`, { phase: 'START' });
+    await send(marie, 'post', `/api/gatherings/${e.id}/topics`, { text: 'Healing for my mother' });
+    await send(marie, 'post', `/api/gatherings/${e.id}/topics`, { text: 'A very private matter', private: true });
+    await send(founder, 'post', `/api/gatherings/${e.id}/rounds`, { title: 'For Cameroon', minutes: 2 });
+
+    const res = await request(app).get(`/api/public/gatherings/${e.id}`);
+    expect(res.status).toBe(200);
+    const body = JSON.stringify(res.body);
+    expect(res.body).toMatchObject({ kind: 'PRAYER', direction: 'Pray with faith', present: { count: 1 } });
+    expect(res.body.topics.map((t: { text: string }) => t.text)).toEqual(['Healing for my mother']);
+    expect(res.body.activeRoundId).toBeTruthy();
+    // Never a name or a person id of a member.
+    expect(body).not.toContain('Marie Secret');
+    expect(body).not.toContain(marie.person.id);
+    expect(body).not.toContain('A very private matter');
+    // The photo is asked for through the gathering only.
+    const photo = res.body.present.faces[0].photo as string;
+    expect(photo).toMatch(new RegExp(`^/api/public/gatherings/${e.id}/photo\\?of=p:`));
+    const unknown = await request(app).get(`/api/public/gatherings/${e.id}/photo?of=p:not-a-presence`);
+    expect(unknown.status).toBe(404);
+    // A private topic's voice is never given out.
+    const priv = await prisma.prayerTopic.findFirstOrThrow({ where: { private: true } });
+    expect((await request(app).get(`/api/public/gatherings/${e.id}/audio?what=topic&id=${priv.id}`)).status).toBe(404);
+    expect((await request(app).get('/api/public/gatherings/not-an-event')).status).toBe(404);
+  });
+});
+
+describe('The shared card\'s link preview', () => {
+  it('recognises /g/<id> and writes a title for WhatsApp and Facebook', async () => {
+    const { gatheringPathOf } = await import('../lib/ogMeta');
+    const { gatheringPreview } = await import('../lib/publicGathering');
+    expect(gatheringPathOf('/g/abc-123')).toBe('abc-123');
+    expect(gatheringPathOf('/g/abc/def')).toBeNull();
+    const c = await prisma.community.create({ data: { name: `HQ ${n++}` } });
+    const e = await gathering(c.id, new Date(Date.now() + 60 * MIN), { gatheringKind: 'PRAYER', directionEn: 'Pray with faith' });
+    const preview = await gatheringPreview(e.id, 'en');
+    expect(preview?.title).toBe('🙏 Group prayer · Psalm 1:1–3');
+    expect(preview?.text).toContain('Follow it live on The God Nation.');
+    expect((await gatheringPreview(e.id, 'fr'))?.title).toContain('Prière collective');
+  });
+});

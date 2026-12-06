@@ -7278,7 +7278,12 @@
     "start_now_other": "Start · {{count}} min",
     "record_voice": "Record",
     "take_part_meditation": "Take part too: share what touched you.",
-    "take_part_prayer": "Take part too: give a prayer topic or join a prayer."
+    "take_part_prayer": "Take part too: give a prayer topic or join a prayer.",
+    "share_out": "Share on WhatsApp / Facebook",
+    "share_out_help": "People who are not members can follow it live with this link. To take part, they register. Whoever registers through your link counts as your invite.",
+    "share_text": "🙏 {{title}} — {{when}}. Follow it live with The God Nation: {{link}}",
+    "copy_link": "Copy the link",
+    "copied": "Link copied"
   },
   "kingsInfo": {
     "kicker": "Proof of Faithfulness",
@@ -7311,5 +7316,20 @@
     "see_ranking": "See the ranking",
     "how_link": "How King's Tokens work",
     "per_invite": "{{half}} + {{half}}"
+  },
+  "gatheringPublic": {
+    "page_title": "Group meditation and prayer",
+    "missing": "This meditation or prayer could not be found. It may have been removed.",
+    "live": "Live now",
+    "for_topic": "For a prayer topic below",
+    "share_short": "Share what touched you",
+    "sharings_one": "{{count}} member has shared what touched them",
+    "sharings_other": "{{count}} members have shared what touched them",
+    "join_title": "Register to take part. It's free.",
+    "join_text_meditation": "Members say they are present, share what touched them in 2–3 minutes, and listen to each other.",
+    "join_text_prayer": "Members say they are present, give their prayer topics and pray together with the community.",
+    "join": "Register to take part",
+    "have_account": "I already have an account",
+    "open_in_chat": "Open it in the HQ chat to take part"
   }
 }
