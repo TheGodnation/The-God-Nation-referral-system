@@ -4296,7 +4296,15 @@
     "members": "Membres avec des jetons",
     "failed": "Enregistrement impossible.",
     "day_required": "Choisissez un jour.",
-    "block_line": "Bloc {{block}} · jour {{early}} / {{normal}} · examens {{exam}} par bonne réponse · minés {{mined}} sur 1 000 000 000"
+    "block_line": "Bloc {{block}} · jour {{early}} / {{normal}} · examens {{exam}} par bonne réponse · minés {{mined}} sur 1 000 000 000",
+    "past_title": "Livres de leadership terminés avant le 6 décembre",
+    "past_help": "Livres payés et terminés (examen réussi) avant le 6 décembre. Cochez ceux de votre registre : chacun reçoit 500 King's Tokens, une fois.",
+    "past_book": "Livre {{number}}",
+    "past_all": "Tout cocher",
+    "past_give_one": "Donner 500 pour {{count}} livre",
+    "past_give_other": "Donner 500 pour chacun des {{count}} livres",
+    "past_given_one": "{{count}} livre récompensé.",
+    "past_given_other": "{{count}} livres récompensés."
   },
   "tokensUse": {
     "label": "Utiliser mes Jetons du Roi : {{tokens}} jetons retirent {{francs}}",

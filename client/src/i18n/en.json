@@ -4296,7 +4296,15 @@
     "members": "Members with tokens",
     "failed": "Could not save.",
     "day_required": "Choose a day.",
-    "block_line": "Block {{block}} · daily {{early}} / {{normal}} · exams {{exam}} per correct answer · mined {{mined}} of 1,000,000,000"
+    "block_line": "Block {{block}} · daily {{early}} / {{normal}} · exams {{exam}} per correct answer · mined {{mined}} of 1,000,000,000",
+    "past_title": "Leadership books finished before 6 December",
+    "past_help": "Books both paid for and finished (exam passed) before 6 December. Tick the ones in your record: each gets 500 King's Tokens, once.",
+    "past_book": "Book {{number}}",
+    "past_all": "Tick all",
+    "past_give_one": "Give 500 for {{count}} book",
+    "past_give_other": "Give 500 for each of {{count}} books",
+    "past_given_one": "{{count}} book rewarded.",
+    "past_given_other": "{{count}} books rewarded."
   },
   "tokensUse": {
     "label": "Use my King's Tokens: {{tokens}} tokens take {{francs}} off",
