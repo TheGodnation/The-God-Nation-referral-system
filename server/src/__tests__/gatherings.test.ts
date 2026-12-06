@@ -157,8 +157,11 @@ describe('Presence and King’s Tokens', () => {
     await prisma.assemblyEvent.update({ where: { id: e.id }, data: { endsAt: new Date(Date.now() + 5 * MIN) } });
     const end = await send(member, 'post', `/api/gatherings/${e.id}/presence`, { phase: 'END' });
     expect(end.status).toBe(200);
-    expect(end.body.tokens).toBe(200);
-    expect(end.body.card.mine.tokens).toBe(200);
+    // Two taps are not enough: one real act on the card is needed too (a sharing, a prayer topic or a prayer joined).
+    expect(end.body.tokens).toBe(0);
+    const shared = await send(member, 'post', `/api/gatherings/${e.id}/sharings`, { en: clip(c.id) });
+    expect(shared.status).toBe(201);
+    expect(shared.body.mine.tokens).toBe(200);
     const again = await send(member, 'post', `/api/gatherings/${e.id}/presence`, { phase: 'END' });
     expect(again.body.tokens).toBe(0);
     const entries = await prisma.tokenEntry.findMany({ where: { personId: member.person.id, reason: 'GATHERING_PRESENCE' } });
@@ -379,6 +382,7 @@ describe('The ranking', () => {
     await send(member, 'post', `/api/gatherings/${e.id}/presence`, { phase: 'START' });
     await prisma.assemblyEvent.update({ where: { id: e.id }, data: { endsAt: new Date(Date.now() + 5 * MIN) } });
     await send(member, 'post', `/api/gatherings/${e.id}/presence`, { phase: 'END' });
+    await send(member, 'post', `/api/gatherings/${e.id}/sharings`, { en: clip(c.id) });
     const ranking = await member.agent.get('/api/member/tokens/ranking');
     expect(ranking.status).toBe(200);
     expect(JSON.stringify(ranking.body)).toContain('Faithful');

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { prisma } from '../lib/prisma';
 import { awardBookRewards, awardInviteRewards, awardPastBooks, pastBooksToConfirm, raisePastRewards } from '../lib/tokenRewards';
 import { blockAt, NEW_REWARDS_FROM } from '../lib/tokenProtocol';
+import { fairFactors } from '../lib/tokenSharing';
 
 // The King's Token rewards of 6 December 2026: earlier rewards raised in open blocks, the inviter's 400 at the invited person's
 // first participation, and a Leadership Academy student's 500 for each book paid for and finished.
@@ -43,10 +44,39 @@ describe('earlier rewards raised to the new amounts', () => {
     expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { id: old.id } })).amount.toNumber()).toBe(4);
     expect(await raisePastRewards()).toBe(0);
   });
+
+  it('lowers an invite or a book given at the earlier amounts (400 / 500) to 200 while its block is open', async () => {
+    await startTokens();
+    const m = await person('Early reward');
+    const g = await person('Guest');
+    const block = blockAt(new Date())!;
+    const book = await prisma.tokenEntry.create({ data: { personId: m.id, kind: 'EARNED', reason: 'LEADERSHIP_BOOK', amount: 500, blockNumber: block, leadershipBookKey: `${m.id}:1` } });
+    const inv = await prisma.tokenEntry.create({ data: { personId: m.id, kind: 'EARNED', reason: 'INVITE_REWARD', amount: 400, blockNumber: block, invitedPersonId: g.id } });
+    expect(await raisePastRewards()).toBe(2);
+    expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { id: book.id } })).amount.toNumber()).toBe(200);
+    expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { id: inv.id } })).amount.toNumber()).toBe(200);
+  });
+});
+
+describe('fair sharing of a day\'s limit', () => {
+  it('gives everything below the limit; past it, each activity is sure of its part and what one does not use goes to the others', () => {
+    expect(fairFactors({ STUDY: 50_000, GATHERING: 20_000 }, 167_693)).toMatchObject({ STUDY: 1, GATHERING: 1 });
+    // A Tuesday with 10,000 answering all 5 (no meditation): the study takes nearly the whole limit.
+    const tuesday = fairFactors({ STUDY: 500_000, TEACHER: 200, BOOK: 2_000, INVITE: 4_000 }, 167_693);
+    expect(tuesday.TEACHER).toBe(1);
+    expect(tuesday.BOOK).toBe(1);
+    expect(tuesday.INVITE).toBe(1);
+    expect(tuesday.STUDY * 500_000).toBeCloseTo(167_693 - 6_200, 0);
+    // A Monday with the meditation too: both need more than their part, and share the limit 40 / 25.
+    const monday = fairFactors({ STUDY: 500_000, GATHERING: 2_000_000, TEACHER: 200 }, 167_693);
+    expect(monday.TEACHER).toBe(1);
+    expect(monday.STUDY * 500_000).toBeCloseTo(((167_693 - 200) * 40) / 65, 0);
+    expect(monday.GATHERING * 2_000_000).toBeCloseTo(((167_693 - 200) * 25) / 65, 0);
+  });
 });
 
 describe('the inviter\'s reward', () => {
-  it('gives the inviter 400 once, when the invited person takes part for the first time from 6 December', async () => {
+  it('gives the inviter 200 at the invited person\'s first participation from 6 December, and 200 more when they stay', async () => {
     await startTokens();
     const inviter = await person('Inviter');
     const newcomer = await person('Newcomer');
@@ -62,14 +92,33 @@ describe('the inviter\'s reward', () => {
     await presentAt(lonely.id, new Date());
     await presentAt(newcomer.id, new Date());
     expect(await awardInviteRewards()).toBe(1);
-    const entries = await prisma.tokenEntry.findMany({ where: { reason: 'INVITE_REWARD' } });
-    expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({ personId: inviter.id, invitedPersonId: newcomer.id });
-    expect(entries[0].amount.toNumber()).toBe(400);
-    expect(await prisma.tokenEntry.count({ where: { shareOfEntryId: entries[0].id } })).toBeGreaterThan(0);
+    const first = await prisma.tokenEntry.findMany({ where: { reason: 'INVITE_REWARD' } });
+    expect(first).toHaveLength(1);
+    expect(first[0]).toMatchObject({ personId: inviter.id, invitedPersonId: newcomer.id });
+    expect(first[0].amount.toNumber()).toBe(200);
+    expect(await prisma.tokenEntry.count({ where: { shareOfEntryId: first[0].id } })).toBeGreaterThan(0);
     // Taking part again gives nothing more.
     await presentAt(newcomer.id, new Date(Date.now() + MIN));
     expect(await awardInviteRewards()).toBe(0);
+    // The newcomer stays: their first book payment is confirmed.
+    await prisma.bookPayment.create({ data: { personId: newcomer.id, bookNumber: 1, amount: 1200, method: 'MANUAL', status: 'CONFIRMED', reference: `S${n++}`, decidedAt: new Date() } });
+    expect(await awardInviteRewards()).toBe(1);
+    const stay = await prisma.tokenEntry.findFirstOrThrow({ where: { inviteStayPersonId: newcomer.id } });
+    expect(stay).toMatchObject({ personId: inviter.id, reason: 'INVITE_REWARD' });
+    expect(stay.amount.toNumber()).toBe(200);
+    expect(await awardInviteRewards()).toBe(0);
+  });
+
+  it('rewards at most 10 invited people a month per inviter', async () => {
+    await startTokens();
+    const inviter = await person('Busy inviter');
+    for (let i = 0; i < 12; i += 1) {
+      const guest = await person(`Guest ${i}`);
+      await invite(inviter.id, guest.id);
+      await presentAt(guest.id, new Date());
+    }
+    expect(await awardInviteRewards()).toBe(10);
+    expect(await prisma.tokenEntry.count({ where: { reason: 'INVITE_REWARD', personId: inviter.id } })).toBe(10);
   });
 });
 
@@ -84,7 +133,7 @@ describe('the Leadership Academy books', () => {
   const pay = (personId: string, bookId: string, bookNumber: number, at: Date, status: 'CONFIRMED' | 'CLAIMED' = 'CONFIRMED') =>
     prisma.bookPayment.create({ data: { personId, bookId, bookNumber, amount: 1100, method: 'MANUAL', status, reference: `P${n++}`, decidedAt: at } });
 
-  it('gives 500 for each book paid for and finished, only when both are there, once', async () => {
+  it('gives 200 for each book paid for and finished, only when both are there, once', async () => {
     await startTokens();
     const s = await person('Student');
     const one = await book(1);
@@ -105,7 +154,7 @@ describe('the Leadership Academy books', () => {
     const entries = await prisma.tokenEntry.findMany({ where: { reason: 'LEADERSHIP_BOOK' } });
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({ personId: s.id, leadershipBookKey: `${s.id}:1` });
-    expect(entries[0].amount.toNumber()).toBe(500);
+    expect(entries[0].amount.toNumber()).toBe(200);
   });
 
   it('books finished before 6 December wait for the central admin to confirm them from his record', async () => {

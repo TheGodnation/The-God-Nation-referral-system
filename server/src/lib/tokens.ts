@@ -1,7 +1,9 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 import { reconcileHolds, spendSettings } from './tokenSpend';
-import { blockAt, capToBlock, MEMBER_REASONS, minedSoFar, protocolSchedule, protocolStatus, rewardPerAnswer, round6 } from './tokenProtocol';
+import { estimateFactors, activityOf } from './tokenSharing';
+import { SEAL_AFTER_DAYS } from './tokenSeal';
+import { blockAt, capToBlock, dayOfBlock, MEMBER_REASONS, minedSoFar, protocolSchedule, protocolStatus, rewardPerAnswer, round6 } from './tokenProtocol';
 import { chainView, isSealed } from './tokenSeal';
 import { allocations, createShares } from './tokenShares';
 
@@ -181,6 +183,10 @@ export interface TokenHistoryItem {
   monthTitleFr: string | null;
   /** A spend or its release: the book it paid toward. */
   bookNumber: number | null;
+  /** In a day already past its limit and not yet closed: about what the reward will finally be (the limit is shared out fairly). */
+  estimate: number | null;
+  /** When that day closes and the amount becomes final. */
+  finalOn: string | null;
 }
 
 /** A member's own ledger, newest first, with the exam each reward came from. */
@@ -194,8 +200,15 @@ export async function historyOf(personId: string, take = 100): Promise<TokenHist
   const paymentIds = [...new Set(rows.map((r) => r.bookPaymentId).filter((x): x is string => Boolean(x)))];
   const payments = paymentIds.length ? await prisma.bookPayment.findMany({ where: { id: { in: paymentIds } }, select: { id: true, bookNumber: true } }) : [];
   const bookOf = new Map(payments.map((p) => [p.id, p.bookNumber]));
+  // Days past their limit and not yet closed: the estimated final amount (lib/tokenSharing.ts).
+  const openBlocks = [...new Set(rows.flatMap((r) => (r.blockNumber && MEMBER_REASONS.includes(r.reason as (typeof MEMBER_REASONS)[number]) ? [r.blockNumber] : [])))];
+  const sealed = new Set((await prisma.tokenBlock.findMany({ where: { number: { in: openBlocks } }, select: { number: true } })).map((b) => b.number));
+  const factors = await estimateFactors(openBlocks.filter((b) => !sealed.has(b)));
   return rows.map((r) => {
     const exam = r.assessmentId ? byId.get(r.assessmentId) : undefined;
+    const activity = activityOf(r.reason);
+    const factor = r.blockNumber && activity ? factors.get(r.blockNumber)?.[activity] : undefined;
+    const estimate = factor !== undefined && factor < 1 ? Math.floor(num(r.amount) * factor * 1e6) / 1e6 : null;
     return {
       id: r.id,
       at: r.createdAt.toISOString(),
@@ -209,6 +222,8 @@ export async function historyOf(personId: string, take = 100): Promise<TokenHist
       monthTitleEn: exam?.devotional?.titleEn ?? null,
       monthTitleFr: exam?.devotional?.titleFr ?? null,
       bookNumber: r.bookPaymentId ? (bookOf.get(r.bookPaymentId) ?? null) : r.leadershipBookKey ? Number(r.leadershipBookKey.split(':').pop()) || null : null,
+      estimate,
+      finalOn: estimate !== null && r.blockNumber ? new Date(dayOfBlock(r.blockNumber).getTime() + SEAL_AFTER_DAYS * 24 * 60 * 60 * 1000).toISOString() : null,
     };
   });
 }

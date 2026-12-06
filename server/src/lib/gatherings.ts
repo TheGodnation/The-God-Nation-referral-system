@@ -122,12 +122,31 @@ export async function givesTokens(eventId: string): Promise<boolean> {
   return Boolean(event && hq && event.communityId === hq);
 }
 
+/** Whether the member did something on the gathering's card: recorded a sharing, gave a prayer topic, or joined a prayer. */
+export async function tookPart(eventId: string, personId: string): Promise<boolean> {
+  const [sharing, topic, voice] = await Promise.all([
+    prisma.gatheringSharing.findUnique({ where: { eventId_personId: { eventId, personId } }, select: { id: true } }),
+    prisma.prayerTopic.findFirst({ where: { eventId, personId }, select: { id: true } }),
+    prisma.prayerVoice.findFirst({ where: { personId, round: { eventId } }, select: { id: true } }),
+  ]);
+  return Boolean(sharing || topic || voice);
+}
+
+/** After an act on the card: the presence reward, when the member was there at the start and at the end. */
+export async function awardPresenceFor(eventId: string, personId: string, now = new Date()): Promise<number> {
+  const presence = await prisma.gatheringPresence.findUnique({ where: { eventId_personId: { eventId, personId } }, select: { id: true } });
+  return presence ? awardPresence(presence.id, now).catch(() => 0) : 0;
+}
+
 /** The King's Tokens for being present at the start and at the end (once per gathering). Returns what was given. */
 export async function awardPresence(presenceId: string, now = new Date()): Promise<number> {
   const presence = await prisma.gatheringPresence.findUnique({ where: { id: presenceId }, select: { id: true, personId: true, eventId: true, startAt: true, endAt: true } });
   if (!presence?.startAt || !presence.endAt) return 0;
   // Only the gatherings of Headquarters give King's Tokens: a gathering in another group (a test group) gives none.
   if (!(await givesTokens(presence.eventId))) return 0;
+  // Besides the two taps, one real act on the card (the correction of 6 December 2026): a sharing recorded, a prayer topic
+  // given, or a prayer joined.
+  if (!(await tookPart(presence.eventId, presence.personId))) return 0;
   const started = await tokensStartAt();
   if (!started || started.getTime() > now.getTime()) return 0;
   const block = blockAt(now);
@@ -223,6 +242,7 @@ export async function saveSharing(personId: string, eventId: string, input: { en
     create: { eventId, personId, ...(data as object) } as Prisma.GatheringSharingUncheckedCreateInput,
     update: { ...data, createdAt: now },
   });
+  await awardPresenceFor(eventId, personId, now);
   return saved.id;
 }
 
@@ -296,7 +316,7 @@ export async function gatheringInfo(eventId: string, viewerId: string, lang: 'en
     openingEndsAt: new Date(line.openingEnd).toISOString(),
     closingAt: new Date(line.closingFrom).toISOString(),
     present: { count: presentCount, faces: faces.map((f) => ({ personId: f.person.id, name: f.person.name, photoUrl: profilePhotoPath(f.person) })) },
-    mine: { startAt: mine?.startAt?.toISOString() ?? null, endAt: mine?.endAt?.toISOString() ?? null, tokens: myTokens ? round6(myTokens.amount.toNumber()) : null },
+    mine: { startAt: mine?.startAt?.toISOString() ?? null, endAt: mine?.endAt?.toISOString() ?? null, tokens: myTokens ? round6(myTokens.amount.toNumber()) : null, tookPart: await tookPart(event.id, viewerId) },
     windows: { startOpensAt: w.startOpensAt.toISOString(), startClosesAt: w.startClosesAt.toISOString(), endOpensAt: w.endOpensAt.toISOString(), endClosesAt: w.endClosesAt.toISOString() },
     reward,
     sharingOpen: !event.cancelledAt && sharingOpen(event, t),

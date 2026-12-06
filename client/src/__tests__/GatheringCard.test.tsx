@@ -87,6 +87,14 @@ describe('Gathering card', () => {
     expect(screen.getByTestId('gathering-present')).toHaveTextContent('3 present');
   });
 
+  it('once there at the start, invites the member to take part (no word about King\'s Tokens)', async () => {
+    mockFetch({ 'GET /api/gatherings/e1': () => ({ body: info({ mine: { startAt: at(-30), endAt: null, tokens: null, tookPart: false } }) }) });
+    render(<MemoryRouter><GatheringCard eventId="e1" /></MemoryRouter>);
+    const hint = await screen.findByTestId('take-part-hint');
+    expect(hint).toHaveTextContent('share what touched you');
+    expect(hint).not.toHaveTextContent("King's Tokens");
+  });
+
   it('after both, the received tokens are said', async () => {
     mockFetch({ 'GET /api/gatherings/e1': () => ({ body: info({ mine: { startAt: at(-30), endAt: at(-1), tokens: 25 } }) }) });
     render(<MemoryRouter><GatheringCard eventId="e1" /></MemoryRouter>);

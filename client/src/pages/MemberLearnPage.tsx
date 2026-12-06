@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTokenRates } from '../lib/useTokenRates';
 import { TokenText } from '../components/TokenText';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -81,6 +82,7 @@ export function MemberLearnPage() {
   // Someone who began and has not yet answered the conditions: the chat to go back to.
   const [waitingChat, setWaitingChat] = useState<string | null>(null);
   const store = useStoreApp();
+  const bookReward = useTokenRates().book.toLocaleString();
 
   function load() {
     cachedGet<ExamWorld>('/api/member/exam-world', `exam-world:${member?.personId ?? ''}`)
@@ -148,7 +150,7 @@ export function MemberLearnPage() {
                   {/* Each book paid for and finished earns King's Tokens (the founder, 6 December 2026). Not in the Play Store app (no payments there). */}
                   {!store && (
                     <p className="mt-1.5 rounded-lg bg-amber-50 px-3 py-1.5 text-[13px] font-semibold text-amber-900" data-testid="learn-book-reward">
-                      👑 <TokenText text={t('learn.book_reward')} />
+                      👑 <TokenText text={t('learn.book_reward', { n: bookReward })} />
                     </p>
                   )}
                   <ul className="-mx-4 mt-3 flex gap-3 overflow-x-auto px-4 pb-2" data-testid="learn-books">

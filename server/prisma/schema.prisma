@@ -4295,6 +4295,8 @@ model TokenEntry {
   gatheringPresenceId String?     @unique
   // An invite reward points at the invited person (once per invited person).
   invitedPersonId     String?     @unique
+  // The second half of an invite reward: the invited person stayed (paid a first book, or answered 10 daily teachings).
+  inviteStayPersonId  String?     @unique
   // A leadership book reward: "personId:bookNumber" (once per student and book).
   leadershipBookKey   String?     @unique
   // The King's Token block this reward belongs to (one block per day from 1 December 2026; see lib/tokenProtocol.ts).

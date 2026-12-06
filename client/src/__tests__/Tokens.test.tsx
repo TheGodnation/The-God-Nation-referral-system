@@ -200,6 +200,14 @@ describe('MemberTokensPage', () => {
     expect(screen.getByTestId('tokens-history')).toHaveTextContent('+10');
   });
 
+  it('shows "about" a reward of a day past its limit, with the day it becomes final', async () => {
+    mockFetch({ '/api/member/tokens': () => ({ ...started, history: [{ ...started.history[0], amount: 35, estimate: 12.5, finalOn: '2026-12-15T00:00:00.000Z' }] }) });
+    render(<MemoryRouter><MemberTokensPage /></MemoryRouter>);
+    const est = await screen.findByTestId('token-estimate');
+    expect(est).toHaveTextContent('about +12.5');
+    expect(est).toHaveTextContent('final on 15 December 2026');
+  });
+
   it('says how tokens are earned, and what they will be used for: a means of exchange, services and resources, projects, helping one another', async () => {
     mockFetch({ '/api/member/tokens': () => started });
     render(<MemoryRouter><MemberTokensPage /></MemoryRouter>);

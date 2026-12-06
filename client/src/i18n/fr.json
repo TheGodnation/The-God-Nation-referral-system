@@ -2367,7 +2367,7 @@
     "chat_line": "Une discussion privée commence avec un membre de l’équipe de direction de The God Nation.",
     "details_link": "Touchez pour les détails sur l’Académie",
     "badge_first": "S’ouvre en premier",
-    "book_reward": "Chaque livre payé et terminé (examen réussi) vous rapporte 500 King's Tokens."
+    "book_reward": "Chaque livre payé et terminé (examen réussi) vous rapporte {{n}} King's Tokens."
   },
   "reader": {
     "language": "Langue du livre",
@@ -4265,7 +4265,9 @@
     "bd_waiting": "{{n}} d’entre eux attendent la confirmation du paiement. Ils vous reviennent s’il n’est pas confirmé.",
     "reason_gathering": "Présent à une méditation ou une prière collective (début et fin)",
     "reason_invite": "Invitation : une personne que vous avez invitée a participé pour la première fois",
-    "reason_book": "Académie de leadership : livre {{number}} payé et terminé"
+    "reason_book": "Académie de leadership : livre {{number}} payé et terminé",
+    "estimate": "environ {{n}}",
+    "final_on": "définitif le {{date}}"
   },
   "tokensAdmin": {
     "spend_title": "Dépenser des jetons pour les livres",
@@ -4304,7 +4306,9 @@
     "past_give_one": "Donner 500 pour {{count}} livre",
     "past_give_other": "Donner 500 pour chacun des {{count}} livres",
     "past_given_one": "{{count}} livre récompensé.",
-    "past_given_other": "{{count}} livres récompensés."
+    "past_given_other": "{{count}} livres récompensés.",
+    "limit_line": "Bloc du jour : {{used}} sur {{limit}} King's Tokens donnés aux membres ({{percent}} %).",
+    "limit_warn": "Plus de 70 % de la limite du jour est utilisée : si elle est dépassée, le jour sera partagé équitablement à sa clôture."
   },
   "tokensUse": {
     "label": "Utiliser mes Jetons du Roi : {{tokens}} jetons retirent {{francs}}",
@@ -7272,7 +7276,9 @@
     "instruction_optional": "Votre consigne (facultatif)",
     "start_now_one": "Commencer · {{count}} min",
     "start_now_other": "Commencer · {{count}} min",
-    "record_voice": "Enregistrer"
+    "record_voice": "Enregistrer",
+    "take_part_meditation": "Participez aussi : partagez ce qui vous a touché.",
+    "take_part_prayer": "Participez aussi : donnez un sujet de prière ou rejoignez une prière."
   },
   "kingsInfo": {
     "kicker": "Preuve de fidélité",
@@ -7284,13 +7290,13 @@
     "earn_exam": "Examen de la Clinique de la Domination : chaque bonne réponse",
     "per_correct": "{{n}}",
     "earn_teacher": "Enseigner l'enseignement du jour (avec vos propres réponses ce jour-là)",
-    "earn_gathering": "Présent au début et à la fin de la méditation ou de la prière collective (Siège)",
-    "earn_invite": "Une personne que vous avez invitée participe pour la première fois (répond à un enseignement du jour ou est présente à un rassemblement)",
+    "earn_gathering": "Présent au début et à la fin de la méditation ou de la prière collective (Siège), et y participer : un partage enregistré, un sujet de prière donné ou une prière rejointe",
+    "earn_invite": "Une personne que vous avez invitée : quand elle participe pour la première fois, puis quand elle reste (paie son premier livre ou répond à 10 enseignements du jour). Jusqu'à 10 personnes par mois.",
     "earn_book": "Académie de leadership : chaque livre payé et terminé (examen réussi)",
     "per_book": "{{n}} par livre",
     "how_note": "Chaque récompense est donnée une fois, quand l'étape a vraiment lieu. S'inscrire seulement, ou toucher Partager, ne rapporte rien.",
     "limit_title": "Chaque jour a une limite",
-    "limit_text": "Chaque jour est un bloc. Les membres ensemble peuvent gagner jusqu'à {{n}} King's Tokens par jour. Quand ce total est atteint, les dernières récompenses du jour reçoivent ce qui reste, ou rien.",
+    "limit_text": "Chaque jour est un bloc. Les membres ensemble peuvent gagner jusqu'à {{n}} King's Tokens par jour. Si les récompenses d'un jour dépassent cette limite, elle est partagée équitablement à la clôture du jour (8 jours plus tard) : chaque activité est sûre de sa part (étude 40 %, méditation et prière 25 %, invitations 15 %, livres de leadership 15 %, enseignant 5 %), ce qu'une activité n'utilise pas va aux autres, et dans une activité chacun est réduit dans la même proportion. D'ici là, une telle récompense s'affiche « environ ».",
     "first_generation": "Au début, avec peu de membres, chacun gagne beaucoup. À mesure que la communauté grandit, la limite du jour sera partagée entre beaucoup plus de personnes, et la part de chacun deviendra bien plus petite.",
     "halving_title": "Division par deux tous les 4 ans",
     "halving_text": "Tous les 4 ans (1 461 jours), chaque récompense est divisée par deux, comme le Bitcoin.",
@@ -7303,6 +7309,7 @@
     "use_text": "Vous pouvez utiliser vos King's Tokens gagnés pour payer une partie de vos livres de l'Académie de leadership, selon ce que fixe l'administrateur central.",
     "my_tokens": "Mes King's Tokens",
     "see_ranking": "Voir le classement",
-    "how_link": "Comment fonctionnent les King's Tokens"
+    "how_link": "Comment fonctionnent les King's Tokens",
+    "per_invite": "{{half}} + {{half}}"
   }
 }

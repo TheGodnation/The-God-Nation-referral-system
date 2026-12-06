@@ -14,10 +14,12 @@ interface Rules {
   memberCeiling: number;
   nextHalving: { block: number; on: string } | null;
   maxSupply: number;
+  /** Whether tokens can pay toward Leadership Academy books right now. */
+  spendEnabled?: boolean;
 }
 
 const FALLBACK: Rules = {
-  rates: { dailyEarly: 10, dailyNormal: 5, exam: 5, teacher: 200, gathering: 200, invite: 400, book: 500 },
+  rates: { dailyEarly: 10, dailyNormal: 5, exam: 5, teacher: 200, gathering: 200, invite: 400, book: 200 },
   memberCeiling: 167693,
   nextHalving: { block: 1462, on: '2030-12-01T00:00:00.000Z' },
   maxSupply: 1_000_000_000,
@@ -45,7 +47,7 @@ export function KingsTokensInfoPage() {
     [t('kingsInfo.earn_exam'), t('kingsInfo.per_correct', { n: num(r.exam) })],
     [t('kingsInfo.earn_teacher'), num(r.teacher)],
     [t('kingsInfo.earn_gathering'), num(r.gathering)],
-    [t('kingsInfo.earn_invite'), num(r.invite)],
+    [t('kingsInfo.earn_invite'), t('kingsInfo.per_invite', { half: num(r.invite / 2) })],
     [t('kingsInfo.earn_book'), t('kingsInfo.per_book', { n: num(r.book) })],
   ];
   const store = isStoreApp();
@@ -96,7 +98,7 @@ export function KingsTokensInfoPage() {
           <p className="text-slate-700">{t('kingsInfo.ranking_text')}</p>
         </section>
 
-        {!store && (
+        {!store && rules.spendEnabled && (
           <section className="card space-y-2">
             <h2 className="text-lg font-bold text-brand-900">{t('kingsInfo.use_title')}</h2>
             <p className="text-slate-700">{t('kingsInfo.use_text')}</p>

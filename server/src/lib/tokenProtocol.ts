@@ -38,10 +38,14 @@ export type RewardKind = keyof typeof BASE_REWARDS;
 export const TEACHER_REWARD = 200;
 /** Present at the start and at the end of a Headquarters gathering (group Bible meditation or prayer), from 6 December 2026. */
 export const GATHERING_REWARD = 200;
-/** The inviter's reward when someone they invited takes part for the first time, from 6 December 2026. */
-export const INVITE_REWARD = 400;
-/** A Leadership Academy student's reward for each book paid for and finished, from 6 December 2026. */
-export const BOOK_REWARD = 500;
+/** The inviter's reward, in two halves (6 December 2026): when the invited person takes part for the first time, and when they stay. */
+export const INVITE_REWARD = 200;
+/** A Leadership Academy student's reward for each book paid for and finished (200 since the correction of 6 December 2026). */
+export const BOOK_REWARD = 200;
+/** At most this many invited people bring their inviter a reward in one calendar month (Cameroon). */
+export const INVITES_PER_MONTH = 10;
+/** "Stayed": the invited person paid a first book, or answered this many daily teachings. */
+export const STAY_DAILY_ANSWERS = 10;
 /** The rewards decided on 6 December 2026 apply from that day (Cameroon), earlier days and exams being raised once, see lib/tokenRewards.ts. */
 export const NEW_REWARDS_FROM = new Date('2026-12-05T23:00:00Z');
 
@@ -178,7 +182,7 @@ export function protocolStatus(now = new Date()): ProtocolStatus {
     exam: rewardPerAnswer('EXAM', b),
     teacher: teacherRewardAt(b),
     gathering: fixedRewardAt(GATHERING_REWARD, b),
-    invite: fixedRewardAt(INVITE_REWARD, b),
+    invite: fixedRewardAt(INVITE_REWARD, b) * 2,
     book: fixedRewardAt(BOOK_REWARD, b),
   });
   const nextBlock = (era + 1) * BLOCKS_PER_HALVING + 1;
@@ -209,17 +213,16 @@ export const MEMBER_REASONS: ('CLINIC_EXAM' | 'DAILY_READING' | 'TEACHER_REWARD'
 ];
 
 /**
- * Inside the transaction that credits a member: how much of `wanted` the block can still give. Members' rewards in one block
- * never pass its ceiling; a lock per block keeps two answers at the same moment from both taking the last tokens.
+ * Inside the transaction that credits a member: whether the block still takes rewards (a sealed block never does). Since
+ * 6 December 2026 a reward is given in full even past the block's limit: when the block closes, its limit is shared out fairly
+ * among the activities (lib/tokenSharing.ts), instead of the last rewards of the day getting nothing. A lock per block keeps a
+ * reward from slipping in while the block is being sealed.
  */
 export async function capToBlock(tx: Prisma.TransactionClient, block: number | null, wanted: number): Promise<number> {
   if (block === null || wanted <= 0) return Math.max(0, wanted);
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(${BigInt(7_340_000_000 + block)})::text AS locked`;
-  // A sealed block never takes another reward (see lib/tokenSeal.ts).
   if (await tx.tokenBlock.findUnique({ where: { number: block }, select: { number: true } })) return 0;
-  const given = await tx.tokenEntry.aggregate({ where: { blockNumber: block, personId: { not: null }, kind: 'EARNED', reason: { in: MEMBER_REASONS } }, _sum: { amount: true } });
-  const left = round6(memberCeiling(block) - (given._sum.amount ? given._sum.amount.toNumber() : 0));
-  return Math.max(0, Math.min(wanted, left));
+  return round6(wanted);
 }
 
 /** Tokens mined so far (members and treasury) and what members have earned in today's block. */
