@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { Avatar } from '../components/Avatar';
 import { EventForm, formatWhen, repeatLabel } from '../components/events/eventBits';
+import { PrayerLeadersPicker } from '../components/events/PrayerLeadersPicker';
 import { RichText } from '../lib/richText';
 import { api, ApiError } from '../lib/api';
 
@@ -31,6 +32,12 @@ interface EventDetail {
   scriptureRef?: string | null;
   scriptureEn?: string | null;
   scriptureFr?: string | null;
+  directionEn?: string | null;
+  directionFr?: string | null;
+  questionsEn?: string | null;
+  questionsFr?: string | null;
+  openingMinutes?: number | null;
+  closingMinutes?: number | null;
   going: boolean;
   goingCount: number;
   mine: { live: boolean; replayDone: boolean };
@@ -216,7 +223,7 @@ export function MemberEventPage() {
         {event && editing && (
           <EventForm
             assemblies={[]}
-            initial={{ id: event.id, communityId: event.communityId, title: event.titleEn ?? event.title, description: event.descriptionEn ?? event.description, titleFr: event.titleFr ?? null, descriptionFr: event.descriptionFr ?? null, startsAt: event.startsAt, endsAt: event.endsAt, location: event.location, onlineUrl: event.onlineUrl, replayTeachingId: event.replay?.teachingId ?? null, repeat: event.repeat ?? null, gatheringKind: event.gatheringKind ?? null, scriptureRef: event.scriptureRef ?? null, scriptureEn: event.scriptureEn ?? null, scriptureFr: event.scriptureFr ?? null }}
+            initial={{ id: event.id, communityId: event.communityId, title: event.titleEn ?? event.title, description: event.descriptionEn ?? event.description, titleFr: event.titleFr ?? null, descriptionFr: event.descriptionFr ?? null, startsAt: event.startsAt, endsAt: event.endsAt, location: event.location, onlineUrl: event.onlineUrl, replayTeachingId: event.replay?.teachingId ?? null, repeat: event.repeat ?? null, gatheringKind: event.gatheringKind ?? null, scriptureRef: event.scriptureRef ?? null, scriptureEn: event.scriptureEn ?? null, scriptureFr: event.scriptureFr ?? null, directionEn: event.directionEn ?? null, directionFr: event.directionFr ?? null, questionsEn: event.questionsEn ?? null, questionsFr: event.questionsFr ?? null, openingMinutes: event.openingMinutes ?? null, closingMinutes: event.closingMinutes ?? null }}
             onClose={() => setEditing(false)}
             onSaved={() => {
               setEditing(false);
@@ -316,6 +323,8 @@ export function MemberEventPage() {
                 </Link>
               </div>
             )}
+
+            {event.gatheringKind === 'PRAYER' && !event.cancelled && <PrayerLeadersPicker eventId={event.id} />}
 
             {event.canManage && <LeaderPanel event={event} onChanged={load} />}
           </div>

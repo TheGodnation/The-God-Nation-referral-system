@@ -57,6 +57,12 @@ export interface EventFormValues {
   scriptureRef?: string | null;
   scriptureEn?: string | null;
   scriptureFr?: string | null;
+  directionEn?: string | null;
+  directionFr?: string | null;
+  questionsEn?: string | null;
+  questionsFr?: string | null;
+  openingMinutes?: number | null;
+  closingMinutes?: number | null;
 }
 
 /** Adding a new event, or changing one (the assembly cannot be changed afterwards). */
@@ -91,6 +97,12 @@ export function EventForm({
   const [scriptureRef, setScriptureRef] = useState(initial?.scriptureRef ?? '');
   const [scriptureEn, setScriptureEn] = useState(initial?.scriptureEn ?? '');
   const [scriptureFr, setScriptureFr] = useState(initial?.scriptureFr ?? '');
+  const [directionEn, setDirectionEn] = useState(initial?.directionEn ?? '');
+  const [directionFr, setDirectionFr] = useState(initial?.directionFr ?? '');
+  const [questionsEn, setQuestionsEn] = useState(initial?.questionsEn ?? '');
+  const [questionsFr, setQuestionsFr] = useState(initial?.questionsFr ?? '');
+  const [openingMinutes, setOpeningMinutes] = useState(initial?.openingMinutes != null ? String(initial.openingMinutes) : '');
+  const [closingMinutes, setClosingMinutes] = useState(initial?.closingMinutes != null ? String(initial.closingMinutes) : '');
   const [teachings, setTeachings] = useState<{ id: string; title: string }[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -122,7 +134,19 @@ export function EventForm({
       onlineUrl,
       replayTeachingId: replayTeachingId || null,
       gatheringKind,
-      ...(gatheringKind !== 'NONE' || initial?.scriptureRef || initial?.scriptureEn || initial?.scriptureFr ? { scriptureRef, scriptureEn, scriptureFr } : {}),
+      ...(gatheringKind !== 'NONE' || initial?.scriptureRef || initial?.scriptureEn || initial?.scriptureFr
+        ? {
+            scriptureRef,
+            scriptureEn,
+            scriptureFr,
+            directionEn,
+            directionFr,
+            questionsEn,
+            questionsFr,
+            openingMinutes: openingMinutes.trim() ? Math.max(0, Math.round(Number(openingMinutes)) || 0) : null,
+            closingMinutes: closingMinutes.trim() ? Math.max(0, Math.round(Number(closingMinutes)) || 0) : null,
+          }
+        : {}),
       ...(editing && initial?.repeat ? { applyToSeries } : {}),
     };
     try {
@@ -229,6 +253,33 @@ export function EventForm({
             {t('events.f_scripture_fr')}
             <textarea className={field} rows={4} value={scriptureFr} maxLength={8000} onChange={(e) => setScriptureFr(e.target.value)} />
           </label>
+          <label className="block text-sm font-medium text-slate-700">
+            {t('events.f_direction_en')}
+            <textarea className={field} rows={3} value={directionEn} maxLength={4000} onChange={(e) => setDirectionEn(e.target.value)} data-testid="event-direction-en" />
+          </label>
+          <label className="block text-sm font-medium text-slate-700">
+            {t('events.f_direction_fr')}
+            <textarea className={field} rows={3} value={directionFr} maxLength={4000} onChange={(e) => setDirectionFr(e.target.value)} />
+          </label>
+          <label className="block text-sm font-medium text-slate-700">
+            {t('events.f_questions_en')}
+            <textarea className={field} rows={3} value={questionsEn} maxLength={2000} onChange={(e) => setQuestionsEn(e.target.value)} data-testid="event-questions-en" />
+          </label>
+          <label className="block text-sm font-medium text-slate-700">
+            {t('events.f_questions_fr')}
+            <textarea className={field} rows={3} value={questionsFr} maxLength={2000} onChange={(e) => setQuestionsFr(e.target.value)} />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-sm font-medium text-slate-700">
+              {t('events.f_opening')}
+              <input type="number" min={0} max={180} inputMode="numeric" className={field} value={openingMinutes} placeholder={gatheringKind === 'PRAYER' ? '15' : '30'} onChange={(e) => setOpeningMinutes(e.target.value)} data-testid="event-opening" />
+            </label>
+            <label className="block text-sm font-medium text-slate-700">
+              {t('events.f_closing')}
+              <input type="number" min={0} max={120} inputMode="numeric" className={field} value={closingMinutes} placeholder="10" onChange={(e) => setClosingMinutes(e.target.value)} />
+            </label>
+          </div>
+          <p className="text-xs text-slate-500">{t('events.minutes_help')}</p>
         </div>
       )}
       <label className="block text-sm font-medium text-slate-700">

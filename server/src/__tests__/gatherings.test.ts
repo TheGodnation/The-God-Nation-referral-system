@@ -245,3 +245,110 @@ describe('Events: the card and the scripture', () => {
     expect(after.slice(1).every((d) => d.gatheringKind === null)).toBe(true);
   });
 });
+
+describe('The prayer card', () => {
+  async function prayerDay(c: string, startsAt = new Date(Date.now() - 20 * MIN)) {
+    return gathering(c, startsAt, { gatheringKind: 'PRAYER', title: 'Group prayer' });
+  }
+
+  it('the central admin chooses who leads and who helps; only they can start a prayer; the time line follows the minutes set', async () => {
+    const c = await prisma.community.create({ data: { name: `HQ ${n++}` } });
+    const founder = await signedIn('Founder', { admin: true });
+    const lead = await signedIn('Ruth', { communityId: c.id });
+    const helper = await signedIn('Eric', { communityId: c.id });
+    const member = await signedIn('Anne', { communityId: c.id });
+    const e = await prayerDay(c.id);
+    await prisma.assemblyEvent.update({ where: { id: e.id }, data: { openingMinutes: 20, closingMinutes: 5, directionEn: 'Pray with faith', questionsEn: 'Who needs prayer?\n\nWhat do we thank God for?' } });
+
+    expect((await send(member, 'post', `/api/gatherings/${e.id}/rounds`, { title: 'For Cameroon', minutes: 2 })).status).toBe(403);
+    expect((await send(lead, 'patch', `/api/gatherings/${e.id}/leaders`)).status).toBe(404);
+    expect((await lead.agent.put(`/api/gatherings/${e.id}/leaders`).set('X-CSRF-Token', lead.csrf).send({ leads: [] })).status).toBe(403);
+
+    const found = await founder.agent.get(`/api/gatherings/${e.id}/leader-candidates?q=Ru`);
+    expect(found.body.items.map((p: { personId: string }) => p.personId)).toContain(lead.person.id);
+    const set = await founder.agent.put(`/api/gatherings/${e.id}/leaders`).set('X-CSRF-Token', founder.csrf).send({ leads: [{ personId: lead.person.id, role: 'LEAD' }, { personId: helper.person.id, role: 'HELPER' }] });
+    expect(set.status).toBe(200);
+    expect(set.body.leaders.map((l: { role: string }) => l.role)).toEqual(['LEAD', 'HELPER']);
+
+    const card = await helper.agent.get(`/api/gatherings/${e.id}`);
+    expect(card.body.canLead).toBe(true);
+    expect(card.body.direction).toBe('Pray with faith');
+    expect(card.body.questions).toEqual(['Who needs prayer?', 'What do we thank God for?']);
+    expect(new Date(card.body.openingEndsAt).getTime() - new Date(card.body.startsAt).getTime()).toBe(20 * MIN);
+    expect(new Date(card.body.endsAt).getTime() - new Date(card.body.closingAt).getTime()).toBe(5 * MIN);
+    expect((await member.agent.get(`/api/gatherings/${e.id}`)).body.canLead).toBe(false);
+
+    expect((await send(helper, 'post', `/api/gatherings/${e.id}/rounds`, { title: 'For Cameroon', minutes: 4 })).status).toBe(400);
+    const started = await send(helper, 'post', `/api/gatherings/${e.id}/rounds`, { title: 'For Cameroon', minutes: 2 });
+    expect(started.status).toBe(201);
+    expect(started.body.activeRoundId).toBeTruthy();
+    // One at a time.
+    expect((await send(lead, 'post', `/api/gatherings/${e.id}/rounds`, { title: 'For the nations', minutes: 2 })).body.code).toBe('BUSY');
+  });
+
+  it('topics: private ones are seen by the author and the leaders only; praying together: join, record, Amen, joined recording', async () => {
+    const c = await prisma.community.create({ data: { name: `HQ ${n++}` } });
+    const founder = await signedIn('Founder', { admin: true });
+    const marie = await signedIn('Marie', { communityId: c.id });
+    const paul = await signedIn('Paul', { communityId: c.id });
+    const e = await prayerDay(c.id);
+
+    expect((await send(marie, 'post', `/api/gatherings/${e.id}/topics`, {})).body.code).toBe('EMPTY');
+    const pub = await send(marie, 'post', `/api/gatherings/${e.id}/topics`, { text: 'Healing', audio: clip(c.id, 40_000) });
+    expect(pub.status).toBe(201);
+    await send(marie, 'post', `/api/gatherings/${e.id}/topics`, { text: 'A private matter', private: true });
+    expect((await paul.agent.get(`/api/gatherings/${e.id}`)).body.topics.map((t: { text: string }) => t.text)).toEqual(['Healing']);
+    expect((await founder.agent.get(`/api/gatherings/${e.id}`)).body.topics).toHaveLength(2);
+    const topicId = pub.body.topics[0].id;
+    expect((await paul.agent.get(`/api/gatherings/${e.id}/audio?what=topic&id=${topicId}`)).body.url).toBe('https://files.example/sharing');
+
+    const started = await send(founder, 'post', `/api/gatherings/${e.id}/rounds`, { topicId, minutes: 2, instruction: clip(c.id, 25_000) });
+    expect(started.status, JSON.stringify(started.body)).toBe(201);
+    const roundId = started.body.activeRoundId;
+    expect(started.body.rounds[0].topicId).toBe(topicId);
+    expect(started.body.rounds[0].instruction.durationMs).toBe(25_000);
+
+    expect((await send(paul, 'post', `/api/gatherings/${e.id}/rounds/${roundId}/voice`, clip(c.id, 60_000))).body.code).toBe('NOT_JOINED');
+    const joined = await send(paul, 'post', `/api/gatherings/${e.id}/rounds/${roundId}/join`);
+    expect(joined.status, JSON.stringify(joined.body)).toBe(200);
+    expect(joined.body.rounds[0].mine.joined).toBe(true);
+    await send(marie, 'post', `/api/gatherings/${e.id}/rounds/${roundId}/join`);
+    // The joined recording cannot come before Amen; a member cannot say Amen.
+    expect((await send(founder, 'post', `/api/gatherings/${e.id}/rounds/${roundId}/mix`, { ...clip(c.id, 120_000), voices: 2 })).body.code).toBe('ACTIVE');
+    expect((await send(paul, 'post', `/api/gatherings/${e.id}/rounds/${roundId}/amen`)).status).toBe(403);
+    const amen = await send(founder, 'post', `/api/gatherings/${e.id}/rounds/${roundId}/amen`);
+    expect(amen.body.activeRoundId).toBeNull();
+    expect((await send(paul, 'post', `/api/gatherings/${e.id}/rounds/${roundId}/join`)).body.code).toBe('ENDED');
+
+    // The recordings still arrive after Amen (a few minutes allowed); too long is refused.
+    expect((await send(paul, 'post', `/api/gatherings/${e.id}/rounds/${roundId}/voice`, clip(c.id, 4 * MIN))).body.code).toBe('TOO_LONG');
+    const sent = await send(paul, 'post', `/api/gatherings/${e.id}/rounds/${roundId}/voice`, clip(c.id, 70_000));
+    expect(sent.status).toBe(200);
+    expect(sent.body.rounds[0].voices).toHaveLength(1);
+    expect(sent.body.rounds[0].mine.sent).toBe(true);
+    expect(sent.body.rounds[0].joined).toBe(2);
+
+    const mixed = await send(founder, 'post', `/api/gatherings/${e.id}/rounds/${roundId}/mix`, { ...clip(c.id, 120_000), voices: 1 });
+    expect(mixed.status).toBe(200);
+    expect(mixed.body.rounds[0].mix).toEqual({ durationMs: 120_000, byteSize: 1000, voices: 1 });
+    expect((await paul.agent.get(`/api/gatherings/${e.id}/audio?what=mix&id=${roundId}`)).status).toBe(200);
+
+    // A round for a private topic does not show the topic to others.
+    const privateTopic = (await founder.agent.get(`/api/gatherings/${e.id}`)).body.topics.find((t: { private: boolean }) => t.private);
+    await send(founder, 'post', `/api/gatherings/${e.id}/rounds`, { topicId: privateTopic.id, minutes: 1 });
+    const seen = (await paul.agent.get(`/api/gatherings/${e.id}`)).body.rounds[1];
+    expect(seen.topicId).toBeNull();
+    expect(seen.privateTopic).toBe(true);
+
+    // Only the author or a leader removes a topic.
+    expect((await send(paul, 'delete', `/api/gatherings/${e.id}/topics/${topicId}`)).status).toBe(403);
+    expect((await send(marie, 'delete', `/api/gatherings/${e.id}/topics/${topicId}`)).status).toBe(200);
+  });
+
+  it('a meditation card has no prayer topics', async () => {
+    const c = await prisma.community.create({ data: { name: `HQ ${n++}` } });
+    const founder = await signedIn('Founder', { admin: true });
+    const e = await gathering(c.id, new Date(Date.now() - 10 * MIN));
+    expect((await send(founder, 'post', `/api/gatherings/${e.id}/topics`, { text: 'x' })).body.code).toBe('NOT_PRAYER');
+  });
+});

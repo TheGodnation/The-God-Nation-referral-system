@@ -9,6 +9,7 @@ import { wantsFrench } from '../lib/communityName';
 import { canSeeEvents } from '../lib/events';
 import { createDownloadUrl, isStorageConfigured } from '../lib/storage';
 import { GatheringError, gatheringInfo, markPresence, removeSharing, saveSharing, sharingKey } from '../lib/gatherings';
+import { addTopic, amenRound, joinRound, leaderCandidates, prayerAudioKey, removeTopic, sendMix, sendVoice, setLeaders, startRound } from '../lib/prayerRounds';
 
 // /api/gatherings/:eventId — the card of a group Bible meditation or prayer in the assembly's chat (see lib/gatherings.ts).
 // Only members of the assembly (and the central admin) can see it, mark their presence or share.
@@ -98,6 +99,66 @@ router.get('/:eventId/sharings/:sharingId/url', asyncHandler(async (req, res) =>
   const lang = req.query.lang === 'fr' ? 'fr' : 'en';
   try {
     const storageKey = await sharingKey(req.params.eventId, req.params.sharingId, lang);
+    if (!isStorageConfigured()) return res.status(503).json({ error: 'Recordings are not available right now.' });
+    const { url, expiresAt } = await createDownloadUrl({ storageKey });
+    res.json({ url, expiresAt });
+  } catch (err) {
+    fail(res, err);
+  }
+}));
+
+// ---- The prayer card: leaders of the day, prayer topics, praying together ----
+
+const card = async (req: Request, personId: string) => gatheringInfo(req.params.eventId, personId, wantsFrench(req) ? 'fr' : 'en');
+
+/** Runs a change and answers with the card as it now is. */
+function action(run: (req: Request, personId: string) => Promise<unknown>, status = 200) {
+  return asyncHandler(async (req, res) => {
+    const personId = await allowed(req, res);
+    if (!personId) return;
+    try {
+      await run(req, personId);
+      res.status(status).json(await card(req, personId));
+    } catch (err) {
+      if (err instanceof z.ZodError) return res.status(400).json({ error: err.issues[0]?.message ?? 'Invalid request.' });
+      fail(res, err);
+    }
+  });
+}
+
+const leadersSchema = z.object({ leads: z.array(z.object({ personId: z.string().min(1), role: z.enum(['LEAD', 'HELPER']) })).max(12) });
+router.put('/:eventId/leaders', socialMutationLimiter, requireCsrf, action((req, personId) => setLeaders(personId, req.params.eventId, leadersSchema.parse(req.body).leads)));
+
+router.get('/:eventId/leader-candidates', asyncHandler(async (req, res) => {
+  const personId = await allowed(req, res);
+  if (!personId) return;
+  try {
+    res.json({ items: await leaderCandidates(personId, req.params.eventId, String(req.query.q ?? '')) });
+  } catch (err) {
+    fail(res, err);
+  }
+}));
+
+const topicSchema = z.object({ text: z.string().max(1000).nullable().optional(), audio: clipSchema.nullable().optional(), private: z.boolean().optional() });
+router.post('/:eventId/topics', socialMutationLimiter, requireCsrf, action((req, personId) => addTopic(personId, req.params.eventId, topicSchema.parse(req.body)), 201));
+router.delete('/:eventId/topics/:topicId', socialMutationLimiter, requireCsrf, action((req, personId) => removeTopic(personId, req.params.eventId, req.params.topicId)));
+
+const roundSchema = z.object({ topicId: z.string().min(1).nullable().optional(), title: z.string().max(200).nullable().optional(), minutes: z.number().int(), instruction: clipSchema.nullable().optional() });
+router.post('/:eventId/rounds', socialMutationLimiter, requireCsrf, action((req, personId) => startRound(personId, req.params.eventId, roundSchema.parse(req.body)), 201));
+router.post('/:eventId/rounds/:roundId/join', socialMutationLimiter, requireCsrf, action((req, personId) => joinRound(personId, req.params.eventId, req.params.roundId)));
+router.post('/:eventId/rounds/:roundId/voice', socialMutationLimiter, requireCsrf, action((req, personId) => sendVoice(personId, req.params.eventId, req.params.roundId, clipSchema.parse(req.body))));
+router.post('/:eventId/rounds/:roundId/amen', socialMutationLimiter, requireCsrf, action((req, personId) => amenRound(personId, req.params.eventId, req.params.roundId)));
+const mixSchema = clipSchema.extend({ voices: z.number().int().nonnegative() });
+router.post('/:eventId/rounds/:roundId/mix', socialMutationLimiter, requireCsrf, action((req, personId) => sendMix(personId, req.params.eventId, req.params.roundId, mixSchema.parse(req.body))));
+
+// A listening link for one recording of the prayer card: ?what=topic|instruction|voice|mix&id=
+router.get('/:eventId/audio', asyncHandler(async (req, res) => {
+  const personId = await allowed(req, res);
+  if (!personId) return;
+  const what = String(req.query.what);
+  if (!['topic', 'instruction', 'voice', 'mix'].includes(what)) return res.status(400).json({ error: 'Invalid request.' });
+  try {
+    const storageKey = await prayerAudioKey(personId, req.params.eventId, what as 'topic' | 'instruction' | 'voice' | 'mix', String(req.query.id ?? ''));
     if (!isStorageConfigured()) return res.status(503).json({ error: 'Recordings are not available right now.' });
     const { url, expiresAt } = await createDownloadUrl({ storageKey });
     res.json({ url, expiresAt });

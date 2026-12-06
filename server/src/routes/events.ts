@@ -52,14 +52,27 @@ const eventSchema = z.object({
   scriptureRef: text(200).optional(),
   scriptureEn: text(8000).optional(),
   scriptureFr: text(8000).optional(),
+  // The card's time line (minutes) and the day's directions and questions (one per line).
+  openingMinutes: z.number().int().min(0).max(180).nullable().optional(),
+  closingMinutes: z.number().int().min(0).max(120).nullable().optional(),
+  directionEn: text(4000).optional(),
+  directionFr: text(4000).optional(),
+  questionsEn: text(2000).optional(),
+  questionsFr: text(2000).optional(),
 });
 
 const kindOf = (k: 'NONE' | 'MEDITATION' | 'PRAYER' | undefined) => (k === 'MEDITATION' || k === 'PRAYER' ? k : null);
 /** The day's scripture fields that were sent (blank clears). */
-const scriptureOf = (d: { scriptureRef?: string; scriptureEn?: string; scriptureFr?: string }) => ({
-  ...(d.scriptureRef !== undefined ? { scriptureRef: d.scriptureRef || null } : {}),
-  ...(d.scriptureEn !== undefined ? { scriptureEn: d.scriptureEn || null } : {}),
-  ...(d.scriptureFr !== undefined ? { scriptureFr: d.scriptureFr || null } : {}),
+type DayText = { scriptureRef?: string; scriptureEn?: string; scriptureFr?: string; directionEn?: string; directionFr?: string; questionsEn?: string; questionsFr?: string };
+const scriptureOf = (d: DayText) => {
+  const out: Record<string, string | null> = {};
+  for (const k of ['scriptureRef', 'scriptureEn', 'scriptureFr', 'directionEn', 'directionFr', 'questionsEn', 'questionsFr'] as const) if (d[k] !== undefined) out[k] = d[k] || null;
+  return out;
+};
+/** The time line's minutes that were sent (null: back to the usual). */
+const minutesOf = (d: { openingMinutes?: number | null; closingMinutes?: number | null }) => ({
+  ...(d.openingMinutes !== undefined ? { openingMinutes: d.openingMinutes } : {}),
+  ...(d.closingMinutes !== undefined ? { closingMinutes: d.closingMinutes } : {}),
 });
 
 const personSelect = { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } as const;
@@ -169,6 +182,7 @@ router.post('/', socialMutationLimiter, requireCsrf, asyncHandler(async (req, re
           lastStartsAt: d.startsAt,
           createdByPersonId: personId,
           gatheringKind: kindOf(d.gatheringKind),
+          ...minutesOf(d),
         },
       })
     : null;
@@ -188,6 +202,7 @@ router.post('/', socialMutationLimiter, requireCsrf, asyncHandler(async (req, re
       createdByPersonId: personId,
       gatheringKind: kindOf(d.gatheringKind),
       ...scriptureOf(d),
+      ...minutesOf(d),
     },
   });
   // The coming dates of a repeating event are made at once (only the first one is announced).
@@ -268,6 +283,12 @@ router.get('/:id', asyncHandler(async (req, res) => {
     scriptureRef: event.scriptureRef,
     scriptureEn: event.scriptureEn,
     scriptureFr: event.scriptureFr,
+    directionEn: event.directionEn,
+    directionFr: event.directionFr,
+    questionsEn: event.questionsEn,
+    questionsFr: event.questionsFr,
+    openingMinutes: event.openingMinutes,
+    closingMinutes: event.closingMinutes,
     hasCard: Boolean(event.gatheringMessageId),
     going: Boolean(mineRsvp),
     goingCount,
@@ -309,6 +330,7 @@ router.patch('/:id', socialMutationLimiter, requireCsrf, asyncHandler(async (req
       ...(d.location !== undefined ? { location: d.location || null } : {}),
       ...(d.onlineUrl !== undefined ? { onlineUrl: d.onlineUrl || null } : {}),
       ...(d.gatheringKind !== undefined ? { gatheringKind: kindOf(d.gatheringKind) } : {}),
+      ...minutesOf(d),
       shiftMs: startsAt.getTime() - event.startsAt.getTime(),
       durationMs: endsAt.getTime() - startsAt.getTime(),
     });
@@ -328,6 +350,7 @@ router.patch('/:id', socialMutationLimiter, requireCsrf, asyncHandler(async (req
       ...(d.replayTeachingId !== undefined ? { replayTeachingId: d.replayTeachingId } : {}),
       ...(d.gatheringKind !== undefined ? { gatheringKind: kindOf(d.gatheringKind) } : {}),
       ...scriptureOf(d),
+      ...minutesOf(d),
       startsAt,
       endsAt,
       // A moved event gets its reminders again.

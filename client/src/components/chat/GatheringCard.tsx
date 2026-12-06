@@ -4,6 +4,7 @@ import { api, ApiError } from '../../lib/api';
 import { formatDuration } from '../../lib/chatMedia';
 import { Avatar } from '../Avatar';
 import { GatheringRecorder } from './GatheringRecorder';
+import { PrayerSection } from './PrayerSection';
 
 // The card of a gathering (group Bible meditation or prayer) in the assembly's chat. It shows the day's scripture in the reader's
 // language, the stages (meditate 30 minutes, sharing, closing), who is present, "I was here at the start" / "I stayed to the end"
@@ -47,9 +48,53 @@ export interface GatheringInfo {
   maxMs: number;
   founderWord: GatheringSharingItem | null;
   sharings: GatheringSharingItem[];
+  /** The leader's directions and questions for the day (in the reader's language). */
+  direction?: string | null;
+  questions?: string[];
+  /** The time line: the first part ends at openingEndsAt, the closing starts at closingAt. */
+  openingEndsAt?: string;
+  closingAt?: string;
+  // The prayer card.
+  leaders: { personId: string; name: string; photoUrl: string | null; role: 'LEAD' | 'HELPER' }[];
+  canLead: boolean;
+  topics: PrayerTopicItem[];
+  rounds: PrayerRoundItem[];
+  activeRoundId: string | null;
+}
+
+export interface PrayerTopicItem {
+  id: string;
+  personId: string;
+  name: string;
+  photoUrl: string | null;
+  isOwn: boolean;
+  text: string | null;
+  audio: GatheringClip | null;
+  private: boolean;
+  createdAt: string;
+}
+
+export interface PrayerRoundItem {
+  id: string;
+  topicId: string | null;
+  title: string | null;
+  privateTopic: boolean;
+  startedBy: string | null;
+  startedByMe: boolean;
+  startedAt: string;
+  endsAt: string;
+  plannedMs: number;
+  active: boolean;
+  instruction: GatheringClip | null;
+  joined: number;
+  faces: { personId: string; name: string; photoUrl: string | null }[];
+  voices: { id: string; personId: string; name: string; durationMs: number; offsetMs: number }[];
+  mix: { durationMs: number; byteSize: number; voices: number } | null;
+  mine: { joined: boolean; sent: boolean };
 }
 
 const REFRESH_MS = 20_000;
+const FAST_REFRESH_MS = 4_000;
 const SHOWN = 3;
 const LONG_SCRIPTURE = 320;
 
@@ -62,8 +107,8 @@ function stageNow(info: GatheringInfo, now: number): GatheringInfo['stage'] {
   const e = new Date(info.endsAt).getTime();
   if (now < s) return 'BEFORE';
   if (now >= e) return 'ENDED';
-  const meditateEnd = Math.min(s + 30 * 60_000, e);
-  const closingFrom = Math.max(e - 10 * 60_000, meditateEnd);
+  const meditateEnd = info.openingEndsAt ? new Date(info.openingEndsAt).getTime() : Math.min(s + 30 * 60_000, e);
+  const closingFrom = info.closingAt ? new Date(info.closingAt).getTime() : Math.max(e - 10 * 60_000, meditateEnd);
   if (now < meditateEnd) return 'MEDITATE';
   if (now < closingFrom) return 'SHARING';
   return 'CLOSING';
@@ -97,17 +142,19 @@ export function GatheringCard({ eventId, canRemoveAll = false }: { eventId: stri
   // While it is on (and for a while after the end, for the last sharings), the card refreshes itself.
   const endsAt = info ? new Date(info.endsAt).getTime() : 0;
   const live = info ? !info.cancelled && now < endsAt + 2 * 60 * 60_000 : false;
+  // While people pray together (and just after, while the voices come in), every few seconds.
+  const fast = Boolean(info && (info.activeRoundId || info.rounds?.some((r) => !r.mix && r.voices.length < r.joined && now < new Date(r.endsAt).getTime() + 3 * 60_000)));
   useEffect(() => {
     if (!live) return;
-    const tick = setInterval(() => setNow(Date.now()), 15_000);
+    const tick = setInterval(() => setNow(Date.now()), fast ? 3_000 : 15_000);
     const refresh = setInterval(() => {
       if (typeof document === 'undefined' || document.visibilityState !== 'hidden') void load();
-    }, REFRESH_MS);
+    }, fast ? FAST_REFRESH_MS : REFRESH_MS);
     return () => {
       clearInterval(tick);
       clearInterval(refresh);
     };
-  }, [live, load]);
+  }, [live, fast, load]);
 
   useEffect(() => () => audioRef.current?.pause(), []);
 
@@ -227,17 +274,18 @@ export function GatheringCard({ eventId, canRemoveAll = false }: { eventId: stri
     );
   };
 
-  const stages: { key: GatheringInfo['stage']; label: string }[] = [
-    { key: 'MEDITATE', label: t(prayer ? 'gathering.stage_pray' : 'gathering.stage_meditate') },
-    { key: 'SHARING', label: t(prayer ? 'gathering.stage_requests' : 'gathering.stage_sharing') },
-    { key: 'CLOSING', label: t('gathering.stage_closing') },
-  ];
-  const order = ['BEFORE', 'MEDITATE', 'SHARING', 'CLOSING', 'ENDED'];
+  const openingEnd = info.openingEndsAt ?? new Date(Math.min(new Date(info.startsAt).getTime() + 30 * 60_000, new Date(info.endsAt).getTime())).toISOString();
+  const closingAt = info.closingAt ?? new Date(Math.max(new Date(info.endsAt).getTime() - 10 * 60_000, new Date(openingEnd).getTime())).toISOString();
+  const steps = [
+    { key: 'MEDITATE', from: info.startsAt, to: openingEnd, label: t(prayer ? 'gathering.line_topics' : 'gathering.line_meditate') },
+    { key: 'SHARING', from: openingEnd, to: closingAt, label: t(prayer ? 'gathering.line_praying' : 'gathering.line_sharing') },
+    { key: 'CLOSING', from: closingAt, to: info.endsAt, label: t(prayer ? 'gathering.line_closing' : 'gathering.line_closing_prayer') },
+  ].filter((st) => new Date(st.to).getTime() > new Date(st.from).getTime());
   const scripture = info.scripture ?? '';
   const longScripture = scripture.length > LONG_SCRIPTURE;
   const list = showAll ? info.sharings : info.sharings.slice(0, SHOWN);
   const mine = info.isFounder ? info.founderWord : info.sharings.find((s) => s.isOwn) ?? null;
-  const when = `${new Date(info.startsAt).toLocaleDateString(lang.startsWith('fr') ? 'fr-FR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · ${clock(info.startsAt, lang)} – ${clock(info.endsAt, lang)}`;
+  const when = new Date(info.startsAt).toLocaleDateString(lang.startsWith('fr') ? 'fr-FR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
     <div className="mx-auto my-3 w-[94%] max-w-md overflow-hidden rounded-[18px] bg-white text-sm shadow-[0_4px_14px_rgba(15,34,96,0.12)]" data-testid={`gathering-card-${eventId}`}>
@@ -247,23 +295,27 @@ export function GatheringCard({ eventId, canRemoveAll = false }: { eventId: stri
         <p className="text-[12.5px] text-indigo-200 first-letter:uppercase">{when}</p>
         {info.cancelled ? (
           <p className="mt-2.5 rounded-full bg-white/10 px-3 py-1 text-center text-[12px] font-bold text-indigo-100">{t('gathering.cancelled')}</p>
-        ) : stage === 'BEFORE' || stage === 'ENDED' ? (
-          <p className="mt-2.5 rounded-full bg-white/10 px-3 py-1 text-center text-[12px] font-bold text-indigo-100" data-testid="gathering-stage">
-            {stage === 'BEFORE' ? t('gathering.starts_at', { time: clock(info.startsAt, lang) }) : t('gathering.ended')}
-          </p>
         ) : (
-          <div className="mt-2.5 flex gap-1.5" data-testid="gathering-stage">
-            {stages.map((s) => {
-              const on = s.key === stage;
-              const done = order.indexOf(s.key) < order.indexOf(stage);
-              return (
-                <span key={s.key} className={`flex flex-1 items-center justify-center rounded-full px-1 py-1 text-center text-[11px] font-extrabold leading-tight ${on ? 'bg-gold-400 text-brand-900' : 'bg-white/10 text-indigo-200'}`} aria-current={on ? 'step' : undefined}>
-                  {done ? '✓ ' : ''}
-                  {s.label}
-                </span>
-              );
-            })}
-          </div>
+          <>
+            {(stage === 'BEFORE' || stage === 'ENDED') && (
+              <p className="mt-2 text-[12px] font-bold text-gold-400" data-testid="gathering-status">
+                {stage === 'BEFORE' ? t('gathering.starts_at', { time: clock(info.startsAt, lang) }) : t('gathering.ended')}
+              </p>
+            )}
+            <ol className="mt-2 space-y-0.5 rounded-xl bg-white/[0.08] px-2.5 py-2 text-[12.5px] text-indigo-100" data-testid="gathering-stage">
+              {steps.map((st) => {
+                const on = st.key === stage;
+                return (
+                  <li key={st.key} className="flex items-center gap-2" aria-current={on ? 'step' : undefined}>
+                    <span className="w-[92px] shrink-0 font-bold tabular-nums text-gold-400">
+                      {clock(st.from, lang)} – {clock(st.to, lang)}
+                    </span>
+                    <span className={on ? 'rounded-md bg-gold-400 px-1.5 font-extrabold text-brand-900' : ''}>{st.label}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          </>
         )}
       </div>
 
@@ -276,6 +328,26 @@ export function GatheringCard({ eventId, canRemoveAll = false }: { eventId: stri
               {fullScripture ? t('gathering.read_less') : t('gathering.read_all')}
             </button>
           )}
+        </div>
+      )}
+
+      {info.direction && (
+        <div className="border-b border-slate-100 px-3.5 py-3" data-testid="gathering-direction">
+          <p className="mb-1 text-[11px] font-extrabold uppercase tracking-[0.12em] text-slate-500">{t(prayer ? 'gathering.direction_prayer' : 'gathering.direction_meditation')}</p>
+          <p className="whitespace-pre-line text-[14px] leading-relaxed text-slate-700">{info.direction}</p>
+        </div>
+      )}
+      {info.questions && info.questions.length > 0 && (
+        <div className="border-b border-slate-100 px-3.5 py-3" data-testid="gathering-questions">
+          <p className="mb-1 text-[11px] font-extrabold uppercase tracking-[0.12em] text-slate-500">{t('gathering.think_about')}</p>
+          <ul className="space-y-1.5">
+            {info.questions.map((q, i) => (
+              <li key={i} className="flex gap-2 text-[14px] text-slate-800">
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[10.5px] font-extrabold text-brand-900">?</span>
+                <span>{q}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -304,6 +376,9 @@ export function GatheringCard({ eventId, canRemoveAll = false }: { eventId: stri
         )}
       </div>
 
+      {prayer ? (
+        <PrayerSection info={info} onInfo={setInfo} now={now} />
+      ) : (
       <div className="px-3.5 py-3">
         {info.sharingOpen && (
           <button
@@ -376,12 +451,13 @@ export function GatheringCard({ eventId, canRemoveAll = false }: { eventId: stri
             {showAll ? t('gathering.see_less') : t('gathering.see_all', { count: info.sharings.length })}
           </button>
         )}
-        {error && (
-          <p role="alert" className="mt-2 text-[12.5px] text-red-700">
-            {error}
-          </p>
-        )}
       </div>
+      )}
+      {error && (
+        <p role="alert" className="px-3.5 pb-3 text-[12.5px] text-red-700">
+          {error}
+        </p>
+      )}
 
       {recording && (
         <GatheringRecorder
