@@ -2366,7 +2366,8 @@
     "go_to_chat": "Go to my chat",
     "chat_line": "A private chat begins with a member of The God Nation leadership team.",
     "details_link": "Click for details about the Academy",
-    "badge_first": "Opens first"
+    "badge_first": "Opens first",
+    "book_reward": "Each book you pay for and finish (its exam passed) earns you 500 King's Tokens."
   },
   "reader": {
     "language": "Language of the book",
@@ -4154,7 +4155,7 @@
     "can_use": "You can use tokens toward a book when you pay for it: up to {{percent}}% of the price. Half of the tokens used are burned, and half go to the foundation.",
     "title": "King's Tokens",
     "link_help": "See the tokens you have earned by learning.",
-    "intro": "You earn King's Tokens by answering correctly: the Dominion Clinic daily teaching, the Dominion Clinic exams and the quizzes of the teachings taught from the book. They are kept for you, and you will be told when and how to use them.",
+    "intro": "You earn King's Tokens by being faithful: answering the daily teaching and the Dominion Clinic exams, teaching, being present at the group meditation and prayer, inviting others, and finishing your Leadership Academy books. They are kept for you.",
     "not_started": "Tokens have not started counting yet.",
     "starts_on": "They start counting on {{date}}.",
     "balance": "Your tokens",
@@ -4262,7 +4263,9 @@
     "bd_used": "Used toward training books",
     "bd_left": "Your tokens",
     "bd_waiting": "{{n}} of these are waiting for the payment to be confirmed. They come back to you if it is not.",
-    "reason_gathering": "Present at a group meditation or prayer (start and end)"
+    "reason_gathering": "Present at a group meditation or prayer (start and end)",
+    "reason_invite": "Invite: someone you invited took part for the first time",
+    "reason_book": "Leadership Academy: book {{number}} paid for and finished"
   },
   "tokensAdmin": {
     "spend_title": "Spending tokens on books",
@@ -4293,7 +4296,15 @@
     "members": "Members with tokens",
     "failed": "Could not save.",
     "day_required": "Choose a day.",
-    "block_line": "Block {{block}} · daily {{early}} / {{normal}} · exams {{exam}} per correct answer · mined {{mined}} of 1,000,000,000"
+    "block_line": "Block {{block}} · daily {{early}} / {{normal}} · exams {{exam}} per correct answer · mined {{mined}} of 1,000,000,000",
+    "past_title": "Leadership books finished before 6 December",
+    "past_help": "Books both paid for and finished (exam passed) before 6 December. Tick the ones in your record: each gets 500 King's Tokens, once.",
+    "past_book": "Book {{number}}",
+    "past_all": "Tick all",
+    "past_give_one": "Give 500 for {{count}} book",
+    "past_give_other": "Give 500 for each of {{count}} books",
+    "past_given_one": "{{count}} book rewarded.",
+    "past_given_other": "{{count}} books rewarded."
   },
   "tokensUse": {
     "label": "Use my King's Tokens: {{tokens}} tokens take {{francs}} off",
@@ -7262,5 +7273,36 @@
     "start_now_one": "Start · {{count}} min",
     "start_now_other": "Start · {{count}} min",
     "record_voice": "Record"
+  },
+  "kingsInfo": {
+    "kicker": "Proof of Faithfulness",
+    "title": "King's Tokens",
+    "intro": "King's Tokens reward faithfulness in The God Nation: studying, teaching, being present, inviting others and growing as a leader. No machines and no money: your faithfulness earns them.",
+    "how_title": "How you earn them",
+    "earn_daily": "Daily teaching: each correct answer (within 72 hours / days 4 to 7)",
+    "per_answer": "{{early}} / {{normal}}",
+    "earn_exam": "Dominion Clinic exam: each correct answer",
+    "per_correct": "{{n}}",
+    "earn_teacher": "Teaching the day's teaching (with your own answers that day)",
+    "earn_gathering": "Present at the start and at the end of the group meditation or prayer (Headquarters)",
+    "earn_invite": "Someone you invited takes part for the first time (answers a daily teaching or is present at a gathering)",
+    "earn_book": "Leadership Academy: each book paid for and finished (its exam passed)",
+    "per_book": "{{n}} per book",
+    "how_note": "Each reward is given once, when the step really happens. Registering alone, or tapping Share, earns nothing.",
+    "limit_title": "Every day has a limit",
+    "limit_text": "Each day is a block. Members together can earn up to {{n}} King's Tokens a day. When that is reached, the last rewards of the day get what is left, or nothing.",
+    "first_generation": "In the beginning, with few members, each person earns a lot. As more people join, the day's limit will be shared among many more people, and each person's share will become much smaller.",
+    "halving_title": "Halving every 4 years",
+    "halving_text": "Every 4 years (1,461 days), every reward is cut in half, like Bitcoin.",
+    "next_halving": "Next halving: {{date}}",
+    "supply_title": "Never more than 1 billion",
+    "supply_text": "At most {{n}} King's Tokens will ever exist. What a day does not give out is never created, by anyone.",
+    "ranking_title": "The ranking",
+    "ranking_text": "Members are ranked by all the King's Tokens they have earned. Using or giving tokens never lowers a rank. The founder is not in the ranking.",
+    "use_title": "Using your tokens",
+    "use_text": "You can use your earned King's Tokens toward part of your Leadership Academy books, as the central admin sets it.",
+    "my_tokens": "My King's Tokens",
+    "see_ranking": "See the ranking",
+    "how_link": "How King's Tokens work"
   }
 }

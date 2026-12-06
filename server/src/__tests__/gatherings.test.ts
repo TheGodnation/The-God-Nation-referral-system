@@ -157,8 +157,8 @@ describe('Presence and King’s Tokens', () => {
     await prisma.assemblyEvent.update({ where: { id: e.id }, data: { endsAt: new Date(Date.now() + 5 * MIN) } });
     const end = await send(member, 'post', `/api/gatherings/${e.id}/presence`, { phase: 'END' });
     expect(end.status).toBe(200);
-    expect(end.body.tokens).toBe(25);
-    expect(end.body.card.mine.tokens).toBe(25);
+    expect(end.body.tokens).toBe(200);
+    expect(end.body.card.mine.tokens).toBe(200);
     const again = await send(member, 'post', `/api/gatherings/${e.id}/presence`, { phase: 'END' });
     expect(again.body.tokens).toBe(0);
     const entries = await prisma.tokenEntry.findMany({ where: { personId: member.person.id, reason: 'GATHERING_PRESENCE' } });

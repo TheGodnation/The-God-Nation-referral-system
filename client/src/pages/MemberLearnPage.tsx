@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { TokenText } from '../components/TokenText';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
@@ -144,6 +145,12 @@ export function MemberLearnPage() {
                 <section aria-labelledby="learn-books-h">
                   <h2 id="learn-books-h" className="font-serif text-[22px] font-bold text-brand-900">{t('learn.books_heading')}</h2>
                   <p className="text-sm text-slate-500">{t('learn.books_sub')}</p>
+                  {/* Each book paid for and finished earns King's Tokens (the founder, 6 December 2026). Not in the Play Store app (no payments there). */}
+                  {!store && (
+                    <p className="mt-1.5 rounded-lg bg-amber-50 px-3 py-1.5 text-[13px] font-semibold text-amber-900" data-testid="learn-book-reward">
+                      👑 <TokenText text={t('learn.book_reward')} />
+                    </p>
+                  )}
                   <ul className="-mx-4 mt-3 flex gap-3 overflow-x-auto px-4 pb-2" data-testid="learn-books">
                     {training.books.map((b) => (
                       <li key={b.id} className="w-[112px] shrink-0">
@@ -242,7 +249,7 @@ export function MemberLearnPage() {
               {/* 5. The Dominion Clinic: its own heading, a few words, and two buttons; the monthly exams a tap away. */}
               <section className="space-y-3 rounded-3xl border-2 border-gold-400/70 bg-amber-50/60 p-4" data-testid="learn-clinic">
                 <h2 className="font-serif text-[21px] font-bold text-brand-900">📖 {t('learn.devotional_heading')}</h2>
-                <p className="text-slate-700">{t('learn.clinic_intro')}</p>
+                <p className="text-slate-700"><TokenText text={t('learn.clinic_intro')} /></p>
                 {data.devotionals[0] && <p className="text-sm font-medium text-slate-600">{tr(data.devotionals[0].titleEn, data.devotionals[0].titleFr)}</p>}
                 <div className="grid grid-cols-2 gap-2">
                   <Link to="/member/daily" className="btn-primary px-3 py-2 text-center no-underline" data-testid="learn-clinic-today">{t('learn.clinic_today')}</Link>

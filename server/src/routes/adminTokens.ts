@@ -9,6 +9,7 @@ import { leadershipMutationLimiter } from '../lib/rateLimit';
 import { asyncHandler } from '../lib/asyncHandler';
 import { recordAudit } from '../lib/audit';
 import { adminTokenSummary, setTokensStart } from '../lib/tokens';
+import { awardPastBooks, pastBooksToConfirm } from '../lib/tokenRewards';
 
 // King's Token for the central admin: the start day ("Start counting"), tokens
 // earned, and the foundation's balance. Offered twice — in the admin dashboard
@@ -42,6 +43,22 @@ function buildTokensRouter(resolveActor: (req: Request) => Promise<Actor | null>
     valueFcfa: z.number().positive().max(100000),
     maxPercent: z.number().int().min(1).max(100),
   });
+  // The Leadership Academy books paid for and finished before 6 December 2026: the central admin ticks the ones in his record,
+  // and each gets its 500 King's Tokens (once).
+  router.get('/past-books', asyncHandler(async (_req, res) => {
+    res.json({ items: await pastBooksToConfirm() });
+  }));
+  const pastSchema = z.object({ items: z.array(z.object({ personId: z.string().min(1), bookNumber: z.number().int().positive() })).min(1).max(500) });
+  router.post('/past-books', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+    const parsed = pastSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Choose the books to reward.' });
+    const actor = await resolveActor(req);
+    if (!actor) return res.status(403).json({ error: 'Forbidden.' });
+    const results = await awardPastBooks(parsed.data.items);
+    await recordAudit({ actorId: actor.id, actorEmail: actor.email, action: 'TOKENS_PAST_BOOKS_REWARDED', targetType: 'TokenEntry', targetId: 'LEADERSHIP_BOOK', metadata: { given: results.filter((r) => r.reason === 'GIVEN').length } });
+    res.json({ results, items: await pastBooksToConfirm() });
+  }));
+
   router.put('/spend-settings', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
     const parsed = spendSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'A token is worth more than 0 francs, and tokens can pay from 1% to 100% of a price.' });

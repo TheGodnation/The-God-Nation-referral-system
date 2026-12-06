@@ -6,7 +6,7 @@ import { isCentralAdminPerson } from './centralAdmin';
 import { profilePhotoPath } from './profilePhoto';
 import { tokensStartAt } from './tokens';
 import { createShares } from './tokenShares';
-import { blockAt, capToBlock, round6, teacherRewardAt } from './tokenProtocol';
+import { blockAt, capToBlock, fixedRewardAt, GATHERING_REWARD, round6 } from './tokenProtocol';
 import { isAllowedAttachmentMime, isStorageKeyForCommunity, maxBytesForMime } from './attachmentPolicy';
 import { headObject, isStorageConfigured } from './storage';
 import { pushToPersonsLocalized } from './pushLocalized';
@@ -131,7 +131,7 @@ export async function awardPresence(presenceId: string, now = new Date()): Promi
   const started = await tokensStartAt();
   if (!started || started.getTime() > now.getTime()) return 0;
   const block = blockAt(now);
-  const full = teacherRewardAt(block);
+  const full = fixedRewardAt(GATHERING_REWARD, block);
   try {
     const given = await prisma.$transaction(async (tx) => {
       const existing = await tx.tokenEntry.findUnique({ where: { gatheringPresenceId: presenceId }, select: { id: true } });
@@ -254,7 +254,7 @@ export async function gatheringInfo(eventId: string, viewerId: string, lang: 'en
     prisma.gatheringPresence.findMany({ where: { eventId, startAt: { not: null } }, orderBy: { startAt: 'asc' }, take: FACES, select: { person: { select: personSelect } } }),
     prisma.gatheringPresence.findUnique({ where: { eventId_personId: { eventId, personId: viewerId } }, select: { id: true, startAt: true, endAt: true } }),
     prisma.gatheringSharing.findMany({ where: { eventId }, orderBy: { createdAt: 'desc' }, include: { person: { select: personSelect } } }),
-    givesTokens(eventId).then((yes) => (yes ? teacherRewardAt(blockAt(now)) : 0)),
+    givesTokens(eventId).then((yes) => (yes ? fixedRewardAt(GATHERING_REWARD, blockAt(now)) : 0)),
   ]);
   const myTokens = mine ? await prisma.tokenEntry.findUnique({ where: { gatheringPresenceId: mine.id }, select: { amount: true } }) : null;
   const french = lang === 'fr';

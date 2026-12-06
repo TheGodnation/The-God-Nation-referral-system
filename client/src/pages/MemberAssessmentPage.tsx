@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { TokenText } from '../components/TokenText';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
@@ -333,7 +334,7 @@ export function MemberAssessmentPage() {
             )}
             {lastResult.tokensEarned !== undefined && (
               <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-amber-900" role="status" data-testid="tokens-earned">
-                {store ? '⭐' : '👑'} {t(store ? 'storePoints.earned_now' : 'memberAssessment.tokens_earned', { count: lastResult.tokensEarned })}{' '}
+                {store ? '⭐' : '👑'} <TokenText text={t(store ? 'storePoints.earned_now' : 'memberAssessment.tokens_earned', { count: lastResult.tokensEarned })} />{' '}
                 <Link to="/member/tokens" className="underline">{t(store ? 'storePoints.title' : 'tokens.title')}</Link>
               </p>
             )}

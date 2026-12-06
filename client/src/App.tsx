@@ -86,6 +86,7 @@ const CelebrationPage = lazy(() => import('./pages/CelebrationPage').then((m) =>
 const MemberMyTeachingPage = lazy(() => import('./pages/MemberMyTeachingPage').then((m) => (m ? { default: m.MemberMyTeachingPage } : waitForReload())));
 const MemberTeachingComposePage = lazy(() => import('./pages/MemberTeachingComposePage').then((m) => (m ? { default: m.MemberTeachingComposePage } : waitForReload())));
 const MemberPasswordHelpPage = lazy(() => import('./pages/MemberPasswordHelpPage').then((m) => (m ? { default: m.MemberPasswordHelpPage } : waitForReload())));
+const KingsTokensInfoPage = lazy(() => import('./pages/KingsTokensInfoPage').then((m) => (m ? { default: m.KingsTokensInfoPage } : waitForReload())));
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then((m) => (m ? { default: m.PrivacyPage } : waitForReload())));
 const TermsPage = lazy(() => import('./pages/TermsPage').then((m) => (m ? { default: m.TermsPage } : waitForReload())));
 const DeleteAccountPage = lazy(() => import('./pages/DeleteAccountPage').then((m) => (m ? { default: m.DeleteAccountPage } : waitForReload())));
@@ -146,6 +147,7 @@ export default function App() {
             <Route path="/announcements" element={<AnnouncementsPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/kings-tokens" element={<KingsTokensInfoPage />} />
             <Route path="/terms" element={<TermsPage />} />
             <Route path="/congratulations" element={<CelebrationPage />} />
             <Route path="/news/:kind/:id" element={<SharedPostPage />} />

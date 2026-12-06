@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PastBooksPanel } from './PastBooksPanel';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../lib/api';
 
@@ -137,6 +138,7 @@ export function TokensCard({ base }: { base: string }) {
           )}
         </div>
       )}
+      {s.started && <PastBooksPanel base={base} />}
       {message && (
         <p role={message.kind === 'error' ? 'alert' : 'status'} className={`rounded-lg px-3 py-2 text-sm ${message.kind === 'error' ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}`}>
           {message.text}

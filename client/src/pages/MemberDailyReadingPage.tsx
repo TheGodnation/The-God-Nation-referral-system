@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { TokenText } from '../components/TokenText';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
@@ -171,7 +172,7 @@ export function MemberDailyReadingPage() {
             </header>
             {reading.taughtBy && <p className="text-sm font-semibold text-brand-700" data-testid="daily-taught-by">🎙 {t('daily.taught_by', { name: reading.taughtBy })}</p>}
             {reading.teacherReward ? (
-              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900" data-testid="daily-teacher-reward">👑 {t('daily.teacher_reward', { n: tokenText(reading.teacherReward) })}</p>
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900" data-testid="daily-teacher-reward">👑 <TokenText text={t('daily.teacher_reward', { n: tokenText(reading.teacherReward) })} /></p>
             ) : null}
             <ReadingText body={splitShareWords(reading.body).teaching} />
 
@@ -183,11 +184,11 @@ export function MemberDailyReadingPage() {
                 <>
                   <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="daily-token-rule">
                     {reading.doubleNow ? (
-                      <p className="font-semibold">⚡ {t('daily.rule_double', { ...dayRates(reading), when: whenText(reading.doubleUntil, i18n.language) })}</p>
+                      <p className="font-semibold">⚡ <TokenText text={t('daily.rule_double', { ...dayRates(reading), when: whenText(reading.doubleUntil, i18n.language) })} /></p>
                     ) : (
-                      <p className="font-semibold">👑 {t('daily.rule_single', dayRates(reading))}</p>
+                      <p className="font-semibold">👑 <TokenText text={t('daily.rule_single', dayRates(reading))} /></p>
                     )}
-                    <p className="mt-0.5 text-xs">{t('daily.rule_explain', { ...dayRates(reading), until: whenText(reading.openUntil, i18n.language) })}</p>
+                    <p className="mt-0.5 text-xs"><TokenText text={t('daily.rule_explain', { ...dayRates(reading), until: whenText(reading.openUntil, i18n.language) })} /></p>
                   </div>
                   {reading.questions.map((q, qi) => (
                     <fieldset key={qi} className="space-y-2" data-testid={`daily-q-${qi + 1}`}>
@@ -227,9 +228,9 @@ function ResultView({ reading }: { reading: DailyReading }) {
       <div className="rounded-xl bg-brand-50 p-4 text-center">
         <p className="text-3xl font-extrabold text-brand-900">{r.correct}/{r.total}</p>
         <span className={`mt-1 inline-block rounded-full px-3 py-1 text-sm font-bold ${LABEL_TONE[r.label]}`} data-testid="daily-label">{t(`daily.label_${r.label}`)}</span>
-        <p className="mt-2 font-semibold text-brand-900" data-testid="daily-earned">👑 {t('daily.earned', { count: r.tokens, n: tokenText(r.tokens) })}</p>
+        <p className="mt-2 font-semibold text-brand-900" data-testid="daily-earned">👑 <TokenText text={t('daily.earned', { count: r.tokens, n: tokenText(r.tokens) })} /></p>
         {r.doubled && r.tokens > 0 && <p className="text-sm font-medium text-amber-800">⚡ {t('daily.earned_double')}</p>}
-        {r.tokens === 0 && r.correct > 0 && <p className="text-xs text-slate-600">{t('daily.tokens_not_started')}</p>}
+        {r.tokens === 0 && r.correct > 0 && <p className="text-xs text-slate-600"><TokenText text={t('daily.tokens_not_started')} /></p>}
       </div>
       <ol className="space-y-3">
         {reading.questions.map((q, i) => {
@@ -285,7 +286,7 @@ export function MemberDailyReadingsPage() {
     <PageShell minimal>
       <section className="mx-auto max-w-2xl space-y-4 px-4 py-6">
         <h1 className="text-2xl font-bold text-brand-900">{t('daily.list_title')}</h1>
-        <p className="text-sm text-slate-600">{t('daily.list_intro')}</p>
+        <p className="text-sm text-slate-600"><TokenText text={t('daily.list_intro')} /></p>
         {failed && <p role="alert" className="text-sm text-red-700">{t('daily.load_failed')}</p>}
         {items && items.length === 0 && <p className="text-slate-600">{t('daily.list_empty')}</p>}
         <ul className="space-y-2" data-testid="daily-list">

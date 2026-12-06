@@ -25,16 +25,25 @@ export const MEMBER_PERCENT = 49;
 
 /** The reward for one correct answer in the first 4 years (blocks 1 to 1,461); it halves with every halving. */
 export const BASE_REWARDS = {
-  /** A daily teaching answered within 72 hours. */
-  DAILY_EARLY: 2,
-  /** A daily teaching answered from day 4 to day 7. */
-  DAILY_NORMAL: 1,
-  /** A Dominion Clinic exam, or the quiz of a teaching taught from the month's book. */
-  EXAM: 1,
+  /** A daily teaching answered within 72 hours (10 since 6 December 2026, decided by the central admin; 2 before). */
+  DAILY_EARLY: 10,
+  /** A daily teaching answered from day 4 to day 7 (5 since 6 December 2026; 1 before). */
+  DAILY_NORMAL: 5,
+  /** A Dominion Clinic exam, or the quiz of a teaching taught from the month's book (5 since 6 December 2026; 1 before). */
+  EXAM: 5,
 } as const;
 export type RewardKind = keyof typeof BASE_REWARDS;
-/** The Teacher's reward for one day's teaching in the first 4 years (decided by the central admin on 4 December 2026); it halves like every reward. */
-export const TEACHER_REWARD = 25;
+/** The Teacher's reward for one day's teaching in the first 4 years, together with the teacher's own answers that day (200 since
+ * 6 December 2026, decided by the central admin; 25 before); it halves like every reward. */
+export const TEACHER_REWARD = 200;
+/** Present at the start and at the end of a Headquarters gathering (group Bible meditation or prayer), from 6 December 2026. */
+export const GATHERING_REWARD = 200;
+/** The inviter's reward when someone they invited takes part for the first time, from 6 December 2026. */
+export const INVITE_REWARD = 400;
+/** A Leadership Academy student's reward for each book paid for and finished, from 6 December 2026. */
+export const BOOK_REWARD = 500;
+/** The rewards decided on 6 December 2026 apply from that day (Cameroon), earlier days and exams being raised once, see lib/tokenRewards.ts. */
+export const NEW_REWARDS_FROM = new Date('2026-12-05T23:00:00Z');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CAMEROON_OFFSET_MS = 60 * 60 * 1000;
@@ -80,6 +89,11 @@ export function rewardPerAnswer(kind: RewardKind, block: number | null): number 
 /** What the teacher of a day's teaching receives in this block (0 once mining has ended). */
 export function teacherRewardAt(block: number | null): number {
   return halve(TEACHER_REWARD * MICRO, eraOf(block)) / MICRO;
+}
+
+/** A fixed reward (gathering, invite, book) in this block, halved like every reward. */
+export function fixedRewardAt(base: number, block: number | null): number {
+  return halve(base * MICRO, eraOf(block)) / MICRO;
 }
 
 /** The whole subsidy of a block (members and treasury together). */
@@ -145,7 +159,7 @@ export interface ProtocolStatus {
   halvings: number;
   /** Where today is inside its 4 years: 1 to 1,461. */
   blockInEra: number | null;
-  rates: { dailyEarly: number; dailyNormal: number; exam: number; teacher: number };
+  rates: { dailyEarly: number; dailyNormal: number; exam: number; teacher: number; gathering: number; invite: number; book: number };
   memberCeiling: number;
   nextHalving: { block: number; on: string; rates: { dailyEarly: number; dailyNormal: number; exam: number; teacher: number } } | null;
   maxSupply: number;
@@ -158,7 +172,15 @@ export interface ProtocolStatus {
 export function protocolStatus(now = new Date()): ProtocolStatus {
   const block = blockAt(now);
   const era = eraOf(block);
-  const ratesFor = (b: number | null) => ({ dailyEarly: rewardPerAnswer('DAILY_EARLY', b), dailyNormal: rewardPerAnswer('DAILY_NORMAL', b), exam: rewardPerAnswer('EXAM', b), teacher: teacherRewardAt(b) });
+  const ratesFor = (b: number | null) => ({
+    dailyEarly: rewardPerAnswer('DAILY_EARLY', b),
+    dailyNormal: rewardPerAnswer('DAILY_NORMAL', b),
+    exam: rewardPerAnswer('EXAM', b),
+    teacher: teacherRewardAt(b),
+    gathering: fixedRewardAt(GATHERING_REWARD, b),
+    invite: fixedRewardAt(INVITE_REWARD, b),
+    book: fixedRewardAt(BOOK_REWARD, b),
+  });
   const nextBlock = (era + 1) * BLOCKS_PER_HALVING + 1;
   return {
     block,
@@ -177,7 +199,14 @@ export function protocolStatus(now = new Date()): ProtocolStatus {
 }
 
 /** What members earn: the exams, the daily teaching's questions, and the day's teacher's reward. All count in the members' 49. */
-export const MEMBER_REASONS: ('CLINIC_EXAM' | 'DAILY_READING' | 'TEACHER_REWARD' | 'GATHERING_PRESENCE')[] = ['CLINIC_EXAM', 'DAILY_READING', 'TEACHER_REWARD', 'GATHERING_PRESENCE'];
+export const MEMBER_REASONS: ('CLINIC_EXAM' | 'DAILY_READING' | 'TEACHER_REWARD' | 'GATHERING_PRESENCE' | 'INVITE_REWARD' | 'LEADERSHIP_BOOK')[] = [
+  'CLINIC_EXAM',
+  'DAILY_READING',
+  'TEACHER_REWARD',
+  'GATHERING_PRESENCE',
+  'INVITE_REWARD',
+  'LEADERSHIP_BOOK',
+];
 
 /**
  * Inside the transaction that credits a member: how much of `wanted` the block can still give. Members' rewards in one block

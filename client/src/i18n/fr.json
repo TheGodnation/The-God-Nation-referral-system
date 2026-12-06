@@ -2366,7 +2366,8 @@
     "go_to_chat": "Aller à ma discussion",
     "chat_line": "Une discussion privée commence avec un membre de l’équipe de direction de The God Nation.",
     "details_link": "Touchez pour les détails sur l’Académie",
-    "badge_first": "S’ouvre en premier"
+    "badge_first": "S’ouvre en premier",
+    "book_reward": "Chaque livre payé et terminé (examen réussi) vous rapporte 500 King's Tokens."
   },
   "reader": {
     "language": "Langue du livre",
@@ -4154,7 +4155,7 @@
     "can_use": "Vous pouvez utiliser des jetons pour un livre au moment de le payer : jusqu'à {{percent}} % du prix. La moitié des jetons utilisés est brûlée, et l'autre moitié va à la fondation.",
     "title": "Jetons du Roi",
     "link_help": "Voyez les jetons que vous avez gagnés en apprenant.",
-    "intro": "Vous gagnez des Jetons du Roi en répondant correctement : l'enseignement du jour de la Clinique de la Domination, les examens de la Clinique de la Domination et les quiz des enseignements tirés du livre. Ils sont gardés pour vous, et on vous dira quand et comment les utiliser.",
+    "intro": "Vous gagnez des King's Tokens par votre fidélité : en répondant à l'enseignement du jour et aux examens de la Clinique de la Domination, en enseignant, en étant présent à la méditation et à la prière collectives, en invitant d'autres personnes et en terminant vos livres de l'Académie de leadership. Ils sont gardés pour vous.",
     "not_started": "Les jetons ne comptent pas encore.",
     "starts_on": "Ils commenceront à compter le {{date}}.",
     "balance": "Vos jetons",
@@ -4262,7 +4263,9 @@
     "bd_used": "Utilisés pour des livres de formation",
     "bd_left": "Vos jetons",
     "bd_waiting": "{{n}} d’entre eux attendent la confirmation du paiement. Ils vous reviennent s’il n’est pas confirmé.",
-    "reason_gathering": "Présent à une méditation ou une prière collective (début et fin)"
+    "reason_gathering": "Présent à une méditation ou une prière collective (début et fin)",
+    "reason_invite": "Invitation : une personne que vous avez invitée a participé pour la première fois",
+    "reason_book": "Académie de leadership : livre {{number}} payé et terminé"
   },
   "tokensAdmin": {
     "spend_title": "Dépenser des jetons pour les livres",
@@ -4293,7 +4296,15 @@
     "members": "Membres avec des jetons",
     "failed": "Enregistrement impossible.",
     "day_required": "Choisissez un jour.",
-    "block_line": "Bloc {{block}} · jour {{early}} / {{normal}} · examens {{exam}} par bonne réponse · minés {{mined}} sur 1 000 000 000"
+    "block_line": "Bloc {{block}} · jour {{early}} / {{normal}} · examens {{exam}} par bonne réponse · minés {{mined}} sur 1 000 000 000",
+    "past_title": "Livres de leadership terminés avant le 6 décembre",
+    "past_help": "Livres payés et terminés (examen réussi) avant le 6 décembre. Cochez ceux de votre registre : chacun reçoit 500 King's Tokens, une fois.",
+    "past_book": "Livre {{number}}",
+    "past_all": "Tout cocher",
+    "past_give_one": "Donner 500 pour {{count}} livre",
+    "past_give_other": "Donner 500 pour chacun des {{count}} livres",
+    "past_given_one": "{{count}} livre récompensé.",
+    "past_given_other": "{{count}} livres récompensés."
   },
   "tokensUse": {
     "label": "Utiliser mes Jetons du Roi : {{tokens}} jetons retirent {{francs}}",
@@ -7262,5 +7273,36 @@
     "start_now_one": "Commencer · {{count}} min",
     "start_now_other": "Commencer · {{count}} min",
     "record_voice": "Enregistrer"
+  },
+  "kingsInfo": {
+    "kicker": "Preuve de fidélité",
+    "title": "King's Tokens",
+    "intro": "Les King's Tokens récompensent la fidélité dans The God Nation : étudier, enseigner, être présent, inviter d'autres personnes et grandir comme responsable. Pas de machines ni d'argent : c'est votre fidélité qui les gagne.",
+    "how_title": "Comment les gagner",
+    "earn_daily": "Enseignement du jour : chaque bonne réponse (dans les 72 heures / jours 4 à 7)",
+    "per_answer": "{{early}} / {{normal}}",
+    "earn_exam": "Examen de la Clinique de la Domination : chaque bonne réponse",
+    "per_correct": "{{n}}",
+    "earn_teacher": "Enseigner l'enseignement du jour (avec vos propres réponses ce jour-là)",
+    "earn_gathering": "Présent au début et à la fin de la méditation ou de la prière collective (Siège)",
+    "earn_invite": "Une personne que vous avez invitée participe pour la première fois (répond à un enseignement du jour ou est présente à un rassemblement)",
+    "earn_book": "Académie de leadership : chaque livre payé et terminé (examen réussi)",
+    "per_book": "{{n}} par livre",
+    "how_note": "Chaque récompense est donnée une fois, quand l'étape a vraiment lieu. S'inscrire seulement, ou toucher Partager, ne rapporte rien.",
+    "limit_title": "Chaque jour a une limite",
+    "limit_text": "Chaque jour est un bloc. Les membres ensemble peuvent gagner jusqu'à {{n}} King's Tokens par jour. Quand ce total est atteint, les dernières récompenses du jour reçoivent ce qui reste, ou rien.",
+    "first_generation": "Au début, avec peu de membres, chacun gagne beaucoup. À mesure que la communauté grandit, la limite du jour sera partagée entre beaucoup plus de personnes, et la part de chacun deviendra bien plus petite.",
+    "halving_title": "Division par deux tous les 4 ans",
+    "halving_text": "Tous les 4 ans (1 461 jours), chaque récompense est divisée par deux, comme le Bitcoin.",
+    "next_halving": "Prochaine division : {{date}}",
+    "supply_title": "Jamais plus d'1 milliard",
+    "supply_text": "Il n'existera jamais plus de {{n}} King's Tokens. Ce qu'un jour ne distribue pas n'est jamais créé, par personne.",
+    "ranking_title": "Le classement",
+    "ranking_text": "Les membres sont classés selon tous les King's Tokens gagnés. Utiliser ou donner des jetons ne fait jamais baisser un rang. Le fondateur n'est pas dans le classement.",
+    "use_title": "Utiliser vos jetons",
+    "use_text": "Vous pouvez utiliser vos King's Tokens gagnés pour payer une partie de vos livres de l'Académie de leadership, selon ce que fixe l'administrateur central.",
+    "my_tokens": "Mes King's Tokens",
+    "see_ranking": "Voir le classement",
+    "how_link": "Comment fonctionnent les King's Tokens"
   }
 }
