@@ -6439,7 +6439,12 @@
     "recording_FAILED": "Recorded · text could not be written",
     "recording_APPROVED": "Recorded · text corrected · approved",
     "recording_POSTED": "Recorded · approved · posted in the group",
-    "finish_wait": "Wait: your voice notes are still sending. You can tap this once they have all arrived."
+    "finish_wait": "Wait: your voice notes are still sending. You can tap this once they have all arrived.",
+    "stopped_before": "Stopped: no week from Monday {{date}} on (the past weeks and results stay).",
+    "go_on": "Let it go on",
+    "stop_help": "To stop after this week (nothing given from next Monday):",
+    "stop_after_week": "Stop after this week",
+    "stopped_teacher": "The weekly teaching has stopped for now. Thank you for your faithfulness; your past teachings and results stay below."
   },
   "celebration": {
     "tab": "Congratulations page",

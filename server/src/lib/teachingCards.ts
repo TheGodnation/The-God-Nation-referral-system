@@ -4,7 +4,7 @@ import { weekStartOf, addDays, dayKey } from './weeklyReports';
 import { getOrCreateConversation } from './communityConversation';
 import { pushToPerson } from './push';
 import { isFrench } from './privateNotice';
-import { DAY, MIN, LEVELS, RotaError, emptyCounts, isRater, loadBase, pickText, slotStart, topicNumberFor, weekNumber, type Level } from './teachingRota';
+import { DAY, MIN, LEVELS, RotaError, emptyCounts, isRater, loadBase, pickText, slotStart, topicNumberFor, weekNumber, type Level, weekOpen } from './teachingRota';
 
 // The rating card in the teaching group's chat. When a teacher has finished (they tap "I have finished my teaching", or it
 // happens by itself 25 minutes after their last voice note of that teaching, which may start up to two hours early) a card is posted in the group, right after their voice notes:
@@ -131,10 +131,10 @@ async function postCard(teacherId: string, monday: Date): Promise<boolean> {
  * The slot of this teacher that the "I have finished" button is about right now (the latest one that has started, or one starting
  * within two hours), if any.
  */
-function currentSlot(teacher: { dayOfWeek: number; startMinute: number }, now: Date, startDate: Date) {
+function currentSlot(teacher: { dayOfWeek: number; startMinute: number }, now: Date, startDate: Date, endDate?: Date | null) {
   const thisMonday = weekStartOf(now);
   for (const monday of [addDays(thisMonday, 7), thisMonday, addDays(thisMonday, -7)]) {
-    if (monday.getTime() < startDate.getTime()) continue; // before the first week there is no teaching to finish
+    if (!weekOpen({ startDate, endDate }, monday)) continue; // before the first week (or after the stop) there is no teaching to finish
     const startsAt = slotStart(monday, teacher.dayOfWeek, teacher.startMinute);
     if (startsAt.getTime() - EARLY_START_MIN * MIN <= now.getTime() && now.getTime() < startsAt.getTime() + FINISH_WINDOW_HOURS * 60 * MIN) return { monday, startsAt };
   }
@@ -176,7 +176,7 @@ export async function rotaLiveWindows(communityId: string, now = new Date()): Pr
   const out: RotaLiveWindow[] = [];
   for (const teacher of teachers) {
     for (const monday of [thisMonday, addDays(thisMonday, 7), addDays(thisMonday, -7)]) {
-      if (monday.getTime() < settings.startDate.getTime()) continue;
+      if (!weekOpen(settings, monday)) continue;
       const startsAt = slotStart(monday, teacher.dayOfWeek, teacher.startMinute).getTime();
       if (now.getTime() < startsAt - LIVE_EARLY_MIN * MIN || now.getTime() >= startsAt + LIVE_LATE_HOURS * 60 * MIN) continue;
       const topic = topics.find((t) => t.number === topicNumberFor(teacher.startTopic, topics.map((x) => x.number), weekNumber(settings.startDate, monday)));
@@ -298,7 +298,7 @@ export async function finishState(personId: string, communityId: string, lang: '
   if (!settings || !settings.enabled || settings.ratersCommunityId !== communityId) return { available: false };
   const teacher = await prisma.teachingTeacher.findFirst({ where: { personId, active: true } });
   if (!teacher) return { available: false };
-  const slot = currentSlot(teacher, now, settings.startDate);
+  const slot = currentSlot(teacher, now, settings.startDate, settings.endDate);
   if (!slot || !(await teachingBegun(communityId, personId, slot.startsAt, now))) return { available: false };
   if (await prisma.teachingRatingCard.findUnique({ where: { teacherId_weekStart: { teacherId: teacher.id, weekStart: slot.monday } } })) return { available: false };
   const topic = topics.find((t) => t.number === topicNumberFor(teacher.startTopic, topics.map((x) => x.number), weekNumber(settings.startDate, slot.monday)));
@@ -309,10 +309,10 @@ export async function finishState(personId: string, communityId: string, lang: '
 export async function finishTeaching(personId: string, now = new Date()) {
   const teacher = await prisma.teachingTeacher.findFirst({ where: { personId, active: true } });
   if (!teacher) throw new RotaError('You are not on the teaching list.', 403, 'NOT_A_TEACHER');
-  const settings = await prisma.teachingSettings.findUnique({ where: { id: 'main' }, select: { enabled: true, ratersCommunityId: true, startDate: true } });
+  const settings = await prisma.teachingSettings.findUnique({ where: { id: 'main' }, select: { enabled: true, ratersCommunityId: true, startDate: true, endDate: true } });
   if (!settings?.enabled) throw new RotaError('The weekly teaching is not open.', 409, 'OFF');
   if (!settings.ratersCommunityId) throw new RotaError('No group is chosen for the teachings yet.', 409, 'NO_GROUP');
-  const slot = currentSlot(teacher, now, settings.startDate);
+  const slot = currentSlot(teacher, now, settings.startDate, settings.endDate);
   if (!slot || !(await teachingBegun(settings.ratersCommunityId, personId, slot.startsAt, now))) throw new RotaError('Your teaching time has not started yet.', 409, 'NOT_YET');
   const posted = await postCard(teacher.id, slot.monday);
   return { posted };
@@ -340,13 +340,13 @@ async function lastTeachingVoiceAt(communityId: string, personId: string, starts
 
 /** Posts the card for every teaching whose card is due: 25 minutes after the teacher's last voice note, when they did not tap. */
 export async function postDueRatingCards(now = new Date()): Promise<number> {
-  const settings = await prisma.teachingSettings.findUnique({ where: { id: 'main' }, select: { enabled: true, ratersCommunityId: true, startDate: true } });
+  const settings = await prisma.teachingSettings.findUnique({ where: { id: 'main' }, select: { enabled: true, ratersCommunityId: true, startDate: true, endDate: true } });
   if (!settings?.enabled || !settings.ratersCommunityId) return 0;
   const teachers = await prisma.teachingTeacher.findMany({ where: { active: true, personId: { not: null } } });
   const thisMonday = weekStartOf(now);
   let posted = 0;
   for (const monday of [addDays(thisMonday, 7), thisMonday, addDays(thisMonday, -7)]) {
-    if (monday.getTime() < settings.startDate.getTime()) continue;
+    if (!weekOpen(settings, monday)) continue;
     for (const t of teachers) {
       const startsAt = slotStart(monday, t.dayOfWeek, t.startMinute);
       // (A scheduled teaching may come up to a day early; a live one up to two hours early: lastTeachingVoiceAt keeps to that.)

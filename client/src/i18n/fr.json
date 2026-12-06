@@ -6439,7 +6439,12 @@
     "recording_FAILED": "Enregistré · texte non écrit",
     "recording_APPROVED": "Enregistré · texte corrigé · approuvé",
     "recording_POSTED": "Enregistré · approuvé · publié dans le groupe",
-    "finish_wait": "Patientez : vos notes vocales sont encore en cours d’envoi. Vous pourrez toucher ce bouton quand elles seront toutes arrivées."
+    "finish_wait": "Patientez : vos notes vocales sont encore en cours d’envoi. Vous pourrez toucher ce bouton quand elles seront toutes arrivées.",
+    "stopped_before": "Arrêté : aucune semaine à partir du lundi {{date}} (les semaines passées et les résultats restent).",
+    "go_on": "Reprendre",
+    "stop_help": "Pour arrêter après cette semaine (rien n'est donné à partir de lundi prochain) :",
+    "stop_after_week": "Arrêter après cette semaine",
+    "stopped_teacher": "L'enseignement hebdomadaire est arrêté pour le moment. Merci pour votre fidélité ; vos enseignements passés et vos résultats restent ci-dessous."
   },
   "celebration": {
     "tab": "Page de félicitations",

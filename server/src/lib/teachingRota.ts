@@ -145,6 +145,11 @@ async function suggestRatersGroup() {
 // The rotation
 
 /** How many whole weeks after the start this Monday is (negative before the start). */
+/** Whether a week (its Monday) is part of the rota: from the first week, and before the stop (decided by the central admin). */
+export function weekOpen(settings: { startDate: Date; endDate?: Date | null }, monday: Date): boolean {
+  return monday.getTime() >= settings.startDate.getTime() && (!settings.endDate || monday.getTime() < settings.endDate.getTime());
+}
+
 export function weekNumber(startDate: Date, weekStart: Date): number {
   return Math.round((weekStart.getTime() - startDate.getTime()) / (7 * DAY));
 }
@@ -207,7 +212,7 @@ export async function teacherView(personId: string, now = new Date()) {
   const thisMonday = weekStartOf(now);
   const startDate = settings.startDate;
   const first = thisMonday.getTime() < startDate.getTime() ? startDate : thisMonday;
-  const mondays = [first, addDays(first, 7)];
+  const mondays = [first, addDays(first, 7)].filter((m) => weekOpen(settings, m));
 
   const weeks = [];
   for (const monday of mondays) {
@@ -235,6 +240,8 @@ export async function teacherView(personId: string, now = new Date()) {
     language: lang,
     started: now.getTime() >= startDate.getTime(),
     startsOn: dayKey(startDate),
+    // The rota stopped: no new week (the past results stay).
+    endsBefore: settings.endDate ? dayKey(settings.endDate) : null,
     minutes: TEACHING_MINUTES,
     weeks,
     results: await resultsForTeacher(teacher.id, teacher.startTopic, numbers, startDate, topics, lang, now),
@@ -286,7 +293,7 @@ export async function adminOverview(now = new Date()) {
   const thisMonday = weekStartOf(now);
   const startDate = settings?.startDate ?? parseDay(DEFAULT_START);
   const baseMonday = thisMonday.getTime() < startDate.getTime() ? startDate : thisMonday;
-  const weeks = [0, 1, 2, 3].map((k) => addDays(baseMonday, 7 * k));
+  const weeks = [0, 1, 2, 3].map((k) => addDays(baseMonday, 7 * k)).filter((w) => !settings || weekOpen(settings, w));
 
   const summaries = await ratingSummaries();
   const deliveries = await assignmentDeliveries(teachers, baseMonday);
@@ -331,7 +338,7 @@ export async function adminOverview(now = new Date()) {
   if (bookIds.some((id) => id === null)) warnings.push('BOOK_MISSING');
 
   return {
-    settings: settings ? { enabled: settings.enabled, startDate: dayKey(settings.startDate), frenchChecked: settings.frenchChecked, started: now.getTime() >= settings.startDate.getTime() } : null,
+    settings: settings ? { enabled: settings.enabled, startDate: dayKey(settings.startDate), endDate: settings.endDate ? dayKey(settings.endDate) : null, frenchChecked: settings.frenchChecked, started: now.getTime() >= settings.startDate.getTime() } : null,
     raters: await raterInfo(settings?.ratersCommunityId ?? null),
     weeks: weeks.map(dayKey),
     topics: topics.map((t, i) => ({ number: t.number, kind: t.kind, title: (t.textEn as TopicText).topic, hasFrench: Boolean(t.textFr), hasBook: bookIds[i] !== null })),
@@ -380,10 +387,19 @@ export async function topicPreview(number: number) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Switching on, the roster
 
-export async function updateSettings(input: { enabled?: boolean; frenchChecked?: boolean; startDate?: string; ratersCommunityId?: string | null }) {
+export async function updateSettings(input: { enabled?: boolean; frenchChecked?: boolean; startDate?: string; endDate?: string | null; ratersCommunityId?: string | null }) {
   const settings = await prisma.teachingSettings.findUnique({ where: { id: 'main' } });
   if (!settings) throw new RotaError('Load the teaching plan first.', 409, 'NO_PLAN');
-  const data: { enabled?: boolean; frenchChecked?: boolean; startDate?: Date; ratersCommunityId?: string | null } = {};
+  const data: { enabled?: boolean; frenchChecked?: boolean; startDate?: Date; endDate?: Date | null; ratersCommunityId?: string | null } = {};
+  // Stop the rota before a Monday (no week from it on), or let it go on again (null).
+  if (input.endDate !== undefined) {
+    if (input.endDate === null) data.endDate = null;
+    else {
+      const d = parseDay(input.endDate);
+      if (!isMonday(d)) throw new RotaError('The rota stops before a Monday.', 400, 'BAD_DATE');
+      data.endDate = d;
+    }
+  }
   if (input.ratersCommunityId !== undefined) {
     if (input.ratersCommunityId && !(await prisma.community.findUnique({ where: { id: input.ratersCommunityId }, select: { id: true } }))) throw new RotaError('That group was not found.', 404);
     data.ratersCommunityId = input.ratersCommunityId;
