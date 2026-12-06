@@ -439,7 +439,7 @@ describe('the Teacher\'s reward', () => {
     expect((await prisma.dailyReading.findUniqueOrThrow({ where: { id: day2.id } })).teacherPersonId).toBeNull();
   });
 
-  it('keeps the central admin out of the miners\' ranking, and a teacher\'s reward out of every ranking total', async () => {
+  it('keeps the central admin out of the miners\' ranking, and counts a teacher\'s reward in the ranking', async () => {
     const admin = await member('Central Ranked', { admin: true });
     const teacher = await member('Ranked Teacher');
     const reader = await member('Ranked Reader');
@@ -449,11 +449,13 @@ describe('the Teacher\'s reward', () => {
     await postReading(day1.id, 'TEACHER', teacher.person.id, at('2026-12-01T06:40:00Z'));
     await answerReading(admin.person.id, day1.id, shownBy(admin.person.id, day1.id, ['B', 'A', 'B', 'A', 'A']), 'en', at('2026-12-01T08:00:00Z'));
     await answerReading(reader.person.id, day1.id, shownBy(reader.person.id, day1.id, ['B', 'A', 'B', 'A', 'A']), 'en', at('2026-12-01T08:00:00Z'));
+    // A teacher's reward counts in the ranking (since 6 December 2026).
+    await prisma.tokenEntry.create({ data: { personId: teacher.person.id, kind: 'EARNED', reason: 'TEACHER_REWARD', amount: 25, blockNumber: 1 } });
     const ranking = await tokenRanking(reader.person.id, 10_000);
     const names = ranking.items.map((r) => r.name);
     expect(names).toContain('Ranked Reader');
     expect(names).not.toContain('Central Ranked');
-    expect(names).not.toContain('Ranked Teacher'); // their only tokens are the teacher's reward
+    expect(names).toContain('Ranked Teacher');
     expect((await tokenRanking(admin.person.id, 10_000)).me).toBeNull();
   });
 });

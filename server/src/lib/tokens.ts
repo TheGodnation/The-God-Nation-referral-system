@@ -221,15 +221,16 @@ export interface RankingRow {
 }
 
 /**
- * Members ranked by every token they have earned from studying over time (the Dominion Clinic exams and the teaching
- * quizzes). Spending or giving tokens never lowers a rank; the foundation's share is not counted. Members with the same
- * total share a rank. Only a name and a total are shown. The central admin is never in the ranking (decided by him on
- * 3 December 2026: he writes and teaches the questions), and a teacher's reward is not counted in it.
+ * Members ranked by every token they have earned over time: the Dominion Clinic exams and the teaching quizzes, a teacher's
+ * reward, and being present at a group meditation or prayer (the last two added by the central admin on 6 December 2026).
+ * Spending or giving tokens never lowers a rank; the foundation's share is not counted. Members with the same total share a
+ * rank. Only a name and a total are shown. The central admin is never in the ranking (decided by him on 3 December 2026: he
+ * writes and teaches the questions).
  */
 export async function tokenRanking(personId: string, take = 200) {
   const sums = await prisma.tokenEntry.groupBy({
     by: ['personId'],
-    where: { personId: { not: null }, person: { erasedAt: null }, reason: { in: ['CLINIC_EXAM', 'DAILY_READING'] }, kind: 'EARNED' },
+    where: { personId: { not: null }, person: { erasedAt: null }, reason: { in: ['CLINIC_EXAM', 'DAILY_READING', 'TEACHER_REWARD', 'GATHERING_PRESENCE'] }, kind: 'EARNED' },
     _sum: { amount: true },
   });
   const admins = await prisma.user.findMany({ where: { role: 'ADMIN', personId: { not: null } }, select: { personId: true } });
