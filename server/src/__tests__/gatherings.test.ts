@@ -132,8 +132,9 @@ describe('The card in the chat', () => {
 
 describe('Presence and King’s Tokens', () => {
   it('start opens 5 minutes before; the end opens 10 minutes before the end; both give the tokens once', async () => {
-    await prisma.settings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', tokensStartAt: new Date('2026-11-01T00:00:00Z') }, update: { tokensStartAt: new Date('2026-11-01T00:00:00Z') } });
     const c = await prisma.community.create({ data: { name: `HQ ${n++}` } });
+    const from = new Date('2026-11-01T00:00:00Z');
+    await prisma.settings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', tokensStartAt: from, headquartersCommunityId: c.id } as any, update: { tokensStartAt: from, headquartersCommunityId: c.id } });
     const member = await signedIn('Member', { communityId: c.id });
     // Too early for the start.
     const later = await gathering(c.id, new Date(Date.now() + 20 * MIN));
@@ -164,6 +165,21 @@ describe('Presence and King’s Tokens', () => {
     expect(entries).toHaveLength(1);
     // The shares (treasury, keepers, project) are created with it.
     expect(await prisma.tokenEntry.count({ where: { shareOfEntryId: entries[0].id } })).toBeGreaterThan(0);
+  });
+
+  it('a gathering in another group (a test group) gives no King’s Tokens, and its card promises none', async () => {
+    const hq = await prisma.community.create({ data: { name: `HQ ${n++}` } });
+    const test = await prisma.community.create({ data: { name: `Test group ${n++}` } });
+    const start = new Date('2026-11-01T00:00:00Z');
+    await prisma.settings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', tokensStartAt: start, headquartersCommunityId: hq.id } as any, update: { tokensStartAt: start, headquartersCommunityId: hq.id } });
+    const member = await signedIn('Member', { communityId: test.id });
+    const e = await gathering(test.id, new Date(Date.now() - 10 * MIN));
+    expect((await send(member, 'post', `/api/gatherings/${e.id}/presence`, { phase: 'START' })).body.card.reward).toBe(0);
+    await prisma.assemblyEvent.update({ where: { id: e.id }, data: { endsAt: new Date(Date.now() + 5 * MIN) } });
+    const end = await send(member, 'post', `/api/gatherings/${e.id}/presence`, { phase: 'END' });
+    expect(end.body.tokens).toBe(0);
+    expect(end.body.card.mine.endAt).toBeTruthy();
+    expect(await prisma.tokenEntry.count({ where: { reason: 'GATHERING_PRESENCE' } })).toBe(0);
   });
 });
 
