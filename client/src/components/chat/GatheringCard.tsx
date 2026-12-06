@@ -41,7 +41,7 @@ export interface GatheringInfo {
   scriptureRef: string | null;
   scripture: string | null;
   present: { count: number; faces: { personId: string; name: string; photoUrl: string | null }[] };
-  mine: { startAt: string | null; endAt: string | null; tokens: number | null };
+  mine: { startAt: string | null; endAt: string | null; tokens: number | null; tookPart?: boolean };
   windows: { startOpensAt: string; startClosesAt: string; endOpensAt: string; endClosesAt: string };
   reward: number;
   sharingOpen: boolean;
@@ -370,6 +370,12 @@ export function GatheringCard({ eventId, canRemoveAll = false }: { eventId: stri
           {presenceButton('START', startState)}
           {presenceButton('END', endState)}
         </div>
+        {/* Once there at the start: an invitation to take part (no word about King's Tokens on the card). */}
+        {info.mine.startAt && info.mine.tookPart === false && !info.cancelled && stage !== 'ENDED' && (
+          <p className="mt-2 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[12px] font-semibold text-brand-900" data-testid="take-part-hint">
+            🙏 {t(prayer ? 'gathering.take_part_prayer' : 'gathering.take_part_meditation')}
+          </p>
+        )}
         {/* No promise of King's Tokens on the card (the founder, 6 December 2026): only the member who received them sees it, afterwards. */}
         {info.mine.tokens ? (
           <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11.5px] font-semibold text-amber-900" data-testid="gathering-reward">

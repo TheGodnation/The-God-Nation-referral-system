@@ -3,7 +3,7 @@ import { isCentralAdminPerson } from './centralAdmin';
 import { profilePhotoPath } from './profilePhoto';
 import { pushToPersonsLocalized } from './pushLocalized';
 import { communityAudience } from './presence';
-import { GatheringError, loadGathering, verifyClip, type ClipIn } from './gatherings';
+import { awardPresenceFor, GatheringError, loadGathering, verifyClip, type ClipIn } from './gatherings';
 
 // The prayer card (decided by the founder on 6 December 2026). Members give prayer topics (written, or a short voice note; private
 // if they wish: only the day's prayer leaders and the central admin see it). The central admin chooses, for each date, who leads
@@ -108,6 +108,7 @@ export async function addTopic(personId: string, eventId: string, input: { text?
       createdAt: now,
     },
   });
+  await awardPresenceFor(eventId, personId, now);
   return topic.id;
 }
 
@@ -177,6 +178,7 @@ export async function joinRound(personId: string, eventId: string, roundId: stri
   const round = await loadRound(eventId, roundId);
   if (!roundActive(round, now.getTime())) throw new GatheringError('This prayer has ended.', 409, 'ENDED');
   await prisma.prayerVoice.upsert({ where: { roundId_personId: { roundId, personId } }, create: { roundId, personId, joinedAt: now }, update: {} });
+  await awardPresenceFor(eventId, personId, now);
 }
 
 /** The member's recording of their praying, sent when the prayer stops. */

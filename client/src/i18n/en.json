@@ -2367,7 +2367,7 @@
     "chat_line": "A private chat begins with a member of The God Nation leadership team.",
     "details_link": "Click for details about the Academy",
     "badge_first": "Opens first",
-    "book_reward": "Each book you pay for and finish (its exam passed) earns you 500 King's Tokens."
+    "book_reward": "Each book you pay for and finish (its exam passed) earns you {{n}} King's Tokens."
   },
   "reader": {
     "language": "Language of the book",
@@ -4265,7 +4265,9 @@
     "bd_waiting": "{{n}} of these are waiting for the payment to be confirmed. They come back to you if it is not.",
     "reason_gathering": "Present at a group meditation or prayer (start and end)",
     "reason_invite": "Invite: someone you invited took part for the first time",
-    "reason_book": "Leadership Academy: book {{number}} paid for and finished"
+    "reason_book": "Leadership Academy: book {{number}} paid for and finished",
+    "estimate": "about {{n}}",
+    "final_on": "final on {{date}}"
   },
   "tokensAdmin": {
     "spend_title": "Spending tokens on books",
@@ -4304,7 +4306,9 @@
     "past_give_one": "Give 500 for {{count}} book",
     "past_give_other": "Give 500 for each of {{count}} books",
     "past_given_one": "{{count}} book rewarded.",
-    "past_given_other": "{{count}} books rewarded."
+    "past_given_other": "{{count}} books rewarded.",
+    "limit_line": "Today's block: {{used}} of {{limit}} King's Tokens given to members ({{percent}}%).",
+    "limit_warn": "More than 70% of today's limit is used: if it is passed, the day will be shared out fairly when it closes."
   },
   "tokensUse": {
     "label": "Use my King's Tokens: {{tokens}} tokens take {{francs}} off",
@@ -7272,7 +7276,9 @@
     "instruction_optional": "Your instruction (optional)",
     "start_now_one": "Start · {{count}} min",
     "start_now_other": "Start · {{count}} min",
-    "record_voice": "Record"
+    "record_voice": "Record",
+    "take_part_meditation": "Take part too: share what touched you.",
+    "take_part_prayer": "Take part too: give a prayer topic or join a prayer."
   },
   "kingsInfo": {
     "kicker": "Proof of Faithfulness",
@@ -7284,13 +7290,13 @@
     "earn_exam": "Dominion Clinic exam: each correct answer",
     "per_correct": "{{n}}",
     "earn_teacher": "Teaching the day's teaching (with your own answers that day)",
-    "earn_gathering": "Present at the start and at the end of the group meditation or prayer (Headquarters)",
-    "earn_invite": "Someone you invited takes part for the first time (answers a daily teaching or is present at a gathering)",
+    "earn_gathering": "Present at the start and at the end of the group meditation or prayer (Headquarters), and taking part: a sharing recorded, a prayer topic given, or a prayer joined",
+    "earn_invite": "Someone you invited: when they take part for the first time, and when they stay (pay their first book, or answer 10 daily teachings). Up to 10 people a month.",
     "earn_book": "Leadership Academy: each book paid for and finished (its exam passed)",
     "per_book": "{{n}} per book",
     "how_note": "Each reward is given once, when the step really happens. Registering alone, or tapping Share, earns nothing.",
     "limit_title": "Every day has a limit",
-    "limit_text": "Each day is a block. Members together can earn up to {{n}} King's Tokens a day. When that is reached, the last rewards of the day get what is left, or nothing.",
+    "limit_text": "Each day is a block. Members together can earn up to {{n}} King's Tokens a day. If a day's rewards pass that limit, the limit is shared out fairly when the day closes (8 days later): each activity is sure of its part (study 40%, meditation and prayer 25%, invites 15%, Leadership books 15%, teacher 5%), what one activity does not use goes to the others, and inside an activity everyone is lowered by the same proportion. Until then, such a reward shows as \"about\".",
     "first_generation": "In the beginning, with few members, each person earns a lot. As more people join, the day's limit will be shared among many more people, and each person's share will become much smaller.",
     "halving_title": "Halving every 4 years",
     "halving_text": "Every 4 years (1,461 days), every reward is cut in half, like Bitcoin.",
@@ -7303,6 +7309,7 @@
     "use_text": "You can use your earned King's Tokens toward part of your Leadership Academy books, as the central admin sets it.",
     "my_tokens": "My King's Tokens",
     "see_ranking": "See the ranking",
-    "how_link": "How King's Tokens work"
+    "how_link": "How King's Tokens work",
+    "per_invite": "{{half}} + {{half}}"
   }
 }

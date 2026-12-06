@@ -39,6 +39,9 @@ interface TokensData {
     monthTitleEn: string | null;
     monthTitleFr: string | null;
     bookNumber: number | null;
+    /** In a day past its limit and not yet closed: about what it will finally be. */
+    estimate?: number | null;
+    finalOn?: string | null;
   }[];
 }
 
@@ -194,10 +197,18 @@ export function MemberTokensPage() {
                         : t('tokens.reason_foundation')}
                       <span className="block text-xs text-slate-500">{day(h.at)}</span>
                     </span>
-                    <span className={h.amount >= 0 ? 'font-semibold text-green-700' : 'font-semibold text-red-700'}>
-                      {h.amount >= 0 ? '+' : ''}
-                      {fmt(h.amount, i18n.language)}
-                    </span>
+                    {h.estimate != null ? (
+                      // A day past its limit: about its fair share, final when the day closes (8 days after it).
+                      <span className="text-right font-semibold text-green-700" data-testid="token-estimate">
+                        {t('tokens.estimate', { n: `+${fmt(h.estimate, i18n.language)}` })}
+                        {h.finalOn && <span className="block text-[11px] font-normal text-slate-500">{t('tokens.final_on', { date: day(h.finalOn) })}</span>}
+                      </span>
+                    ) : (
+                      <span className={h.amount >= 0 ? 'font-semibold text-green-700' : 'font-semibold text-red-700'}>
+                        {h.amount >= 0 ? '+' : ''}
+                        {fmt(h.amount, i18n.language)}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

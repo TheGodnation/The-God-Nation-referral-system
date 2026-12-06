@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../app';
 import { prisma } from '../lib/prisma';
+import { sealDueBlocks } from '../lib/tokenSeal';
 import { EmailService } from '../lib/email';
 import { addYears, awardClinicTokens } from '../lib/tokens';
 import { BLOCKS_PER_HALVING, LAST_BLOCK, MAX_SUPPLY, blockAt, blockOfDay, blockSubsidy, dayOfBlock, memberCeiling, protocolSchedule, protocolStatus, rewardPerAnswer } from '../lib/tokenProtocol';
@@ -103,8 +104,8 @@ describe('the King\'s Token protocol (Proof of Faithfulness)', () => {
     expect(rewardPerAnswer('DAILY_EARLY', LAST_BLOCK + 1)).toBe(0);
     expect(rewardPerAnswer('EXAM', LAST_BLOCK + 1)).toBe(0);
     const status = protocolStatus(new Date('2026-12-02T12:00:00Z'));
-    expect(status).toMatchObject({ block: 2, halvings: 0, blockInEra: 2, rates: { dailyEarly: 10, dailyNormal: 5, exam: 5, teacher: 200, gathering: 200, invite: 400, book: 500 }, maxSupply: MAX_SUPPLY });
-    expect(status.nextHalving).toEqual({ block: 1462, on: '2030-12-01T00:00:00.000Z', rates: { dailyEarly: 5, dailyNormal: 2.5, exam: 2.5, teacher: 100, gathering: 100, invite: 200, book: 250 } });
+    expect(status).toMatchObject({ block: 2, halvings: 0, blockInEra: 2, rates: { dailyEarly: 10, dailyNormal: 5, exam: 5, teacher: 200, gathering: 200, invite: 400, book: 200 }, maxSupply: MAX_SUPPLY });
+    expect(status.nextHalving).toEqual({ block: 1462, on: '2030-12-01T00:00:00.000Z', rates: { dailyEarly: 5, dailyNormal: 2.5, exam: 2.5, teacher: 100, gathering: 100, invite: 200, book: 100 } });
     expect(protocolStatus(new Date('2031-01-01T12:00:00Z'))).toMatchObject({ halvings: 1, rates: { dailyEarly: 5, dailyNormal: 2.5, exam: 2.5 } });
     expect(protocolSchedule(3).map((r) => [r.era, r.fromBlock, r.toBlock, r.dailyEarly, r.dailyNormal])).toEqual([[1, 1, 1461, 10, 5], [2, 1462, 2922, 5, 2.5], [3, 2923, 4383, 2.5, 1.25]]);
   });
@@ -165,7 +166,7 @@ describe('earning in a Dominion Clinic exam', () => {
     expect(view.protocol.mined).toBeCloseTo(35 * 100 / 49, 4); // the member's 49 and the 51 created with it
   });
 
-  it('never gives more than the block\'s ceiling: the last answers get only what is left, then nothing', async () => {
+  it('gives in full past the block\'s limit, then shares the limit out fairly when the block is sealed', async () => {
     await startNow();
     const block = blockAt(new Date())!;
     const other = await prisma.person.create({ data: { name: 'Earlier Earner', whatsappNumber: '+237699999901' } });
@@ -173,15 +174,24 @@ describe('earning in a Dominion Clinic exam', () => {
     const e = await clinicExam();
     const m = await member('Student Sam');
     const { res } = await take(m, e, 7);
-    expect(res.body.tokensEarned).toBe(2);
+    // Nobody gets 0 for being last: the reward is given in full now...
+    expect(res.body.tokensEarned).toBe(35);
     const entry = await prisma.tokenEntry.findFirstOrThrow({ where: { personId: m.person.id } });
-    expect(entry.amount.toNumber()).toBe(2);
     expect(entry.blockNumber).toBe(block);
-    expect((await prisma.tokenEntry.findFirstOrThrow({ where: { personId: null } })).blockNumber).toBe(block);
-    const e2 = await clinicExam();
-    const { res: second } = await take(m, e2, 10);
-    expect(second.body.tokensEarned ?? 0).toBe(0);
-    expect(await prisma.tokenEntry.count({ where: { personId: m.person.id } })).toBe(1);
+    // ...and shown as "about" its share while the day is past its limit.
+    const view = (await m.agent.get('/api/member/tokens')).body;
+    expect(view.history[0].estimate).toBeGreaterThan(0);
+    expect(view.history[0].estimate).toBeLessThan(35);
+    // When the block is sealed, the study rewards are lowered together so the members' total is exactly within the limit.
+    const sealed = await sealDueBlocks(new Date(Date.now() + 9 * 24 * 60 * 60 * 1000));
+    expect(sealed).toBeGreaterThan(0);
+    const total = await prisma.tokenEntry.aggregate({ where: { blockNumber: block, personId: { not: null } }, _sum: { amount: true } });
+    expect(total._sum.amount!.toNumber()).toBeLessThanOrEqual(memberCeiling(block) + 0.000001);
+    const mine = (await prisma.tokenEntry.findUniqueOrThrow({ where: { id: entry.id } })).amount.toNumber();
+    expect(mine).toBeGreaterThan(0);
+    expect(mine).toBeLessThan(35);
+    // Its treasury share follows (16 for every 49).
+    expect((await prisma.tokenEntry.findFirstOrThrow({ where: { sourceEntryId: entry.id } })).amount.toNumber()).toBeCloseTo((mine * 16) / 49, 5);
   });
 
   it('earns nothing for a try with no correct answer', async () => {

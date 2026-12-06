@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { settleBlock } from './tokenSharing';
 import { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 import { blockAt, dayOfBlock, round6 } from './tokenProtocol';
@@ -74,6 +75,8 @@ export async function sealDueBlocks(now = new Date()): Promise<number> {
       const next = (top?.number ?? 0) + 1;
       if (next > last) return false;
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(${BigInt(7_340_000_000 + next)})::text AS locked`;
+      // A block past its limit is first shared out fairly among the activities (lib/tokenSharing.ts), then sealed for good.
+      await settleBlock(tx, next);
       const { lines, total } = await blockLines(tx, next);
       const entriesHash = entriesHashOf(lines);
       const prevHash = top?.hash ?? GENESIS_PREV;

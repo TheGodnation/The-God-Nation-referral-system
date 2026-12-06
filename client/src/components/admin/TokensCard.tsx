@@ -13,7 +13,7 @@ interface Summary {
   burnedTotal: number;
   spentTotal: number;
   spend: { enabled: boolean; valueFcfa: number; maxPercent: number };
-  protocol?: { block: number | null; rates: { dailyEarly: number; dailyNormal: number; exam: number }; mined: number };
+  protocol?: { block: number | null; rates: { dailyEarly: number; dailyNormal: number; exam: number }; mined: number; minedThisBlock?: number; memberCeiling: number };
 }
 
 // The central admin starts the King's Token count: one tap to start now, or a
@@ -95,6 +95,19 @@ export function TokensCard({ base }: { base: string }) {
           ) : (
             s.clinicRate !== null && <p className="text-sm text-slate-600">{t('tokensAdmin.rate_now', { rate: nf(s.clinicRate) })}</p>
           )}
+          {s.protocol && s.protocol.memberCeiling > 0 && (() => {
+            const used = s.protocol.minedThisBlock ?? 0;
+            const percent = Math.round((used / s.protocol.memberCeiling) * 100);
+            return (
+              <div data-testid="tokens-limit-line">
+                <p className="text-sm text-slate-700">{t('tokensAdmin.limit_line', { used: nf(used), limit: nf(s.protocol.memberCeiling), percent })}</p>
+                <div className="mt-1 h-2 rounded-full bg-slate-100">
+                  <i className={`block h-2 rounded-full ${percent >= 70 ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, percent)}%` }} />
+                </div>
+                {percent >= 70 && <p className="mt-1 text-xs font-semibold text-red-700">⚠️ {t('tokensAdmin.limit_warn')}</p>}
+              </div>
+            );
+          })()}
           <dl className="grid gap-2 text-sm sm:grid-cols-3">
             <div><dt className="text-slate-500">{t('tokensAdmin.earned_total')}</dt><dd className="font-semibold text-slate-900">{nf(s.earnedTotal)}</dd></div>
             <div><dt className="text-slate-500">{t('tokensAdmin.foundation_total')}</dt><dd className="font-semibold text-slate-900">{nf(s.foundationTotal)}</dd></div>

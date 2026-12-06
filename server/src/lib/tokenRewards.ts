@@ -7,14 +7,16 @@ import { referrerOf } from './referralEarnings';
 import { catchAllPersonId } from './catchAll';
 import { isCentralAdminPerson } from './centralAdmin';
 import { pushToPersonsLocalized } from './pushLocalized';
-import { BOOK_REWARD, blockAt, capToBlock, fixedRewardAt, GATHERING_REWARD, INVITE_REWARD, NEW_REWARDS_FROM, rewardPerAnswer, round6 } from './tokenProtocol';
+import { BOOK_REWARD, blockAt, capToBlock, fixedRewardAt, GATHERING_REWARD, INVITE_REWARD, INVITES_PER_MONTH, NEW_REWARDS_FROM, rewardPerAnswer, round6, STAY_DAILY_ANSWERS } from './tokenProtocol';
 
 // The King's Token rewards decided by the central admin on 6 December 2026 (generous for the first generation):
 //   - 10 per correct answer of a daily teaching in the first 72 hours, 5 after; 5 per correct answer of a Dominion Clinic exam;
 //   - the day's teacher 200 (with their own answers that day), present at a Headquarters gathering 200;
-//   - the inviter 400 when someone they invited takes part for the first time (answers a daily teaching, or is present at a
-//     gathering): only from 6 December, never for a registration alone, so empty or fake accounts earn nothing;
-//   - a Leadership Academy student 500 for each book paid for (payment confirmed) and finished (its exam passed).
+//   - the inviter 200 when someone they invited takes part for the first time (answers a daily teaching, or is present at a
+//     gathering), and 200 more when they stay (pay a first book, or answer 10 daily teachings): only from 6 December, never for
+//     a registration alone, at most 10 invited people a month per inviter;
+//   - a Leadership Academy student 200 for each book paid for (payment confirmed) and finished (its exam passed).
+// When a day's rewards pass its limit, the limit is shared out fairly among the activities (lib/tokenSharing.ts).
 // Every reward halves every 4 years, belongs to the block of its day, never passes the block's limit, and gets the usual shares.
 // The days and exams already rewarded before 6 December are raised once to the new amounts, in their own block, while that
 // block is still open (sealed blocks are never touched).
@@ -56,6 +58,7 @@ export async function raisePastRewards(): Promise<number> {
     });
     if (done) raised += 1;
   }
+  raised += await lowerToNewAmounts();
   if (raised > 0) {
     await backfillShares();
     console.log('[tokens] earlier rewards raised to the amounts of 6 December 2026', { raised });
@@ -63,8 +66,28 @@ export async function raisePastRewards(): Promise<number> {
   return raised;
 }
 
+/**
+ * The correction of 6 December 2026: an invite's first half and a Leadership book are 200 (they were 400 and 500 for a few hours).
+ * Rewards given at the earlier amounts are lowered while their block is open; their shares follow (backfillShares).
+ */
+async function lowerToNewAmounts(): Promise<number> {
+  const rows = await prisma.tokenEntry.findMany({
+    where: { kind: 'EARNED', personId: { not: null }, OR: [{ reason: 'LEADERSHIP_BOOK' }, { reason: 'INVITE_REWARD', invitedPersonId: { not: null } }] },
+    select: { id: true, reason: true, amount: true, blockNumber: true },
+  });
+  let lowered = 0;
+  for (const r of rows) {
+    const wanted = fixedRewardAt(r.reason === 'LEADERSHIP_BOOK' ? BOOK_REWARD : INVITE_REWARD, r.blockNumber);
+    if (r.amount.toNumber() - wanted <= 0.0000005) continue;
+    if (await isSealed(prisma, r.blockNumber)) continue;
+    await prisma.tokenEntry.update({ where: { id: r.id }, data: { amount: new Prisma.Decimal(wanted) } });
+    lowered += 1;
+  }
+  return lowered;
+}
+
 /** Gives one reward entry (with its shares) in a block, once (the unique key decides). Returns the tokens given. */
-async function give(data: { personId: string; reason: 'INVITE_REWARD' | 'LEADERSHIP_BOOK'; base: number; at: Date; now: Date; key: { invitedPersonId: string } | { leadershipBookKey: string } }): Promise<number> {
+async function give(data: { personId: string; reason: 'INVITE_REWARD' | 'LEADERSHIP_BOOK'; base: number; at: Date; now: Date; key: { invitedPersonId: string } | { inviteStayPersonId: string } | { leadershipBookKey: string } }): Promise<number> {
   const started = await tokensStartAt();
   if (!started || started.getTime() > data.now.getTime()) return 0;
   const block = await blockFor(data.at, data.now);
@@ -100,8 +123,26 @@ async function firstParticipation(personIds: string[]): Promise<Map<string, Date
   return first;
 }
 
-/** The inviter's 400 for each invited person who took part for the first time from 6 December. */
+/** The first day of the Cameroon calendar month of a moment (UTC). */
+function monthStart(at: Date): Date {
+  const local = new Date(at.getTime() + 60 * 60 * 1000);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - 60 * 60 * 1000);
+}
+
+async function nameOf(personId: string) {
+  return (await prisma.person.findUnique({ where: { id: personId }, select: { name: true } }))?.name ?? '';
+}
+
+/**
+ * The inviter's reward, in two halves of 200 (6 December 2026): the first when the invited person takes part for the first time
+ * (from 6 December), the second when they stay (pay a first book, or answer 10 daily teachings). At most 10 invited people a
+ * month bring their inviter a first half; the others wait for the next month.
+ */
 export async function awardInviteRewards(now = new Date()): Promise<number> {
+  return (await awardInviteFirstHalves(now)) + (await awardInviteSecondHalves(now));
+}
+
+async function awardInviteFirstHalves(now: Date): Promise<number> {
   const [answered, present] = await Promise.all([
     prisma.dailyReadingAttempt.findMany({ where: { createdAt: { gte: NEW_REWARDS_FROM } }, select: { personId: true }, distinct: ['personId'] }),
     prisma.gatheringPresence.findMany({ where: { startAt: { gte: NEW_REWARDS_FROM } }, select: { personId: true }, distinct: ['personId'] }),
@@ -113,6 +154,7 @@ export async function awardInviteRewards(now = new Date()): Promise<number> {
   if (waiting.length === 0) return 0;
   const first = await firstParticipation(waiting);
   const catchAll = await catchAllPersonId();
+  const month = monthStart(now);
   let given = 0;
   for (const personId of waiting) {
     const at = first.get(personId);
@@ -120,14 +162,56 @@ export async function awardInviteRewards(now = new Date()): Promise<number> {
     if (!at || at < NEW_REWARDS_FROM) continue;
     const inviter = await referrerOf(personId);
     if (!inviter || inviter === personId || inviter === catchAll || (await isCentralAdminPerson(inviter))) continue;
-    const tokens = await give({ personId: inviter, reason: 'INVITE_REWARD', base: INVITE_REWARD, at, now, key: { invitedPersonId: personId } });
+    const thisMonth = await prisma.tokenEntry.count({ where: { personId: inviter, reason: 'INVITE_REWARD', invitedPersonId: { not: null }, createdAt: { gte: month } } });
+    if (thisMonth >= INVITES_PER_MONTH) continue;
+    // Counted in this month (the reward's moment is now when the participation was in an earlier month).
+    const when = at < month ? now : at;
+    const tokens = await give({ personId: inviter, reason: 'INVITE_REWARD', base: INVITE_REWARD, at: when, now, key: { invitedPersonId: personId } });
     if (tokens > 0) {
       given += 1;
-      const name = (await prisma.person.findUnique({ where: { id: personId }, select: { name: true } }))?.name ?? '';
+      const name = await nameOf(personId);
       void pushToPersonsLocalized([inviter], (french) =>
         french
           ? { title: '👑 Merci de l\'avoir invité(e)', body: `${tokenText(tokens)} King's Tokens : ${name} a participé pour la première fois.`, url: '/member/tokens', tag: `invite-reward-${personId}` }
           : { title: '👑 Thank you for inviting', body: `${tokenText(tokens)} King's Tokens: ${name} took part for the first time.`, url: '/member/tokens', tag: `invite-reward-${personId}` },
+      );
+    }
+  }
+  return given;
+}
+
+/** When an invited person stayed: their first confirmed book payment, or their 10th daily teaching answered (the earlier). */
+async function stayedAt(personId: string): Promise<Date | null> {
+  const [payment, answers] = await Promise.all([
+    prisma.bookPayment.findFirst({ where: { personId, status: 'CONFIRMED' }, orderBy: { createdAt: 'asc' }, select: { decidedAt: true, createdAt: true } }),
+    prisma.dailyReadingAttempt.findMany({ where: { personId }, orderBy: { createdAt: 'asc' }, take: STAY_DAILY_ANSWERS, select: { createdAt: true } }),
+  ]);
+  const paid = payment ? payment.decidedAt ?? payment.createdAt : null;
+  const tenth = answers.length >= STAY_DAILY_ANSWERS ? answers[STAY_DAILY_ANSWERS - 1].createdAt : null;
+  if (paid && tenth) return paid < tenth ? paid : tenth;
+  return paid ?? tenth;
+}
+
+async function awardInviteSecondHalves(now: Date): Promise<number> {
+  const firsts = await prisma.tokenEntry.findMany({ where: { reason: 'INVITE_REWARD', invitedPersonId: { not: null } }, select: { personId: true, invitedPersonId: true, createdAt: true } });
+  if (firsts.length === 0) return 0;
+  const done = new Set((await prisma.tokenEntry.findMany({ where: { inviteStayPersonId: { in: firsts.map((f) => f.invitedPersonId!) } }, select: { inviteStayPersonId: true } })).map((r) => r.inviteStayPersonId));
+  let given = 0;
+  for (const f of firsts) {
+    const invited = f.invitedPersonId!;
+    if (done.has(invited) || !f.personId) continue;
+    const at = await stayedAt(invited);
+    if (!at) continue;
+    const when = at < f.createdAt ? f.createdAt : at;
+    const tokens = await give({ personId: f.personId, reason: 'INVITE_REWARD', base: INVITE_REWARD, at: when, now, key: { inviteStayPersonId: invited } });
+    if (tokens > 0) {
+      given += 1;
+      const name = await nameOf(invited);
+      const inviter = f.personId;
+      void pushToPersonsLocalized([inviter], (french) =>
+        french
+          ? { title: '👑 Votre invité(e) est resté(e)', body: `${tokenText(tokens)} King's Tokens : ${name} continue avec The God Nation.`, url: '/member/tokens', tag: `invite-stay-${invited}` }
+          : { title: '👑 Your guest stayed', body: `${tokenText(tokens)} King's Tokens: ${name} is going on with The God Nation.`, url: '/member/tokens', tag: `invite-stay-${invited}` },
       );
     }
   }
