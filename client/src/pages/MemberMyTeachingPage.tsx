@@ -62,6 +62,11 @@ export function TeachingPageBody({ view }: { view: TeachingView }) {
           {t('teachingRota.starts_on', { date: startsOn })}
         </p>
       )}
+      {view.endsBefore && view.weeks.length === 0 && (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="rota-stopped">
+          {t('teachingRota.stopped_teacher')}
+        </p>
+      )}
       {view.weeks.map((w, i) => (
         <WeekCard key={w.weekStart} week={w} showHow={i === 0} open={i === 0 && w.status !== 'done'} label={i === 0 ? t(started ? 'teachingRota.this_week' : 'teachingRota.first_week') : t(started ? 'teachingRota.next_week' : 'teachingRota.week_after')} />
       ))}

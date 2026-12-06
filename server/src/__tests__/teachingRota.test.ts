@@ -779,6 +779,22 @@ describe('reminders to the teachers', () => {
     expect(await notices(people.alpha.id, 'tomorrow')).toHaveLength(0);
   });
 
+  it('sends nothing for the weeks after the rota was stopped, and the teachers see no new week', async () => {
+    const { people } = await setUp();
+    // Stopped after the second week (6 December 2026): nothing from Monday 7 December.
+    await prisma.teachingSettings.update({ where: { id: 'main' }, data: { endDate: new Date('2026-12-07T00:00:00Z') } });
+    // Sunday 6 December, 18:05 in Cameroon: the next week's assignment does not go out.
+    expect((await sendRotaReminders(at('2026-12-06T17:05:00Z'))).assignment).toBe(0);
+    expect((await sendRotaReminders(at('2026-12-07T05:10:00Z'))).hour).toBe(0);
+    expect((await sendAssignmentsNow(at('2026-12-07T04:00:00Z'))).sent).toBe(0);
+    const view = await teacherView(people.alpha.id, at('2026-12-06T17:05:00Z'));
+    expect(view).toMatchObject({ isTeacher: true, endsBefore: '2026-12-07' });
+    expect((view as { weeks: { weekStart: string }[] }).weeks.map((w) => w.weekStart)).toEqual(['2026-11-30']);
+    // Letting it go on again brings the next week back.
+    await prisma.teachingSettings.update({ where: { id: 'main' }, data: { endDate: null } });
+    expect((await sendRotaReminders(at('2026-12-06T17:05:00Z'))).assignment).toBe(3);
+  });
+
   it('sends nothing for a teacher who is not matched to a member, or who has been stopped', async () => {
     const { teachers } = await setUp();
     await prisma.teachingTeacher.update({ where: { id: teachers.beta.id }, data: { personId: null } });

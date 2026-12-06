@@ -4935,6 +4935,8 @@ model TeachingSettings {
   enabled           Boolean  @default(false)
   // The Monday the first week starts (stored as a date at UTC midnight).
   startDate         DateTime
+  // The rota stops before this Monday (a date at UTC midnight): no week from it on is given, reminded or rated. Empty = it goes on.
+  endDate           DateTime?
   // The central admin has read the French and approves it (needed before a French-speaking teacher is shown anything).
   frenchChecked     Boolean  @default(false)
   // The group whose members rate the teachings (the Leadership group). Empty = the teachers themselves and the central admin.

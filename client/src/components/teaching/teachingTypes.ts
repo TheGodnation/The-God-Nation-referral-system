@@ -44,6 +44,8 @@ export interface TeachingView {
   language?: 'en' | 'fr';
   started?: boolean;
   startsOn?: string;
+  /** The rota stopped before this Monday: no new week (the past results stay). */
+  endsBefore?: string | null;
   minutes?: number;
   weeks?: TeachingWeek[];
 }

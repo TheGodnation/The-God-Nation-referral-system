@@ -2,7 +2,7 @@ import { prisma } from './prisma';
 import { weekStartOf, addDays, dayKey } from './weeklyReports';
 import { pushToPerson, type PushPayload } from './push';
 import { isFrench, sendPrivateNoticeId } from './privateNotice';
-import { DAY, MIN, TZ_MS, loadBase, pickText, slotStart, topicNumberFor, weekNumber } from './teachingRota';
+import { DAY, MIN, TZ_MS, loadBase, pickText, slotStart, topicNumberFor, weekNumber, weekOpen } from './teachingRota';
 import { postDueRatingCards, repairCardOrder } from './teachingCards';
 import { postDueRecordings, retryPendingRecordings } from './teachingRecordings';
 import { CLIENT_URL } from './env';
@@ -156,7 +156,7 @@ export async function sendRotaReminders(now = new Date()): Promise<Record<RotaKi
   const out: Record<RotaKind, number> = { assignment: 0, tomorrow: 0, hour: 0 };
   const p = await plan(now);
   if (!p) return out;
-  const mondays = [p.thisMonday, addDays(p.thisMonday, 7)].filter((m) => m.getTime() >= p.settings.startDate.getTime());
+  const mondays = [p.thisMonday, addDays(p.thisMonday, 7)].filter((m) => weekOpen(p.settings, m));
   for (const monday of mondays) {
     for (const t of p.teachers) {
       const names = topicsFor(p, t.startTopic, monday);
@@ -192,6 +192,7 @@ export async function sendAssignmentsNow(now = new Date()): Promise<{ sent: numb
   const p = await plan(now);
   if (!p) return empty;
   const monday = p.thisMonday.getTime() < p.settings.startDate.getTime() ? p.settings.startDate : p.thisMonday;
+  if (!weekOpen(p.settings, monday)) return empty; // the rota has stopped
   const result = { ...empty };
   // Names that cannot receive anything yet, so the central admin is told instead of left guessing.
   result.notMatched = (await prisma.teachingTeacher.findMany({ where: { active: true, personId: null }, select: { name: true }, orderBy: { name: 'asc' } })).map((t) => t.name);

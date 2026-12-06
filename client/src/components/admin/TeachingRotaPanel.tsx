@@ -31,7 +31,7 @@ interface SendResult { sent: number; alreadySent: number; sentTo: string[]; pass
 interface RatingDetail { name: string; weeks: { weekStart: string; topic: string; total: number; average: number | null; counts: LevelCounts; raters: { name: string; level: string }[] }[] }
 interface GroupFound { id: string; name: string }
 interface Overview {
-  settings: { enabled: boolean; startDate: string; frenchChecked: boolean; started: boolean } | null;
+  settings: { enabled: boolean; startDate: string; endDate?: string | null; frenchChecked: boolean; started: boolean } | null;
   raters: { communityId: string | null; communityName: string | null; count: number };
   weeks: string[];
   topics: { number: number; kind: string; title: string; hasFrench: boolean; hasBook?: boolean }[];
@@ -524,6 +524,24 @@ export function TeachingRotaPanel({ base }: { base: string }) {
               </button>
             </div>
             {!s.enabled && <p className="text-xs text-slate-500">{t('teachingRota.off_note')}</p>}
+            {/* Stopped before a Monday: no new week is given, reminded or rated; the past weeks stay. */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2" data-testid="rota-end">
+              {s.endDate ? (
+                <>
+                  <p className="text-sm font-semibold text-amber-900">⏸ {t('teachingRota.stopped_before', { date: fmtDay(s.endDate) })}</p>
+                  <button type="button" className="btn-secondary px-3 py-1.5 text-sm" onClick={() => void setSettings({ endDate: null })}>{t('teachingRota.go_on')}</button>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm text-amber-900">{t('teachingRota.stop_help')}</p>
+                  <button type="button" className="btn-secondary px-3 py-1.5 text-sm" onClick={() => {
+                    const d = new Date();
+                    const monday = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + ((8 - (d.getUTCDay() || 7)) % 7 || 7)));
+                    void setSettings({ endDate: monday.toISOString().slice(0, 10) });
+                  }}>{t('teachingRota.stop_after_week')}</button>
+                </>
+              )}
+            </div>
             {data.frenchNeeded && (
               <label className="flex items-start gap-2 text-sm text-slate-800">
                 <input type="checkbox" className="mt-1" checked={s.frenchChecked} onChange={(e) => void setSettings({ frenchChecked: e.target.checked })} />

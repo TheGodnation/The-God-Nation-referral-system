@@ -24,7 +24,7 @@ const onError = (err: unknown, _req: Request, res: any, next: any) => {
 };
 
 const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-const settingsSchema = z.object({ enabled: z.boolean().optional(), frenchChecked: z.boolean().optional(), startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), ratersCommunityId: z.string().min(1).nullable().optional() });
+const settingsSchema = z.object({ enabled: z.boolean().optional(), frenchChecked: z.boolean().optional(), startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), ratersCommunityId: z.string().min(1).nullable().optional(), endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() });
 const newTeacherSchema = z.object({ name: z.string().trim().min(1).max(200), personId: z.string().min(1).nullable().optional(), dayOfWeek: z.number().int().min(1).max(7), startTime: timeSchema });
 const patchTeacherSchema = z.object({
   name: z.string().trim().min(1).max(200).optional(),

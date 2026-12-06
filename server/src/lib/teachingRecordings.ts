@@ -1,7 +1,7 @@
 import type { Language, Prisma, TeachingRecording } from '@prisma/client';
 import { prisma } from './prisma';
 import { weekStartOf, addDays, dayKey } from './weeklyReports';
-import { MIN, RotaError, loadBase, slotStart } from './teachingRota';
+import { MIN, RotaError, loadBase, slotStart, weekOpen } from './teachingRota';
 import { generateStorageKey, isStorageKeyForCommunity } from './attachmentPolicy';
 import { createDownloadUrl, createUploadUrl, deleteObject, getObjectStream, headObject, isStorageConfigured } from './storage';
 import { isTranslationConfigured, transcribeAndStoreMessageAudio, transcribeAudioOnly, translateText } from './translation';
@@ -70,7 +70,7 @@ async function context(personId: string, now: Date) {
   if (!teacher) throw new RotaError('You are not on the teaching list.', 403, 'NOT_A_TEACHER');
   const thisMonday = weekStartOf(now);
   const first = thisMonday.getTime() < settings.startDate.getTime() ? settings.startDate : thisMonday;
-  return { settings, teacher: teacher as Teacher, mondays: [first, addDays(first, 7)] };
+  return { settings, teacher: teacher as Teacher, mondays: [first, addDays(first, 7)].filter((m) => weekOpen(settings, m)) };
 }
 
 /** The week the teacher means (this week or next), and whether its time has not started yet. */
@@ -382,7 +382,7 @@ export async function postDueRecordings(now = new Date()): Promise<number> {
   const { settings } = await loadBase();
   if (!settings?.enabled || !settings.ratersCommunityId) return 0;
   const communityId = settings.ratersCommunityId;
-  const candidates = await prisma.teachingRecording.findMany({ where: { status: { not: 'POSTED' }, weekStart: { gte: settings.startDate } } });
+  const candidates = await prisma.teachingRecording.findMany({ where: { status: { not: 'POSTED' }, weekStart: { gte: settings.startDate, ...(settings.endDate ? { lt: settings.endDate } : {}) } } });
   let posted = 0;
   for (const rec of candidates) {
     const teacher = await prisma.teachingTeacher.findUnique({ where: { id: rec.teacherId } });
