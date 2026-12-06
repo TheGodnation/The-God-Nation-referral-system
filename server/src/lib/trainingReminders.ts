@@ -6,8 +6,9 @@ import { centralAdminPerson, websiteSchoolUrl } from './trainingWelcome';
 import { progressFor, type StudentProgress } from './studentProgress';
 
 // Every 3 days the founder's profile sends each student, in their private chat, how far they have gone and how ready they are for
-// the exam. Only to people who agreed through "Begin your training" (older students are not touched), only by day in Cameroon,
-// and never to someone who has finished every book.
+// the exam. To every active student: those who agreed through "Begin your training" (counted from their "yes") and the older
+// students too (counted from when their training started). Only by day in Cameroon, and never to someone who has finished
+// every book.
 
 export const REMINDER_EVERY_DAYS = 3;
 const DAY = 24 * 60 * 60 * 1000;
@@ -60,8 +61,11 @@ export async function processTrainingReminders(now = new Date()): Promise<number
   const due = await prisma.trainingEnrollment.findMany({
     where: {
       status: 'ACTIVE',
-      agreedAt: { not: null, lte: cutoff },
-      OR: [{ lastProgressReminderAt: null }, { lastProgressReminderAt: { lte: cutoff } }],
+      AND: [
+        // Studying for at least 3 days: since their "yes", or (older students, who never had to agree) since their training started.
+        { OR: [{ agreedAt: { not: null, lte: cutoff } }, { agreedAt: null, activatedAt: { lte: cutoff } }, { agreedAt: null, activatedAt: null, requestedAt: { lte: cutoff } }] },
+        { OR: [{ lastProgressReminderAt: null }, { lastProgressReminderAt: { lte: cutoff } }] },
+      ],
       person: { erasedAt: null },
       personId: { not: founder.id },
     },

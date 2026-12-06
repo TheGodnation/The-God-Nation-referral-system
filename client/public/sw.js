@@ -58,8 +58,21 @@ const SHELL_CACHE = 'god-nation-shell-v1';
 const SHELL_KEY = '/__offline-shell';
 const PDFJS_PREFIX = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 
+// The page the app opens on (the manifest's start_url). Saved by this worker itself as soon as it is installed (and again on
+// every update, and when the app asks): an offline launch then never depends on an earlier page load having been saved.
+const SHELL_URL = '/member/chats';
+
 self.addEventListener('install', (event) => {
   self.skipWaiting();
+  event.waitUntil(ensureShell(true).catch(() => {}));
+});
+
+self.addEventListener('message', (event) => {
+  try {
+    if (event.data && event.data.type === 'keep-shell') event.waitUntil(ensureShell(true).catch(() => {}));
+  } catch {
+    // Not ours.
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -75,6 +88,7 @@ self.addEventListener('activate', (event) => {
         // on a future activate.
       }
       await self.clients.claim();
+      await ensureShell(false).catch(() => {});
     })(),
   );
 });
@@ -164,6 +178,8 @@ self.addEventListener('fetch', (event) => {
   if (isGuidePath(url.pathname) || isPublicSitePath(url.pathname)) return;
   // The list of this build's files changes with every update: always from the network, never kept.
   if (url.pathname === '/asset-list.json') return;
+  // Only files (a name with an extension: scripts, styles, fonts, pictures) are kept here; a page fetched by the app is not.
+  if (!/\.[a-z0-9]+$/i.test(url.pathname)) return;
 
   event.respondWith(
     (async () => {
@@ -228,6 +244,24 @@ async function keepShell(response) {
   }
 }
 
+/** Saves the start page now (force), or only when none is saved yet. Never throws. */
+async function ensureShell(force) {
+  try {
+    if (!force && (await savedShell())) return;
+    const response = await fetch(SHELL_URL, { credentials: 'same-origin', cache: 'no-store' });
+    await keepShell(response);
+  } catch {
+    // No internet right now: it is saved on the next visit.
+  }
+}
+
+// When there is no internet and no start page could ever be saved on this phone: a short, plain page that says what to do,
+// instead of the browser's "This site can't be reached".
+const OFFLINE_PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The God Nation</title>
+<style>body{font-family:system-ui,sans-serif;margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center;background:#f1f5f9;color:#0f2260;text-align:center}main{max-width:22rem;padding:1.5rem}h1{font-size:1.3rem}p{color:#334155;line-height:1.5}button{margin-top:1rem;background:#1d4ed8;color:#fff;border:0;border-radius:999px;padding:.7rem 1.4rem;font-weight:700;font-size:1rem}</style></head>
+<body><main><img src="/icons/icon-192.png" alt="" width="72" height="72"><h1>No internet</h1><p>Open The God Nation once with internet, so it can be kept on this phone. After that it opens without internet.</p><p lang="fr">Pas d’internet. Ouvrez The God Nation une fois avec internet pour qu’elle soit gardée sur ce téléphone. Ensuite, elle s’ouvre sans internet.</p><button onclick="location.reload()">Try again / Réessayer</button></main></body></html>`;
+const offlinePage = () => new Response(OFFLINE_PAGE, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+
 async function networkFirstPage(request) {
   const fetched = fetch(request);
   const shell = await savedShell();
@@ -246,7 +280,7 @@ async function networkFirstPage(request) {
     }
   } catch (networkError) {
     if (shell) return shell;
-    throw networkError;
+    return offlinePage();
   }
   await keepShell(response);
   return response;
