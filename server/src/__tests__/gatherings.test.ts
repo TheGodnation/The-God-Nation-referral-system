@@ -368,3 +368,19 @@ describe('The prayer card', () => {
     expect((await send(founder, 'post', `/api/gatherings/${e.id}/topics`, { text: 'x' })).body.code).toBe('NOT_PRAYER');
   });
 });
+
+describe('The ranking', () => {
+  it('counts the tokens for being present at a gathering', async () => {
+    const c = await prisma.community.create({ data: { name: `HQ ${n++}` } });
+    const from = new Date('2026-11-01T00:00:00Z');
+    await prisma.settings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', tokensStartAt: from, headquartersCommunityId: c.id } as any, update: { tokensStartAt: from, headquartersCommunityId: c.id } });
+    const member = await signedIn('Faithful', { communityId: c.id });
+    const e = await gathering(c.id, new Date(Date.now() - 10 * MIN));
+    await send(member, 'post', `/api/gatherings/${e.id}/presence`, { phase: 'START' });
+    await prisma.assemblyEvent.update({ where: { id: e.id }, data: { endsAt: new Date(Date.now() + 5 * MIN) } });
+    await send(member, 'post', `/api/gatherings/${e.id}/presence`, { phase: 'END' });
+    const ranking = await member.agent.get('/api/member/tokens/ranking');
+    expect(ranking.status).toBe(200);
+    expect(JSON.stringify(ranking.body)).toContain('Faithful');
+  });
+});
