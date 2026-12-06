@@ -6,6 +6,7 @@ import { formatDuration } from '../../lib/chatMedia';
 import { Avatar } from '../Avatar';
 import { GatheringRecorder } from './GatheringRecorder';
 import { PrayerSection } from './PrayerSection';
+import { GatheringShare } from './GatheringShare';
 
 // The card of a gathering (group Bible meditation or prayer) in the assembly's chat. It shows the day's scripture in the reader's
 // language, the stages (meditate 30 minutes, sharing, closing), who is present, "I was here at the start" / "I stayed to the end"
@@ -382,6 +383,7 @@ export function GatheringCard({ eventId, canRemoveAll = false }: { eventId: stri
             👑 <TokenText text={t('gathering.reward_got', { n: tokenText(info.mine.tokens) })} />
           </p>
         ) : null}
+        {!info.cancelled && <GatheringShare eventId={info.eventId} title={info.scriptureRef ? `${info.title} · ${info.scriptureRef}` : info.title} when={`${when} · ${clock(info.startsAt, lang)}`} />}
       </div>
 
       {prayer ? (

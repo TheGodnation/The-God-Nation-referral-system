@@ -118,6 +118,8 @@ import paymentOrdersRoutes from './routes/paymentOrders';
 import eventsRoutes from './routes/events';
 import gatheringsRoutes from './routes/gatherings';
 import tokenRulesRoutes from './routes/tokenRules';
+import publicGatheringsRoutes from './routes/publicGatherings';
+import { gatheringPreview } from './lib/publicGathering';
 import adminPaymentAgentsRoutes from './routes/adminPaymentAgents';
 import memberReferralsRoutes from './routes/memberReferrals';
 import examWorldRoutes from './routes/examWorld';
@@ -452,6 +454,8 @@ export function createApp() {
   app.use('/api/gatherings', gatheringsRoutes);
   // The King's Token rules for the explanation page (public).
   app.use('/api/token-rules', tokenRulesRoutes);
+  // A meditation or prayer card shared on WhatsApp or Facebook: open to anyone, read-only (photos only, never names).
+  app.use('/api/public/gatherings', publicGatheringsRoutes);
   app.use('/api/admin', adminPaymentAgentsRoutes);
   // Exam World: member summary/reader, admin library & trainees, leader results.
   app.use('/api/member', examWorldRoutes);
@@ -520,7 +524,7 @@ export function createApp() {
         const row = await prisma.contentPage.findFirst({ where: { slug, published: true }, select: { titleEn: true, titleFr: true, bodyEn: true, bodyFr: true } });
         if (!row) return null;
         return lang === 'fr' && row.titleFr ? { title: row.titleFr, text: row.bodyFr ?? row.bodyEn } : { title: row.titleEn, text: row.bodyEn };
-      }, (kind, id, lang) => sharedPreview(kind, id, lang), (id, lang) => dailyPreview(id, lang));
+      }, (kind, id, lang) => sharedPreview(kind, id, lang), (id, lang) => dailyPreview(id, lang), (id, lang) => gatheringPreview(id, lang));
       app.get('/', spa);
       app.use(express.static(clientDist, { setHeaders: staticHeaders }));
       // A file of the app that no longer exists (an old page asking for it after an update) is "not found",
