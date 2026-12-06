@@ -1,0 +1,281 @@
+import { Prisma } from '@prisma/client';
+import { prisma } from './prisma';
+import { getOrCreateConversation } from './communityConversation';
+import { centralAdminPerson } from './trainingWelcome';
+import { isCentralAdminPerson } from './centralAdmin';
+import { profilePhotoPath } from './profilePhoto';
+import { tokensStartAt } from './tokens';
+import { createShares } from './tokenShares';
+import { blockAt, capToBlock, round6, teacherRewardAt } from './tokenProtocol';
+import { isAllowedAttachmentMime, isStorageKeyForCommunity, maxBytesForMime } from './attachmentPolicy';
+import { headObject, isStorageConfigured } from './storage';
+import { pushToPersonsLocalized } from './pushLocalized';
+
+// A gathering: a group Bible meditation or a group prayer, held in the assembly's chat (decided by the founder on 6 December
+// 2026). A card is posted in the chat a few minutes before it starts. On it:
+//   - the day's scripture, in the reader's language (written by a leader on the event, in English and French);
+//   - the stages: meditate (30 minutes), sharing, closing;
+//   - "I was here at the start" (from 5 minutes before the start to 30 minutes after) and "I stayed to the end" (from 10 minutes
+//     before the end to 15 minutes after). Both: the member's King's Tokens, once (the same as a teacher's reward: 25);
+//   - each member's voice sharing (2 to 3 minutes), recorded in their own language, the other language optional. Nothing is
+//     translated. The founder's sharing is shown first, as "The founder's word", and may carry written words.
+
+const MIN = 60 * 1000;
+export const CARD_POST_BEFORE_MS = 5 * MIN;
+export const START_OPENS_BEFORE_MS = 5 * MIN;
+export const START_CLOSES_AFTER_MS = 30 * MIN;
+export const END_OPENS_BEFORE_MS = 10 * MIN;
+export const END_CLOSES_AFTER_MS = 15 * MIN;
+export const MEDITATE_MS = 30 * MIN;
+export const CLOSING_MS = 10 * MIN;
+/** Sharings can still be sent this long after the end (someone who finishes recording late). */
+export const SHARING_CLOSES_AFTER_MS = 2 * 60 * MIN;
+/** A member's sharing: 2 to 3 minutes asked; up to 4 accepted (with a little room for the recorder's count). */
+export const MEMBER_MAX_MS = 4 * MIN + 10_000;
+export const FOUNDER_MAX_MS = 20 * MIN;
+export const NOTE_MAX = 4000;
+
+export type GatheringStage = 'BEFORE' | 'MEDITATE' | 'SHARING' | 'CLOSING' | 'ENDED';
+
+export class GatheringError extends Error {
+  constructor(message: string, public status = 400, public code?: string) {
+    super(message);
+  }
+}
+
+interface Times {
+  startsAt: Date;
+  endsAt: Date;
+}
+
+export function stageOf(e: Times, now: number): GatheringStage {
+  const s = e.startsAt.getTime();
+  const end = e.endsAt.getTime();
+  if (now < s) return 'BEFORE';
+  if (now >= end) return 'ENDED';
+  const meditateEnd = Math.min(s + MEDITATE_MS, end);
+  const closingFrom = Math.max(end - CLOSING_MS, meditateEnd);
+  if (now < meditateEnd) return 'MEDITATE';
+  if (now < closingFrom) return 'SHARING';
+  return 'CLOSING';
+}
+
+export function windowsOf(e: Times) {
+  const s = e.startsAt.getTime();
+  const end = e.endsAt.getTime();
+  return {
+    startOpensAt: new Date(s - START_OPENS_BEFORE_MS),
+    startClosesAt: new Date(Math.min(s + START_CLOSES_AFTER_MS, end)),
+    endOpensAt: new Date(Math.max(end - END_OPENS_BEFORE_MS, s)),
+    endClosesAt: new Date(end + END_CLOSES_AFTER_MS),
+  };
+}
+
+const sharingOpen = (e: Times, now: number) => now >= e.startsAt.getTime() - START_OPENS_BEFORE_MS && now < e.endsAt.getTime() + SHARING_CLOSES_AFTER_MS;
+
+/** Posts the card of every gathering about to start (once each). Returns how many were posted. */
+export async function postDueGatheringCards(now = Date.now()): Promise<number> {
+  const due = await prisma.assemblyEvent.findMany({
+    where: { gatheringKind: { not: null }, cancelledAt: null, gatheringMessageId: null, startsAt: { lte: new Date(now + CARD_POST_BEFORE_MS) }, endsAt: { gt: new Date(now) } },
+    select: { id: true, communityId: true, createdByPersonId: true, title: true, titleFr: true },
+  });
+  if (due.length === 0) return 0;
+  const founder = (await centralAdminPerson())?.id ?? null;
+  let posted = 0;
+  for (const e of due) {
+    const sender = founder ?? e.createdByPersonId;
+    if (!sender) continue;
+    const conversation = await getOrCreateConversation(e.communityId);
+    // The words are what the chat list shows as the last message (the card itself is drawn by the app).
+    const body = `🎙 ${e.title}${e.titleFr && e.titleFr !== e.title ? ` / ${e.titleFr}` : ''}`;
+    const message = await prisma.message.create({ data: { conversationId: conversation.id, senderPersonId: sender, kind: 'GATHERING', body, createdAt: new Date(now) } });
+    // Claimed only if still free, so two servers never post the card twice.
+    const claimed = await prisma.assemblyEvent.updateMany({ where: { id: e.id, gatheringMessageId: null }, data: { gatheringMessageId: message.id } });
+    if (claimed.count === 0) {
+      await prisma.message.delete({ where: { id: message.id } }).catch(() => {});
+      continue;
+    }
+    posted += 1;
+  }
+  return posted;
+}
+
+/** The King's Tokens for being present at the start and at the end (once per gathering). Returns what was given. */
+export async function awardPresence(presenceId: string, now = new Date()): Promise<number> {
+  const presence = await prisma.gatheringPresence.findUnique({ where: { id: presenceId }, select: { id: true, personId: true, eventId: true, startAt: true, endAt: true } });
+  if (!presence?.startAt || !presence.endAt) return 0;
+  const started = await tokensStartAt();
+  if (!started || started.getTime() > now.getTime()) return 0;
+  const block = blockAt(now);
+  const full = teacherRewardAt(block);
+  try {
+    const given = await prisma.$transaction(async (tx) => {
+      const existing = await tx.tokenEntry.findUnique({ where: { gatheringPresenceId: presenceId }, select: { id: true } });
+      if (existing) return 0;
+      const tokens = await capToBlock(tx, block, round6(full));
+      if (tokens <= 0) return 0;
+      const entry = await tx.tokenEntry.create({
+        data: { personId: presence.personId, kind: 'EARNED', reason: 'GATHERING_PRESENCE', amount: new Prisma.Decimal(tokens), gatheringPresenceId: presenceId, blockNumber: block, createdAt: now },
+      });
+      await createShares(tx, { id: entry.id, amount: tokens, createdAt: now, blockNumber: block });
+      return tokens;
+    });
+    if (given > 0) {
+      void pushToPersonsLocalized([presence.personId], (french) =>
+        french
+          ? { title: '👑 Merci d\'avoir été présent', body: `${given} King's Tokens : présent au début et à la fin.`, url: '/member/tokens', tag: `gathering-${presence.eventId}` }
+          : { title: '👑 Thank you for being present', body: `${given} King's Tokens: present at the start and at the end.`, url: '/member/tokens', tag: `gathering-${presence.eventId}` },
+      );
+    }
+    return given;
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return 0;
+    throw err;
+  }
+}
+
+async function loadGathering(eventId: string) {
+  const event = await prisma.assemblyEvent.findUnique({ where: { id: eventId } });
+  if (!event || !event.gatheringKind) throw new GatheringError('Gathering not found.', 404, 'NOT_FOUND');
+  return event as typeof event & { gatheringKind: 'MEDITATION' | 'PRAYER' };
+}
+
+/** "I was here at the start" / "I stayed to the end". */
+export async function markPresence(personId: string, eventId: string, phase: 'START' | 'END', now = new Date()) {
+  const event = await loadGathering(eventId);
+  if (event.cancelledAt) throw new GatheringError('This gathering was cancelled.', 409, 'CANCELLED');
+  const w = windowsOf(event);
+  const t = now.getTime();
+  const [opens, closes] = phase === 'START' ? [w.startOpensAt, w.startClosesAt] : [w.endOpensAt, w.endClosesAt];
+  if (t < opens.getTime()) throw new GatheringError('Not open yet.', 409, 'NOT_YET');
+  if (t > closes.getTime()) throw new GatheringError('Closed.', 409, 'CLOSED');
+  const field = phase === 'START' ? 'startAt' : 'endAt';
+  const presence = await prisma.gatheringPresence.upsert({
+    where: { eventId_personId: { eventId, personId } },
+    create: { eventId, personId, [field]: now },
+    update: {},
+  });
+  if (!presence[field]) await prisma.gatheringPresence.updateMany({ where: { id: presence.id, [field]: null }, data: { [field]: now } });
+  const tokens = await awardPresence(presence.id, now);
+  return { tokens };
+}
+
+interface ClipIn {
+  storageKey: string;
+  mimeType: string;
+  byteSize: number;
+  durationMs: number;
+}
+
+/** Saves (or replaces) the member's voice sharing. */
+export async function saveSharing(personId: string, eventId: string, input: { en?: ClipIn | null; fr?: ClipIn | null; note?: string | null }, now = new Date()) {
+  const event = await loadGathering(eventId);
+  if (event.cancelledAt) throw new GatheringError('This gathering was cancelled.', 409, 'CANCELLED');
+  if (!sharingOpen(event, now.getTime())) throw new GatheringError('Sharing is closed.', 409, 'CLOSED');
+  if (!input.en && !input.fr) throw new GatheringError('Please record your sharing first.', 400, 'EMPTY');
+  const founder = await isCentralAdminPerson(personId);
+  const maxMs = founder ? FOUNDER_MAX_MS : MEMBER_MAX_MS;
+  for (const clip of [input.en, input.fr]) {
+    if (!clip) continue;
+    if (!isStorageKeyForCommunity(clip.storageKey, event.communityId)) throw new GatheringError('Invalid recording reference.');
+    if (!clip.mimeType.startsWith('audio/') || !isAllowedAttachmentMime(clip.mimeType)) throw new GatheringError('Unsupported recording type.');
+    if (clip.byteSize > (maxBytesForMime(clip.mimeType) ?? 0)) throw new GatheringError('The recording is too large.');
+    if (clip.durationMs > maxMs) throw new GatheringError('The recording is too long.', 400, 'TOO_LONG');
+    if (!isStorageConfigured()) throw new GatheringError('Recordings are not available right now.', 503);
+    const head = await headObject({ storageKey: clip.storageKey });
+    if (!head || head.contentLength !== clip.byteSize || (head.contentType && head.contentType !== clip.mimeType)) throw new GatheringError('The recording could not be verified.');
+  }
+  if (input.en && input.fr && input.en.storageKey === input.fr.storageKey) throw new GatheringError('Duplicate recording reference.');
+  const clipData = (clip: ClipIn | null | undefined, lang: 'en' | 'fr') =>
+    clip
+      ? { [`${lang}Key`]: clip.storageKey, [`${lang}Mime`]: clip.mimeType, [`${lang}Bytes`]: clip.byteSize, [`${lang}DurationMs`]: Math.round(clip.durationMs) }
+      : { [`${lang}Key`]: null, [`${lang}Mime`]: null, [`${lang}Bytes`]: null, [`${lang}DurationMs`]: null };
+  const note = founder ? (input.note ?? '').trim().slice(0, NOTE_MAX) || null : null;
+  const data = { ...clipData(input.en, 'en'), ...clipData(input.fr, 'fr'), note } as Prisma.GatheringSharingUncheckedUpdateInput;
+  const saved = await prisma.gatheringSharing.upsert({
+    where: { eventId_personId: { eventId, personId } },
+    create: { eventId, personId, ...(data as object) } as Prisma.GatheringSharingUncheckedCreateInput,
+    update: { ...data, createdAt: now },
+  });
+  return saved.id;
+}
+
+/** Removes a sharing: the member's own, or any (the central admin). */
+export async function removeSharing(personId: string, eventId: string, sharingId: string) {
+  const s = await prisma.gatheringSharing.findUnique({ where: { id: sharingId }, select: { id: true, eventId: true, personId: true } });
+  if (!s || s.eventId !== eventId) throw new GatheringError('Sharing not found.', 404);
+  if (s.personId !== personId && !(await isCentralAdminPerson(personId))) throw new GatheringError('Only the person who shared can remove it.', 403);
+  await prisma.gatheringSharing.delete({ where: { id: sharingId } });
+}
+
+/** The storage key of one language of a sharing (for a download link), after checking it belongs to this gathering. */
+export async function sharingKey(eventId: string, sharingId: string, lang: 'en' | 'fr'): Promise<string> {
+  const s = await prisma.gatheringSharing.findUnique({ where: { id: sharingId }, select: { eventId: true, enKey: true, frKey: true } });
+  const key = s && s.eventId === eventId ? (lang === 'en' ? s.enKey : s.frKey) : null;
+  if (!key) throw new GatheringError('Recording not found.', 404);
+  return key;
+}
+
+const personSelect = { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } as const;
+const FACES = 8;
+
+/** Everything the card shows, for one member, in their language. */
+export async function gatheringInfo(eventId: string, viewerId: string, lang: 'en' | 'fr', now = new Date()) {
+  const event = await loadGathering(eventId);
+  const founder = await centralAdminPerson();
+  const [presentCount, faces, mine, sharings, reward] = await Promise.all([
+    prisma.gatheringPresence.count({ where: { eventId, startAt: { not: null } } }),
+    prisma.gatheringPresence.findMany({ where: { eventId, startAt: { not: null } }, orderBy: { startAt: 'asc' }, take: FACES, select: { person: { select: personSelect } } }),
+    prisma.gatheringPresence.findUnique({ where: { eventId_personId: { eventId, personId: viewerId } }, select: { id: true, startAt: true, endAt: true } }),
+    prisma.gatheringSharing.findMany({ where: { eventId }, orderBy: { createdAt: 'desc' }, include: { person: { select: personSelect } } }),
+    Promise.resolve(teacherRewardAt(blockAt(now))),
+  ]);
+  const myTokens = mine ? await prisma.tokenEntry.findUnique({ where: { gatheringPresenceId: mine.id }, select: { amount: true } }) : null;
+  const french = lang === 'fr';
+  const clip = (key: string | null, ms: number | null, bytes: number | null) => (key ? { durationMs: ms ?? 0, byteSize: bytes ?? 0 } : null);
+  const item = (s: (typeof sharings)[number]) => ({
+    id: s.id,
+    personId: s.personId,
+    name: s.person.name,
+    photoUrl: profilePhotoPath(s.person),
+    isOwn: s.personId === viewerId,
+    createdAt: s.createdAt.toISOString(),
+    en: clip(s.enKey, s.enDurationMs, s.enBytes),
+    fr: clip(s.frKey, s.frDurationMs, s.frBytes),
+    note: s.note,
+  });
+  const founderSharing = founder ? sharings.find((s) => s.personId === founder.id) : undefined;
+  const t = now.getTime();
+  const w = windowsOf(event);
+  return {
+    eventId: event.id,
+    communityId: event.communityId,
+    kind: event.gatheringKind,
+    title: french && event.titleFr ? event.titleFr : event.title,
+    startsAt: event.startsAt.toISOString(),
+    endsAt: event.endsAt.toISOString(),
+    cancelled: Boolean(event.cancelledAt),
+    stage: stageOf(event, t),
+    scriptureRef: event.scriptureRef,
+    // The reader's language first; the other one when only it was written.
+    scripture: (french ? event.scriptureFr || event.scriptureEn : event.scriptureEn || event.scriptureFr) ?? null,
+    present: { count: presentCount, faces: faces.map((f) => ({ personId: f.person.id, name: f.person.name, photoUrl: profilePhotoPath(f.person) })) },
+    mine: { startAt: mine?.startAt?.toISOString() ?? null, endAt: mine?.endAt?.toISOString() ?? null, tokens: myTokens ? round6(myTokens.amount.toNumber()) : null },
+    windows: { startOpensAt: w.startOpensAt.toISOString(), startClosesAt: w.startClosesAt.toISOString(), endOpensAt: w.endOpensAt.toISOString(), endClosesAt: w.endClosesAt.toISOString() },
+    reward,
+    sharingOpen: !event.cancelledAt && sharingOpen(event, t),
+    isFounder: founder?.id === viewerId,
+    maxMs: founder?.id === viewerId ? FOUNDER_MAX_MS : MEMBER_MAX_MS,
+    founderWord: founderSharing ? item(founderSharing) : null,
+    sharings: sharings.filter((s) => s !== founderSharing).map(item),
+  };
+}
+
+export type GatheringInfo = Awaited<ReturnType<typeof gatheringInfo>>;
+
+/** The cards in a page of chat messages: message id -> event id. */
+export async function gatheringCardEvents(messageIds: string[]): Promise<Map<string, string>> {
+  if (messageIds.length === 0) return new Map();
+  const rows = await prisma.assemblyEvent.findMany({ where: { gatheringMessageId: { in: messageIds } }, select: { id: true, gatheringMessageId: true } });
+  return new Map(rows.map((r) => [r.gatheringMessageId as string, r.id]));
+}

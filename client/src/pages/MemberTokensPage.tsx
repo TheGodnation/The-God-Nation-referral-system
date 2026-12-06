@@ -30,7 +30,7 @@ interface TokensData {
   history: {
     id: string;
     at: string;
-    reason: 'CLINIC_EXAM' | 'DAILY_READING' | 'TEACHER_REWARD' | 'FOUNDATION_SHARE' | 'SPEND_HOLD' | 'SPEND_RELEASE' | 'TREASURY_SHARE' | 'SPEND_BURN';
+    reason: 'CLINIC_EXAM' | 'DAILY_READING' | 'TEACHER_REWARD' | 'GATHERING_PRESENCE' | 'FOUNDATION_SHARE' | 'SPEND_HOLD' | 'SPEND_RELEASE' | 'TREASURY_SHARE' | 'SPEND_BURN';
     kind: 'EARNED' | 'BOUGHT';
     amount: number;
     correctAnswers: number | null;
@@ -64,7 +64,7 @@ export function MemberTokensPage() {
   }, []);
 
   // In the Play version only the points earned by studying are listed: nothing about using, holding or giving them.
-  const shownHistory = (data?.history ?? []).filter((h) => !store || h.reason === 'CLINIC_EXAM' || h.reason === 'DAILY_READING' || h.reason === 'TEACHER_REWARD');
+  const shownHistory = (data?.history ?? []).filter((h) => !store || h.reason === 'CLINIC_EXAM' || h.reason === 'DAILY_READING' || h.reason === 'TEACHER_REWARD' || h.reason === 'GATHERING_PRESENCE');
   const day = (iso: string) => new Date(iso).toLocaleDateString(isFr ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
   return (
@@ -174,6 +174,8 @@ export function MemberTokensPage() {
                         ? t('tokens.reason_release')
                         : h.reason === 'TEACHER_REWARD'
                         ? t('tokens.reason_teacher')
+                        : h.reason === 'GATHERING_PRESENCE'
+                        ? t('tokens.reason_gathering')
                         : h.reason === 'DAILY_READING'
                         ? t('tokens.reason_daily', { correct: h.correctAnswers ?? 0, rate: fmt(h.ratePerAnswer ?? 0, i18n.language) })
                         : h.reason === 'CLINIC_EXAM'

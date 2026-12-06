@@ -42,6 +42,7 @@ const CLOSE_EN = [
 export const HQ_PROGRAMME = [
   {
     title: 'Group Bible meditation',
+    gatheringKind: 'MEDITATION',
     titleFr: 'Méditation biblique collective',
     // The title it had in its first version (both languages in one line): that event is brought up to date, not added again.
     oldTitle: 'Méditation biblique collective / Group Bible meditation',
@@ -72,6 +73,7 @@ export const HQ_PROGRAMME = [
   },
   {
     title: 'Group prayer and intercession',
+    gatheringKind: 'PRAYER',
     titleFr: 'Prière et intercession collectives',
     oldTitle: 'Prière et intercession collectives / Group prayer and intercession',
     // Saturday 12 December 2026, 20:00 in Cameroon (19:00 UTC).
@@ -99,6 +101,18 @@ export const HQ_PROGRAMME = [
 
 export const HQ_PROGRAMME_LOCATION = 'HQ chat / Discussion HQ';
 
+/**
+ * The gathering card (scripture, presence, voice sharings) came after the programme was added: it is turned on once for the
+ * programme's dates that have not ended. A leader who later turns it off in Events is never overruled (the audit row remembers).
+ */
+async function turnOnCardOnce(seriesId: string, kind: 'MEDITATION' | 'PRAYER', now: number): Promise<void> {
+  const done = await prisma.auditLog.findFirst({ where: { action: 'GATHERING_CARD_ON', targetId: seriesId }, select: { id: true } });
+  if (done) return;
+  await prisma.eventSeries.update({ where: { id: seriesId }, data: { gatheringKind: kind } });
+  await prisma.assemblyEvent.updateMany({ where: { seriesId, endsAt: { gt: new Date(now) } }, data: { gatheringKind: kind } });
+  await recordAudit({ action: 'GATHERING_CARD_ON', targetType: 'EventSeries', targetId: seriesId, metadata: { kind, by: 'hq-programme' } });
+}
+
 /** Adds the HQ programme once. Returns how many programmes were added. Never throws. */
 export async function seedHqProgramme(now = Date.now()): Promise<number> {
   try {
@@ -119,7 +133,10 @@ export async function seedHqProgramme(now = Date.now()): Promise<number> {
         continue;
       }
       const exists = await prisma.eventSeries.findFirst({ where: { communityId, title: p.title }, select: { id: true } });
-      if (exists) continue;
+      if (exists) {
+        await turnOnCardOnce(exists.id, p.gatheringKind, now);
+        continue;
+      }
       // If the first date has already passed, the programme starts on the next one.
       let first = p.firstStartsAt;
       while (first + HOUR < now) first += WEEK;
@@ -135,6 +152,7 @@ export async function seedHqProgramme(now = Date.now()): Promise<number> {
           durationMs: HOUR,
           lastStartsAt: new Date(first),
           createdByPersonId: founder.id,
+          gatheringKind: p.gatheringKind,
         },
       });
       const event = await prisma.assemblyEvent.create({
@@ -149,6 +167,7 @@ export async function seedHqProgramme(now = Date.now()): Promise<number> {
           startsAt: new Date(first),
           endsAt: new Date(first + HOUR),
           createdByPersonId: founder.id,
+          gatheringKind: p.gatheringKind,
         },
       });
       await extendSeries(series.id, now);

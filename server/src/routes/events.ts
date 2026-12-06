@@ -47,6 +47,19 @@ const eventSchema = z.object({
   repeat: z.enum(['NONE', 'DAILY', 'WEEKLY']).optional(),
   // When changing one date of a repeating event: change this date and all the later ones too.
   applyToSeries: z.boolean().optional(),
+  // A gathering card in the chat (group Bible meditation or prayer), and the day's scripture (written on each date).
+  gatheringKind: z.enum(['NONE', 'MEDITATION', 'PRAYER']).optional(),
+  scriptureRef: text(200).optional(),
+  scriptureEn: text(8000).optional(),
+  scriptureFr: text(8000).optional(),
+});
+
+const kindOf = (k: 'NONE' | 'MEDITATION' | 'PRAYER' | undefined) => (k === 'MEDITATION' || k === 'PRAYER' ? k : null);
+/** The day's scripture fields that were sent (blank clears). */
+const scriptureOf = (d: { scriptureRef?: string; scriptureEn?: string; scriptureFr?: string }) => ({
+  ...(d.scriptureRef !== undefined ? { scriptureRef: d.scriptureRef || null } : {}),
+  ...(d.scriptureEn !== undefined ? { scriptureEn: d.scriptureEn || null } : {}),
+  ...(d.scriptureFr !== undefined ? { scriptureFr: d.scriptureFr || null } : {}),
 });
 
 const personSelect = { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } as const;
@@ -155,6 +168,7 @@ router.post('/', socialMutationLimiter, requireCsrf, asyncHandler(async (req, re
           durationMs: endsAt.getTime() - d.startsAt.getTime(),
           lastStartsAt: d.startsAt,
           createdByPersonId: personId,
+          gatheringKind: kindOf(d.gatheringKind),
         },
       })
     : null;
@@ -172,6 +186,8 @@ router.post('/', socialMutationLimiter, requireCsrf, asyncHandler(async (req, re
       onlineUrl: d.onlineUrl || null,
       replayTeachingId: d.replayTeachingId ?? null,
       createdByPersonId: personId,
+      gatheringKind: kindOf(d.gatheringKind),
+      ...scriptureOf(d),
     },
   });
   // The coming dates of a repeating event are made at once (only the first one is announced).
@@ -247,6 +263,12 @@ router.get('/:id', asyncHandler(async (req, res) => {
     onlineUrl: event.onlineUrl,
     cancelled: Boolean(event.cancelledAt),
     repeat: repeatOf(event),
+    // The gathering card in the chat, and the day's scripture as written (both languages, for changing it).
+    gatheringKind: event.gatheringKind,
+    scriptureRef: event.scriptureRef,
+    scriptureEn: event.scriptureEn,
+    scriptureFr: event.scriptureFr,
+    hasCard: Boolean(event.gatheringMessageId),
     going: Boolean(mineRsvp),
     goingCount,
     mine: { live: Boolean(mine?.live), replayDone: Boolean(mine?.replay) },
@@ -286,10 +308,12 @@ router.patch('/:id', socialMutationLimiter, requireCsrf, asyncHandler(async (req
       ...(d.descriptionFr !== undefined ? { descriptionFr: d.descriptionFr || null } : {}),
       ...(d.location !== undefined ? { location: d.location || null } : {}),
       ...(d.onlineUrl !== undefined ? { onlineUrl: d.onlineUrl || null } : {}),
+      ...(d.gatheringKind !== undefined ? { gatheringKind: kindOf(d.gatheringKind) } : {}),
       shiftMs: startsAt.getTime() - event.startsAt.getTime(),
       durationMs: endsAt.getTime() - startsAt.getTime(),
     });
-    if (d.replayTeachingId !== undefined) await prisma.assemblyEvent.update({ where: { id: event.id }, data: { replayTeachingId: d.replayTeachingId } });
+    // The replay and the day's scripture belong to this date only.
+    await prisma.assemblyEvent.update({ where: { id: event.id }, data: { ...(d.replayTeachingId !== undefined ? { replayTeachingId: d.replayTeachingId } : {}), ...scriptureOf(d) } });
     return res.json({ ok: true });
   }
   await prisma.assemblyEvent.update({
@@ -302,6 +326,8 @@ router.patch('/:id', socialMutationLimiter, requireCsrf, asyncHandler(async (req
       ...(d.location !== undefined ? { location: d.location || null } : {}),
       ...(d.onlineUrl !== undefined ? { onlineUrl: d.onlineUrl || null } : {}),
       ...(d.replayTeachingId !== undefined ? { replayTeachingId: d.replayTeachingId } : {}),
+      ...(d.gatheringKind !== undefined ? { gatheringKind: kindOf(d.gatheringKind) } : {}),
+      ...scriptureOf(d),
       startsAt,
       endsAt,
       // A moved event gets its reminders again.
