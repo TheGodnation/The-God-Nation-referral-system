@@ -493,12 +493,16 @@ describe('Every screen opens without internet (saved reads)', () => {
     setReadCacheOwner(null);
   });
 
-  it('is kept per language, and never for sign-in, live chat messages, signed links or admin screens', async () => {
+  it('is kept per language (the other language\'s copy when it is the only one), and never for sign-in, live chat messages, signed links or admin screens', async () => {
     const { setReadCacheOwner, keepRead, savedRead, isKeepable } = await import('../lib/readCache');
     setReadCacheOwner(personId);
     await keepRead('/api/member/updates-x', 'fr', { t: 'Bonjour' });
     expect(await savedRead('/api/member/updates-x', 'fr')).toEqual({ t: 'Bonjour' });
-    expect(await savedRead('/api/member/updates-x', 'en')).toBeNull();
+    // Only a French copy: better than nothing for someone now reading in English.
+    expect(await savedRead('/api/member/updates-x', 'en')).toEqual({ t: 'Bonjour' });
+    await keepRead('/api/member/updates-x', 'en', { t: 'Hello' });
+    expect(await savedRead('/api/member/updates-x', 'en')).toEqual({ t: 'Hello' });
+    expect(await savedRead('/api/member/updates-x', 'fr')).toEqual({ t: 'Bonjour' });
     for (const p of ['/api/member/auth/me', '/api/auth/me', '/api/communities/g1/conversation/messages?after=1', '/api/private-messages/conversations/c1/messages', '/api/x/download-url', '/api/admin/people', '/api/member/central/people', '/api/health', '/api/updates/search?q=a']) {
       expect(isKeepable(p), p).toBe(false);
     }

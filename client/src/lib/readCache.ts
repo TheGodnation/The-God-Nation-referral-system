@@ -7,7 +7,7 @@
 const DB_NAME = 'godnation-reads';
 const STORE = 'reads';
 export const READ_ENTRY_MAX_CHARS = 400_000; // one answer bigger than this is not kept
-export const READ_ENTRIES_MAX = 300; // per member; the oldest go first
+export const READ_ENTRIES_MAX = 1000; // per member; the oldest go first
 
 interface Entry {
   key: string;
@@ -114,7 +114,14 @@ export async function savedRead<T>(path: string, lang: string): Promise<T | null
       req.onsuccess = () => resolve(req.result as Entry | undefined);
       req.onerror = () => resolve(undefined);
     });
-    return entry ? (JSON.parse(entry.json) as T) : null;
+    if (entry) return JSON.parse(entry.json) as T;
+    // Read before in the other language only (the member switched languages): that copy is still better than nothing.
+    const other = await new Promise<Entry | undefined>((resolve) => {
+      const req = db.transaction(STORE).objectStore(STORE).get(keyOf(ownerId, lang === 'fr' ? 'en' : 'fr', path));
+      req.onsuccess = () => resolve(req.result as Entry | undefined);
+      req.onerror = () => resolve(undefined);
+    });
+    return other ? (JSON.parse(other.json) as T) : null;
   } catch {
     return null;
   }
