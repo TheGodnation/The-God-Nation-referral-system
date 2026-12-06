@@ -40,6 +40,8 @@ export async function extendSeries(seriesId?: string, now = Date.now()): Promise
         seriesId: s.id,
         createdByPersonId: s.createdByPersonId,
         gatheringKind: s.gatheringKind,
+        openingMinutes: s.openingMinutes,
+        closingMinutes: s.closingMinutes,
       })),
       skipDuplicates: true,
     });
@@ -65,6 +67,8 @@ export interface SeriesChange {
   onlineUrl?: string | null;
   /** The gathering card (meditation / prayer) on this date and the later ones, or none. */
   gatheringKind?: 'MEDITATION' | 'PRAYER' | null;
+  openingMinutes?: number | null;
+  closingMinutes?: number | null;
   /** How far the start moves (ms); 0 when the time stays. */
   shiftMs: number;
   /** The new length of each date, when it changes. */
@@ -81,6 +85,8 @@ export async function changeSeriesFrom(seriesId: string, fromStartsAt: Date, cha
     ...(change.location !== undefined ? { location: change.location } : {}),
     ...(change.onlineUrl !== undefined ? { onlineUrl: change.onlineUrl } : {}),
     ...(change.gatheringKind !== undefined ? { gatheringKind: change.gatheringKind } : {}),
+    ...(change.openingMinutes !== undefined ? { openingMinutes: change.openingMinutes } : {}),
+    ...(change.closingMinutes !== undefined ? { closingMinutes: change.closingMinutes } : {}),
   };
   const series = await prisma.eventSeries.findUnique({ where: { id: seriesId } });
   if (!series) return;

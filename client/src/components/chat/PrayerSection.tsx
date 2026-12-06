@@ -1,0 +1,527 @@
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { api, ApiError } from '../../lib/api';
+import { formatDuration, uploadChatFile, extensionFor } from '../../lib/chatMedia';
+import { canMix, mixVoices } from '../../lib/prayerMix';
+import { Avatar } from '../Avatar';
+import { useVoiceRecorder, type Recorded } from './useVoiceRecorder';
+import type { GatheringInfo, PrayerRoundItem, PrayerTopicItem } from './GatheringCard';
+
+// The prayer part of the Saturday card: the day's leaders, "Give a prayer topic", the topics, and the times of praying together.
+// A leader starts praying for a topic (1, 2, 3 or 5 minutes, with a short voice instruction if they wish); everyone taps "Join the
+// prayer" and their phone records them praying; at Amen (or when the time is up) every phone stops and sends its recording; the
+// leader's phone then joins the voices into one recording, posted under the topic ("Prayed together · 24 people").
+
+const MINUTES = [1, 2, 3, 5] as const;
+const TOPIC_MAX_MS = 60_000;
+const INSTRUCTION_MAX_MS = 2 * 60_000;
+/** The leader's phone joins the voices once they have all arrived, or this long after the end at the latest. */
+const MIX_WAIT_MS = 45_000;
+
+const authorizePath = (info: GatheringInfo) => `/api/communities/${info.communityId}/attachments/authorize`;
+
+async function upload(info: GatheringInfo, r: Recorded, name: string) {
+  const up = await uploadChatFile(authorizePath(info), r.blob, `${name}.${extensionFor(r.mime)}`);
+  return { storageKey: up.storageKey, mimeType: up.mimeType, byteSize: up.byteSize, durationMs: Math.round(r.durationMs) };
+}
+
+function useAudio() {
+  const [playing, setPlaying] = useState<string | null>(null);
+  const audios = useRef<HTMLAudioElement[]>([]);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const stopAll = () => {
+    audios.current.forEach((a) => a.pause());
+    timers.current.forEach(clearTimeout);
+    audios.current = [];
+    timers.current = [];
+    setPlaying(null);
+  };
+  useEffect(() => stopAll, []);
+  /** Plays one or several recordings (several: together, each from its own moment). */
+  const play = async (key: string, items: { url: () => Promise<string>; offsetMs?: number }[]) => {
+    if (playing === key) return stopAll();
+    stopAll();
+    setPlaying(key);
+    try {
+      const urls = await Promise.all(items.map((i) => i.url()));
+      let left = urls.length;
+      urls.forEach((u, i) => {
+        const a = new Audio(u);
+        a.onended = () => {
+          left -= 1;
+          if (left === 0) setPlaying((p) => (p === key ? null : p));
+        };
+        audios.current.push(a);
+        const go = () => void a.play().catch(() => {});
+        const offset = items[i].offsetMs ?? 0;
+        if (offset > 0) timers.current.push(setTimeout(go, offset));
+        else go();
+      });
+    } catch {
+      stopAll();
+      throw new Error('play');
+    }
+  };
+  return { playing, play, stopAll };
+}
+
+export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onInfo: (next: GatheringInfo) => void; now: number }) {
+  const { t } = useTranslation();
+  const eventId = info.eventId;
+  const [topicSheet, setTopicSheet] = useState(false);
+  const [startFor, setStartFor] = useState<{ topic: PrayerTopicItem | null; minutes: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [recordingRound, setRecordingRound] = useState<string | null>(null);
+  const [mixing, setMixing] = useState<Set<string>>(new Set());
+  const [mixFailed, setMixFailed] = useState<Set<string>>(new Set());
+  const tried = useRef<Set<string>>(new Set());
+  const [tick, setTick] = useState(Date.now());
+  const audio = useAudio();
+  const recorder = useVoiceRecorder(5 * 60_000 + 20_000);
+
+  const active = info.rounds.find((r) => r.id === info.activeRoundId) ?? null;
+  const clock = Math.max(now, tick);
+
+  // A second-by-second count while a prayer is going on.
+  useEffect(() => {
+    if (!active) return;
+    const id = setInterval(() => setTick(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [active]);
+
+  const audioUrl = (what: string, id: string) => async () => (await api.get<{ url: string }>(`/api/gatherings/${eventId}/audio?what=${what}&id=${id}`)).url;
+
+  async function act(path: string, body: unknown = {}, method: 'post' | 'delete' = 'post') {
+    setError(null);
+    try {
+      const next = method === 'post' ? await api.post<GatheringInfo>(`/api/gatherings/${eventId}${path}`, body) : await api.delete<GatheringInfo>(`/api/gatherings/${eventId}${path}`);
+      onInfo(next);
+      return next;
+    } catch (err) {
+      setError(err instanceof ApiError && err.message ? err.message : t('gathering.failed'));
+      return null;
+    }
+  }
+
+  // ---- Praying: join, record until the end, send ----
+  async function join(round: PrayerRoundItem) {
+    const next = await act(`/rounds/${round.id}/join`);
+    if (!next) return;
+    setSending('idle');
+    if (await recorder.start()) setRecordingRound(round.id);
+  }
+
+  async function finish(roundId: string) {
+    const r = await recorder.stop();
+    setRecordingRound(null);
+    if (!r || r.durationMs < 1500) return;
+    setSending('sending');
+    try {
+      const clip = await upload(info, r, 'prayer');
+      const next = await api.post<GatheringInfo>(`/api/gatherings/${eventId}/rounds/${roundId}/voice`, clip);
+      onInfo(next);
+      setSending('sent');
+    } catch (err) {
+      setSending('idle');
+      setError(err instanceof ApiError && err.message ? err.message : t('gathering.failed'));
+    }
+  }
+
+  // The prayer stops for everyone at Amen or when the time is up: the recording stops and is sent.
+  const recRound = recordingRound ? info.rounds.find((r) => r.id === recordingRound) : null;
+  const recEnded = Boolean(recordingRound && (!recRound || !recRound.active || clock >= new Date(recRound.endsAt).getTime()));
+  useEffect(() => {
+    if (recEnded && recordingRound) void finish(recordingRound);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recEnded, recordingRound]);
+
+  // ---- The leader's phone joins the voices into one recording ----
+  async function mix(round: PrayerRoundItem) {
+    tried.current.add(round.id);
+    setMixing((s) => new Set(s).add(round.id));
+    setMixFailed((s) => {
+      const n = new Set(s);
+      n.delete(round.id);
+      return n;
+    });
+    try {
+      const fresh = await api.get<GatheringInfo>(`/api/gatherings/${eventId}`);
+      const r = fresh.rounds.find((x) => x.id === round.id) ?? round;
+      const voices = await Promise.all(r.voices.map(async (v) => ({ url: await audioUrl('voice', v.id)(), offsetMs: v.offsetMs })));
+      const mixed = await mixVoices(voices, r.plannedMs + 30_000);
+      if (!mixed) throw new Error('mix');
+      const clip = await upload(info, { blob: mixed.blob, mime: 'audio/wav', durationMs: mixed.durationMs }, 'prayed-together');
+      onInfo(await api.post<GatheringInfo>(`/api/gatherings/${eventId}/rounds/${round.id}/mix`, { ...clip, voices: mixed.voices }));
+    } catch {
+      setMixFailed((s) => new Set(s).add(round.id));
+    } finally {
+      setMixing((s) => {
+        const n = new Set(s);
+        n.delete(round.id);
+        return n;
+      });
+    }
+  }
+
+  useEffect(() => {
+    if (!info.canLead || !canMix()) return;
+    for (const r of info.rounds) {
+      if (!r.startedByMe || r.active || r.mix || r.voices.length === 0 || tried.current.has(r.id)) continue;
+      const allIn = r.voices.length >= r.joined;
+      if (allIn || clock >= new Date(r.endsAt).getTime() + MIX_WAIT_MS) void mix(r);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [info.rounds, info.canLead, clock]);
+
+  const labelOf = (r: PrayerRoundItem) => {
+    if (r.title) return r.title;
+    const topic = info.topics.find((x) => x.id === r.topicId);
+    if (topic) return t('gathering.for_person', { name: topic.isOwn ? t('gathering.you') : topic.name });
+    return t('gathering.private_topic');
+  };
+
+  const roundLine = (r: PrayerRoundItem) => {
+    if (r.active) return <p className="mt-1.5 rounded-lg bg-orange-50 px-2.5 py-1.5 text-[12.5px] font-bold text-orange-800">🙏 {t('gathering.praying_now_count', { count: r.joined })}</p>;
+    const busy = mixing.has(r.id);
+    return (
+      <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[12.5px] font-bold text-emerald-800" data-testid={`round-${r.id}`}>
+        <span>✓ {t('gathering.prayed_together', { count: r.mix?.voices || r.voices.length || r.joined })}</span>
+        {r.mix ? (
+          <button type="button" className="rounded-full bg-indigo-50 px-2.5 py-1 text-[12px] font-extrabold text-brand-900" onClick={() => void audio.play(`mix-${r.id}`, [{ url: audioUrl('mix', r.id) }]).catch(() => setError(t('gathering.play_failed')))}>
+            {audio.playing === `mix-${r.id}` ? '❚❚' : '▶'} {formatDuration(r.mix.durationMs)}
+          </button>
+        ) : busy ? (
+          <span className="text-[12px] font-semibold">{t('gathering.joining_voices')}</span>
+        ) : r.voices.length > 0 ? (
+          <span className="flex items-center gap-1">
+            {info.canLead && mixFailed.has(r.id) && (
+              <button type="button" className="rounded-full bg-white px-2 py-1 text-[11.5px] font-bold text-emerald-800" onClick={() => void mix(r)}>
+                {t('gathering.join_voices_again')}
+              </button>
+            )}
+            <button
+              type="button"
+              className="rounded-full bg-indigo-50 px-2.5 py-1 text-[12px] font-extrabold text-brand-900"
+              onClick={() => void audio.play(`all-${r.id}`, r.voices.map((v) => ({ url: audioUrl('voice', v.id), offsetMs: v.offsetMs }))).catch(() => setError(t('gathering.play_failed')))}
+            >
+              {audio.playing === `all-${r.id}` ? '❚❚' : '▶'} {t('gathering.play_together')}
+            </button>
+          </span>
+        ) : null}
+      </div>
+    );
+  };
+
+  const startChips = (topic: PrayerTopicItem | null) =>
+    info.canLead && !active && !info.cancelled ? (
+      <div className="mt-2" data-testid="start-chips">
+        <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-700">{t('gathering.leaders_only')}</p>
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {MINUTES.map((m) => (
+            <button key={m} type="button" className={`rounded-full px-3 py-1.5 text-[12px] font-extrabold ${m === 2 ? 'bg-amber-700 text-white' : 'border border-orange-200 bg-orange-50 text-orange-800'}`} onClick={() => setStartFor({ topic, minutes: m })}>
+              {m === 2 ? `${t('gathering.minutes', { count: m })} ▶ ${t('gathering.start_praying')}` : t('gathering.minutes', { count: m })}
+            </button>
+          ))}
+        </div>
+      </div>
+    ) : null;
+
+  // Topics and the points prayed without a topic, in the order they came.
+  const loose = info.rounds.filter((r) => !r.topicId);
+  const entries = [
+    ...info.topics.map((x) => ({ at: x.createdAt, topic: x as PrayerTopicItem | null, round: null as PrayerRoundItem | null })),
+    ...loose.map((r) => ({ at: r.startedAt, topic: null, round: r })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+  const left = active ? Math.max(0, new Date(active.endsAt).getTime() - clock) : 0;
+  const progress = active ? Math.min(1, 1 - left / active.plannedMs) : 0;
+  const leads = info.leaders.filter((l) => l.role === 'LEAD');
+  const helpers = info.leaders.filter((l) => l.role === 'HELPER');
+
+  return (
+    <div data-testid="prayer-section">
+      {active && (
+        <div className="mx-3.5 mt-3 rounded-2xl bg-gradient-to-br from-orange-900 to-amber-700 p-3 text-white" data-testid="praying-now">
+          <div className="flex justify-between text-[11px] font-extrabold uppercase tracking-wider text-amber-200">
+            <span>🙏 {t('gathering.praying_now')}</span>
+            <span>{t('gathering.time_left', { time: formatDuration(left) })}</span>
+          </div>
+          <h4 className="mt-1.5 text-[16px] font-bold leading-snug">{labelOf(active)}</h4>
+          {active.instruction && (
+            <button type="button" className="mt-1 text-[12.5px] font-semibold text-orange-100" onClick={() => void audio.play(`ins-${active.id}`, [{ url: audioUrl('instruction', active.id) }]).catch(() => setError(t('gathering.play_failed')))}>
+              {active.startedBy ? `${active.startedBy}: ` : ''}
+              {audio.playing === `ins-${active.id}` ? '❚❚' : '▶'} {formatDuration(active.instruction.durationMs)} · {t('gathering.instruction')}
+            </button>
+          )}
+          <div className="my-2.5 h-1.5 rounded-full bg-white/25">
+            <i className="block h-1.5 rounded-full bg-amber-200" style={{ width: `${Math.round(progress * 100)}%` }} />
+          </div>
+          {recordingRound === active.id && recorder.active ? (
+            <div className="flex items-center gap-2 rounded-xl bg-black/20 px-2.5 py-2 text-[13px] font-bold" data-testid="my-prayer-recording">
+              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" />
+              <span className="flex-1">{t('gathering.being_recorded', { time: formatDuration(recorder.elapsed) })}</span>
+              <button type="button" className="rounded-full bg-white/15 px-2.5 py-1 text-[12px]" onClick={() => void finish(active.id)}>
+                {t('gathering.stop')}
+              </button>
+            </div>
+          ) : active.mine.joined ? (
+            <p className="rounded-xl bg-black/20 px-2.5 py-2 text-[13px] font-bold">✓ {active.mine.sent ? t('gathering.prayer_added') : t('gathering.you_joined')}</p>
+          ) : (
+            <button type="button" className="w-full rounded-xl bg-white py-2.5 text-[14.5px] font-extrabold text-orange-800 active:scale-[0.99]" onClick={() => void join(active)} data-testid="join-prayer">
+              🙏 {t('gathering.join_prayer')}
+            </button>
+          )}
+          <div className="mt-2 flex items-center">
+            {active.faces.map((f, i) => (
+              <span key={f.personId} className={`rounded-full ring-2 ring-amber-700 ${i > 0 ? '-ml-2' : ''}`}>
+                <Avatar name={f.name} photoUrl={f.photoUrl} size={26} personId={f.personId} />
+              </span>
+            ))}
+            <span className={`text-[12px] font-semibold text-orange-100 ${active.faces.length ? 'ml-2' : ''}`}>{t('gathering.praying_now_count', { count: active.joined })}</span>
+          </div>
+          {info.canLead && (
+            <button type="button" className="mt-2.5 w-full rounded-xl bg-amber-200 py-2.5 text-[14.5px] font-extrabold text-orange-900" onClick={() => void act(`/rounds/${active.id}/amen`)} data-testid="amen">
+              🙏 {t('gathering.amen')}
+            </button>
+          )}
+          <p className="mt-2 text-[11.5px] text-orange-100">{t('gathering.amen_note')}</p>
+        </div>
+      )}
+      {sending !== 'idle' && !active && (
+        <p className="mx-3.5 mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-[12.5px] font-semibold text-emerald-800">{sending === 'sending' ? t('gathering.sending_prayer') : `✓ ${t('gathering.prayer_added')}`}</p>
+      )}
+
+      <div className="px-3.5 py-3">
+        {info.leaders.length > 0 && (
+          <p className="mb-2 text-[12.5px] text-slate-600" data-testid="prayer-leaders">
+            🙏 {t('gathering.led_by', { names: leads.map((l) => l.name).join(', ') || '—' })}
+            {helpers.length > 0 && ` · ${t('gathering.helped_by', { names: helpers.map((l) => l.name).join(', ') })}`}
+          </p>
+        )}
+        {!info.cancelled && new Date(info.endsAt).getTime() + 30 * 60_000 > clock && (
+          <button type="button" className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-700 px-3 py-3 text-[14.5px] font-extrabold text-white shadow-sm" onClick={() => setTopicSheet(true)} data-testid="give-topic">
+            ✋ {t('gathering.give_topic')}
+          </button>
+        )}
+        {info.canLead && !active && !info.cancelled && (
+          <button type="button" className="mt-2 w-full rounded-2xl border border-orange-200 bg-orange-50 py-2.5 text-[13.5px] font-extrabold text-orange-800" onClick={() => setStartFor({ topic: null, minutes: 2 })} data-testid="new-point">
+            ＋ {t('gathering.new_point')}
+          </button>
+        )}
+
+        <p className="mb-1 mt-3.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-slate-500">{t('gathering.topics', { count: info.topics.length })}</p>
+        {entries.length === 0 ? (
+          <p className="py-1 text-[13px] text-slate-500">{t('gathering.no_topics')}</p>
+        ) : (
+          <ul data-testid="prayer-topics">
+            {entries.map((e) =>
+              e.topic ? (
+                <li key={e.topic.id} className="border-t border-slate-100 py-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <Avatar name={e.topic.name} photoUrl={e.topic.photoUrl} size={34} personId={e.topic.personId} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13.5px] font-bold text-slate-900">
+                        {e.topic.isOwn ? t('gathering.you') : e.topic.name} {e.topic.private && <span className="text-[11px] font-semibold text-slate-500">🔒 {t('gathering.private_badge')}</span>}
+                      </span>
+                      {(e.topic.isOwn || info.canLead) && (
+                        <button type="button" className="text-[11.5px] font-semibold text-slate-500 underline" onClick={() => window.confirm(t('gathering.remove_topic_confirm')) && void act(`/topics/${e.topic!.id}`, undefined, 'delete')}>
+                          {t('gathering.remove')}
+                        </button>
+                      )}
+                    </span>
+                    {e.topic.audio && (
+                      <button type="button" className="rounded-full bg-indigo-50 px-2.5 py-1.5 text-[12px] font-extrabold text-brand-900" onClick={() => void audio.play(`topic-${e.topic!.id}`, [{ url: audioUrl('topic', e.topic!.id) }]).catch(() => setError(t('gathering.play_failed')))}>
+                        {audio.playing === `topic-${e.topic.id}` ? '❚❚' : '▶'} {formatDuration(e.topic.audio.durationMs)}
+                      </button>
+                    )}
+                  </div>
+                  {e.topic.text && <p className="ml-[44px] mt-1 whitespace-pre-line text-[13.5px] text-slate-700">{e.topic.text}</p>}
+                  <div className="ml-[44px]">
+                    {info.rounds.filter((r) => r.topicId === e.topic!.id).map((r) => (
+                      <div key={r.id}>{roundLine(r)}</div>
+                    ))}
+                    {!info.rounds.some((r) => r.topicId === e.topic!.id) && startChips(e.topic)}
+                  </div>
+                </li>
+              ) : (
+                <li key={e.round!.id} className="border-t border-slate-100 py-2.5">
+                  <p className="text-[13.5px] font-bold text-slate-900">🙏 {labelOf(e.round!)}</p>
+                  {e.round!.startedBy && <p className="text-[11.5px] text-slate-500">{e.round!.startedBy}</p>}
+                  {roundLine(e.round!)}
+                </li>
+              ),
+            )}
+          </ul>
+        )}
+        {error && (
+          <p role="alert" className="mt-2 text-[12.5px] text-red-700">
+            {error}
+          </p>
+        )}
+        {recorder.error && <p className="mt-2 text-[12.5px] text-red-700">{recorder.error}</p>}
+      </div>
+
+      {topicSheet && <TopicSheet info={info} onClose={() => setTopicSheet(false)} onDone={(next) => { onInfo(next); setTopicSheet(false); }} />}
+      {startFor && <StartSheet info={info} topic={startFor.topic} minutes={startFor.minutes} labelOf={(x) => t('gathering.for_person', { name: x.isOwn ? t('gathering.you') : x.name })} onClose={() => setStartFor(null)} onDone={(next) => { onInfo(next); setStartFor(null); }} />}
+    </div>
+  );
+}
+
+function Sheet({ title, children, onClose, busy }: { title: string; children: React.ReactNode; onClose: () => void; busy: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={title}>
+      <button type="button" aria-label={t('gathering.close')} className="absolute inset-0 bg-slate-900/45" onClick={() => !busy && onClose()} />
+      <div className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-[22px] bg-white px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
+        <div className="mx-auto mb-2.5 h-[5px] w-[42px] rounded-full bg-slate-300" />
+        <h4 className="text-center text-[16px] font-bold text-slate-900">{title}</h4>
+        {children}
+        <button type="button" className="mt-2 w-full py-2 text-[13.5px] font-semibold text-slate-500" onClick={onClose} disabled={busy}>
+          {t('gathering.close')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Record a short voice (optional) with listen / record again. */
+function VoicePart({ maxMs, label, value, onChange, disabled }: { maxMs: number; label: string; value: Recorded | null; onChange: (r: Recorded | null) => void; disabled: boolean }) {
+  const { t } = useTranslation();
+  const rec = useVoiceRecorder(maxMs, (r) => r && onChange(r));
+  const [url, setUrl] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [listening, setListening] = useState(false);
+  useEffect(() => {
+    if (!value) return setUrl(null);
+    const u = URL.createObjectURL(value.blob);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [value]);
+  useEffect(() => () => audioRef.current?.pause(), []);
+  const listen = () => {
+    if (listening) {
+      audioRef.current?.pause();
+      setListening(false);
+      return;
+    }
+    if (!url) return;
+    const a = new Audio(url);
+    audioRef.current = a;
+    a.onended = () => setListening(false);
+    setListening(true);
+    void a.play().catch(() => setListening(false));
+  };
+  return (
+    <div className="mt-3 rounded-2xl border border-dashed border-slate-300 p-3">
+      <div className="flex items-center justify-between text-[13.5px] font-extrabold text-slate-900">
+        <span>🎙 {label}</span>
+        {value && !rec.active && <span className="text-emerald-600">✓ {t('gathering.recorded', { time: formatDuration(value.durationMs) })}</span>}
+      </div>
+      {rec.active ? (
+        <div className="mt-2">
+          <p className="flex items-center gap-2 text-[13px] font-bold text-red-700">
+            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
+            {t('gathering.recording', { time: `${formatDuration(rec.elapsed)} / ${formatDuration(maxMs)}` })}
+          </p>
+          <button type="button" className="mt-2 w-full rounded-xl bg-red-600 py-2.5 text-[13.5px] font-extrabold text-white" onClick={() => void rec.stop().then((r) => r && r.durationMs >= 1500 && onChange(r))}>
+            ■ {t('gathering.stop')}
+          </button>
+        </div>
+      ) : value ? (
+        <div className="mt-2 flex gap-2">
+          <button type="button" className="flex-1 rounded-xl bg-slate-100 py-2.5 text-[13.5px] font-extrabold text-slate-700" onClick={listen} disabled={disabled}>
+            {listening ? `■ ${t('gathering.stop_listening')}` : `▶ ${t('gathering.listen')}`}
+          </button>
+          <button type="button" className="flex-1 rounded-xl bg-slate-100 py-2.5 text-[13.5px] font-extrabold text-slate-700" onClick={() => { onChange(null); void rec.start(); }} disabled={disabled}>
+            ↺ {t('gathering.record_again')}
+          </button>
+        </div>
+      ) : (
+        <button type="button" className="mt-2 w-full rounded-xl bg-red-600 py-2.5 text-[13.5px] font-extrabold text-white disabled:opacity-50" onClick={() => void rec.start()} disabled={disabled}>
+          ● {t('gathering.record_voice')}
+        </button>
+      )}
+      {rec.error && <p className="mt-2 text-[12.5px] text-red-700">{rec.error}</p>}
+    </div>
+  );
+}
+
+function TopicSheet({ info, onClose, onDone }: { info: GatheringInfo; onClose: () => void; onDone: (next: GatheringInfo) => void }) {
+  const { t } = useTranslation();
+  const [text, setText] = useState('');
+  const [voice, setVoice] = useState<Recorded | null>(null);
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function send() {
+    setBusy(true);
+    setError(null);
+    try {
+      const audio = voice ? await upload(info, voice, 'prayer-topic') : null;
+      onDone(await api.post<GatheringInfo>(`/api/gatherings/${info.eventId}/topics`, { text, audio, private: isPrivate }));
+    } catch (err) {
+      setError(err instanceof ApiError && err.message ? err.message : t('gathering.failed'));
+      setBusy(false);
+    }
+  }
+  return (
+    <Sheet title={t('gathering.give_topic')} onClose={onClose} busy={busy}>
+      <p className="mt-0.5 text-center text-[12.5px] text-slate-500">{t('gathering.topic_sub')}</p>
+      <textarea className="mt-3 w-full rounded-xl border border-slate-300 px-3 py-2 text-[14.5px]" rows={3} maxLength={1000} placeholder={t('gathering.topic_ph')} value={text} onChange={(e) => setText(e.target.value)} data-testid="topic-text" />
+      <VoicePart maxMs={TOPIC_MAX_MS} label={t('gathering.topic_voice')} value={voice} onChange={setVoice} disabled={busy} />
+      <label className="mt-3 flex items-start gap-2 text-[13px] text-slate-700">
+        <input type="checkbox" className="mt-0.5" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} data-testid="topic-private" />
+        <span>🔒 {t('gathering.topic_private')}</span>
+      </label>
+      {error && <p role="alert" className="mt-2 text-[12.5px] text-red-700">{error}</p>}
+      <button type="button" className="mt-3.5 w-full rounded-full bg-blue-700 py-3 text-[15px] font-extrabold text-white disabled:opacity-50" onClick={() => void send()} disabled={busy || (!text.trim() && !voice)} data-testid="topic-send">
+        {busy ? t('gathering.sending') : t('gathering.topic_send')}
+      </button>
+    </Sheet>
+  );
+}
+
+function StartSheet({ info, topic, minutes: first, labelOf, onClose, onDone }: { info: GatheringInfo; topic: PrayerTopicItem | null; minutes: number; labelOf: (x: PrayerTopicItem) => string; onClose: () => void; onDone: (next: GatheringInfo) => void }) {
+  const { t } = useTranslation();
+  const [minutes, setMinutes] = useState(first);
+  const [title, setTitle] = useState('');
+  const [voice, setVoice] = useState<Recorded | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function start() {
+    setBusy(true);
+    setError(null);
+    try {
+      const instruction = voice ? await upload(info, voice, 'prayer-instruction') : null;
+      onDone(await api.post<GatheringInfo>(`/api/gatherings/${info.eventId}/rounds`, { topicId: topic?.id ?? null, title: topic ? null : title, minutes, instruction }));
+    } catch (err) {
+      setError(err instanceof ApiError && err.message ? err.message : t('gathering.failed'));
+      setBusy(false);
+    }
+  }
+  return (
+    <Sheet title={t('gathering.start_title')} onClose={onClose} busy={busy}>
+      {topic ? (
+        <p className="mt-2 rounded-xl bg-orange-50 px-3 py-2 text-[13.5px] text-orange-900">
+          <b>{labelOf(topic)}</b>
+          {topic.text ? ` — ${topic.text}` : ''}
+        </p>
+      ) : (
+        <input className="mt-3 w-full rounded-xl border border-slate-300 px-3 py-2 text-[14.5px]" maxLength={200} placeholder={t('gathering.point_ph')} value={title} onChange={(e) => setTitle(e.target.value)} data-testid="point-title" />
+      )}
+      <p className="mt-3 text-[12px] font-extrabold uppercase tracking-wider text-slate-500">{t('gathering.how_long')}</p>
+      <div className="mt-1.5 flex gap-2">
+        {MINUTES.map((m) => (
+          <button key={m} type="button" className={`flex-1 rounded-xl py-2.5 text-[13.5px] font-extrabold ${m === minutes ? 'bg-amber-700 text-white' : 'bg-orange-50 text-orange-800'}`} onClick={() => setMinutes(m)}>
+            {t('gathering.minutes', { count: m })}
+          </button>
+        ))}
+      </div>
+      <VoicePart maxMs={INSTRUCTION_MAX_MS} label={t('gathering.instruction_optional')} value={voice} onChange={setVoice} disabled={busy} />
+      {error && <p role="alert" className="mt-2 text-[12.5px] text-red-700">{error}</p>}
+      <button type="button" className="mt-3.5 w-full rounded-full bg-amber-700 py-3 text-[15px] font-extrabold text-white disabled:opacity-50" onClick={() => void start()} disabled={busy || (!topic && !title.trim())} data-testid="start-round">
+        {busy ? t('gathering.sending') : `🙏 ${t('gathering.start_now', { count: minutes })}`}
+      </button>
+    </Sheet>
+  );
+}

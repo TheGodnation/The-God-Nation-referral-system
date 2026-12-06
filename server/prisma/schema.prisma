@@ -1050,6 +1050,10 @@ model Person {
   eventAttendances                         EventAttendance[]
   gatheringPresences                       GatheringPresence[]
   gatheringSharings                        GatheringSharing[]
+  gatheringLeads                           GatheringLeader[]
+  prayerTopics                             PrayerTopic[]
+  prayerRoundsStarted                      PrayerRound[]                             @relation("PrayerRoundStarter")
+  prayerVoices                             PrayerVoice[]
   paymentOrdersBought                      PaymentOrder[]                            @relation("PaymentOrderBuyer")
   paymentOrderMessages                     PaymentOrderMessage[]
   giftOrders                               GiftOrder[]
@@ -3754,6 +3758,14 @@ model AssemblyEvent {
   scriptureEn        String?
   scriptureFr        String?
   gatheringMessageId String?        @unique
+  // The card's time line: the first part (meditate / scripture and prayer topics) and the closing, in minutes (else 30 or 15, and 10).
+  openingMinutes     Int?
+  closingMinutes     Int?
+  // "How we meditate today" (the leader's directions) and "Think about" (a few questions, one per line), in English and French.
+  directionEn        String?
+  directionFr        String?
+  questionsEn        String?
+  questionsFr        String?
   createdAt          DateTime       @default(now())
 
   community      Community           @relation(fields: [communityId], references: [id], onDelete: Cascade)
@@ -3764,6 +3776,9 @@ model AssemblyEvent {
   series         EventSeries?        @relation(fields: [seriesId], references: [id], onDelete: SetNull)
   presences      GatheringPresence[]
   sharings       GatheringSharing[]
+  leaders        GatheringLeader[]
+  prayerTopics   PrayerTopic[]
+  prayerRounds   PrayerRound[]
 
   @@unique([seriesId, startsAt])
   @@index([communityId, startsAt])
@@ -3793,6 +3808,97 @@ model GatheringPresence {
   person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
 
   @@unique([eventId, personId])
+}
+
+enum GatheringLeaderRole {
+  LEAD
+  HELPER
+}
+
+// Who leads a gathering's prayer that day, chosen by the central admin (the one who leads, and those who help). They can start a
+// prayer and say Amen, as the central admin can.
+model GatheringLeader {
+  id        String              @id @default(uuid())
+  eventId   String
+  personId  String
+  role      GatheringLeaderRole @default(LEAD)
+  createdAt DateTime            @default(now())
+
+  event  AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, personId])
+}
+
+// A prayer topic given by a member on the prayer card (written, or a short voice note). A private one is seen only by its
+// author, the day's prayer leaders and the central admin.
+model PrayerTopic {
+  id              String   @id @default(uuid())
+  eventId         String
+  personId        String
+  text            String?
+  audioKey        String?  @unique
+  audioMime       String?
+  audioBytes      Int?
+  audioDurationMs Int?
+  private         Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  event  AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+  rounds PrayerRound[]
+
+  @@index([eventId, createdAt])
+}
+
+// One time of praying together: a leader starts it (for a topic, or a point of their own, with a short voice instruction if they
+// wish) for a few minutes; members join and their phone records them praying; at Amen (or when the time is up) every recording
+// stops, and the voices are joined into one recording, posted under the topic.
+model PrayerRound {
+  id                String    @id @default(uuid())
+  eventId           String
+  topicId           String?
+  title             String?
+  startedByPersonId String?
+  startedAt         DateTime  @default(now())
+  plannedMs         Int
+  endedAt           DateTime?
+  instructionKey    String?   @unique
+  instructionMime   String?
+  instructionBytes  Int?
+  instructionMs     Int?
+  // The voices joined into one recording (made on the leader's phone after Amen).
+  mixKey            String?   @unique
+  mixMime           String?
+  mixBytes          Int?
+  mixMs             Int?
+  mixVoices         Int?
+  createdAt         DateTime  @default(now())
+
+  event     AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  topic     PrayerTopic?  @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  startedBy Person?       @relation("PrayerRoundStarter", fields: [startedByPersonId], references: [id], onDelete: SetNull)
+  voices    PrayerVoice[]
+
+  @@index([eventId, startedAt])
+}
+
+// A member praying in a round: when they joined, and their recording once it arrived.
+model PrayerVoice {
+  id         String    @id @default(uuid())
+  roundId    String
+  personId   String
+  joinedAt   DateTime  @default(now())
+  storageKey String?   @unique
+  mime       String?
+  bytes      Int?
+  durationMs Int?
+  sentAt     DateTime?
+
+  round  PrayerRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  person Person      @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([roundId, personId])
 }
 
 // A member's voice sharing on a gathering's card: recorded in their language, the other language optional. Never translated.
@@ -3836,6 +3942,8 @@ model EventSeries {
   durationMs        Int
   // A gathering series: each new date gets the card (its scripture is written on each date).
   gatheringKind     GatheringKind?
+  openingMinutes    Int?
+  closingMinutes    Int?
   // The start of the last date made so far; the next one is one day / one week later.
   lastStartsAt      DateTime
   createdByPersonId String?

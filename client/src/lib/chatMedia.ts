@@ -97,6 +97,7 @@ export function extensionFor(mime: string): string {
   const map: Record<string, string> = {
     'audio/mp4': 'm4a',
     'audio/webm': 'webm',
+    'audio/wav': 'wav',
     'audio/ogg': 'ogg',
     'audio/mpeg': 'mp3',
     'video/mp4': 'mp4',

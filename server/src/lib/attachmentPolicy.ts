@@ -20,6 +20,8 @@ export const ATTACHMENT_MIME_LIMITS: Record<string, number> = {
   'audio/mp4': 20 * 1024 * 1024,
   // Voice notes recorded in the browser (Chrome/Android record WebM).
   'audio/webm': 20 * 1024 * 1024,
+  // The joined recording of a time of praying together (made on the leader's phone: plain sound, see GatheringCard).
+  'audio/wav': 20 * 1024 * 1024,
   'video/mp4': 60 * 1024 * 1024,
   'video/webm': 60 * 1024 * 1024,
   // Videos picked from an iPhone gallery.

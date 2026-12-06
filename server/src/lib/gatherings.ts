@@ -10,6 +10,7 @@ import { blockAt, capToBlock, round6, teacherRewardAt } from './tokenProtocol';
 import { isAllowedAttachmentMime, isStorageKeyForCommunity, maxBytesForMime } from './attachmentPolicy';
 import { headObject, isStorageConfigured } from './storage';
 import { pushToPersonsLocalized } from './pushLocalized';
+import { prayerInfo } from './prayerRounds';
 
 // A gathering: a group Bible meditation or a group prayer, held in the assembly's chat (decided by the founder on 6 December
 // 2026). A card is posted in the chat a few minutes before it starts. On it:
@@ -26,8 +27,9 @@ export const START_OPENS_BEFORE_MS = 5 * MIN;
 export const START_CLOSES_AFTER_MS = 30 * MIN;
 export const END_OPENS_BEFORE_MS = 10 * MIN;
 export const END_CLOSES_AFTER_MS = 15 * MIN;
-export const MEDITATE_MS = 30 * MIN;
-export const CLOSING_MS = 10 * MIN;
+/** The first part of the time line (meditate quietly / scripture and prayer topics) and the closing, unless the leader set others. */
+export const OPENING_MINUTES = { MEDITATION: 30, PRAYER: 15 } as const;
+export const CLOSING_MINUTES = 10;
 /** Sharings can still be sent this long after the end (someone who finishes recording late). */
 export const SHARING_CLOSES_AFTER_MS = 2 * 60 * MIN;
 /** A member's sharing: 2 to 3 minutes asked; up to 4 accepted (with a little room for the recorder's count). */
@@ -46,6 +48,20 @@ export class GatheringError extends Error {
 interface Times {
   startsAt: Date;
   endsAt: Date;
+  gatheringKind?: 'MEDITATION' | 'PRAYER' | null;
+  openingMinutes?: number | null;
+  closingMinutes?: number | null;
+}
+
+/** The time line's two moments: when the first part ends and when the closing starts. */
+export function timelineOf(e: Times) {
+  const s = e.startsAt.getTime();
+  const end = e.endsAt.getTime();
+  const opening = (e.openingMinutes ?? OPENING_MINUTES[e.gatheringKind === 'PRAYER' ? 'PRAYER' : 'MEDITATION']) * MIN;
+  const closing = (e.closingMinutes ?? CLOSING_MINUTES) * MIN;
+  const openingEnd = Math.min(s + opening, end);
+  const closingFrom = Math.max(end - closing, openingEnd);
+  return { openingEnd, closingFrom };
 }
 
 export function stageOf(e: Times, now: number): GatheringStage {
@@ -53,8 +69,7 @@ export function stageOf(e: Times, now: number): GatheringStage {
   const end = e.endsAt.getTime();
   if (now < s) return 'BEFORE';
   if (now >= end) return 'ENDED';
-  const meditateEnd = Math.min(s + MEDITATE_MS, end);
-  const closingFrom = Math.max(end - CLOSING_MS, meditateEnd);
+  const { openingEnd: meditateEnd, closingFrom } = timelineOf(e);
   if (now < meditateEnd) return 'MEDITATE';
   if (now < closingFrom) return 'SHARING';
   return 'CLOSING';
@@ -134,7 +149,7 @@ export async function awardPresence(presenceId: string, now = new Date()): Promi
   }
 }
 
-async function loadGathering(eventId: string) {
+export async function loadGathering(eventId: string) {
   const event = await prisma.assemblyEvent.findUnique({ where: { id: eventId } });
   if (!event || !event.gatheringKind) throw new GatheringError('Gathering not found.', 404, 'NOT_FOUND');
   return event as typeof event & { gatheringKind: 'MEDITATION' | 'PRAYER' };
@@ -160,11 +175,22 @@ export async function markPresence(personId: string, eventId: string, phase: 'ST
   return { tokens };
 }
 
-interface ClipIn {
+export interface ClipIn {
   storageKey: string;
   mimeType: string;
   byteSize: number;
   durationMs: number;
+}
+
+/** A recording uploaded to the assembly's storage: its place, type, size and length are checked, and that it really arrived. */
+export async function verifyClip(clip: ClipIn, communityId: string, maxMs: number): Promise<void> {
+  if (!isStorageKeyForCommunity(clip.storageKey, communityId)) throw new GatheringError('Invalid recording reference.');
+  if (!clip.mimeType.startsWith('audio/') || !isAllowedAttachmentMime(clip.mimeType)) throw new GatheringError('Unsupported recording type.');
+  if (clip.byteSize > (maxBytesForMime(clip.mimeType) ?? 0)) throw new GatheringError('The recording is too large.');
+  if (clip.durationMs > maxMs) throw new GatheringError('The recording is too long.', 400, 'TOO_LONG');
+  if (!isStorageConfigured()) throw new GatheringError('Recordings are not available right now.', 503);
+  const head = await headObject({ storageKey: clip.storageKey });
+  if (!head || head.contentLength !== clip.byteSize || (head.contentType && head.contentType !== clip.mimeType)) throw new GatheringError('The recording could not be verified.');
 }
 
 /** Saves (or replaces) the member's voice sharing. */
@@ -175,16 +201,7 @@ export async function saveSharing(personId: string, eventId: string, input: { en
   if (!input.en && !input.fr) throw new GatheringError('Please record your sharing first.', 400, 'EMPTY');
   const founder = await isCentralAdminPerson(personId);
   const maxMs = founder ? FOUNDER_MAX_MS : MEMBER_MAX_MS;
-  for (const clip of [input.en, input.fr]) {
-    if (!clip) continue;
-    if (!isStorageKeyForCommunity(clip.storageKey, event.communityId)) throw new GatheringError('Invalid recording reference.');
-    if (!clip.mimeType.startsWith('audio/') || !isAllowedAttachmentMime(clip.mimeType)) throw new GatheringError('Unsupported recording type.');
-    if (clip.byteSize > (maxBytesForMime(clip.mimeType) ?? 0)) throw new GatheringError('The recording is too large.');
-    if (clip.durationMs > maxMs) throw new GatheringError('The recording is too long.', 400, 'TOO_LONG');
-    if (!isStorageConfigured()) throw new GatheringError('Recordings are not available right now.', 503);
-    const head = await headObject({ storageKey: clip.storageKey });
-    if (!head || head.contentLength !== clip.byteSize || (head.contentType && head.contentType !== clip.mimeType)) throw new GatheringError('The recording could not be verified.');
-  }
+  for (const clip of [input.en, input.fr]) if (clip) await verifyClip(clip, event.communityId, maxMs);
   if (input.en && input.fr && input.en.storageKey === input.fr.storageKey) throw new GatheringError('Duplicate recording reference.');
   const clipData = (clip: ClipIn | null | undefined, lang: 'en' | 'fr') =>
     clip
@@ -247,6 +264,8 @@ export async function gatheringInfo(eventId: string, viewerId: string, lang: 'en
   const founderSharing = founder ? sharings.find((s) => s.personId === founder.id) : undefined;
   const t = now.getTime();
   const w = windowsOf(event);
+  const line = timelineOf(event);
+  const prayer = await prayerInfo(event, viewerId, founder?.id === viewerId, now);
   return {
     eventId: event.id,
     communityId: event.communityId,
@@ -259,6 +278,14 @@ export async function gatheringInfo(eventId: string, viewerId: string, lang: 'en
     scriptureRef: event.scriptureRef,
     // The reader's language first; the other one when only it was written.
     scripture: (french ? event.scriptureFr || event.scriptureEn : event.scriptureEn || event.scriptureFr) ?? null,
+    direction: (french ? event.directionFr || event.directionEn : event.directionEn || event.directionFr) ?? null,
+    questions: ((french ? event.questionsFr || event.questionsEn : event.questionsEn || event.questionsFr) ?? '')
+      .split('\n')
+      .map((q) => q.trim())
+      .filter(Boolean),
+    // The time line: the first part ends at openingEndsAt, the closing starts at closingAt.
+    openingEndsAt: new Date(line.openingEnd).toISOString(),
+    closingAt: new Date(line.closingFrom).toISOString(),
     present: { count: presentCount, faces: faces.map((f) => ({ personId: f.person.id, name: f.person.name, photoUrl: profilePhotoPath(f.person) })) },
     mine: { startAt: mine?.startAt?.toISOString() ?? null, endAt: mine?.endAt?.toISOString() ?? null, tokens: myTokens ? round6(myTokens.amount.toNumber()) : null },
     windows: { startOpensAt: w.startOpensAt.toISOString(), startClosesAt: w.startClosesAt.toISOString(), endOpensAt: w.endOpensAt.toISOString(), endClosesAt: w.endClosesAt.toISOString() },
@@ -268,6 +295,7 @@ export async function gatheringInfo(eventId: string, viewerId: string, lang: 'en
     maxMs: founder?.id === viewerId ? FOUNDER_MAX_MS : MEMBER_MAX_MS,
     founderWord: founderSharing ? item(founderSharing) : null,
     sharings: sharings.filter((s) => s !== founderSharing).map(item),
+    ...prayer,
   };
 }
 
