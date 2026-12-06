@@ -98,6 +98,39 @@ describe('opening the app', () => {
   });
 });
 
+function SignOut() {
+  const { member, logout } = useMemberAuth();
+  return (
+    <div>
+      <p>{member ? `in: ${member.name}` : 'out'}</p>
+      <button type="button" onClick={() => void logout()}>Sign out</button>
+    </div>
+  );
+}
+
+describe('signing out while the app is still checking with the server', () => {
+  it('stays signed out when the slow check answers afterwards', async () => {
+    localStorage.setItem('member:last', JSON.stringify({ name: 'Mary', email: 'm@x.com', preferredLanguage: 'en', personId: 'p-mary', profileComplete: true }));
+    let answerMe: (v: unknown) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (String(url).includes('/api/member/auth/me')) return new Promise((resolve) => (answerMe = resolve));
+      return Promise.resolve({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true }) });
+    }));
+    render(
+      <MemberAuthProvider>
+        <SignOut />
+      </MemberAuthProvider>,
+    );
+    expect(screen.getByText('in: Mary')).toBeInTheDocument();
+    screen.getByRole('button', { name: 'Sign out' }).click();
+    await waitFor(() => expect(screen.getByText('out')).toBeInTheDocument());
+    answerMe({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ member: { name: 'Mary', email: 'm@x.com', preferredLanguage: 'en', personId: 'p-mary', locationCountry: null, locationCity: null, locationArea: null } }) });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByText('out')).toBeInTheDocument();
+    expect(localStorage.getItem('member:last')).toBeNull();
+  });
+});
+
 describe('the whole app kept on the phone', () => {
   it('fetches every file of this build once per update (not the admin and leader dashboards), then not again', async () => {
     const { keepWholeApp, APP_KEPT_KEY } = await import('../components/member/OfflinePrefetch');

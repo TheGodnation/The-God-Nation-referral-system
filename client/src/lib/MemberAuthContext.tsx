@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, NetworkError } from './api';
 import { deleteAllFor } from './offlineStore';
 import { setReadCacheOwner } from './readCache';
@@ -102,7 +102,11 @@ export function MemberAuthProvider({ children }: { children: ReactNode }) {
   const [checked, setChecked] = useState(false);
   const [verified, setVerified] = useState(false);
 
+  // Bumped on sign-out: a check with the server that started before it must not bring the member back when it answers.
+  const signOuts = useRef(0);
+
   async function refresh() {
+    const startedAt = signOuts.current;
     // Only the first check (with nobody remembered) shows "loading"; later checks happen quietly.
     if (!checked && member === null) setLoading(true);
     try {
@@ -125,6 +129,7 @@ export function MemberAuthProvider({ children }: { children: ReactNode }) {
       // failed) is a transient failure, never a real "you are logged out"
       // signal — it must not bounce an already-signed-in member to the
       // login screen and discard whatever they were in the middle of doing.
+      if (signOuts.current !== startedAt) return;
       setMember(res.member);
       remember(res.member);
       setVerified(res.member !== null);
@@ -141,6 +146,7 @@ export function MemberAuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function logout() {
+    signOuts.current += 1;
     await api.post('/api/member/auth/logout');
     const personId = member?.personId;
     setMember(null);
