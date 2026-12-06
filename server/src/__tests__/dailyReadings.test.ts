@@ -209,7 +209,7 @@ describe('reading and answering', () => {
       vi.setSystemTime(at('2026-12-02T10:00:00Z')); // within 72 hours
       const answered = await reader.post(`/api/member/daily-readings/${day1.id}/answers`, { choices: shownBy(reader.person.id, day1.id, ['B', 'A', 'B', 'A', 'C']) });
       expect(answered.status).toBe(200);
-      expect(answered.body.result).toMatchObject({ correct: 4, total: 5, label: 'VERY_GOOD', tokens: 8, doubled: true });
+      expect(answered.body.result).toMatchObject({ correct: 4, total: 5, label: 'VERY_GOOD', tokens: 40, doubled: true });
       // The review uses the letters in the order this member saw the options.
       const [shownC, shownA] = shownBy(reader.person.id, day1.id, ['A', 'A', 'A', 'A', 'C']).slice(4).concat(shownBy(reader.person.id, day1.id, ['A', 'A', 'A', 'A', 'A']).slice(4));
       expect(answered.body.result.review[4]).toEqual({ chosen: shownC, correct: shownA, why: 'Image means a copy that shows what God is like.' });
@@ -217,24 +217,24 @@ describe('reading and answering', () => {
       // One try only.
       expect((await reader.post(`/api/member/daily-readings/${day1.id}/answers`, { choices: shownBy(reader.person.id, day1.id, ['B', 'A', 'B', 'A', 'A']) })).status).toBe(409);
       const entries = await prisma.tokenEntry.findMany({ where: { reason: 'DAILY_READING', personId: reader.person.id } });
-      expect(entries.map((e) => e.amount.toNumber())).toEqual([8]);
+      expect(entries.map((e) => e.amount.toNumber())).toEqual([40]);
       // The reward belongs to the block of the teaching's day (King's Token protocol), and the page says what an answer earns.
       expect(entries[0].blockNumber).toBe(blockOfDay(day1.date));
-      expect(answered.body.rates).toMatchObject({ early: 2, normal: 1 });
+      expect(answered.body.rates).toMatchObject({ early: 10, normal: 5 });
       expect(await prisma.tokenEntry.count({ where: { reason: 'FOUNDATION_SHARE', sourceEntryId: entries[0].id } })).toBe(1);
 
       // The card shows who answered, with the rating and the tokens.
       await prisma.communityMembership.create({ data: { personId: reader.person.id, communityId: hqId, status: 'ACTIVE' } as any });
       const chat = await reader.get(`/api/communities/${hqId}/conversation/messages`);
       const card = chat.body.items.find((m: any) => m.kind === 'DAILY_READING');
-      expect(card.dailyCard).toMatchObject({ dayNumber: 1, readCount: 1, answeredCount: 1, mine: { answered: true, correct: 4, tokens: 8 } });
-      expect(card.dailyCard.answerers).toEqual([expect.objectContaining({ name: 'Faithful Reader', correct: 4, label: 'VERY_GOOD', tokens: 8 })]);
+      expect(card.dailyCard).toMatchObject({ dayNumber: 1, readCount: 1, answeredCount: 1, mine: { answered: true, correct: 4, tokens: 40 } });
+      expect(card.dailyCard.answerers).toEqual([expect.objectContaining({ name: 'Faithful Reader', correct: 4, label: 'VERY_GOOD', tokens: 40 })]);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('gives 1 token per correct answer after 72 hours, and closes after 7 days', async () => {
+  it('gives 5 tokens per correct answer after 72 hours, and closes after 7 days', async () => {
     await member('Central Poster', { admin: true });
     const late = await member('Late Reader');
     const later = await member('Too Late Reader');
@@ -243,7 +243,7 @@ describe('reading and answering', () => {
     await postDueReadings(at('2026-12-01T06:20:00Z'));
     const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
     const r = await answerReading(late.person.id, day1.id, shownBy(late.person.id, day1.id, ['B', 'A', 'B', 'A', 'A']), 'en', at('2026-12-04T07:00:00Z'));
-    expect(r.result).toMatchObject({ correct: 5, label: 'EXCELLENT', tokens: 5, doubled: false });
+    expect(r.result).toMatchObject({ correct: 5, label: 'EXCELLENT', tokens: 25, doubled: false });
     await expect(answerReading(later.person.id, day1.id, shownBy(later.person.id, day1.id, ['B', 'A', 'B', 'A', 'A']), 'en', at('2026-12-08T06:21:00Z'))).rejects.toMatchObject({ code: 'CLOSED' });
   });
 
@@ -321,7 +321,7 @@ describe('the month\'s book ships with the app', () => {
 });
 
 describe('the Teacher\'s reward', () => {
-  it('gives the author 25 King\'s Tokens a day once, openly named, with its shares, whoever posts the card; answering then earns nothing more', async () => {
+  it('gives the author 200 King\'s Tokens a day once, openly named, with its shares, whoever posts the card; answering then earns nothing more', async () => {
     const teacher = await member('Central Poster', { admin: true });
     const poster = await member('Morning Poster');
     await loadShippedBooks();
@@ -330,9 +330,9 @@ describe('the Teacher\'s reward', () => {
     expect(await postReading(day1.id, 'TEACHER', poster.person.id, at('2026-12-01T06:40:00Z'))).toBe(true);
     const reward = await prisma.tokenEntry.findUniqueOrThrow({ where: { teacherReadingId: day1.id } });
     expect(reward).toMatchObject({ personId: teacher.person.id, reason: 'TEACHER_REWARD', kind: 'EARNED', blockNumber: 1 });
-    expect(reward.amount.toNumber()).toBe(25); // the Teacher's reward (4 December 2026), not the 10 a student earns
+    expect(reward.amount.toNumber()).toBe(200); // the Teacher's reward (200 since 6 December 2026), not the 50 a student earns
     const shareOfReward = (await prisma.tokenEntry.findFirstOrThrow({ where: { sourceEntryId: reward.id } })).amount.toNumber();
-    expect(shareOfReward).toBeCloseTo((25 * 16) / 49, 5); // its shares follow: 16 for every 49
+    expect(shareOfReward).toBeCloseTo((200 * 16) / 49, 5); // its shares follow: 16 for every 49
     const shares = await prisma.tokenEntry.findMany({ where: { OR: [{ shareOfEntryId: reward.id }, { sourceEntryId: reward.id }] } });
     expect(shares.map((x) => x.reason).sort()).toEqual(['ECOSYSTEM_SHARE', 'FOUNDATION_SHARE', 'FOUNDER_SHARE', 'KEEPER_POOL_SHARE', 'LIQUIDITY_SHARE', 'PARTNERS_SHARE', 'TEAM_SHARE']);
     // Only once.
@@ -350,19 +350,19 @@ describe('the Teacher\'s reward', () => {
     const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
     const auto = await prisma.tokenEntry.findUniqueOrThrow({ where: { teacherReadingId: day1.id } });
     expect(auto).toMatchObject({ reason: 'TEACHER_REWARD', personId: (await centralAdminPerson())!.id });
-    expect(auto.amount.toNumber()).toBe(25);
+    expect(auto.amount.toNumber()).toBe(200);
 
-    // A day posted before the reward existed: the author answered 3 of 5 early (6 tokens), and the start-up gives the other 19 (25 in all).
+    // A day posted before the reward existed: the author answered 3 of 5 early (30 tokens), and the start-up gives the other 170 (200 in all).
     const day2 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: at('2026-12-02T00:00:00Z') } });
     await prisma.dailyReading.update({ where: { id: day2.id }, data: { postedAt: at('2026-12-02T06:40:00Z'), postedVia: 'TEACHER', postedByPersonId: author.person.id } });
     const key = (await prisma.dailyReading.findUniqueOrThrow({ where: { id: day2.id } })).answers as any[];
     const three = key.map((a: any, i: number) => (i < 3 ? a.correct : a.correct === 'A' ? 'B' : 'A'));
     await answerReading(author.person.id, day2.id, shownBy(author.person.id, day2.id, three), 'en', at('2026-12-02T08:00:00Z'));
     expect(await backfillTeacherRewards(at('2026-12-02T09:00:00Z'))).toBe(1);
-    expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { teacherReadingId: day2.id } })).amount.toNumber()).toBe(19); // 25 in all with the 6 earned by answering
+    expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { teacherReadingId: day2.id } })).amount.toNumber()).toBe(170); // 200 in all with the 30 earned by answering
   });
 
-  it('raises a reward given earlier for 10 to 25 (with its shares) while its block is open, and never touches a sealed block', async () => {
+  it('raises a reward given earlier for 10 to 200 (with its shares) while its block is open, and never touches a sealed block', async () => {
     await member('Central Raise', { admin: true });
     await loadShippedBooks();
     await prisma.settings.updateMany({ data: { tokensStartAt: at('2026-11-01T00:00:00Z') } });
@@ -374,8 +374,8 @@ describe('the Teacher\'s reward', () => {
     await backfillShares();
     expect((await prisma.tokenEntry.findFirstOrThrow({ where: { sourceEntryId: entry.id } })).amount.toNumber()).toBeCloseTo((10 * 16) / 49, 5);
     expect(await backfillTeacherRewards(at('2026-12-04T09:00:00Z'))).toBe(1);
-    expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { id: entry.id } })).amount.toNumber()).toBe(25);
-    expect((await prisma.tokenEntry.findFirstOrThrow({ where: { sourceEntryId: entry.id } })).amount.toNumber()).toBeCloseTo((25 * 16) / 49, 5);
+    expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { id: entry.id } })).amount.toNumber()).toBe(200);
+    expect((await prisma.tokenEntry.findFirstOrThrow({ where: { sourceEntryId: entry.id } })).amount.toNumber()).toBeCloseTo((200 * 16) / 49, 5);
     // Run again: nothing more.
     expect(await backfillTeacherRewards(at('2026-12-04T10:00:00Z'))).toBe(0);
     // A sealed block is never touched.
@@ -400,7 +400,7 @@ describe('the Teacher\'s reward', () => {
     expect(day1.postedVia).toBe('SAFETY');
     const r1 = await prisma.tokenEntry.findUniqueOrThrow({ where: { teacherReadingId: day1.id } });
     expect(r1).toMatchObject({ personId: admin.person.id, reason: 'TEACHER_REWARD' });
-    expect(r1.amount.toNumber()).toBe(25);
+    expect(r1.amount.toNumber()).toBe(200);
     // Day 2: nobody taught; it posts itself and the reward is the author's too.
     await postDueReadings(at('2026-12-02T06:20:00Z'));
     const day2 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: at('2026-12-02T00:00:00Z') } });
@@ -416,9 +416,9 @@ describe('the Teacher\'s reward', () => {
     await decideDayTeacher(day3.id, 'TAUGHT', null);
     const r3 = await prisma.tokenEntry.findUniqueOrThrow({ where: { teacherReadingId: day3.id } });
     expect(r3.personId).toBe(teacher.person.id);
-    expect(r3.amount.toNumber()).toBe(25);
+    expect(r3.amount.toNumber()).toBe(200);
     // Only the day's teacher sees the reward amount; everyone sees who taught.
-    expect((await teacher.get(`/api/member/daily-readings/${day3.id}`)).body.teacherReward).toBe(25);
+    expect((await teacher.get(`/api/member/daily-readings/${day3.id}`)).body.teacherReward).toBe(200);
     expect((await other.get(`/api/member/daily-readings/${day3.id}`)).body.teacherReward).toBeNull();
     expect((await other.get(`/api/member/daily-readings/${day3.id}`)).body.taughtBy).toBe('Chosen Reward Teacher');
     const cards = await dailyCardInfos(other.person.id, [day3Posted.messageId!], 'en', at('2026-12-03T09:00:00Z'));
@@ -471,21 +471,21 @@ describe('the central admin\'s records', () => {
     await prisma.settings.updateMany({ data: { tokensStartAt: at('2026-11-01T00:00:00Z') } });
     await postDueReadings(at('2026-12-01T06:20:00Z'));
     const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
-    await answerReading(a.person.id, day1.id, shownBy(a.person.id, day1.id, ['B', 'A', 'B', 'A', 'A']), 'en', at('2026-12-01T09:00:00Z')); // 5/5 early: 10
-    await answerReading(b.person.id, day1.id, shownBy(b.person.id, day1.id, ['A', 'A', 'B', 'C', 'C']), 'en', at('2026-12-05T09:00:00Z')); // 2/5 late: 2
+    await answerReading(a.person.id, day1.id, shownBy(a.person.id, day1.id, ['B', 'A', 'B', 'A', 'A']), 'en', at('2026-12-01T09:00:00Z')); // 5/5 early: 50
+    await answerReading(b.person.id, day1.id, shownBy(b.person.id, day1.id, ['A', 'A', 'B', 'C', 'C']), 'en', at('2026-12-05T09:00:00Z')); // 2/5 late: 10
 
     expect((await a.get('/api/member/central-daily-records')).status).toBe(403);
     const overview = await admin.get('/api/member/central-daily-records');
     expect(overview.status).toBe(200);
-    expect(overview.body.days[0]).toMatchObject({ dayNumber: 1, read: 2, answered: 2, early: 1, averageScore: 3.5, tokens: 12, ratings: { EXCELLENT: 1, KEEP_GOING: 1 } });
+    expect(overview.body.days[0]).toMatchObject({ dayNumber: 1, read: 2, answered: 2, early: 1, averageScore: 3.5, tokens: 60, ratings: { EXCELLENT: 1, KEEP_GOING: 1 } });
 
     const detail = await admin.get(`/api/member/central-daily-records/${day1.id}`);
-    expect(detail.body.people.map((p: any) => [p.name, p.correct, p.label, p.tokens])).toEqual([['Reader Ada', 5, 'EXCELLENT', 10], ['Reader Ben', 2, 'KEEP_GOING', 2]]);
+    expect(detail.body.people.map((p: any) => [p.name, p.correct, p.label, p.tokens])).toEqual([['Reader Ada', 5, 'EXCELLENT', 50], ['Reader Ben', 2, 'KEEP_GOING', 10]]);
     expect(detail.body.notRead.map((p: any) => p.name)).toContain('Not Yet Reader');
 
     const months = await admin.get('/api/member/central-daily-records/members');
     expect(months.body.daysPosted).toBe(1);
-    expect(months.body.members.map((m: any) => [m.name, m.answered, m.correct, m.tokens])).toEqual([['Reader Ada', 1, 5, 10], ['Reader Ben', 1, 2, 2]]);
+    expect(months.body.members.map((m: any) => [m.name, m.answered, m.correct, m.tokens])).toEqual([['Reader Ada', 1, 5, 50], ['Reader Ben', 1, 2, 10]]);
   });
 });
 
@@ -650,7 +650,7 @@ describe('the reward teachers screen (central admin)', () => {
     expect((await plain.post(`/api/member/central-daily-records/${day1.id}/teacher-decision`, { decision: 'TAUGHT' })).status).toBe(403);
     expect((await admin.post(`/api/member/central-daily-records/${day1.id}/teacher-decision`, { decision: 'MAYBE' })).status).toBe(400);
     const taught = await admin.post(`/api/member/central-daily-records/${day1.id}/teacher-decision`, { decision: 'TAUGHT' });
-    expect(taught.body).toMatchObject({ decision: 'TAUGHT', rewardOwner: { personId: anyone.person.id }, rewardAmount: 25, blockClosed: false });
+    expect(taught.body).toMatchObject({ decision: 'TAUGHT', rewardOwner: { personId: anyone.person.id }, rewardAmount: 200, blockClosed: false });
     const detail = await admin.get(`/api/member/central-daily-records/${day1.id}`);
     expect(detail.body.teacher).toMatchObject({ decision: 'TAUGHT', named: { name: 'Any Member Added' } });
     // Changing the named teacher after "Taught" is refused until "Did not teach".

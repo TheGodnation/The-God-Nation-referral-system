@@ -171,7 +171,7 @@ export async function balanceOf(personId: string | null): Promise<TokenBalance> 
 export interface TokenHistoryItem {
   id: string;
   at: string;
-  reason: 'CLINIC_EXAM' | 'DAILY_READING' | 'TEACHER_REWARD' | 'GATHERING_PRESENCE' | 'FOUNDATION_SHARE' | 'SPEND_HOLD' | 'SPEND_RELEASE' | 'TREASURY_SHARE' | 'SPEND_BURN';
+  reason: 'CLINIC_EXAM' | 'DAILY_READING' | 'TEACHER_REWARD' | 'GATHERING_PRESENCE' | 'INVITE_REWARD' | 'LEADERSHIP_BOOK' | 'FOUNDATION_SHARE' | 'SPEND_HOLD' | 'SPEND_RELEASE' | 'TREASURY_SHARE' | 'SPEND_BURN';
   kind: 'EARNED' | 'BOUGHT' | 'BURNED';
   amount: number;
   correctAnswers: number | null;
@@ -208,7 +208,7 @@ export async function historyOf(personId: string, take = 100): Promise<TokenHist
       examNumber: exam?.weekNumber ?? null,
       monthTitleEn: exam?.devotional?.titleEn ?? null,
       monthTitleFr: exam?.devotional?.titleFr ?? null,
-      bookNumber: r.bookPaymentId ? (bookOf.get(r.bookPaymentId) ?? null) : null,
+      bookNumber: r.bookPaymentId ? (bookOf.get(r.bookPaymentId) ?? null) : r.leadershipBookKey ? Number(r.leadershipBookKey.split(':').pop()) || null : null,
     };
   });
 }
@@ -222,7 +222,8 @@ export interface RankingRow {
 
 /**
  * Members ranked by every token they have earned over time: the Dominion Clinic exams and the teaching quizzes, a teacher's
- * reward, and being present at a group meditation or prayer (the last two added by the central admin on 6 December 2026).
+ * reward, being present at a group meditation or prayer, inviting, and the Leadership Academy books (all the member rewards,
+ * since 6 December 2026).
  * Spending or giving tokens never lowers a rank; the foundation's share is not counted. Members with the same total share a
  * rank. Only a name and a total are shown. The central admin is never in the ranking (decided by him on 3 December 2026: he
  * writes and teaches the questions).
@@ -230,7 +231,7 @@ export interface RankingRow {
 export async function tokenRanking(personId: string, take = 200) {
   const sums = await prisma.tokenEntry.groupBy({
     by: ['personId'],
-    where: { personId: { not: null }, person: { erasedAt: null }, reason: { in: ['CLINIC_EXAM', 'DAILY_READING', 'TEACHER_REWARD', 'GATHERING_PRESENCE'] }, kind: 'EARNED' },
+    where: { personId: { not: null }, person: { erasedAt: null }, reason: { in: MEMBER_REASONS }, kind: 'EARNED' },
     _sum: { amount: true },
   });
   const admins = await prisma.user.findMany({ where: { role: 'ADMIN', personId: { not: null } }, select: { personId: true } });

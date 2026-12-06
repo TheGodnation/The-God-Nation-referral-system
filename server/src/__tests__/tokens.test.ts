@@ -83,11 +83,11 @@ describe('the King\'s Token protocol (Proof of Faithfulness)', () => {
     expect(blockOfDay(new Date('2030-12-01T00:00:00Z'))).toBe(1462);
     expect(dayOfBlock(1462).toISOString()).toBe('2030-12-01T00:00:00.000Z');
   });
-  it('pays 2 early / 1 normal for the daily teaching and 1 for an exam, halving every 1,461 blocks', () => {
-    expect([1, 1461, 1462, 2923, 4384].map((b) => rewardPerAnswer('DAILY_EARLY', b))).toEqual([2, 2, 1, 0.5, 0.25]);
-    expect([1, 1462, 2923].map((b) => rewardPerAnswer('DAILY_NORMAL', b))).toEqual([1, 0.5, 0.25]);
-    expect([1, 1462, 2923].map((b) => rewardPerAnswer('EXAM', b))).toEqual([1, 0.5, 0.25]);
-    expect(rewardPerAnswer('EXAM', null)).toBe(1); // before block 1: the first era's reward
+  it('pays 10 early / 5 normal for the daily teaching and 5 for an exam, halving every 1,461 blocks', () => {
+    expect([1, 1461, 1462, 2923, 4384].map((b) => rewardPerAnswer('DAILY_EARLY', b))).toEqual([10, 10, 5, 2.5, 1.25]);
+    expect([1, 1462, 2923].map((b) => rewardPerAnswer('DAILY_NORMAL', b))).toEqual([5, 2.5, 1.25]);
+    expect([1, 1462, 2923].map((b) => rewardPerAnswer('EXAM', b))).toEqual([5, 2.5, 1.25]);
+    expect(rewardPerAnswer('EXAM', null)).toBe(5); // before block 1: the first era's reward
   });
   it('gives each block a ceiling (49% of its subsidy, the shares on top) that halves too, so the 1 billion can never be passed', () => {
     expect(blockSubsidy(1)).toBeCloseTo(342231.348391, 6);
@@ -103,10 +103,10 @@ describe('the King\'s Token protocol (Proof of Faithfulness)', () => {
     expect(rewardPerAnswer('DAILY_EARLY', LAST_BLOCK + 1)).toBe(0);
     expect(rewardPerAnswer('EXAM', LAST_BLOCK + 1)).toBe(0);
     const status = protocolStatus(new Date('2026-12-02T12:00:00Z'));
-    expect(status).toMatchObject({ block: 2, halvings: 0, blockInEra: 2, rates: { dailyEarly: 2, dailyNormal: 1, exam: 1, teacher: 25 }, maxSupply: MAX_SUPPLY });
-    expect(status.nextHalving).toEqual({ block: 1462, on: '2030-12-01T00:00:00.000Z', rates: { dailyEarly: 1, dailyNormal: 0.5, exam: 0.5, teacher: 12.5 } });
-    expect(protocolStatus(new Date('2031-01-01T12:00:00Z'))).toMatchObject({ halvings: 1, rates: { dailyEarly: 1, dailyNormal: 0.5, exam: 0.5 } });
-    expect(protocolSchedule(3).map((r) => [r.era, r.fromBlock, r.toBlock, r.dailyEarly, r.dailyNormal])).toEqual([[1, 1, 1461, 2, 1], [2, 1462, 2922, 1, 0.5], [3, 2923, 4383, 0.5, 0.25]]);
+    expect(status).toMatchObject({ block: 2, halvings: 0, blockInEra: 2, rates: { dailyEarly: 10, dailyNormal: 5, exam: 5, teacher: 200, gathering: 200, invite: 400, book: 500 }, maxSupply: MAX_SUPPLY });
+    expect(status.nextHalving).toEqual({ block: 1462, on: '2030-12-01T00:00:00.000Z', rates: { dailyEarly: 5, dailyNormal: 2.5, exam: 2.5, teacher: 100, gathering: 100, invite: 200, book: 250 } });
+    expect(protocolStatus(new Date('2031-01-01T12:00:00Z'))).toMatchObject({ halvings: 1, rates: { dailyEarly: 5, dailyNormal: 2.5, exam: 2.5 } });
+    expect(protocolSchedule(3).map((r) => [r.era, r.fromBlock, r.toBlock, r.dailyEarly, r.dailyNormal])).toEqual([[1, 1, 1461, 10, 5], [2, 1462, 2922, 5, 2.5], [3, 2923, 4383, 2.5, 1.25]]);
   });
   it('moves 29 February to 28 February in a year that has none', () => {
     expect(addYears(new Date('2028-02-29T00:00:00Z'), 1).toISOString()).toBe('2029-02-28T00:00:00.000Z');
@@ -121,48 +121,48 @@ describe('earning in a Dominion Clinic exam', () => {
     expect(await prisma.tokenEntry.count()).toBe(0);
   });
 
-  it('earns 1 token per correct answer, and creates the treasury, keeper pool and project shares with it (49 / 21 / 30)', async () => {
+  it('earns 5 tokens per correct answer, and creates the treasury, keeper pool and project shares with it (49 / 21 / 30)', async () => {
     await startNow();
     const e = await clinicExam();
     const m = await member('Student Sam');
     const { res } = await take(m, e, 7);
     expect(res.status).toBe(200);
-    expect(res.body.tokensEarned).toBe(7);
+    expect(res.body.tokensEarned).toBe(35);
 
     const entry = await prisma.tokenEntry.findFirstOrThrow({ where: { personId: m.person.id } });
     expect(entry).toMatchObject({ kind: 'EARNED', reason: 'CLINIC_EXAM', correctAnswers: 7 });
-    expect(entry.amount.toNumber()).toBe(7);
-    expect(entry.ratePerAnswer!.toNumber()).toBe(1);
+    expect(entry.amount.toNumber()).toBe(35);
+    expect(entry.ratePerAnswer!.toNumber()).toBe(5);
     const share = await prisma.tokenEntry.findFirstOrThrow({ where: { personId: null, reason: 'FOUNDATION_SHARE' } });
     expect(share).toMatchObject({ reason: 'FOUNDATION_SHARE', sourceEntryId: entry.id });
-    expect(share.amount.toNumber()).toBeCloseTo(7 * 16 / 49, 5);
+    expect(share.amount.toNumber()).toBeCloseTo(35 * 16 / 49, 5);
     // The keeper pool (locked until December 2028) and the project's shares, each by name.
     const shares = await prisma.tokenEntry.findMany({ where: { shareOfEntryId: entry.id } });
     const by = (r: string) => shares.find((x) => x.reason === r)!;
-    expect(by('KEEPER_POOL_SHARE').amount.toNumber()).toBeCloseTo(7 * 5 / 49, 5);
+    expect(by('KEEPER_POOL_SHARE').amount.toNumber()).toBeCloseTo(35 * 5 / 49, 5);
     expect(by('KEEPER_POOL_SHARE').lockedUntil!.toISOString()).toBe('2028-11-30T23:00:00.000Z');
-    expect(by('FOUNDER_SHARE').amount.toNumber()).toBeCloseTo(7 * 10 / 49, 5);
-    for (const r of ['TEAM_SHARE', 'PARTNERS_SHARE', 'ECOSYSTEM_SHARE', 'LIQUIDITY_SHARE']) expect(by(r).amount.toNumber()).toBeCloseTo(7 * 5 / 49, 5);
+    expect(by('FOUNDER_SHARE').amount.toNumber()).toBeCloseTo(35 * 10 / 49, 5);
+    for (const r of ['TEAM_SHARE', 'PARTNERS_SHARE', 'ECOSYSTEM_SHARE', 'LIQUIDITY_SHARE']) expect(by(r).amount.toNumber()).toBeCloseTo(35 * 5 / 49, 5);
     // The founder and team open no earlier than 1 December 2030 (then 5% a month); the liquidity reserve only for the listing.
     for (const r of ['FOUNDER_SHARE', 'TEAM_SHARE']) expect(by(r).lockedUntil!.toISOString()).toBe('2030-11-30T23:00:00.000Z');
     expect(by('LIQUIDITY_SHARE').lockedUntil).toBeNull();
     for (const r of ['PARTNERS_SHARE', 'ECOSYSTEM_SHARE']) expect(by(r).lockedUntil).toBeNull();
     // Together: 49 to the member for every 51 in shares.
     const all = shares.reduce((t, x) => t + x.amount.toNumber(), share.amount.toNumber());
-    expect(all).toBeCloseTo(7 * 51 / 49, 4);
+    expect(all).toBeCloseTo(35 * 51 / 49, 4);
     // Locked until 1 December 2030.
     expect(share.lockedUntil!.toISOString()).toBe('2030-11-30T23:00:00.000Z');
 
     const view = (await m.agent.get('/api/member/tokens')).body;
-    expect(view).toMatchObject({ started: true, usable: false, clinicRate: 1, balance: { earned: 7, bought: 0, total: 7 }, foundation: { total: 2.285714 } });
+    expect(view).toMatchObject({ started: true, usable: false, clinicRate: 5, balance: { earned: 35, bought: 0, total: 35 }, foundation: { total: 11.428571 } });
     // Everyone sees the shares by name in the Block Explorer.
     expect(view.allocations.rows.find((r: any) => r.reason === 'FOUNDER_SHARE')).toMatchObject({ percent: 10, side: 'project', lock: 'RELEASE' });
-    expect(view.allocations.members).toBe(7);
+    expect(view.allocations.members).toBe(35);
     expect(view.history).toHaveLength(1);
-    expect(view.history[0]).toMatchObject({ reason: 'CLINIC_EXAM', amount: 7, correctAnswers: 7, examNumber: 1, monthTitleEn: 'November' });
-    expect(view.nextHalving).toEqual({ at: '2030-12-01T00:00:00.000Z', rate: 0.5 }); // the first halving, at block 1,462
-    expect(view.protocol).toMatchObject({ halvings: 0, rates: { dailyEarly: 2, dailyNormal: 1, exam: 1 } });
-    expect(view.protocol.mined).toBeCloseTo(7 * 100 / 49, 4); // the member's 49 and the 51 created with it
+    expect(view.history[0]).toMatchObject({ reason: 'CLINIC_EXAM', amount: 35, correctAnswers: 7, examNumber: 1, monthTitleEn: 'November' });
+    expect(view.nextHalving).toEqual({ at: '2030-12-01T00:00:00.000Z', rate: 2.5 }); // the first halving, at block 1,462
+    expect(view.protocol).toMatchObject({ halvings: 0, rates: { dailyEarly: 10, dailyNormal: 5, exam: 5 } });
+    expect(view.protocol.mined).toBeCloseTo(35 * 100 / 49, 4); // the member's 49 and the 51 created with it
   });
 
   it('never gives more than the block\'s ceiling: the last answers get only what is left, then nothing', async () => {
@@ -200,7 +200,7 @@ describe('earning in a Dominion Clinic exam', () => {
     await take(m, e, 10).catch(() => {});
     const entries = await prisma.tokenEntry.findMany({ where: { personId: m.person.id } });
     expect(entries).toHaveLength(1);
-    expect(entries[0].amount.toNumber()).toBe(3);
+    expect(entries[0].amount.toNumber()).toBe(15);
     // Asking again to credit the same try does nothing.
     const first = await prisma.attempt.findFirstOrThrow({ where: { personId: m.person.id }, orderBy: { attemptNumber: 'asc' } });
     expect((await awardClinicTokens(first.id)).awarded).toBe(false);
@@ -237,7 +237,7 @@ describe('earning in a Dominion Clinic exam', () => {
     const m = await member('Student Sam');
     await take(m, e, 5);
     const results = (await m.agent.get('/api/member/clinic')).body;
-    expect(results.exams[0]).toMatchObject({ score: 5, tokens: 5 });
+    expect(results.exams[0]).toMatchObject({ score: 5, tokens: 25 });
   });
 
   it('a member sees only their own tokens', async () => {
@@ -247,9 +247,9 @@ describe('earning in a Dominion Clinic exam', () => {
     const b = await member('Student Lea');
     await take(a, e, 10);
     expect(((await b.agent.get('/api/member/tokens')).body as any).balance.total).toBe(0);
-    expect(((await a.agent.get('/api/member/tokens')).body as any).balance.total).toBe(10);
+    expect(((await a.agent.get('/api/member/tokens')).body as any).balance.total).toBe(50);
     // The foundation's balance is shown to every member.
-    expect(((await b.agent.get('/api/member/tokens')).body as any).foundation.total).toBeCloseTo(10 * 16 / 49, 5);
+    expect(((await b.agent.get('/api/member/tokens')).body as any).foundation.total).toBeCloseTo(50 * 16 / 49, 5);
   });
 });
 
@@ -269,12 +269,12 @@ describe('the ranking by total tokens', () => {
     expect(res.status).toBe(200);
     expect(res.body.count).toBe(3);
     expect(res.body.items.map((r: any) => [r.rank, r.name, r.total])).toEqual([
-      [1, expect.stringMatching(/Student (Lea|Joe)/), 9],
-      [1, expect.stringMatching(/Student (Lea|Joe)/), 9],
-      [3, 'Student Sam', 4],
+      [1, expect.stringMatching(/Student (Lea|Joe)/), 45],
+      [1, expect.stringMatching(/Student (Lea|Joe)/), 45],
+      [3, 'Student Sam', 20],
     ]);
     expect(res.body.items.filter((r: any) => r.isMe)).toHaveLength(1);
-    expect(res.body.me).toMatchObject({ rank: 3, name: 'Student Sam', total: 4, isMe: true });
+    expect(res.body.me).toMatchObject({ rank: 3, name: 'Student Sam', total: 20, isMe: true });
     // Only a name and a total are shown: nothing else about anyone.
     expect(Object.keys(res.body.items[0]).sort()).toEqual(['isMe', 'name', 'rank', 'total']);
     // A member with no tokens yet is not ranked, but sees the list.
@@ -290,7 +290,7 @@ describe('the ranking by total tokens', () => {
     await take(a, e, 6);
     await prisma.tokenEntry.create({ data: { personId: a.person.id, kind: 'BURNED', reason: 'SPEND_BURN', amount: -2 } });
     const res = await a.agent.get('/api/member/tokens/ranking');
-    expect(res.body.items).toEqual([{ rank: 1, name: 'Student Sam', total: 6, isMe: true }]);
+    expect(res.body.items).toEqual([{ rank: 1, name: 'Student Sam', total: 30, isMe: true }]);
   });
 
   it('needs a signed-in member', async () => {
@@ -308,7 +308,7 @@ describe('the central admin starts the count', () => {
 
     const started = await admin.agent.put('/api/admin/tokens/start').set('X-CSRF-Token', admin.csrf).send({ now: true });
     expect(started.status).toBe(200);
-    expect(started.body).toMatchObject({ started: true, clinicRate: 1 });
+    expect(started.body).toMatchObject({ started: true, clinicRate: 5 });
     expect(await prisma.auditLog.count({ where: { action: 'TOKENS_START_SET' } })).toBe(1);
 
     const again = await admin.agent.put('/api/admin/tokens/start').set('X-CSRF-Token', admin.csrf).send({ now: true });
@@ -320,8 +320,8 @@ describe('the central admin starts the count', () => {
     const m = await member('Student Sam');
     await take(m, e, 10);
     const after = (await admin.agent.get('/api/admin/tokens/summary')).body;
-    expect(after).toMatchObject({ earnedTotal: 10, members: 1 });
-    expect(after.foundationTotal).toBeCloseTo(10 * 16 / 49, 5);
+    expect(after).toMatchObject({ earnedTotal: 50, members: 1 });
+    expect(after.foundationTotal).toBeCloseTo(50 * 16 / 49, 5);
   });
 
   it('can choose a future day and change it until it arrives, but not a day in the past', async () => {
@@ -382,19 +382,19 @@ describe('earning in the quiz of a teaching taught from the book', () => {
     await prisma.teachingProgress.create({ data: { teachingId: teaching.id, personId: m.person.id, completedAt: new Date() } });
   };
 
-  it('earns 1 per correct answer and credits the foundation, like a monthly exam, once the start day is set', async () => {
+  it('earns 5 per correct answer and credits the foundation, like a monthly exam, once the start day is set', async () => {
     await startNow();
     const t = await teachingQuiz(true);
     const m = await member('Student Sam');
     await ready(m, t.teaching);
     const { res } = await take(m, t as any, 9);
     expect(res.status).toBe(200);
-    expect(res.body.tokensEarned).toBe(9);
+    expect(res.body.tokensEarned).toBe(45);
     const entry = await prisma.tokenEntry.findFirstOrThrow({ where: { personId: m.person.id } });
     expect(entry).toMatchObject({ kind: 'EARNED', reason: 'CLINIC_EXAM', correctAnswers: 9 });
-    expect(entry.ratePerAnswer!.toNumber()).toBe(1);
-    expect((await prisma.tokenEntry.findFirstOrThrow({ where: { personId: null, reason: 'FOUNDATION_SHARE' } })).amount.toNumber()).toBeCloseTo(9 * 16 / 49, 5);
-    expect((await m.agent.get('/api/member/tokens')).body.balance.earned).toBe(9);
+    expect(entry.ratePerAnswer!.toNumber()).toBe(5);
+    expect((await prisma.tokenEntry.findFirstOrThrow({ where: { personId: null, reason: 'FOUNDATION_SHARE' } })).amount.toNumber()).toBeCloseTo(45 * 16 / 49, 5);
+    expect((await m.agent.get('/api/member/tokens')).body.balance.earned).toBe(45);
   });
 
   it('earns nothing before the start day is set, for a teaching with no book portion, or for a second try', async () => {
@@ -414,6 +414,6 @@ describe('earning in the quiz of a teaching taught from the book', () => {
     await take(m, again as any, 10).catch(() => {});
     const entries = await prisma.tokenEntry.findMany({ where: { personId: m.person.id } });
     expect(entries).toHaveLength(1);
-    expect(entries[0].amount.toNumber()).toBe(3); // first try only
+    expect(entries[0].amount.toNumber()).toBe(15); // first try only
   });
 });

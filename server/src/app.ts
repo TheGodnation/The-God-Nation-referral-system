@@ -117,6 +117,7 @@ import adminPayoutsRoutes from './routes/adminPayouts';
 import paymentOrdersRoutes from './routes/paymentOrders';
 import eventsRoutes from './routes/events';
 import gatheringsRoutes from './routes/gatherings';
+import tokenRulesRoutes from './routes/tokenRules';
 import adminPaymentAgentsRoutes from './routes/adminPaymentAgents';
 import memberReferralsRoutes from './routes/memberReferrals';
 import examWorldRoutes from './routes/examWorld';
@@ -449,6 +450,8 @@ export function createApp() {
   app.use('/api/events', eventsRoutes);
   // The card of a group Bible meditation or prayer in the assembly's chat: presence, King's Tokens, voice sharings.
   app.use('/api/gatherings', gatheringsRoutes);
+  // The King's Token rules for the explanation page (public).
+  app.use('/api/token-rules', tokenRulesRoutes);
   app.use('/api/admin', adminPaymentAgentsRoutes);
   // Exam World: member summary/reader, admin library & trainees, leader results.
   app.use('/api/member', examWorldRoutes);

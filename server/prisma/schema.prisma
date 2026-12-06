@@ -4240,6 +4240,11 @@ enum TokenReason {
   TEACHER_REWARD
   // Present at the start and at the end of a gathering (group Bible meditation or prayer): once per gathering. See lib/gatherings.ts.
   GATHERING_PRESENCE
+  // The inviter's reward when someone they invited takes part for the first time (a daily teaching answered, or present at a
+  // gathering): once per invited person. See lib/tokenRewards.ts.
+  INVITE_REWARD
+  // A Leadership Academy student's reward for a book paid for and finished (its exam passed): once per book.
+  LEADERSHIP_BOOK
 }
 
 // The digital seal of one day's King's Token block. Once the block is closed (8 days after its day, when the answers to that
@@ -4288,6 +4293,10 @@ model TokenEntry {
   teacherReadingId    String?     @unique
   // A gathering's presence reward: the member's presence on that gathering (once).
   gatheringPresenceId String?     @unique
+  // An invite reward points at the invited person (once per invited person).
+  invitedPersonId     String?     @unique
+  // A leadership book reward: "personId:bookNumber" (once per student and book).
+  leadershipBookKey   String?     @unique
   // The King's Token block this reward belongs to (one block per day from 1 December 2026; see lib/tokenProtocol.ts).
   // A daily teaching's reward belongs to the teaching's day; an exam's to the day it was taken. A foundation share has its source's.
   blockNumber         Int?

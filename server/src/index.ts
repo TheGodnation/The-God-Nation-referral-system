@@ -22,6 +22,7 @@ import { backfillTeacherRewards, startDailyReadingLoop } from './lib/dailyReadin
 import { logEarlyBookSenders, moveBookChatsToAdminProfile } from './lib/clinic';
 import { startTokenSealLoop } from './lib/tokenSeal';
 import { backfillShares } from './lib/tokenShares';
+import { raisePastRewards, startTokenRewardLoop } from './lib/tokenRewards';
 import { startTokenAnchorLoop } from './lib/tokenAnchor';
 import { ensureCentralAdminRepresentative } from './lib/giftOrders';
 import { logRecentCards, repairCardOrder } from './lib/teachingCards';
@@ -67,8 +68,13 @@ startWeeklyReportLoop();
 startTrainingReminderLoop();
 startTeachingReminderLoop();
 startDailyReadingLoop();
+// The inviter's and the Leadership Academy book rewards (lib/tokenRewards.ts).
+startTokenRewardLoop();
 // Earlier rewards get their shares first (before any block is sealed), then the seals run.
-void backfillShares()
+// The rewards of 6 December 2026: earlier answers are raised first (the teacher's reward counts the teacher's own answers).
+void raisePastRewards()
+  .catch((err) => console.error('[tokens] could not raise earlier rewards', err))
+  .then(() => backfillShares())
   .catch((err) => console.error('[token-shares] could not bring earlier rewards in line', err))
   .then(() => backfillTeacherRewards())
   .catch((err) => console.error('[daily] could not give earlier teacher\'s rewards', err))

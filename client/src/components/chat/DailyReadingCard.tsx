@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { TokenText } from '../TokenText';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../lib/api';
@@ -49,20 +50,20 @@ export function DailyReadingCard({ messageId, initial }: { messageId: string; in
         )}
         {open && doubleNow && (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900" data-testid="daily-double">
-            ⚡ {t('daily.double_until', { ...rates, when: whenText(info.doubleUntil, i18n.language) })}
+            ⚡ <TokenText text={t('daily.double_until', { ...rates, when: whenText(info.doubleUntil, i18n.language) })} />
           </p>
         )}
-        {open && !doubleNow && <p className="text-xs text-slate-600">{t('daily.single_until', { ...rates, when: whenText(info.openUntil, i18n.language) })}</p>}
+        {open && !doubleNow && <p className="text-xs text-slate-600"><TokenText text={t('daily.single_until', { ...rates, when: whenText(info.openUntil, i18n.language) })} /></p>}
         {!open && <p className="text-xs text-slate-600">{t('daily.closed')}</p>}
         {info.taughtBy && <p className="text-sm font-semibold text-brand-700" data-testid="daily-taught-by">🎙 {t('daily.taught_by', { name: info.taughtBy })}</p>}
         {info.teacherReward ? (
-          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900" data-testid="daily-teacher-reward">👑 {t('daily.teacher_reward', { n: tokenText(info.teacherReward) })}</p>
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900" data-testid="daily-teacher-reward">👑 <TokenText text={t('daily.teacher_reward', { n: tokenText(info.teacherReward) })} /></p>
         ) : null}
 
         {info.mine.answered ? (
           <div className="flex items-center justify-between rounded-lg bg-green-50 px-3 py-2 text-green-900" data-testid="daily-mine">
             <span className="font-semibold">✓ {t('daily.you_scored', { correct: info.mine.correct })}</span>
-            <span className="text-xs font-semibold">👑 {t('daily.tokens', { count: info.mine.tokens ?? 0, n: tokenText(info.mine.tokens ?? 0) })}</span>
+            <span className="text-xs font-semibold">👑 <TokenText text={t('daily.tokens', { count: info.mine.tokens ?? 0, n: tokenText(info.mine.tokens ?? 0) })} /></span>
           </div>
         ) : null}
         <Link to={`/member/daily/${info.readingId}`} className="flex w-full justify-center rounded-lg bg-gradient-to-r from-gold-400 to-gold-500 px-4 py-2.5 font-bold text-brand-900 no-underline shadow-sm" data-testid="daily-open">

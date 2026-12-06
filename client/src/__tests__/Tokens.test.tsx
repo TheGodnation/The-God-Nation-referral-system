@@ -203,7 +203,9 @@ describe('MemberTokensPage', () => {
   it('says how tokens are earned, and what they will be used for: a means of exchange, services and resources, projects, helping one another', async () => {
     mockFetch({ '/api/member/tokens': () => started });
     render(<MemoryRouter><MemberTokensPage /></MemoryRouter>);
-    expect(await screen.findByText(/You earn King's Tokens by answering correctly: the Dominion Clinic daily teaching, the Dominion Clinic exams and the quizzes of the teachings taught from the book/)).toBeInTheDocument();
+    expect(await screen.findByText(/You earn King's Tokens by being faithful: answering the daily teaching and the Dominion Clinic exams, teaching, being present at the group meditation and prayer, inviting others/)).toBeInTheDocument();
+    // "How King's Tokens work" opens the explanation page.
+    expect(screen.getByTestId('kings-info-link')).toHaveAttribute('href', '/kings-tokens');
     const uses = screen.getByTestId('tokens-uses');
     expect(uses).toHaveTextContent('What they will be used for');
     expect(uses).toHaveTextContent("As the community grows, King's Tokens are meant to become a means of exchange within The God Nation.");
