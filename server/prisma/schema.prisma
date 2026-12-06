@@ -1048,6 +1048,8 @@ model Person {
   eventsCreated                            AssemblyEvent[]                           @relation("EventCreator")
   eventRsvps                               EventRsvp[]
   eventAttendances                         EventAttendance[]
+  gatheringPresences                       GatheringPresence[]
+  gatheringSharings                        GatheringSharing[]
   paymentOrdersBought                      PaymentOrder[]                            @relation("PaymentOrderBuyer")
   paymentOrderMessages                     PaymentOrderMessage[]
   giftOrders                               GiftOrder[]
@@ -1895,6 +1897,8 @@ enum MessageKind {
   TEACHING_RATING
   // The card in Headquarters for one day of the Dominion Clinic daily teaching (see DailyReadingCard).
   DAILY_READING
+  // The card of a gathering (group Bible meditation or prayer) posted in the assembly's chat when it starts (see lib/gatherings.ts).
+  GATHERING
 }
 
 model Message {
@@ -3720,37 +3724,46 @@ model PaymentOrderMessage {
 // ---------------------------------------------------------------------------
 
 model AssemblyEvent {
-  id                String    @id @default(uuid())
-  communityId       String
-  title             String
-  description       String?
+  id                 String         @id @default(uuid())
+  communityId        String
+  title              String
+  description        String?
   // The French title and details, when written; French speakers see them (else the main ones).
-  titleFr           String?
-  descriptionFr     String?
-  startsAt          DateTime
-  endsAt            DateTime
-  location          String?
-  onlineUrl         String?
+  titleFr            String?
+  descriptionFr      String?
+  startsAt           DateTime
+  endsAt             DateTime
+  location           String?
+  onlineUrl          String?
   // A teaching in the same assembly that counts as attending when finished.
-  replayTeachingId  String?
-  createdByPersonId String?
-  cancelledAt       DateTime?
+  replayTeachingId   String?
+  createdByPersonId  String?
+  cancelledAt        DateTime?
   // When the "starts soon" reminder was sent (once).
-  reminderSentAt    DateTime?
+  reminderSentAt     DateTime?
   // The other reminders (each once): the evening before (18:00 Cameroon), the morning of the day (08:00), and "starting now".
-  dayBeforeSentAt   DateTime?
-  morningSentAt     DateTime?
-  startedSentAt     DateTime?
+  dayBeforeSentAt    DateTime?
+  morningSentAt      DateTime?
+  startedSentAt      DateTime?
   // A repeating event (every day / every week): each date is its own event, made a few days or weeks ahead.
-  seriesId          String?
-  createdAt         DateTime  @default(now())
+  seriesId           String?
+  // A gathering (group Bible meditation or prayer): a card is posted in the assembly's chat a few minutes before it starts, with
+  // the day's scripture (English and French), who is present, and the voice sharings. See lib/gatherings.ts.
+  gatheringKind      GatheringKind?
+  scriptureRef       String?
+  scriptureEn        String?
+  scriptureFr        String?
+  gatheringMessageId String?        @unique
+  createdAt          DateTime       @default(now())
 
-  community      Community         @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  replayTeaching Teaching?         @relation("EventReplay", fields: [replayTeachingId], references: [id], onDelete: SetNull)
-  createdBy      Person?           @relation("EventCreator", fields: [createdByPersonId], references: [id], onDelete: SetNull)
+  community      Community           @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  replayTeaching Teaching?           @relation("EventReplay", fields: [replayTeachingId], references: [id], onDelete: SetNull)
+  createdBy      Person?             @relation("EventCreator", fields: [createdByPersonId], references: [id], onDelete: SetNull)
   rsvps          EventRsvp[]
   attendances    EventAttendance[]
-  series         EventSeries?      @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  series         EventSeries?        @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  presences      GatheringPresence[]
+  sharings       GatheringSharing[]
 
   @@unique([seriesId, startsAt])
   @@index([communityId, startsAt])
@@ -3762,11 +3775,56 @@ enum EventRepeat {
   WEEKLY
 }
 
+enum GatheringKind {
+  MEDITATION
+  PRAYER
+}
+
+// "I was here at the start" and "I stayed to the end" on a gathering's card. Both: the member's King's Tokens (once).
+model GatheringPresence {
+  id        String    @id @default(uuid())
+  eventId   String
+  personId  String
+  startAt   DateTime?
+  endAt     DateTime?
+  createdAt DateTime  @default(now())
+
+  event  AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, personId])
+}
+
+// A member's voice sharing on a gathering's card: recorded in their language, the other language optional. Never translated.
+model GatheringSharing {
+  id           String   @id @default(uuid())
+  eventId      String
+  personId     String
+  enKey        String?  @unique
+  enMime       String?
+  enBytes      Int?
+  enDurationMs Int?
+  frKey        String?  @unique
+  frMime       String?
+  frBytes      Int?
+  frDurationMs Int?
+  // Written words with the sharing (the central admin only: "The founder's word").
+  note         String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  event  AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, personId])
+  @@index([eventId, createdAt])
+}
+
 // A repeating event: "every day" or "every week" from the first date, until a leader stops it. The coming dates are made as
 // ordinary events (7 days ahead for every day, 4 weeks ahead for every week), so "I will come", attendance and reminders work
 // on each date as on any event. Only the first date tells the assembly "new event".
 model EventSeries {
-  id                String      @id @default(uuid())
+  id                String         @id @default(uuid())
   communityId       String
   repeat            EventRepeat
   title             String
@@ -3776,11 +3834,13 @@ model EventSeries {
   location          String?
   onlineUrl         String?
   durationMs        Int
+  // A gathering series: each new date gets the card (its scripture is written on each date).
+  gatheringKind     GatheringKind?
   // The start of the last date made so far; the next one is one day / one week later.
   lastStartsAt      DateTime
   createdByPersonId String?
   stoppedAt         DateTime?
-  createdAt         DateTime    @default(now())
+  createdAt         DateTime       @default(now())
 
   community Community       @relation(fields: [communityId], references: [id], onDelete: Cascade)
   events    AssemblyEvent[]
@@ -4070,6 +4130,8 @@ enum TokenReason {
   // The day's teacher's reward (decided by the central admin on 3 December 2026): whoever teaches a day of the daily teaching
   // receives that day's full reward, once, openly named. See awardTeacherReward in lib/dailyReadings.ts.
   TEACHER_REWARD
+  // Present at the start and at the end of a gathering (group Bible meditation or prayer): once per gathering. See lib/gatherings.ts.
+  GATHERING_PRESENCE
 }
 
 // The digital seal of one day's King's Token block. Once the block is closed (8 days after its day, when the answers to that
@@ -4095,33 +4157,35 @@ model TokenBlock {
 }
 
 model TokenEntry {
-  id               String      @id @default(uuid())
-  personId         String?
-  kind             TokenKind   @default(EARNED)
-  reason           TokenReason
+  id                  String      @id @default(uuid())
+  personId            String?
+  kind                TokenKind   @default(EARNED)
+  reason              TokenReason
   // Signed: gains are positive, uses and burns negative. Tokens are divisible.
-  amount           Decimal     @db.Decimal(24, 6)
+  amount              Decimal     @db.Decimal(24, 6)
   // A Dominion Clinic reward: the exam, the try that earned it, the answers and the rate used.
-  assessmentId     String?
-  attemptId        String?
-  correctAnswers   Int?
-  ratePerAnswer    Decimal?    @db.Decimal(12, 6)
+  assessmentId        String?
+  attemptId           String?
+  correctAnswers      Int?
+  ratePerAnswer       Decimal?    @db.Decimal(12, 6)
   // A foundation share points at the member reward it matches.
-  sourceEntryId    String?     @unique
+  sourceEntryId       String?     @unique
   // Foundation tokens are locked until this moment.
-  lockedUntil      DateTime?
+  lockedUntil         DateTime?
   // A spend, its release, its treasury half and its burned half all point at the book payment.
-  bookPaymentId    String?
+  bookPaymentId       String?
   // A daily teaching reward points at the member's answers to that day.
-  dailyAttemptId   String?     @unique
+  dailyAttemptId      String?     @unique
   // A Teacher's reward: the day of the daily teaching it was given for (once per day).
-  teacherReadingId String?     @unique
+  teacherReadingId    String?     @unique
+  // A gathering's presence reward: the member's presence on that gathering (once).
+  gatheringPresenceId String?     @unique
   // The King's Token block this reward belongs to (one block per day from 1 December 2026; see lib/tokenProtocol.ts).
   // A daily teaching's reward belongs to the teaching's day; an exam's to the day it was taken. A foundation share has its source's.
-  blockNumber      Int?
+  blockNumber         Int?
   // A keeper-pool or project share points at the member reward it was created with (the treasury share uses sourceEntryId).
-  shareOfEntryId   String?
-  createdAt        DateTime    @default(now())
+  shareOfEntryId      String?
+  createdAt           DateTime    @default(now())
 
   person Person? @relation(fields: [personId], references: [id], onDelete: Cascade)
 

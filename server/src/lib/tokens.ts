@@ -171,7 +171,7 @@ export async function balanceOf(personId: string | null): Promise<TokenBalance> 
 export interface TokenHistoryItem {
   id: string;
   at: string;
-  reason: 'CLINIC_EXAM' | 'DAILY_READING' | 'TEACHER_REWARD' | 'FOUNDATION_SHARE' | 'SPEND_HOLD' | 'SPEND_RELEASE' | 'TREASURY_SHARE' | 'SPEND_BURN';
+  reason: 'CLINIC_EXAM' | 'DAILY_READING' | 'TEACHER_REWARD' | 'GATHERING_PRESENCE' | 'FOUNDATION_SHARE' | 'SPEND_HOLD' | 'SPEND_RELEASE' | 'TREASURY_SHARE' | 'SPEND_BURN';
   kind: 'EARNED' | 'BOUGHT' | 'BURNED';
   amount: number;
   correctAnswers: number | null;

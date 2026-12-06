@@ -110,7 +110,9 @@ export interface ChatMessage {
   senderPersonId?: string | null;
   isOwn: boolean;
   /** "JOINED": the welcome line shown when someone joins (body, when set, is how many joined together). */
-  kind?: 'JOINED' | 'TEACHING_RATING' | 'DAILY_READING';
+  kind?: 'JOINED' | 'TEACHING_RATING' | 'DAILY_READING' | 'GATHERING';
+  /** A meditation or prayer card (kind GATHERING): its event, loaded from /api/gatherings/:eventId. */
+  gathering?: { eventId: string } | null;
   /** The rating card of a finished weekly teaching (kind TEACHING_RATING). */
   ratingCard?: RatingCardInfo | null;
   /** The Dominion Clinic daily teaching card in Headquarters (kind DAILY_READING). */

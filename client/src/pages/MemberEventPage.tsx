@@ -27,6 +27,10 @@ interface EventDetail {
   onlineUrl: string | null;
   cancelled: boolean;
   repeat?: 'DAILY' | 'WEEKLY' | null;
+  gatheringKind?: 'MEDITATION' | 'PRAYER' | null;
+  scriptureRef?: string | null;
+  scriptureEn?: string | null;
+  scriptureFr?: string | null;
   going: boolean;
   goingCount: number;
   mine: { live: boolean; replayDone: boolean };
@@ -212,7 +216,7 @@ export function MemberEventPage() {
         {event && editing && (
           <EventForm
             assemblies={[]}
-            initial={{ id: event.id, communityId: event.communityId, title: event.titleEn ?? event.title, description: event.descriptionEn ?? event.description, titleFr: event.titleFr ?? null, descriptionFr: event.descriptionFr ?? null, startsAt: event.startsAt, endsAt: event.endsAt, location: event.location, onlineUrl: event.onlineUrl, replayTeachingId: event.replay?.teachingId ?? null, repeat: event.repeat ?? null }}
+            initial={{ id: event.id, communityId: event.communityId, title: event.titleEn ?? event.title, description: event.descriptionEn ?? event.description, titleFr: event.titleFr ?? null, descriptionFr: event.descriptionFr ?? null, startsAt: event.startsAt, endsAt: event.endsAt, location: event.location, onlineUrl: event.onlineUrl, replayTeachingId: event.replay?.teachingId ?? null, repeat: event.repeat ?? null, gatheringKind: event.gatheringKind ?? null, scriptureRef: event.scriptureRef ?? null, scriptureEn: event.scriptureEn ?? null, scriptureFr: event.scriptureFr ?? null }}
             onClose={() => setEditing(false)}
             onSaved={() => {
               setEditing(false);
@@ -232,6 +236,12 @@ export function MemberEventPage() {
               {event.repeat && !event.cancelled && (
                 <p className="text-sm font-semibold text-brand-700" data-testid="event-repeat-label">
                   🔁 {repeatLabel(event.repeat, event.startsAt, i18n.language, t)}
+                </p>
+              )}
+              {event.gatheringKind && !event.cancelled && (
+                <p className="text-sm font-semibold text-amber-800" data-testid="event-card-label">
+                  🎙 {t(event.gatheringKind === 'PRAYER' ? 'events.card_prayer' : 'events.card_meditation')}
+                  {event.scriptureRef ? ` · 📖 ${event.scriptureRef}` : ''}
                 </p>
               )}
               {event.location && (

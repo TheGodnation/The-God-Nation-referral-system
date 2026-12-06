@@ -25,6 +25,7 @@ import { useMemberAuth } from '../lib/MemberAuthContext';
 import { draftKeyFor } from '../lib/drafts';
 import { AssemblyAgreementCard } from '../components/chat/AssemblyAgreementCard';
 import { TeachingFinishButton, TeachingRatingCard } from '../components/chat/TeachingRatingCard';
+import { GatheringCard } from '../components/chat/GatheringCard';
 import { DailyReadingCard, DailyReadingPostButton } from '../components/chat/DailyReadingCard';
 
 interface MessagesResponse {
@@ -899,6 +900,9 @@ export function MemberGroupChatPage() {
                       )}
                     </span>
                   </div>
+                ) : m.kind === 'GATHERING' ? (
+                  // A meditation or prayer card: loaded and kept fresh by itself. A removed card leaves no trace.
+                  m.deleted || !m.gathering ? null : <GatheringCard eventId={m.gathering.eventId} canRemoveAll={Boolean(member?.isCentralAdmin)} />
                 ) : m.kind === 'DAILY_READING' ? (
                   m.deleted ? null : <DailyReadingCard messageId={m.id} initial={m.dailyCard} />
                 ) : m.kind === 'TEACHING_RATING' ? (

@@ -53,6 +53,10 @@ export interface EventFormValues {
   onlineUrl: string | null;
   replayTeachingId: string | null;
   repeat?: 'DAILY' | 'WEEKLY' | null;
+  gatheringKind?: 'MEDITATION' | 'PRAYER' | null;
+  scriptureRef?: string | null;
+  scriptureEn?: string | null;
+  scriptureFr?: string | null;
 }
 
 /** Adding a new event, or changing one (the assembly cannot be changed afterwards). */
@@ -82,6 +86,11 @@ export function EventForm({
   const [location, setLocation] = useState(initial?.location ?? '');
   const [onlineUrl, setOnlineUrl] = useState(initial?.onlineUrl ?? '');
   const [replayTeachingId, setReplayTeachingId] = useState(initial?.replayTeachingId ?? '');
+  // The card in the chat (meditation / prayer) and the day's scripture, written on each date.
+  const [gatheringKind, setGatheringKind] = useState<'NONE' | 'MEDITATION' | 'PRAYER'>(initial?.gatheringKind ?? 'NONE');
+  const [scriptureRef, setScriptureRef] = useState(initial?.scriptureRef ?? '');
+  const [scriptureEn, setScriptureEn] = useState(initial?.scriptureEn ?? '');
+  const [scriptureFr, setScriptureFr] = useState(initial?.scriptureFr ?? '');
   const [teachings, setTeachings] = useState<{ id: string; title: string }[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,6 +121,8 @@ export function EventForm({
       location,
       onlineUrl,
       replayTeachingId: replayTeachingId || null,
+      gatheringKind,
+      ...(gatheringKind !== 'NONE' || initial?.scriptureRef || initial?.scriptureEn || initial?.scriptureFr ? { scriptureRef, scriptureEn, scriptureFr } : {}),
       ...(editing && initial?.repeat ? { applyToSeries } : {}),
     };
     try {
@@ -193,6 +204,32 @@ export function EventForm({
           <input type="checkbox" className="mt-1" checked={applyToSeries} onChange={(e) => setApplyToSeries(e.target.checked)} data-testid="apply-to-series" />
           <span>{t('events.apply_to_series')}</span>
         </label>
+      )}
+      <label className="block text-sm font-medium text-slate-700">
+        {t('events.f_card')}
+        <select className={field} value={gatheringKind} onChange={(e) => setGatheringKind(e.target.value as 'NONE' | 'MEDITATION' | 'PRAYER')} data-testid="event-card">
+          <option value="NONE">{t('events.card_off')}</option>
+          <option value="MEDITATION">{t('events.card_meditation')}</option>
+          <option value="PRAYER">{t('events.card_prayer')}</option>
+        </select>
+        <span className="mt-1 block text-xs font-normal text-slate-500">{t('events.f_card_help')}</span>
+      </label>
+      {gatheringKind !== 'NONE' && (
+        <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3" data-testid="event-scripture">
+          <p className="text-xs text-amber-900">{t('events.scripture_help')}</p>
+          <label className="block text-sm font-medium text-slate-700">
+            {t('events.f_scripture_ref')}
+            <input className={field} value={scriptureRef} maxLength={200} placeholder={t('events.scripture_ref_ph')} onChange={(e) => setScriptureRef(e.target.value)} />
+          </label>
+          <label className="block text-sm font-medium text-slate-700">
+            {t('events.f_scripture_en')}
+            <textarea className={field} rows={4} value={scriptureEn} maxLength={8000} onChange={(e) => setScriptureEn(e.target.value)} />
+          </label>
+          <label className="block text-sm font-medium text-slate-700">
+            {t('events.f_scripture_fr')}
+            <textarea className={field} rows={4} value={scriptureFr} maxLength={8000} onChange={(e) => setScriptureFr(e.target.value)} />
+          </label>
+        </div>
       )}
       <label className="block text-sm font-medium text-slate-700">
         {t('events.f_place')}

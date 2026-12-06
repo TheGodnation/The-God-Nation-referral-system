@@ -8,6 +8,7 @@ import { badgeOf, centralAdminAmong, isCentralAdminPerson } from '../lib/central
 import { canTeachIn, teachingToday } from '../lib/groupTeachers';
 import { MAX_MESSAGE_CHARS } from '../lib/textLimits';
 import { reactorList } from '../lib/reactionList';
+import { gatheringCardEvents } from '../lib/gatherings';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
@@ -395,6 +396,7 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
   const cardStates = await cardStatesFor(personId, page.flatMap((m) => (m.teaching ? [m.teaching] : [])));
   const cardTotals = await cardTotalsFor(page.flatMap((m) => (m.teaching ? [m.teaching] : [])));
   const ratingCards = await ratingCardInfos(personId, page.filter((m) => m.kind === 'TEACHING_RATING').map((m) => m.id), viewerLanguage === 'fr' ? 'fr' : 'en');
+  const gatheringCards = await gatheringCardEvents(page.filter((m) => m.kind === 'GATHERING').map((m) => m.id));
   const dailyCards = await dailyCardInfos(personId, page.filter((m) => m.kind === 'DAILY_READING').map((m) => m.id), viewerLanguage === 'fr' ? 'fr' : 'en');
   const now = Date.now();
 
@@ -425,7 +427,9 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
       // being resolved server-side rather than trusted from the client.
       isOwn: m.senderPersonId === personId,
       // "JOINED" is the welcome line (its body, when present, is how many people joined together).
-      kind: m.kind === 'JOINED' ? ('JOINED' as const) : m.kind === 'TEACHING_RATING' ? ('TEACHING_RATING' as const) : m.kind === 'DAILY_READING' ? ('DAILY_READING' as const) : undefined,
+      kind: m.kind === 'JOINED' ? ('JOINED' as const) : m.kind === 'TEACHING_RATING' ? ('TEACHING_RATING' as const) : m.kind === 'DAILY_READING' ? ('DAILY_READING' as const) : m.kind === 'GATHERING' ? ('GATHERING' as const) : undefined,
+      // A meditation or prayer card: the client loads it (and keeps it fresh) from /api/gatherings/:eventId.
+      gathering: m.kind === 'GATHERING' && !m.deletedAt ? (gatheringCards.has(m.id) ? { eventId: gatheringCards.get(m.id)! } : null) : undefined,
       // The Dominion Clinic daily teaching card: the day, who read and answered (with their rating and tokens), and the viewer's own state.
       dailyCard: m.kind === 'DAILY_READING' && !m.deletedAt ? (dailyCards.get(m.id) ?? null) : undefined,
       // The rating card of a finished teaching: how many gave each level and who rated (name, photo, level), the viewer's own choice, and the central admin's rating.
@@ -1090,7 +1094,7 @@ router.delete(
       return res.status(404).json({ error: 'Message not found.' });
     }
     // A teaching's rating card can be removed by the central admin only: the group's leaders often teach themselves.
-    if (message.kind === 'TEACHING_RATING' && !(await isCentralAdminPerson(personId))) {
+    if ((message.kind === 'TEACHING_RATING' || message.kind === 'GATHERING') && !(await isCentralAdminPerson(personId))) {
       return res.status(403).json({ error: 'Only the central admin may remove a rating card.' });
     }
 
