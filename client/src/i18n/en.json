@@ -7338,7 +7338,18 @@
     "join_text_prayer": "Members say they are present, give their prayer topics and pray together with the community.",
     "join": "Register to take part",
     "have_account": "I already have an account",
-    "open_in_chat": "Open it in the HQ chat to take part"
+    "open_in_chat": "Open it in the HQ chat to take part",
+    "welcome_enter": "Tap to enter and listen",
+    "welcome_enter_hint": "No account needed",
+    "welcome_speak": "Want to speak too?",
+    "welcome_join": "Join free in 1 minute",
+    "welcome_people_one": "{{count}} person is in the room",
+    "welcome_people_other": "{{count}} people are in the room",
+    "welcome_privacy": "Your name is never shown. Only photos.",
+    "join_bar": "🔒 To react, comment or share: Join free",
+    "playing_member": "A member is sharing",
+    "playing_founder_sound": "🔊 Live sound",
+    "playing_sound_off": "🔇 Sound off"
   },
   "room": {
     "title": "Meditation and Prayer Room",

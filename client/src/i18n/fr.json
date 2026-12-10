@@ -7338,7 +7338,18 @@
     "join_text_prayer": "Les membres disent qu'ils sont présents, donnent leurs sujets de prière et prient ensemble avec la communauté.",
     "join": "S'inscrire pour participer",
     "have_account": "J'ai déjà un compte",
-    "open_in_chat": "L'ouvrir dans la discussion HQ pour participer"
+    "open_in_chat": "L'ouvrir dans la discussion HQ pour participer",
+    "welcome_enter": "Touchez pour entrer et écouter",
+    "welcome_enter_hint": "Pas besoin de compte",
+    "welcome_speak": "Envie de parler aussi ?",
+    "welcome_join": "Inscrivez-vous gratuitement en 1 minute",
+    "welcome_people_one": "{{count}} personne est dans la salle",
+    "welcome_people_other": "{{count}} personnes sont dans la salle",
+    "welcome_privacy": "Votre nom n'est jamais affiché. Seulement des photos.",
+    "join_bar": "🔒 Pour réagir, commenter ou partager : inscrivez-vous gratuitement",
+    "playing_member": "Un membre partage",
+    "playing_founder_sound": "🔊 Son en direct",
+    "playing_sound_off": "🔇 Son coupé"
   },
   "room": {
     "title": "Salle de méditation et de prière",
