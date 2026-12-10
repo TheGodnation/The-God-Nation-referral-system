@@ -5397,6 +5397,9 @@ model DailyReadingImage {
   readingId String   @id
   square    Bytes
   wide      Bytes
+  // The whole picture on a blurred copy of itself (1200x630, small), for the WhatsApp / Facebook link card. Null for pictures
+  // uploaded before this existed (the original was not kept): their link card stays the cropped wide picture.
+  card      Bytes?
   updatedAt DateTime @updatedAt
 
   reading DailyReading @relation(fields: [readingId], references: [id], onDelete: Cascade)

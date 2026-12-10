@@ -30,6 +30,8 @@ export function DailyReadingCard({ messageId, initial }: { messageId: string; in
     // Navy and gold, with a gold frame, a "Dominion Clinic" ribbon and the day in a gold circle, so it is never mistaken for the
     // light blue teaching cards of the leadership groups.
     <div className="mx-auto my-3 w-[94%] max-w-md overflow-hidden rounded-2xl border-2 border-gold-500 bg-white text-sm shadow-md" data-testid={`daily-card-${messageId}`}>
+      {/* The day's picture first, then the heading. */}
+      {info.image && <img src={`/${info.image}`} alt="" loading="lazy" className="block aspect-[1200/630] w-full bg-brand-900 object-cover" data-testid="daily-card-picture" />}
       <div className="relative bg-gradient-to-br from-brand-900 to-brand-700 px-4 py-3 text-white">
         <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-gold-400 to-gold-500 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-brand-900" data-testid="daily-ribbon">
           <span aria-hidden="true">👑</span> {t('daily.card_ribbon')}

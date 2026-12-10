@@ -34,15 +34,15 @@ router.post('/:id/event', referralVisitLimiter, requireCsrf, asyncHandler(async 
   res.status(201).json({ ok: true });
 }));
 
-router.get('/:id/:kind(square|wide).jpg', asyncHandler(async (req, res) => {
-  const kind = req.params.kind as 'square' | 'wide';
+router.get('/:id/:kind(square|wide|card).jpg', asyncHandler(async (req, res) => {
+  const kind = req.params.kind as 'square' | 'wide' | 'card';
   const img = await shareImage(req.params.id, kind);
   if (!img) return res.status(404).type('text/plain').send('Not found');
   if ('bytes' in img) {
     res.set('Cache-Control', 'public, max-age=31536000, immutable');
     return res.type('image/jpeg').send(img.bytes);
   }
-  res.redirect(302, `/daily-images/day-${img.dayNumber}-${kind}.jpg`);
+  res.redirect(302, `/daily-images/day-${img.dayNumber}-${kind === 'card' ? 'wide' : kind}.jpg`);
 }));
 
 export default router;
