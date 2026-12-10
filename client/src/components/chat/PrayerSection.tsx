@@ -25,10 +25,17 @@ async function upload(info: GatheringInfo, r: Recorded, name: string) {
   return { storageKey: up.storageKey, mimeType: up.mimeType, byteSize: up.byteSize, durationMs: Math.round(r.durationMs) };
 }
 
+type AudioItem = { url: () => Promise<string>; offsetMs?: number };
+
+/** A recording's download link works for about 5 minutes: a recording got ready earlier than this is played as it is. */
+const READY_MS = 4 * 60_000;
+
 function useAudio() {
   const [playing, setPlaying] = useState<string | null>(null);
   const audios = useRef<HTMLAudioElement[]>([]);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  // Recordings already asked for and downloading (or downloaded): tapping them starts at once, like a voice note.
+  const ready = useRef<Map<string, { at: number; audios: Promise<HTMLAudioElement[]> }>>(new Map());
   const stopAll = () => {
     audios.current.forEach((a) => a.pause());
     timers.current.forEach(clearTimeout);
@@ -37,16 +44,38 @@ function useAudio() {
     setPlaying(null);
   };
   useEffect(() => stopAll, []);
+
+  const prepare = (key: string, items: AudioItem[]) => {
+    const old = ready.current.get(key);
+    if (old && Date.now() - old.at < READY_MS) return old.audios;
+    const audios = Promise.all(
+      items.map(async (i) => {
+        const a = new Audio(await i.url());
+        a.preload = 'auto';
+        a.load();
+        return a;
+      }),
+    );
+    // A failure is forgotten, so the next tap tries again.
+    audios.catch(() => ready.current.delete(key));
+    ready.current.set(key, { at: Date.now(), audios });
+    return audios;
+  };
+  /** Gets the recordings ready before anyone taps (a joined prayer plays at once). */
+  const prefetch = (key: string, items: AudioItem[]) => {
+    void prepare(key, items).catch(() => {});
+  };
+
   /** Plays one or several recordings (several: together, each from its own moment). */
-  const play = async (key: string, items: { url: () => Promise<string>; offsetMs?: number }[]) => {
+  const play = async (key: string, items: AudioItem[]) => {
     if (playing === key) return stopAll();
     stopAll();
     setPlaying(key);
     try {
-      const urls = await Promise.all(items.map((i) => i.url()));
-      let left = urls.length;
-      urls.forEach((u, i) => {
-        const a = new Audio(u);
+      const list = await prepare(key, items);
+      let left = list.length;
+      list.forEach((a, i) => {
+        a.currentTime = 0;
         a.onended = () => {
           left -= 1;
           if (left === 0) setPlaying((p) => (p === key ? null : p));
@@ -62,7 +91,7 @@ function useAudio() {
       throw new Error('play');
     }
   };
-  return { playing, play, stopAll };
+  return { playing, play, prefetch, stopAll };
 }
 
 export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onInfo: (next: GatheringInfo) => void; now: number }) {
@@ -91,6 +120,16 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
   }, [active]);
 
   const audioUrl = (what: string, id: string) => async () => (await api.get<{ url: string }>(`/api/gatherings/${eventId}/audio?what=${what}&id=${id}`)).url;
+
+  // The latest joined prayers (and the instruction of the one going on) are got ready while the card is on the screen, so a tap
+  // starts at once. Only the latest two, to spare the phone's data.
+  const latestMix = info.rounds.filter((r) => r.mix).slice(-2).map((r) => r.id).join(',');
+  const activeInstruction = active?.instruction ? active.id : '';
+  useEffect(() => {
+    for (const id of latestMix ? latestMix.split(',') : []) audio.prefetch(`mix-${id}`, [{ url: audioUrl('mix', id) }]);
+    if (activeInstruction) audio.prefetch(`ins-${activeInstruction}`, [{ url: audioUrl('instruction', activeInstruction) }]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latestMix, activeInstruction]);
 
   async function act(path: string, body: unknown = {}, method: 'post' | 'delete' = 'post') {
     setError(null);
