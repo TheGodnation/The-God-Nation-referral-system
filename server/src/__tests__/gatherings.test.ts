@@ -560,3 +560,176 @@ describe('The Meditation and Prayer Room', () => {
     expect(await closeStaleRooms()).toBe(0);
   });
 });
+
+describe('The live queue, the moderator and the paused person', () => {
+  async function queueRoom() {
+    const c = await prisma.community.create({ data: { name: `HQ ${n++}` } });
+    const from = new Date('2026-11-01T00:00:00Z');
+    await prisma.settings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', tokensStartAt: from, headquartersCommunityId: c.id } as any, update: { tokensStartAt: from, headquartersCommunityId: c.id } });
+    const founder = await signedIn('Founder', { admin: true });
+    const helper = await signedIn('Day leader', { communityId: c.id });
+    const a = await signedIn('Anna', { communityId: c.id });
+    const b = await signedIn('Ben', { communityId: c.id });
+    const e = await gathering(c.id, new Date(Date.now() - 40 * MIN));
+    await prisma.gatheringLeader.create({ data: { eventId: e.id, personId: helper.person.id, role: 'HELPER' } });
+    const url = `/api/gatherings/${e.id}`;
+    const queue = async (who: Who) => (await who.agent.get(url)).body.room.queue;
+    return { c, founder, helper, a, b, e, url, queue };
+  }
+
+  it("a member's parts stay together as one place; the founder's and leaders' items are never joined; three parts at most", async () => {
+    const { c, founder, helper, a, b, url } = await queueRoom();
+    await send(a, 'post', `${url}/sharings`, { en: clip(c.id) });
+    await send(b, 'post', `${url}/sharings`, { fr: clip(c.id) });
+    await send(a, 'post', `${url}/sharings`, { en: clip(c.id, 60_000) });
+    await send(a, 'post', `${url}/sharings`, { en: clip(c.id, 70_000) });
+    expect((await send(a, 'post', `${url}/sharings`, { en: clip(c.id) })).body.code).toBe('TOO_MANY');
+    await send(founder, 'post', `${url}/sharings`, { en: clip(c.id, 30_000) });
+    await send(founder, 'post', `${url}/sharings`, { en: clip(c.id, 40_000) });
+    await send(helper, 'post', `${url}/sharings`, { en: clip(c.id, 20_000) });
+    const rows = await prisma.gatheringSharing.findMany({ orderBy: [{ position: 'asc' }, { createdAt: 'asc' }], select: { person: { select: { name: true } }, position: true } });
+    const by = (who: string) => rows.filter((r) => r.person.name.startsWith(who)).map((r) => r.position);
+    expect(new Set(by('Anna')).size).toBe(1);
+    expect(by('Anna')).toHaveLength(3);
+    expect(new Set(by('Founder')).size).toBe(2);
+    expect(by('Day leader')).toHaveLength(1);
+  });
+
+  it('every listener hears the same voice at the same moment; the queue moves on by itself; unplayed voices are marked', async () => {
+    const { c, founder, a, b, e, url, queue } = await queueRoom();
+    await send(a, 'post', `${url}/sharings`, { en: clip(c.id, 100_000), fr: clip(c.id, 90_000) });
+    await send(b, 'post', `${url}/sharings`, { fr: clip(c.id, 80_000) });
+    // Nothing plays until the leaders open the sharings.
+    await send(founder, 'put', `${url}/step`, { step: 'MEDITATE' });
+    expect((await queue(a)).heads).toEqual({ en: null, fr: null });
+    await send(founder, 'put', `${url}/step`, { step: 'SHARING' });
+    const first = await queue(b);
+    expect(first.heads.en).toMatchObject({ name: expect.stringContaining('Anna'), durationMs: 100_000 });
+    expect(first.heads.fr).toMatchObject({ name: expect.stringContaining('Anna'), durationMs: 90_000 });
+    // Two phones asking see the very same start.
+    expect((await queue(a)).heads.en.startedAt).toBe(first.heads.en.startedAt);
+    // Anna's English ends: the English list has no one else (Ben spoke French), the French list goes to Ben.
+    await prisma.gatheringPlayhead.updateMany({ where: { eventId: e.id }, data: { endsAt: new Date(Date.now() - 1000) } });
+    const next = await queue(a);
+    expect(next.heads.en).toBeNull();
+    expect(next.heads.fr).toMatchObject({ name: expect.stringContaining('Ben'), durationMs: 80_000 });
+    const anna = next.items.find((i: { name: string }) => i.name.startsWith('Anna'));
+    expect(anna).toMatchObject({ playedEn: true, playedFr: true });
+    expect(next.items.find((i: { name: string }) => i.name.startsWith('Ben'))).toMatchObject({ playedFr: false, playingFr: true });
+    // The closing word stops everything.
+    await send(founder, 'post', `${url}/words`, { kind: 'CLOSING', en: clip(c.id) });
+    expect((await queue(a)).heads).toEqual({ en: null, fr: null });
+  });
+
+  it('a leader adds light or a correction to a sharing: it plays right after it, in its own place; a word plays now or next', async () => {
+    const { c, founder, helper, a, b, url, queue } = await queueRoom();
+    await send(a, 'post', `${url}/sharings`, { en: clip(c.id, 100_000) });
+    await send(b, 'post', `${url}/sharings`, { en: clip(c.id, 100_000) });
+    const [annaId, benId] = (await queue(a)).items.map((i: { id: string }) => i.id);
+    expect((await send(founder, 'post', `${url}/words`, { kind: 'LIGHT', en: clip(c.id, 50_000) })).body.code).toBe('NO_TARGET');
+    expect((await send(a, 'post', `${url}/words`, { kind: 'LIGHT', en: clip(c.id), targetSharingId: annaId })).status).toBe(403);
+    await send(founder, 'post', `${url}/words`, { kind: 'LIGHT', en: clip(c.id, 50_000), fr: clip(c.id, 45_000), targetSharingId: annaId });
+    await send(helper, 'post', `${url}/words`, { kind: 'CORRECTION', en: clip(c.id, 30_000), targetSharingId: benId });
+    const items = (await queue(b)).items;
+    expect(items.map((i: { kind: string; name: string }) => `${i.kind}:${i.name.split(' ')[0]}`)).toEqual(['SHARING:Anna', 'LIGHT:Founder', 'SHARING:Ben', 'CORRECTION:Day']);
+    expect(items[1]).toMatchObject({ targetId: annaId, fr: { durationMs: 45_000 } });
+    // "My word" plays at once for everyone, two seconds from now; the line goes on afterwards.
+    const word = await send(founder, 'post', `${url}/words`, { kind: 'WORD', en: clip(c.id, 20_000) });
+    const head = word.body.room.queue.heads.en;
+    expect(head).toMatchObject({ kind: 'WORD', durationMs: 20_000 });
+    expect(new Date(head.startedAt).getTime() - Date.now()).toBeGreaterThan(500);
+    // "Play next" on Ben's sharing puts it first in the line.
+    await send(founder, 'put', `${url}/step`, { step: 'SHARING' });
+    await prisma.gatheringPlayhead.deleteMany({});
+    await send(founder, 'post', `${url}/queue/play`, { type: 'SHARING', id: benId, mode: 'next' });
+    const after = (await queue(a)).heads.en;
+    expect(after.name).toContain('Ben');
+  });
+
+  it('a leader moves a sharing up or down the line; a member cannot', async () => {
+    const { c, helper, a, b, url, queue } = await queueRoom();
+    await send(a, 'post', `${url}/sharings`, { en: clip(c.id) });
+    await send(b, 'post', `${url}/sharings`, { en: clip(c.id) });
+    const [annaId, benId] = (await queue(a)).items.map((i: { id: string }) => i.id);
+    expect((await send(a, 'post', `${url}/sharings/${benId}/move`, { dir: 'up' })).status).toBe(403);
+    await send(helper, 'post', `${url}/sharings/${benId}/move`, { dir: 'up' });
+    expect((await queue(a)).items.map((i: { id: string }) => i.id)).toEqual([benId, annaId]);
+    await send(helper, 'post', `${url}/sharings/${benId}/move`, { dir: 'up' });
+    expect((await queue(a)).items.map((i: { id: string }) => i.id)).toEqual([benId, annaId]);
+    await send(helper, 'post', `${url}/sharings/${benId}/move`, { dir: 'down' });
+    expect((await queue(a)).items.map((i: { id: string }) => i.id)).toEqual([annaId, benId]);
+  });
+
+  it('muting a voice: it stops for everyone and is hidden from others, the author still sees it, a leader can bring it back; the person is told only if the leader chooses', async () => {
+    const { c, founder, helper, a, b, url, queue } = await queueRoom();
+    await send(a, 'post', `${url}/sharings`, { en: clip(c.id, 100_000) });
+    await send(founder, 'put', `${url}/step`, { step: 'SHARING' });
+    const annaId = (await queue(b)).items[0].id;
+    expect((await queue(b)).heads.en).not.toBeNull();
+    expect((await send(b, 'post', `${url}/mute`, { type: 'SHARING', id: annaId, muted: true })).status).toBe(403);
+    expect((await send(helper, 'post', `${url}/mute`, { type: 'SHARING', id: annaId, muted: true, tell: false })).status).toBe(200);
+    expect((await queue(b)).items).toHaveLength(0);
+    expect((await queue(b)).heads.en).toBeNull();
+    const own = (await queue(a)).items;
+    expect(own).toHaveLength(1);
+    expect(own[0].muted).toBe(false);
+    expect((await queue(helper)).items[0].muted).toBe(true);
+    expect((await a.agent.get(`${url}/sharings/${annaId}/url?lang=en`)).status).toBe(200);
+    expect((await b.agent.get(`${url}/sharings/${annaId}/url?lang=en`)).status).toBe(404);
+    expect((await b.agent.get(url)).body.sharings).toHaveLength(0);
+    await send(helper, 'post', `${url}/mute`, { type: 'SHARING', id: annaId, muted: false });
+    expect((await queue(b)).items).toHaveLength(1);
+    expect((await queue(b)).heads.en).not.toBeNull();
+  });
+
+  it('only the central admin pauses a person; told: they cannot take part; not told: what they send is kept but only they see it; lifting brings it back', async () => {
+    const { c, founder, helper, a, b, e, url, queue } = await queueRoom();
+    const aid = a.person.id;
+    expect((await send(helper, 'post', `${url}/suspend`, { personId: aid, scope: 'ROOM' })).status).toBe(403);
+    expect((await send(founder, 'post', `${url}/suspend`, { personId: founder.person.id, scope: 'ROOM' })).status).toBe(400);
+    // Told.
+    expect((await send(founder, 'post', `${url}/suspend`, { personId: aid, scope: 'ROOM', tell: true })).status).toBe(200);
+    expect((await send(a, 'post', `${url}/comments`, { body: 'hello' })).body.code).toBe('SUSPENDED');
+    expect((await send(a, 'post', `${url}/reactions`, { kind: 'AMEN' })).body.code).toBe('SUSPENDED');
+    expect((await send(a, 'post', `${url}/sharings`, { en: clip(c.id) })).body.code).toBe('SUSPENDED');
+    expect((await a.agent.get(url)).body.room.me.suspended).toBe(true);
+    expect((await queue(founder)).suspended).toHaveLength(1);
+    // A paused person is not rewarded for the room.
+    await prisma.gatheringPresence.create({ data: { eventId: e.id, personId: aid, startAt: new Date(), minutes: 40, amenAt: new Date() } });
+    const { presenceEligible } = await import('../lib/gatherings');
+    expect(await presenceEligible(await prisma.gatheringPresence.findFirstOrThrow({ where: { eventId: e.id, personId: aid } }))).toBe(false);
+    // Lifted, then paused without telling.
+    await send(founder, 'post', `${url}/suspend/lift`, { personId: aid });
+    expect(await presenceEligible(await prisma.gatheringPresence.findFirstOrThrow({ where: { eventId: e.id, personId: aid } }))).toBe(true);
+    expect((await send(a, 'post', `${url}/comments`, { body: 'back again' })).status).toBe(201);
+    await prisma.gatheringComment.updateMany({ data: { createdAt: new Date(Date.now() - 60_000) } });
+    await send(founder, 'post', `${url}/suspend`, { personId: aid, scope: 'DAY', tell: false });
+    expect((await send(a, 'post', `${url}/comments`, { body: 'quietly hidden' })).status).toBe(201);
+    await send(a, 'post', `${url}/sharings`, { en: clip(c.id) });
+    expect((await a.agent.get(url)).body.room.me.suspended).toBe(false);
+    expect((await a.agent.get(url)).body.room.comments.map((x: { body: string }) => x.body)).toContain('quietly hidden');
+    expect((await b.agent.get(url)).body.room.comments.map((x: { body: string }) => x.body)).not.toContain('quietly hidden');
+    expect((await queue(b)).items).toHaveLength(0);
+    expect((await queue(helper)).items[0].paused).toBe(true);
+    await send(founder, 'post', `${url}/suspend/lift`, { personId: aid });
+    expect((await queue(b)).items).toHaveLength(1);
+  });
+  it('the public page shows the room read-only: reactions, comments by photo and words only, the closing word; not a paused person\'s comments', async () => {
+    const { c, founder, a, b, e, url } = await queueRoom();
+    await send(a, 'post', `${url}/comments`, { body: 'Amen from Anna' });
+    await send(b, 'post', `${url}/reactions`, { kind: 'POWER' });
+    await prisma.gatheringComment.updateMany({ data: { createdAt: new Date(Date.now() - 60_000) } });
+    await send(founder, 'post', `${url}/suspend`, { personId: b.person.id, scope: 'ROOM' });
+    await prisma.gatheringComment.create({ data: { eventId: e.id, personId: b.person.id, body: 'hidden from visitors' } });
+    await send(founder, 'post', `${url}/words`, { kind: 'CLOSING', en: clip(c.id, 60_000), note: 'Go in peace.' });
+    const res = await request(app).get(`/api/public/gatherings/${e.id}`);
+    expect(res.status).toBe(200);
+    expect(res.body.room.reactions.POWER).toBe(1);
+    expect(res.body.room.comments.map((x: { body: string }) => x.body)).toEqual(['Amen from Anna']);
+    expect(Object.keys(res.body.room.comments[0]).sort()).toEqual(['body', 'createdAt', 'id', 'photo']);
+    expect(res.body.room.closingWord).toMatchObject({ note: 'Go in peace.', en: { durationMs: 60_000 }, fr: null });
+    expect(JSON.stringify(res.body.room)).not.toContain(a.person.id);
+    const audio = await request(app).get(`/api/public/gatherings/${e.id}/audio?what=closing-en&id=${res.body.room.closingWord.id}`);
+    expect(audio.status).toBe(200);
+  });
+});

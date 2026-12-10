@@ -7,6 +7,7 @@ import {
   FOUNDER_MAX_MS,
   GatheringError,
   NOTE_MAX,
+  assertNotPaused,
   START_OPENS_BEFORE_MS,
   awardPresence,
   awardPresenceFor,
@@ -18,6 +19,8 @@ import {
   type ClipIn,
 } from './gatherings';
 import { canLeadPrayer } from './prayerRounds';
+import { playNext, playNow, queueView, syncQueue } from './gatheringQueue';
+import { suspendedIds, suspensionOf } from './gatheringSuspension';
 
 // The Meditation and Prayer Room (decided by the central admin on 10 December 2026). Meditation always comes first; after it the
 // day's leaders steer the room live: their word, the sharings, the prayer, then a closing word that everyone goes to at once.
@@ -66,11 +69,15 @@ export async function setStep(personId: string, eventId: string, step: string, n
   if (event.closedAt) throw new GatheringError('The room is closed.', 409, 'CLOSED');
   if (!(STEPS_BY_HAND as readonly string[]).includes(step)) throw new GatheringError('Unknown step.');
   await prisma.assemblyEvent.update({ where: { id: eventId }, data: { roomStep: step as RoomStep, roomStepAt: now } });
+  // Leaving the sharings stops the voices playing live; coming back to them starts the line again.
+  if (step !== 'SHARING') await prisma.gatheringPlayhead.deleteMany({ where: { eventId } });
 }
 
 async function closeRoom(eventId: string, now: Date, by: { personId: string } | null) {
   const claimed = await prisma.assemblyEvent.updateMany({ where: { id: eventId, closedAt: null }, data: { closedAt: now, roomStep: 'CLOSED', roomStepAt: now } });
   if (claimed.count === 0) return false;
+  // Whatever was playing live stops for everyone.
+  await prisma.gatheringPlayhead.deleteMany({ where: { eventId } });
   const event = await prisma.assemblyEvent.findUniqueOrThrow({ where: { id: eventId }, select: { communityId: true, title: true, titleFr: true } });
   // Presence is final now: whoever was there long enough (and did one thing) is rewarded.
   const presences = await prisma.gatheringPresence.findMany({ where: { eventId, minutes: { gt: 0 } }, select: { id: true, personId: true } });
@@ -87,15 +94,20 @@ async function closeRoom(eventId: string, now: Date, by: { personId: string } | 
 }
 
 interface WordIn {
-  kind: 'WORD' | 'CLOSING';
+  kind: 'WORD' | 'CLOSING' | 'LIGHT' | 'CORRECTION';
   en?: ClipIn | null;
   fr?: ClipIn | null;
   note?: string | null;
+  /** For a light or a correction: the sharing it answers. */
+  targetSharingId?: string | null;
+  /** When it plays: "now" (everyone, in two seconds), "next" (after the voice playing) or "after" (in its place in the line). */
+  play?: 'now' | 'next' | 'after';
 }
 
 /**
- * A leader's word. "My word" takes the room to it; the closing word takes everyone to it at once and ends the live part (presence
- * stops counting, the room moves to listening at one's own pace).
+ * A leader's word. "My word" plays at once for everyone (the leader can choose "next" instead); a "light" (adding light to a
+ * sharing) or a "correction" plays right after the sharing it answers. The closing word takes everyone to it at once and ends
+ * the live part (presence stops counting, the room moves to listening at one's own pace). A leader's words are never joined.
  */
 export async function addWord(personId: string, eventId: string, input: WordIn, now = new Date()) {
   const event = await loadGathering(eventId);
@@ -104,14 +116,27 @@ export async function addWord(personId: string, eventId: string, input: WordIn, 
   if (event.closedAt) throw new GatheringError('The room is closed.', 409, 'CLOSED');
   if (!input.en && !input.fr) throw new GatheringError('Please record your word first.', 400, 'EMPTY');
   if (input.en && input.fr && input.en.storageKey === input.fr.storageKey) throw new GatheringError('Duplicate recording reference.');
+  const answer = input.kind === 'LIGHT' || input.kind === 'CORRECTION';
+  if (answer) {
+    const target = input.targetSharingId ? await prisma.gatheringSharing.findUnique({ where: { id: input.targetSharingId }, select: { eventId: true } }) : null;
+    if (!target || target.eventId !== eventId) throw new GatheringError('Please choose the sharing this answers.', 400, 'NO_TARGET');
+  }
   for (const clip of [input.en, input.fr]) if (clip) await verifyClip(clip, event.communityId, FOUNDER_MAX_MS);
   const clipData = (clip: ClipIn | null | undefined, lang: 'en' | 'fr') =>
     clip ? { [`${lang}Key`]: clip.storageKey, [`${lang}Mime`]: clip.mimeType, [`${lang}Bytes`]: clip.byteSize, [`${lang}DurationMs`]: Math.round(clip.durationMs) } : {};
   const word = await prisma.gatheringWord.create({
-    data: { eventId, personId, kind: input.kind, note: (input.note ?? '').trim().slice(0, NOTE_MAX) || null, createdAt: now, ...clipData(input.en, 'en'), ...clipData(input.fr, 'fr') } as Prisma.GatheringWordUncheckedCreateInput,
+    data: {
+      eventId, personId, kind: input.kind, note: (input.note ?? '').trim().slice(0, NOTE_MAX) || null, createdAt: now,
+      targetSharingId: answer ? input.targetSharingId : null,
+      ...clipData(input.en, 'en'), ...clipData(input.fr, 'fr'),
+    } as Prisma.GatheringWordUncheckedCreateInput,
   });
   if (input.kind === 'CLOSING') await closeRoom(eventId, now, { personId });
-  else await prisma.assemblyEvent.update({ where: { id: eventId }, data: { roomStep: 'WORD', roomStepAt: now } });
+  else {
+    const play = input.play ?? (answer ? 'after' : 'now');
+    if (play === 'now') await playNow(eventId, 'WORD', word.id, now);
+    else if (play === 'next') await playNext(eventId, 'WORD', word.id, now);
+  }
   return word.id;
 }
 
@@ -180,6 +205,7 @@ export async function amen(personId: string, eventId: string, now = new Date()) 
 export async function react(personId: string, eventId: string, kind: string, now = new Date()) {
   const event = await loadGathering(eventId);
   if (!(REACTION_KINDS as readonly string[]).includes(kind)) throw new GatheringError('Unknown reaction.');
+  await assertNotPaused(personId, eventId, now);
   if (event.cancelledAt) throw new GatheringError('This gathering was cancelled.', 409, 'CANCELLED');
   const recent = await prisma.gatheringReaction.count({ where: { eventId, personId, createdAt: { gt: new Date(now.getTime() - 1000) } } });
   if (recent > 0) throw new GatheringError('A little slower, please.', 429, 'TOO_FAST');
@@ -192,6 +218,7 @@ export async function react(personId: string, eventId: string, kind: string, now
 export async function addComment(personId: string, eventId: string, body: string, now = new Date()) {
   const event = await loadGathering(eventId);
   if (event.cancelledAt) throw new GatheringError('This gathering was cancelled.', 409, 'CANCELLED');
+  await assertNotPaused(personId, eventId, now);
   const text = body.trim().slice(0, COMMENT_MAX);
   if (!text) throw new GatheringError('Please write something.', 400, 'EMPTY');
   const recent = await prisma.gatheringComment.count({ where: { eventId, personId, createdAt: { gt: new Date(now.getTime() - 2000) } } });
@@ -215,12 +242,15 @@ const personSelect = { id: true, name: true, photoStorageKey: true, photoUpdated
 
 export async function roomInfo(event: Event, viewerId: string, canLead: boolean, now = new Date()) {
   const t = now.getTime();
-  const founder = await centralAdminPerson();
+  const step = stepNow(event, t);
+  // The queue moves on by itself (the next voice starts when the one playing has ended).
+  await syncQueue(event.id, step, event.queuePaused, now);
+  const [founder, hidden, mySuspension, queue] = await Promise.all([centralAdminPerson(), suspendedIds(event.id, now), suspensionOf(viewerId, event.id, now), queueView(event.id, viewerId, canLead, event.queuePaused, now)]);
   const [counts, recent, comments, words, listening, mine, reacted] = await Promise.all([
     prisma.gatheringReaction.groupBy({ by: ['kind'], where: { eventId: event.id }, _count: { _all: true } }),
     prisma.gatheringReaction.findMany({ where: { eventId: event.id, createdAt: { gt: new Date(t - REACTIONS_RECENT_MS) } }, orderBy: { createdAt: 'asc' }, take: 30, select: { id: true, kind: true } }),
     prisma.gatheringComment.findMany({ where: { eventId: event.id, deletedAt: null }, orderBy: { createdAt: 'desc' }, take: COMMENTS_SHOWN, include: { person: { select: personSelect } } }),
-    prisma.gatheringWord.findMany({ where: { eventId: event.id }, orderBy: { createdAt: 'asc' }, include: { person: { select: personSelect } } }),
+    prisma.gatheringWord.findMany({ where: { eventId: event.id, kind: { in: ['WORD', 'CLOSING'] } }, orderBy: { createdAt: 'asc' }, include: { person: { select: personSelect } } }),
     prisma.gatheringPresence.count({ where: { eventId: event.id, lastPingAt: { gt: new Date(t - LISTENING_WITHIN_MS) } } }),
     prisma.gatheringPresence.findUnique({ where: { eventId_personId: { eventId: event.id, personId: viewerId } }, select: { eventId: true, personId: true, startAt: true, endAt: true, minutes: true, amenAt: true } }),
     prisma.gatheringReaction.count({ where: { eventId: event.id, personId: viewerId } }),
@@ -243,7 +273,7 @@ export async function roomInfo(event: Event, viewerId: string, canLead: boolean,
   const counted = mine ? await presenceEligible(mine) : false;
   const all = words.map(wordItem);
   return {
-    step: stepNow(event, t),
+    step,
     stepAt: event.roomStepAt?.toISOString() ?? null,
     closedAt: event.closedAt?.toISOString() ?? null,
     serverNow: now.toISOString(),
@@ -252,12 +282,14 @@ export async function roomInfo(event: Event, viewerId: string, canLead: boolean,
     listening,
     reactions: Object.fromEntries(REACTION_KINDS.map((k) => [k, counts.find((c) => c.kind === k)?._count._all ?? 0])) as Record<ReactionKind, number>,
     recentReactions: recent.map((r) => ({ id: r.id, kind: r.kind })),
+    queue,
     comments: comments
+      .filter((c) => c.personId === viewerId || !hidden.has(c.personId) || canLead)
       .map((c) => ({ id: c.id, personId: c.personId, name: c.person.name, photoUrl: profilePhotoPath(c.person), isOwn: c.personId === viewerId, isFounder: founder?.id === c.personId, body: c.body, createdAt: c.createdAt.toISOString() }))
       .reverse(),
     myWord: all.filter((w) => w.kind === 'WORD').slice(-1)[0] ?? null,
     closingWord: all.filter((w) => w.kind === 'CLOSING').slice(-1)[0] ?? null,
-    me: { minutes: myMinutes, required, counted, amen: Boolean(mine?.amenAt), reacted: reacted > 0 },
+    me: { minutes: myMinutes, required, counted, amen: Boolean(mine?.amenAt), reacted: reacted > 0, suspended: Boolean(mySuspension?.told) },
     canLead,
   };
 }

@@ -1054,6 +1054,7 @@ model Person {
   gatheringWords                           GatheringWord[]
   gatheringReactions                       GatheringReaction[]
   gatheringComments                        GatheringComment[]
+  gatheringSuspensions                     GatheringSuspension[]
   prayerTopics                             PrayerTopic[]
   prayerRoundsStarted                      PrayerRound[]                             @relation("PrayerRoundStarter")
   prayerVoices                             PrayerVoice[]
@@ -3770,6 +3771,8 @@ model AssemblyEvent {
   roomStepAt         DateTime?
   // When the leaders closed the live part with their word: presence stops counting, everyone listens at their own pace.
   closedAt           DateTime?
+  // The live queue of voices pauses after the voice playing (a leader's choice).
+  queuePaused        Boolean  @default(false)
   closingMinutes     Int?
   // "How we meditate today" (the leader's directions) and "Think about" (a few questions, one per line), in English and French.
   directionEn        String?
@@ -3790,6 +3793,8 @@ model AssemblyEvent {
   words          GatheringWord[]
   reactions      GatheringReaction[]
   comments       GatheringComment[]
+  playheads      GatheringPlayhead[]
+  suspensions    GatheringSuspension[]
   prayerTopics   PrayerTopic[]
   prayerRounds   PrayerRound[]
 
@@ -3845,6 +3850,14 @@ model GatheringWord {
   frDurationMs Int?
   note         String?
   createdAt    DateTime          @default(now())
+  // For a "light" or a "correction": the sharing it answers (it plays right after it).
+  targetSharingId String?
+  mutedAt      DateTime?
+  mutedById    String?
+  muteTold     Boolean           @default(false)
+  enPlayedAt   DateTime?
+  frPlayedAt   DateTime?
+  bumpedAt     DateTime?
 
   event  AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
   person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
@@ -3896,6 +3909,14 @@ enum RoomStep {
 enum GatheringWordKind {
   WORD
   CLOSING
+  LIGHT
+  CORRECTION
+}
+
+enum SuspensionScope {
+  ROOM
+  DAY
+  UNTIL_LIFTED
 }
 
 enum GatheringLeaderRole {
@@ -4006,12 +4027,23 @@ model GatheringSharing {
   note         String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+  // The place in the line. A member's parts share one place (they stay together); a leader's items each have their own.
+  position     Int      @default(0)
+  // A leader muted it: nobody else hears or sees it (the author still sees it as usual). Nothing is deleted.
+  mutedAt      DateTime?
+  mutedById    String?
+  muteTold     Boolean  @default(false)
+  // When it was played in the live room, per language (null = "not played live yet").
+  enPlayedAt   DateTime?
+  frPlayedAt   DateTime?
+  // A leader's "play next": the one bumped first plays first.
+  bumpedAt     DateTime?
 
   event  AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
   person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
 
-  @@unique([eventId, personId])
-  @@index([eventId, createdAt])
+  @@index([eventId, personId])
+  @@index([eventId, position, createdAt])
 }
 
 // A repeating event: "every day" or "every week" from the first date, until a leader stops it. The coming dates are made as
@@ -5445,4 +5477,39 @@ model MomentPhoto {
   updatedAt  DateTime @updatedAt
 
   @@index([sortOrder])
+}
+
+// What each language list of the room is playing now. Everyone in a list hears the same voice at the same moment: the phone
+// plays from (now - startedAt). The server moves it to the next voice when this one ends.
+model GatheringPlayhead {
+  eventId   String
+  lang      String
+  itemType  String
+  itemId    String
+  startedAt DateTime
+  endsAt    DateTime
+
+  event AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, lang])
+}
+
+// The central admin pauses a person in the room: they can still listen, but cannot record, comment or react. When "told" is
+// false they are not told: what they send is kept but only they see it.
+model GatheringSuspension {
+  id        String          @id @default(uuid())
+  eventId   String
+  personId  String
+  scope     SuspensionScope
+  until     DateTime?
+  told      Boolean         @default(false)
+  byId      String
+  createdAt DateTime        @default(now())
+  liftedAt  DateTime?
+
+  event  AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId, liftedAt])
+  @@index([eventId, liftedAt])
 }

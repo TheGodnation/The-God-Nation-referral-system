@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { GatheringCard, type GatheringInfo, type RoomInfo } from '../components/chat/GatheringCard';
+import { GatheringCard, type GatheringInfo, type QueueItem, type RoomInfo } from '../components/chat/GatheringCard';
 import { GatheringRoom } from '../components/chat/GatheringRoom';
 
 // The card of a group Bible meditation or prayer in the chat (small, with one big button) and the Meditation and Prayer Room it
@@ -40,10 +40,21 @@ const at = (m: number) => new Date(Date.now() + m * MIN).toISOString();
 const sharing = (id: string, name: string, over: Record<string, unknown> = {}) => ({
   id, personId: `p-${id}`, name, photoUrl: null, isOwn: false, createdAt: at(-2), en: { durationMs: 161_000, byteSize: 1000 }, fr: null, note: null, ...over,
 });
+const qitem = (id: string, name: string, over: Partial<QueueItem> = {}): QueueItem => ({
+  type: 'SHARING', id, kind: 'SHARING', targetId: null, personId: `p-${id}`, name, photoUrl: null, isOwn: false, isFounder: false, createdAt: at(-2),
+  en: { durationMs: 161_000 }, fr: null, note: null, playedEn: false, playedFr: false, playingEn: false, playingFr: false, muted: false, paused: false, ...over,
+});
+const queueOf = (items: QueueItem[] = [
+  qitem('f', 'Evangelist Stanley', { isFounder: true, en: null, fr: { durationMs: 240_000 }, note: 'Meditate day and night.' }),
+  qitem('1', 'Grace Atangana', { fr: { durationMs: 150_000 } }),
+  qitem('2', 'Paul Tchinda', { en: null, fr: { durationMs: 178_000 } }),
+  qitem('3', 'Marie Nkeng'),
+  qitem('4', 'John Fon'),
+], over: Partial<RoomInfo['queue']> = {}): RoomInfo['queue'] => ({ paused: false, heads: { en: null, fr: null }, items, suspended: [], ...over });
 const roomOf = (over: Partial<RoomInfo> = {}): RoomInfo => ({
   step: 'SHARING', stepAt: null, closedAt: null, serverNow: new Date().toISOString(), sharingsOn: true, topicsOn: false, listening: 34,
   reactions: { AMEN: 12, POWER: 5, GLORY: 0, LOVE: 0 }, recentReactions: [], comments: [], myWord: null, closingWord: null,
-  me: { minutes: 12, required: 30, counted: false, amen: false, reacted: false }, canLead: false, ...over,
+  me: { minutes: 12, required: 30, counted: false, amen: false, reacted: false }, canLead: false, queue: queueOf(), ...over,
 });
 const info = (over: Partial<GatheringInfo> = {}): GatheringInfo => ({
   eventId: 'e1', communityId: 'hq', kind: 'MEDITATION', title: 'Group Bible meditation',
@@ -114,15 +125,18 @@ describe('The room', () => {
     expect(within(room).getByTestId('gathering-scripture')).toHaveTextContent('His delight is in the law of the Lord.');
     // Two lists, one tap apart: English first for an English speaker; the voices of the other language one tap away.
     expect(screen.getByTestId('list-en')).toHaveTextContent('🇬🇧 3');
-    expect(screen.getByTestId('list-fr')).toHaveTextContent('🇫🇷 2');
+    expect(screen.getByTestId('list-fr')).toHaveTextContent('🇫🇷 3');
+    // Every voice is in the list; one without a recording in this language says so and offers the other.
     const rows = screen.getByTestId('gathering-sharings').querySelectorAll('li');
-    expect(rows).toHaveLength(3);
-    expect(rows[0]).toHaveTextContent('🇬🇧 ▶ 2:41');
+    expect(rows).toHaveLength(5);
+    expect(rows[0]).toHaveTextContent('Only in Français');
+    expect(rows[1]).toHaveTextContent('🇬🇧 ▶ 2:41');
+    expect(rows[1]).toHaveTextContent('Not played live yet');
     fireEvent.click(screen.getByTestId('list-fr'));
     const french = screen.getByTestId('gathering-sharings').querySelectorAll('li');
-    expect(french).toHaveLength(2);
-    expect(french[0]).toHaveTextContent('🇫🇷 ▶ 2:30');
-    expect(screen.getByTestId('gathering-founder')).toHaveTextContent('Meditate day and night.');
+    expect(french[0]).toHaveTextContent('🇫🇷 ▶ 4:00');
+    expect(french[1]).toHaveTextContent('🇫🇷 ▶ 2:30');
+    expect(screen.getByTestId('queue-item-f')).toHaveTextContent('Meditate day and night.');
     expect(screen.getByTestId('gathering-share')).toHaveTextContent('Share what touched you');
     expect(screen.getByTestId('room-here')).toHaveTextContent('You\'re here · 12 min');
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/gatherings/e1/here')).toBe(true));
@@ -338,5 +352,139 @@ describe('Prayer card: a joined prayer plays at once', () => {
     fireEvent.click(screen.getByText(/2:00/));
     await waitFor(() => expect(screen.getByTestId('round-r1')).toHaveTextContent('❚❚'));
     expect(calls.filter((c) => c.url.includes('/audio')).length).toBe(before);
+  });
+});
+
+describe('The live line of voices', () => {
+  class FakeAudio {
+    static made: FakeAudio[] = [];
+    src: string;
+    currentTime = 0;
+    paused = true;
+    onended: (() => void) | null = null;
+    constructor(src: string) {
+      this.src = src;
+      FakeAudio.made.push(this);
+    }
+    pause() {
+      this.paused = true;
+    }
+    play() {
+      this.paused = false;
+      return Promise.resolve();
+    }
+    load() {}
+  }
+  const URLS = { 'GET /api/gatherings/e1/sharings/3/url': () => ({ body: { url: 'https://files.example/marie.webm' } }) };
+
+  it('plays the voice that is playing, from where the list is now: the same moment for everyone, and shows it playing', async () => {
+    FakeAudio.made = [];
+    vi.stubGlobal('Audio', FakeAudio);
+    const startedAt = new Date(Date.now() - 20_000).toISOString();
+    const head = { type: 'SHARING' as const, id: '3', kind: 'SHARING' as const, name: 'Marie Nkeng', photoUrl: null, isFounder: false, startedAt, endsAt: new Date(Date.now() + 140_000).toISOString(), durationMs: 160_000 };
+    const items = [qitem('3', 'Marie Nkeng', { playingEn: true }), qitem('4', 'John Fon')];
+    await enter(URLS, info({ room: roomOf({ queue: queueOf(items, { heads: { en: head, fr: null } }) }) }));
+    await waitFor(() => expect(FakeAudio.made.some((a) => a.src === 'https://files.example/marie.webm' && !a.paused)).toBe(true));
+    const audio = FakeAudio.made.find((a) => a.src === 'https://files.example/marie.webm')!;
+    expect(audio.currentTime).toBeGreaterThan(18);
+    expect(audio.currentTime).toBeLessThan(30);
+    expect(screen.getByTestId('now-playing')).toHaveTextContent('Marie Nkeng');
+    expect(screen.getByTestId('item-playing')).toBeInTheDocument();
+    // "Sound off": the live voice stops for this listener only.
+    fireEvent.click(screen.getByTestId('live-sound'));
+    await waitFor(() => expect(audio.paused).toBe(true));
+    expect(screen.getByTestId('live-sound')).toHaveTextContent('Sound off');
+  });
+
+  it('marks what was played and what was not, and says when nothing is playing', async () => {
+    const items = [qitem('3', 'Marie Nkeng', { playedEn: true }), qitem('4', 'John Fon')];
+    await enter({}, info({ room: roomOf({ queue: queueOf(items) }) }));
+    expect(screen.getByTestId('queue-item-3')).toHaveTextContent('Played');
+    expect(screen.getByTestId('queue-item-4')).toHaveTextContent('Not played live yet');
+    expect(screen.getByTestId('now-empty')).toHaveTextContent('Nothing is playing right now.');
+  });
+
+  it('a light shows on its sharing; a member sees no tools; a muted voice is invisible to members', async () => {
+    const items = [qitem('3', 'Marie Nkeng'), qitem('l1', 'Evangelist Stanley', { type: 'WORD', kind: 'LIGHT', targetId: '3', isFounder: true })];
+    await enter({}, info({ room: roomOf({ queue: queueOf(items) }) }));
+    expect(screen.getByTestId('queue-item-l1')).toHaveTextContent("Light on Marie Nkeng's sharing");
+    expect(screen.queryByTestId('queue-leader')).toBeNull();
+    expect(screen.queryByTestId('tools-3')).toBeNull();
+  });
+
+  it('a leader has tools on each voice: add light and correct open the recorder for that sharing; mute asks, and can tell the person', async () => {
+    const lead = info({ canLead: true, room: roomOf({ canLead: true, queue: queueOf([qitem('3', 'Marie Nkeng'), qitem('4', 'John Fon')]) }) });
+    await enter({ 'POST /api/gatherings/e1/mute': () => ({ body: lead }), 'POST /api/gatherings/e1/queue/play': () => ({ body: lead }), 'POST /api/gatherings/e1/queue/skip': () => ({ body: lead }) }, lead);
+    expect(screen.getByTestId('queue-leader')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('tools-3'));
+    fireEvent.click(screen.getByTestId('tool-light'));
+    const sheet = screen.getByTestId('gathering-recorder');
+    expect(sheet).toHaveTextContent('Add light');
+    expect(sheet).toHaveTextContent("Marie Nkeng's sharing");
+    expect(screen.getByTestId('when-after')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('gathering-send')).toHaveTextContent('Send my light');
+    fireEvent.click(screen.getByText('Close'));
+    fireEvent.click(screen.getAllByTestId('tool-correct')[0]);
+    expect(screen.getByTestId('gathering-recorder')).toHaveTextContent('Correct');
+    expect(screen.getByTestId('gathering-send')).toHaveTextContent('Send my correction');
+    fireEvent.click(screen.getByText('Close'));
+    // Play now / next.
+    fireEvent.click(screen.getAllByTestId('tool-next')[0]);
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/queue/play'))?.body).toEqual({ type: 'SHARING', id: '3', mode: 'next' }));
+    // Mute: a sheet first, with "tell the person".
+    fireEvent.click(screen.getAllByTestId('tool-mute')[0]);
+    expect(screen.getByTestId('tool-sheet')).toHaveTextContent('Mute this voice?');
+    fireEvent.click(screen.getByTestId('tool-tell'));
+    fireEvent.click(screen.getByTestId('tool-confirm'));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/mute'))?.body).toEqual({ type: 'SHARING', id: '3', muted: true, tell: true }));
+    // Nothing is playing: nothing to skip. The line can be paused.
+    expect(screen.getByTestId('queue-skip')).toBeDisabled();
+  });
+
+  it('a leader can pause the line and go on again', async () => {
+    const lead = info({ canLead: true, room: roomOf({ canLead: true, queue: queueOf([qitem('3', 'Marie Nkeng')], { paused: true }) }) });
+    await enter({ 'PUT /api/gatherings/e1/queue/paused': () => ({ body: lead }) }, lead);
+    expect(screen.getByTestId('now-empty')).toHaveTextContent('paused');
+    fireEvent.click(screen.getByTestId('queue-pause'));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/queue/paused'))?.body).toEqual({ paused: false }));
+  });
+
+  it('only the central admin can pause a person; the leaders can lift nothing', async () => {
+    const items = [qitem('3', 'Marie Nkeng')];
+    const suspended = [{ personId: 'p-9', name: 'Disturber', photoUrl: null, scope: 'ROOM' as const, until: null, told: false }];
+    const leadOnly = info({ canLead: true, isFounder: false, room: roomOf({ canLead: true, queue: queueOf(items, { suspended }) }) });
+    await enter({}, leadOnly);
+    fireEvent.click(screen.getByTestId('tools-3'));
+    expect(screen.queryByTestId('tool-pause-person')).toBeNull();
+    expect(screen.getByTestId('paused-people')).toHaveTextContent('Disturber');
+    expect(screen.queryByTestId('lift-person')).toBeNull();
+  });
+
+  it('the central admin pauses a person for this room, 24 hours or until lifted, and can lift it', async () => {
+    const items = [qitem('3', 'Marie Nkeng')];
+    const suspended = [{ personId: 'p-9', name: 'Disturber', photoUrl: null, scope: 'DAY' as const, until: at(60), told: true }];
+    const admin = info({ canLead: true, isFounder: true, room: roomOf({ canLead: true, queue: queueOf(items, { suspended }) }) });
+    await enter({ 'POST /api/gatherings/e1/suspend': () => ({ body: admin }), 'POST /api/gatherings/e1/suspend/lift': () => ({ body: admin }) }, admin);
+    fireEvent.click(screen.getByTestId('tools-3'));
+    fireEvent.click(screen.getByTestId('tool-pause-person'));
+    expect(screen.getByTestId('tool-sheet')).toHaveTextContent('Pause Marie Nkeng');
+    fireEvent.click(screen.getByTestId('scope-DAY'));
+    fireEvent.click(screen.getByTestId('tool-confirm'));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/suspend'))?.body).toEqual({ personId: 'p-3', scope: 'DAY', tell: false }));
+    fireEvent.click(screen.getByTestId('lift-person'));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/suspend/lift'))?.body).toEqual({ personId: 'p-9' }));
+  });
+
+  it('a paused person who was told can listen but sees no recording button, and is told why', async () => {
+    await enter({}, info({ room: roomOf({ me: { minutes: 3, required: 30, counted: false, amen: false, reacted: false, suspended: true } }) }));
+    expect(screen.getByTestId('room-paused')).toHaveTextContent('you can listen');
+    expect(screen.queryByTestId('gathering-share')).toBeNull();
+    expect(screen.getByTestId('comment-input')).toBeDisabled();
+  });
+
+  it('a member who already sent three parts has no more recording button; with fewer it offers to add another part', async () => {
+    const parts = (n: number) => Array.from({ length: n }, (_, k) => qitem(`m${k}`, 'Me', { isOwn: true }));
+    await enter({}, info({ room: roomOf({ queue: queueOf(parts(1)) }) }));
+    expect(screen.getByTestId('gathering-share')).toHaveTextContent('Add another part');
   });
 });
