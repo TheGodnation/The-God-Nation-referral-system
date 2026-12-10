@@ -273,7 +273,6 @@ export function GatheringSharePage() {
               {t('gatheringPublic.welcome_speak')}
               <small className="block text-[12px] font-semibold text-indigo-200">{t('gatheringPublic.welcome_join')}</small>
             </Link>
-            <p className="mt-4 text-center text-[12px] text-indigo-300">{t('gatheringPublic.welcome_privacy')}</p>
           </div>
         </div>
       )}
