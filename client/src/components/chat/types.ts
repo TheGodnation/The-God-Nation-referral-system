@@ -66,6 +66,8 @@ export type ScoreLabel = 'EXCELLENT' | 'VERY_GOOD' | 'GOOD' | 'KEEP_GOING' | 'PO
 /** One day of the Dominion Clinic daily teaching, as its card in Headquarters shows it (see server lib/dailyReadings.ts). */
 export interface DailyCardInfo {
   readingId: string;
+  /** The day's picture (a path under the site), shown first on the card. */
+  image?: string;
   dayNumber: number;
   dateLine: string;
   hookTitle: string;

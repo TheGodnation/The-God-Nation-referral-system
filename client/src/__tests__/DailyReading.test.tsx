@@ -30,7 +30,7 @@ afterEach(() => {
 
 const later = (h: number) => new Date(Date.now() + h * 3600000).toISOString();
 const card = (over: Partial<DailyCardInfo> = {}): DailyCardInfo => ({
-  readingId: 'r1', dayNumber: 1, dateLine: 'Day 1 | Tuesday, 1 December 2026', hookTitle: 'You Were Made to Rule, and the Door Is Open',
+  readingId: 'r1', dayNumber: 1, image: 'daily-images/day-1-wide.jpg', dateLine: 'Day 1 | Tuesday, 1 December 2026', hookTitle: 'You Were Made to Rule, and the Door Is Open',
   excerpt: 'In a village, there lived a family of farmers.',
   doubleUntil: later(70), openUntil: later(160), readCount: 3, answeredCount: 2,
   answerers: [
@@ -47,6 +47,7 @@ const READING = {
   body: 'In a village, there lived a family of farmers.\n\n## Made to rule\n\n1. **Be fruitful.** Bear fruit.\n2. **Multiply.** Spread what you have.\n\n**Remember.**\n- You were made in God\'s image.\n\n**Say:** *I was made to rule.*',
   questions: Array.from({ length: 5 }, (_, i) => ({ text: `Question ${i + 1}?`, options: { A: `A${i + 1}`, B: `B${i + 1}`, C: `C${i + 1}` } })),
   postedAt: new Date().toISOString(), doubleUntil: later(70), openUntil: later(160), canAnswer: true, doubleNow: true, result: null,
+  images: { square: 'daily-images/day-1-square.jpg', wide: 'daily-images/day-1-wide.jpg' },
 };
 
 describe('the daily card in Headquarters', () => {
@@ -101,6 +102,21 @@ describe('the daily card in Headquarters', () => {
 });
 
 describe('reading and answering', () => {
+  it('shows the day\'s picture first, above the ribbon and the heading; nothing else of the card changes', () => {
+    render(<MemoryRouter><DailyReadingCard messageId="m1" initial={card()} /></MemoryRouter>);
+    const picture = screen.getByTestId('daily-card-picture');
+    expect(picture).toHaveAttribute('src', '/daily-images/day-1-wide.jpg');
+    const ribbon = screen.getByTestId('daily-ribbon');
+    expect(picture.compareDocumentPosition(ribbon) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId('daily-open')).toHaveAttribute('href', '/member/daily/r1');
+  });
+
+  it('a card without a picture (an older message) still shows as before', () => {
+    render(<MemoryRouter><DailyReadingCard messageId="m1" initial={card({ image: undefined })} /></MemoryRouter>);
+    expect(screen.queryByTestId('daily-card-picture')).toBeNull();
+    expect(screen.getByTestId('daily-ribbon')).toBeInTheDocument();
+  });
+
   it('draws the teaching as written: headings, steps, points, bold and italic', () => {
     render(<ReadingText body={READING.body} />);
     expect(screen.getByRole('heading', { name: 'Made to rule' })).toBeInTheDocument();
@@ -124,7 +140,11 @@ describe('reading and answering', () => {
         <Routes><Route path="/member/daily/:id" element={<MemberDailyReadingPage />} /></Routes>
       </MemoryRouter>,
     );
-    expect(await screen.findByRole('heading', { level: 1, name: 'You Were Made to Rule, and the Door Is Open' })).toBeInTheDocument();
+    const title = await screen.findByRole('heading', { level: 1, name: 'You Were Made to Rule, and the Door Is Open' });
+    // The day's picture comes first, above the heading.
+    const picture = screen.getByTestId('daily-picture');
+    expect(picture).toHaveAttribute('src', '/daily-images/day-1-wide.jpg');
+    expect(picture.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId('daily-token-rule')).toHaveTextContent('2 King\'s Tokens for each correct answer');
     expect(screen.getByTestId('daily-token-rule')).toHaveTextContent('first 72 hours');
     fireEvent.click(screen.getByTestId('daily-submit'));

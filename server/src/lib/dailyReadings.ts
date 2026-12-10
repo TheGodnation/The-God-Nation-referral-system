@@ -15,6 +15,7 @@ import { ensureShippedClinicBooks } from './shippedClinicBook';
 import { tokensStartAt } from './tokens';
 import { createShares } from './tokenShares';
 import { visitorStats } from './dailyShareStats';
+import { cardJpeg } from './photoCard';
 import { blockOfDay, capToBlock, rewardPerAnswer, round6, teacherRewardAt } from './tokenProtocol';
 import { backfillShares } from './tokenShares';
 
@@ -650,6 +651,8 @@ export async function readingsForMember(personId: string, lang: 'en' | 'fr', now
 export interface DailyCardInfo {
   readingId: string;
   dayNumber: number;
+  /** The day's picture (a path under the site), shown first on the card. */
+  image: string;
   dateLine: string;
   hookTitle: string;
   /** The opening lines of the teaching, to draw readers in. */
@@ -701,6 +704,7 @@ export async function dailyCardInfos(viewerPersonId: string, messageIds: string[
     where: { messageId: { in: messageIds } },
     select: {
       id: true, messageId: true, dayNumber: true, date: true, dateLine: true, hookTitle: true, hookTitleFr: true, body: true, bodyFr: true, postedAt: true,
+      image: { select: { updatedAt: true } },
       _count: { select: { reads: true } },
       reads: { where: { personId: viewerPersonId }, select: { id: true } },
       attempts: { orderBy: [{ correct: 'desc' }, { createdAt: 'asc' }], select: { personId: true, correct: true, tokens: true, person: { select: { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true, erasedAt: true } } } },
@@ -716,6 +720,8 @@ export async function dailyCardInfos(viewerPersonId: string, messageIds: string[
     out.set(r.messageId, {
       readingId: r.id,
       dayNumber: r.dayNumber,
+      // The day's picture, shown first on the card.
+      image: shareImagePaths(r).wide,
       dateLine: dateLineFor(r, lang),
       hookTitle: lang === 'fr' && r.hookTitleFr ? r.hookTitleFr : r.hookTitle,
       excerpt: excerptOf(lang === 'fr' && r.bodyFr && r.hookTitleFr ? r.bodyFr : r.body),
@@ -875,7 +881,7 @@ export async function dailyRecordsByMember() {
 
 // ---------------------------------------------------------------- sharing
 
-export type ShareKind = 'square' | 'wide';
+export type ShareKind = 'square' | 'wide' | 'card';
 
 /** The day's share pictures (paths under the site): the central admin's own upload when there is one, else the ready-made picture of that day. */
 export function shareImagePaths(reading: { id: string; dayNumber: number; image?: { updatedAt: Date } | null }): { square: string; wide: string; custom: boolean } {
@@ -922,7 +928,10 @@ export async function publicReading(readingId: string, lang: 'en' | 'fr') {
 export async function dailyPreview(readingId: string, lang: 'en' | 'fr') {
   const r = await publicReading(readingId, lang);
   if (!r) return null;
-  return { title: r.hookTitle, text: r.excerpt, image: r.images.wide, imageBytes: null };
+  // With the picture the central admin uploaded: the link card shows it whole (as the updates do), else the day's ready-made picture.
+  const card = await prisma.dailyReadingImage.findFirst({ where: { reading: readingWhere(readingId), card: { not: null } }, select: { readingId: true, updatedAt: true } });
+  const image = card ? `api/daily-share/${r.id}/card.jpg?v=${card.updatedAt.getTime().toString(36)}` : r.images.wide;
+  return { title: r.hookTitle, text: r.excerpt, image, imageBytes: null };
 }
 
 /** The central admin's own picture for a day: one upload becomes the square post picture and the wide link-preview picture. */
@@ -939,7 +948,9 @@ export async function setDailyImage(readingId: string, input: Buffer) {
   try {
     const square = await sharp(input).rotate().flatten({ background: '#ffffff' }).resize({ width: 1080, height: 1080, fit: 'cover' }).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
     const wide = await sharp(input).rotate().flatten({ background: '#ffffff' }).resize({ width: 1200, height: 630, fit: 'cover' }).jpeg({ quality: 78, mozjpeg: true }).toBuffer();
-    await prisma.dailyReadingImage.upsert({ where: { readingId }, create: { readingId, square, wide }, update: { square, wide } });
+    // The link card: the whole picture, shown big on a blurred copy of itself, small enough for WhatsApp (as the updates' cards).
+    const card = await cardJpeg(input);
+    await prisma.dailyReadingImage.upsert({ where: { readingId }, create: { readingId, square, wide, card }, update: { square, wide, card } });
   } catch (err) {
     if (err instanceof DailyReadingError) throw err;
     throw new DailyReadingError('This file is not a picture the app can use.', 400, 'BAD_IMAGE');
@@ -954,7 +965,7 @@ export async function clearDailyImage(readingId: string) {
 export async function shareImage(readingId: string, kind: ShareKind): Promise<{ bytes: Buffer } | { dayNumber: number } | null> {
   const r = await prisma.dailyReading.findUnique({ where: readingWhere(readingId), select: { dayNumber: true, postedAt: true, image: true } });
   if (!r) return null;
-  if (r.image) return { bytes: Buffer.from(kind === 'square' ? r.image.square : r.image.wide) };
+  if (r.image) return { bytes: Buffer.from(kind === 'square' ? r.image.square : kind === 'card' && r.image.card ? r.image.card : r.image.wide) };
   return { dayNumber: r.dayNumber };
 }
 

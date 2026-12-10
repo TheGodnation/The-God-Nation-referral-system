@@ -162,6 +162,8 @@ export function MemberDailyReadingPage() {
         {!reading && !failed && <p className="text-slate-500">{t('daily.loading')}</p>}
         {reading && (
           <>
+            {/* The day's picture first, then the heading (as on the shared pages). */}
+            {reading.images && <img src={`/${reading.images.wide}`} alt="" className="w-full rounded-xl shadow-sm" data-testid="daily-picture" />}
             <header className="space-y-1">
               <p className="text-xs font-bold uppercase tracking-widest text-gold-600">{reading.bookTitle}</p>
               <p className="text-sm font-semibold text-slate-600">{reading.dateLine}</p>
