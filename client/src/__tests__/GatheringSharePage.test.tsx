@@ -54,7 +54,7 @@ describe('The welcome sheet', () => {
     expect(sheet).toHaveTextContent('Listen');
     expect(sheet).toHaveTextContent('Pray');
     expect(sheet).toHaveTextContent('12 people are in the room');
-    expect(sheet).toHaveTextContent('Your name is never shown. Only photos.');
+    expect(sheet).not.toHaveTextContent('never shown');
     expect(screen.getByTestId('gathering-welcome-enter')).toHaveTextContent('Tap to enter and listen');
     expect(screen.getByTestId('gathering-welcome-join')).toHaveAttribute('href', '/member/join');
     expect(screen.getByTestId('gathering-welcome-join')).toHaveTextContent('Join free in 1 minute');
