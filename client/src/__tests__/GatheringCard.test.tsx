@@ -196,3 +196,38 @@ describe('Prayer card', () => {
     expect(screen.getByTestId('prayer-topics')).toHaveTextContent('private');
   });
 });
+
+describe('Prayer card: a joined prayer plays at once', () => {
+  it('gets the latest joined prayer ready while the card is on the screen, so the tap does not wait for a download', async () => {
+    const audios: { src: string; preload?: string; load: () => void }[] = [];
+    class FakeAudio {
+      src: string;
+      preload = '';
+      currentTime = 0;
+      onended: (() => void) | null = null;
+      constructor(src: string) {
+        this.src = src;
+        audios.push(this as never);
+      }
+      load() {}
+      pause() {}
+      play() {
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal('Audio', FakeAudio);
+    mockFetch({
+      'GET /api/gatherings/e1/audio': () => ({ body: { url: 'https://files.example/mix.wav' } }),
+      'GET /api/gatherings/e1': () => ({ body: prayerInfo({ rounds: [round('r1', { active: false, endsAt: at(-3), voices: [{ id: 'v1', personId: 'a', name: 'A', durationMs: 110_000, offsetMs: 2000 }], mix: { durationMs: 120_000, byteSize: 1000, voices: 24 } })] }) }),
+    });
+    render(<MemoryRouter><GatheringCard eventId="e1" /></MemoryRouter>);
+    await screen.findByTestId('round-r1');
+    // Nobody has tapped yet: the recording is already being fetched.
+    await waitFor(() => expect(audios.some((a) => a.src === 'https://files.example/mix.wav' && a.preload === 'auto')).toBe(true));
+    const before = calls.filter((c) => c.url.includes('/audio')).length;
+    fireEvent.click(screen.getByText(/2:00/));
+    await waitFor(() => expect(screen.getByTestId('round-r1')).toHaveTextContent('❚❚'));
+    // Tapping did not ask the server for a second link: it used the one got ready.
+    expect(calls.filter((c) => c.url.includes('/audio')).length).toBe(before);
+  });
+});
