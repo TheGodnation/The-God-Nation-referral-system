@@ -22,7 +22,7 @@ interface PublicDay {
   hookTitle: string;
   body: string;
   excerpt: string;
-  images: { square: string; wide: string };
+  images: { square: string; wide: string; full?: string };
   questions?: { text: string; options: Record<'A' | 'B' | 'C', string> }[];
   posted?: boolean;
 }
@@ -111,7 +111,7 @@ export function DailySharePage() {
           )}
           {state === 'ready' && day && (
             <>
-              <img src={`/${day.images.wide}`} alt="" className="w-full rounded-xl shadow-sm" data-testid="daily-public-picture" />
+              <img src={`/${day.images.full ?? day.images.wide}`} alt="" className="h-auto w-full rounded-xl shadow-sm" data-testid="daily-public-picture" />
               <header className="space-y-1">
                 <p className="text-xs font-bold uppercase tracking-widest text-gold-600">{day.bookTitle}</p>
                 <p className="text-sm font-semibold text-slate-600">{day.dateLine}</p>
