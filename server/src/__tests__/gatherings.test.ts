@@ -682,11 +682,21 @@ describe('The live queue, the moderator and the paused person', () => {
     expect((await queue(b)).heads.en).not.toBeNull();
   });
 
-  it('only the central admin pauses a person; told: they cannot take part; not told: what they send is kept but only they see it; lifting brings it back', async () => {
+  it('the central admin and the day\'s leaders pause a member (a leader only by the central admin); told: they cannot take part; not told: what they send is kept but only they see it; lifting brings it back', async () => {
     const { c, founder, helper, a, b, e, url, queue } = await queueRoom();
     const aid = a.person.id;
-    expect((await send(helper, 'post', `${url}/suspend`, { personId: aid, scope: 'ROOM' })).status).toBe(403);
+    expect((await send(b, 'post', `${url}/suspend`, { personId: aid, scope: 'ROOM' })).status).toBe(403);
+    expect((await send(helper, 'post', `${url}/suspend`, { personId: helper.person.id, scope: 'ROOM' })).status).toBe(400);
+    expect((await send(helper, 'post', `${url}/suspend`, { personId: founder.person.id, scope: 'ROOM' })).status).toBe(400);
     expect((await send(founder, 'post', `${url}/suspend`, { personId: founder.person.id, scope: 'ROOM' })).status).toBe(400);
+    // A day's leader can pause a member; a member cannot pause anyone; a leader can only be paused by the central admin.
+    expect((await send(founder, 'post', `${url}/suspend`, { personId: helper.person.id, scope: 'ROOM' })).status).toBe(200);
+    expect((await send(helper, 'post', `${url}/suspend`, { personId: b.person.id, scope: 'ROOM' })).status).toBe(200);
+    await send(founder, 'post', `${url}/suspend/lift`, { personId: helper.person.id });
+    await send(helper, 'post', `${url}/suspend/lift`, { personId: b.person.id });
+    const otherLeader = await signedIn('Other leader', { communityId: c.id });
+    await prisma.gatheringLeader.create({ data: { eventId: e.id, personId: otherLeader.person.id, role: 'HELPER' } });
+    expect((await send(helper, 'post', `${url}/suspend`, { personId: otherLeader.person.id, scope: 'ROOM' })).status).toBe(403);
     // Told.
     expect((await send(founder, 'post', `${url}/suspend`, { personId: aid, scope: 'ROOM', tell: true })).status).toBe(200);
     expect((await send(a, 'post', `${url}/comments`, { body: 'hello' })).body.code).toBe('SUSPENDED');
