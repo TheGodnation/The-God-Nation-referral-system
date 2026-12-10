@@ -8,8 +8,9 @@ import { socialMutationLimiter } from '../lib/rateLimit';
 import { wantsFrench } from '../lib/communityName';
 import { canSeeEvents } from '../lib/events';
 import { createDownloadUrl, isStorageConfigured } from '../lib/storage';
-import { GatheringError, gatheringInfo, markPresence, removeSharing, saveSharing, sharingKey } from '../lib/gatherings';
-import { addComment, addWord, amen, closeWithoutWord, ping, react, removeComment, setStep, wordKey } from '../lib/gatheringRoom';
+import { GatheringError, gatheringInfo, markPresence, removeSharing, saveSharing } from '../lib/gatherings';
+import { addComment, addWord, amen, closeWithoutWord, ping, react, removeComment, setStep } from '../lib/gatheringRoom';
+import { liftSuspension, moveSharing, muteItem, playControl, setPaused, skip, suspendPerson, voiceKey } from '../lib/gatheringQueue';
 import { addTopic, amenRound, joinRound, leaderCandidates, prayerAudioKey, removeTopic, sendMix, sendVoice, setLeaders, startRound } from '../lib/prayerRounds';
 
 // /api/gatherings/:eventId — the card of a group Bible meditation or prayer in the assembly's chat (see lib/gatherings.ts).
@@ -99,7 +100,7 @@ router.get('/:eventId/sharings/:sharingId/url', asyncHandler(async (req, res) =>
   if (!personId) return;
   const lang = req.query.lang === 'fr' ? 'fr' : 'en';
   try {
-    const storageKey = await sharingKey(req.params.eventId, req.params.sharingId, lang);
+    const storageKey = await voiceKey(personId, req.params.eventId, 'SHARING', req.params.sharingId, lang);
     if (!isStorageConfigured()) return res.status(503).json({ error: 'Recordings are not available right now.' });
     const { url, expiresAt } = await createDownloadUrl({ storageKey });
     res.json({ url, expiresAt });
@@ -173,7 +174,14 @@ router.get('/:eventId/audio', asyncHandler(async (req, res) => {
 const stepSchema = z.object({ step: z.enum(['MEDITATE', 'WORD', 'SHARING', 'PRAYER']) });
 router.put('/:eventId/step', socialMutationLimiter, requireCsrf, action((req, personId) => setStep(personId, req.params.eventId, stepSchema.parse(req.body).step)));
 
-const wordSchema = z.object({ kind: z.enum(['WORD', 'CLOSING']), en: clipSchema.nullable().optional(), fr: clipSchema.nullable().optional(), note: z.string().max(4000).nullable().optional() });
+const wordSchema = z.object({
+  kind: z.enum(['WORD', 'CLOSING', 'LIGHT', 'CORRECTION']),
+  en: clipSchema.nullable().optional(),
+  fr: clipSchema.nullable().optional(),
+  note: z.string().max(4000).nullable().optional(),
+  targetSharingId: z.string().min(1).nullable().optional(),
+  play: z.enum(['now', 'next', 'after']).optional(),
+});
 router.post('/:eventId/words', socialMutationLimiter, requireCsrf, action((req, personId) => addWord(personId, req.params.eventId, wordSchema.parse(req.body)), 201));
 router.post('/:eventId/close', socialMutationLimiter, requireCsrf, action((req, personId) => closeWithoutWord(personId, req.params.eventId)));
 
@@ -181,7 +189,7 @@ router.get('/:eventId/words/:wordId/url', asyncHandler(async (req, res) => {
   const personId = await allowed(req, res);
   if (!personId) return;
   try {
-    const storageKey = await wordKey(req.params.eventId, req.params.wordId, req.query.lang === 'fr' ? 'fr' : 'en');
+    const storageKey = await voiceKey(personId, req.params.eventId, 'WORD', req.params.wordId, req.query.lang === 'fr' ? 'fr' : 'en');
     if (!isStorageConfigured()) return res.status(503).json({ error: 'Recordings are not available right now.' });
     const { url, expiresAt } = await createDownloadUrl({ storageKey });
     res.json({ url, expiresAt });
@@ -189,6 +197,20 @@ router.get('/:eventId/words/:wordId/url', asyncHandler(async (req, res) => {
     fail(res, err);
   }
 }));
+
+// The live queue and the moderator's tools (the day's leaders; pausing a person is the central admin's alone).
+const playSchema = z.object({ type: z.enum(['SHARING', 'WORD']), id: z.string().min(1), mode: z.enum(['now', 'next']) });
+router.post('/:eventId/queue/play', socialMutationLimiter, requireCsrf, action((req, personId) => playControl(personId, req.params.eventId, playSchema.parse(req.body))));
+router.post('/:eventId/queue/skip', socialMutationLimiter, requireCsrf, action((req, personId) => skip(personId, req.params.eventId)));
+const pauseSchema = z.object({ paused: z.boolean() });
+router.put('/:eventId/queue/paused', socialMutationLimiter, requireCsrf, action((req, personId) => setPaused(personId, req.params.eventId, pauseSchema.parse(req.body).paused)));
+const moveSchema = z.object({ dir: z.enum(['up', 'down']) });
+router.post('/:eventId/sharings/:sharingId/move', socialMutationLimiter, requireCsrf, action((req, personId) => moveSharing(personId, req.params.eventId, req.params.sharingId, moveSchema.parse(req.body).dir)));
+const muteSchema = z.object({ type: z.enum(['SHARING', 'WORD']), id: z.string().min(1), muted: z.boolean(), tell: z.boolean().optional() });
+router.post('/:eventId/mute', socialMutationLimiter, requireCsrf, action((req, personId) => muteItem(personId, req.params.eventId, muteSchema.parse(req.body))));
+const suspendSchema = z.object({ personId: z.string().min(1), scope: z.enum(['ROOM', 'DAY', 'UNTIL_LIFTED']), tell: z.boolean().optional() });
+router.post('/:eventId/suspend', socialMutationLimiter, requireCsrf, action((req, personId) => suspendPerson(personId, req.params.eventId, suspendSchema.parse(req.body))));
+router.post('/:eventId/suspend/lift', socialMutationLimiter, requireCsrf, action((req, personId) => liftSuspension(personId, req.params.eventId, z.object({ personId: z.string().min(1) }).parse(req.body).personId)));
 
 // "Still here" (every minute while the room is open on the screen): a light answer, no card.
 router.post('/:eventId/here', requireCsrf, asyncHandler(async (req, res) => {

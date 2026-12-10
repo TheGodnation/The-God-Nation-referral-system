@@ -19,6 +19,11 @@ const card = {
   present: { count: 12, faces: [{ photo: '/api/public/gatherings/e1/photo?of=p:1' }, { photo: null }] },
   founderWord: { name: 'Evangelist Stanley', photo: null, en: { durationMs: 60_000 }, fr: null, note: null },
   sharingsCount: 0,
+  room: {
+    step: 'CLOSED', listening: 0, reactions: { AMEN: 12, POWER: 3, GLORY: 0, LOVE: 0 },
+    comments: [{ id: 'm1', photo: null, body: 'Amen, powerful word', createdAt: at(-1) }],
+    closingWord: { id: 'c1', name: 'Evangelist Stanley', photo: null, en: { durationMs: 300_000 }, fr: null, note: 'Go in peace.' },
+  },
   topics: [{ id: 't1', photo: null, text: 'Healing for my mother', audio: null, createdAt: at(-10) }],
   rounds: [{ id: 'r1', topicId: 't1', title: null, active: true, endsAt: at(1), plannedMs: 120_000, instruction: null, joined: 9, faces: [], mix: null }],
   activeRoundId: 'r1',
@@ -49,6 +54,10 @@ describe('The shared card (public)', () => {
     expect(screen.getByTestId('gathering-public-topics')).toHaveTextContent('Healing for my mother');
     expect(screen.getByTestId('gathering-public-praying')).toHaveTextContent('9 praying now');
     expect(screen.getByTestId('gathering-public-founder')).toHaveTextContent('Evangelist Stanley');
+    // The room, read-only: the closing word, the reactions and the comments by photo and words (no names).
+    expect(screen.getByTestId('gathering-public-closing')).toHaveTextContent('Go in peace.');
+    expect(screen.getByTestId('gathering-public-reactions')).toHaveTextContent('🙏 12 🔥 3');
+    expect(screen.getByTestId('gathering-public-comments')).toHaveTextContent('Amen, powerful word');
     fireEvent.click(screen.getByTestId('locked-join-prayer'));
     expect(screen.getByTestId('gathering-public-join')).toHaveTextContent("Register to take part. It's free.");
     expect(screen.getByTestId('gathering-public-register')).toHaveAttribute('href', '/member/join');

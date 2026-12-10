@@ -25,7 +25,7 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
   const lang: 'en' | 'fr' = i18n.language.startsWith('fr') ? 'fr' : 'en';
   const room = info.room;
   const [now, setNow] = useState(() => Date.now());
-  const [recording, setRecording] = useState<null | 'sharing' | 'word' | 'closing'>(null);
+  const [recording, setRecording] = useState<null | { mode: 'sharing' | 'word' | 'closing' | 'light' | 'correction'; target?: { id: string; name: string } }>(null);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [floats, setFloats] = useState<{ id: string; kind: string; left: number }[]>([]);
@@ -33,7 +33,7 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
   const [needsTap, setNeedsTap] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const seenReactions = useRef<Set<string>>(new Set(room.recentReactions.map((r) => r.id)));
-  const seenWords = useRef<Set<string>>(new Set([room.myWord?.id, room.closingWord?.id].filter(Boolean) as string[]));
+  const seenWords = useRef<Set<string>>(new Set([room.closingWord?.id].filter(Boolean) as string[]));
   const commentsEnd = useRef<HTMLDivElement>(null);
 
   // The room refreshes every few seconds, and counts the clock.
@@ -101,7 +101,8 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
     setTimeout(() => setFloats((f) => f.filter((x) => !made.some((m) => m.id === x.id))), FLOAT_MS);
   }
 
-  // A word from a leader is played at once for everyone in the room (the closing word first of all).
+  // The closing word is played at once for everyone in the room (anything playing live has stopped). The leaders' other words play
+  // in the live line, the same for everybody.
   const wordUrl = useCallback(async (w: RoomWord, which: 'en' | 'fr') => (await api.get<{ url: string }>(`/api/gatherings/${info.eventId}/words/${w.id}/url?lang=${which}`)).url, [info.eventId]);
   const playWord = useCallback(
     async (w: RoomWord, auto = false) => {
@@ -129,13 +130,12 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
     [lang, playingWord, wordUrl],
   );
   useEffect(() => {
-    for (const w of [room.myWord, room.closingWord]) {
-      if (w && !seenWords.current.has(w.id)) {
-        seenWords.current.add(w.id);
-        void playWord(w, true);
-      }
+    const w = room.closingWord;
+    if (w && !seenWords.current.has(w.id)) {
+      seenWords.current.add(w.id);
+      void playWord(w, true);
     }
-  }, [room.myWord, room.closingWord, playWord]);
+  }, [room.closingWord, playWord]);
 
   useEffect(() => {
     commentsEnd.current?.scrollIntoView?.({ block: 'nearest' });
@@ -199,8 +199,9 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
         ? t('room.status_praying')
         : t('room.status_pray_time')
       : t('room.status_sharing');
-  const mine = info.sharings.find((s) => s.isOwn) ?? null;
-  const canShare = room.sharingsOn && info.sharingOpen && !closed;
+  const myParts = room.queue.items.filter((i) => i.isOwn && i.kind === 'SHARING').length;
+  const paused = Boolean(room.me.suspended);
+  const canShare = room.sharingsOn && info.sharingOpen && !closed && !paused && (leader || myParts < 3);
   const amenOpen = closed || now >= endsAt;
   const wordPanel = (w: RoomWord | null, title: string, testid: string) =>
     w ? (
@@ -265,10 +266,16 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
           {wordPanel(room.closingWord, t('room.closing_word'), 'room-closing-word')}
           {wordPanel(room.myWord, t('room.the_word'), 'room-word')}
 
+          {paused && (
+            <p className="rounded-2xl bg-red-500/15 px-3 py-3 text-center text-[13.5px] font-bold text-red-200" data-testid="room-paused">
+              ⏸ {t('room.you_paused')}
+            </p>
+          )}
+
           {/* The one big button. */}
           {canShare && (
-            <button type="button" onClick={() => setRecording('sharing')} className="w-full rounded-[20px] bg-gold-400 py-4 text-[18px] font-black text-brand-900 shadow-[0_8px_24px_rgba(245,197,66,0.25)] active:scale-[0.99]" data-testid="gathering-share">
-              🎙 {mine ? t('gathering.share_change') : t('gathering.share_meditation')}
+            <button type="button" onClick={() => setRecording({ mode: 'sharing' })} className="w-full rounded-[20px] bg-gold-400 py-4 text-[18px] font-black text-brand-900 shadow-[0_8px_24px_rgba(245,197,66,0.25)] active:scale-[0.99]" data-testid="gathering-share">
+              🎙 {myParts > 0 ? t('room.another_part') : t('gathering.share_meditation')}
             </button>
           )}
           {amenOpen && !room.me.amen && (
@@ -290,7 +297,7 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
                 <button type="button" className={`rounded-xl px-2 py-2.5 ${step === 'MEDITATE' ? 'bg-gold-400 text-brand-900' : 'bg-white/10'}`} onClick={() => void act(`${base}/step`, 'put', { step: 'MEDITATE' })}>
                   📖 {t('room.leader_meditate')}
                 </button>
-                <button type="button" className="rounded-xl bg-white/10 px-2 py-2.5" onClick={() => setRecording('word')} data-testid="leader-word">
+                <button type="button" className="rounded-xl bg-white/10 px-2 py-2.5" onClick={() => setRecording({ mode: 'word' })} data-testid="leader-word">
                   🎙 {t('room.leader_word')}
                 </button>
                 <button type="button" className={`rounded-xl px-2 py-2.5 ${step === 'SHARING' ? 'bg-gold-400 text-brand-900' : 'bg-white/10'}`} onClick={() => void act(`${base}/step`, 'put', { step: 'SHARING' })} data-testid="leader-sharings">
@@ -300,7 +307,7 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
                   🙏 {t('room.leader_prayer')}
                 </button>
               </div>
-              <button type="button" className="mt-2 w-full rounded-xl bg-red-600 px-2 py-3 text-[14px] font-black" onClick={() => setRecording('closing')} data-testid="leader-close">
+              <button type="button" className="mt-2 w-full rounded-xl bg-red-600 px-2 py-3 text-[14px] font-black" onClick={() => setRecording({ mode: 'closing' })} data-testid="leader-close">
                 🙏 {t('room.leader_close')}
               </button>
               <button
@@ -315,7 +322,7 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
             </div>
           )}
 
-          <GatheringBody info={info} onInfo={onInfo} now={now} canRemoveAll={canRemoveAll} />
+          <GatheringBody info={info} onInfo={onInfo} now={now} canRemoveAll={canRemoveAll} onRecord={(mode, target) => setRecording({ mode, target })} />
 
           {/* Comments: one stream for both languages. */}
           <div className="rounded-2xl bg-white/[0.06] p-3" data-testid="room-comments">
@@ -369,7 +376,7 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
               sendComment();
             }}
           >
-            <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder={t('room.comment_ph')} className="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-2.5 text-[14px] text-white placeholder:text-indigo-300" data-testid="comment-input" />
+            <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} disabled={paused} placeholder={t('room.comment_ph')} className="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-2.5 text-[14px] text-white placeholder:text-indigo-300" data-testid="comment-input" />
             <button type="submit" disabled={!text.trim()} className="rounded-full bg-blue-600 px-4 text-[14px] font-extrabold disabled:opacity-40" data-testid="comment-send">
               {t('room.send')}
             </button>
@@ -380,7 +387,8 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
       {recording && (
         <GatheringRecorder
           info={info}
-          mode={recording}
+          mode={recording.mode}
+          target={recording.target}
           onClose={() => setRecording(null)}
           onSent={(next) => {
             onInfo(next);

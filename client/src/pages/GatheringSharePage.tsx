@@ -46,6 +46,14 @@ interface PublicGathering {
   present: { count: number; faces: Face[] };
   founderWord: { name: string; photo: string | null; en: { durationMs: number } | null; fr: { durationMs: number } | null; note: string | null } | null;
   sharingsCount: number;
+  /** The room, read-only: reactions, comments (photo and words only) and the closing word. */
+  room?: {
+    step: string;
+    listening: number;
+    reactions: Record<string, number>;
+    comments: { id: string; photo: string | null; body: string; createdAt: string }[];
+    closingWord: { id: string; name: string | null; photo: string | null; en: { durationMs: number } | null; fr: { durationMs: number } | null; note: string | null } | null;
+  };
   topics: { id: string; photo: string | null; text: string | null; audio: { durationMs: number } | null; createdAt: string }[];
   rounds: PublicRound[];
   activeRoundId: string | null;
@@ -290,6 +298,35 @@ export function GatheringSharePage() {
                   {info.founderWord.note && <p className="mt-2 whitespace-pre-line text-[14px] leading-relaxed text-slate-800">{info.founderWord.note}</p>}
                 </div>
               </>
+            )}
+            {info.room?.closingWord && (
+              <div className="mt-3 rounded-xl bg-indigo-50 p-2.5" data-testid="gathering-public-closing">
+                <p className="mb-1.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-slate-500">{t('room.closing_word')}</p>
+                <div className="flex items-center gap-2.5">
+                  <Photo face={{ photo: info.room.closingWord.photo }} size={36} ring="ring-gold-400" />
+                  <span className="flex-1 text-[13.5px] font-bold text-slate-900">{info.room.closingWord.name ?? ''}</span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {info.room.closingWord.en && chip('c-en', `🇬🇧 ${formatDuration(info.room.closingWord.en.durationMs)}`, 'closing-en', info.room.closingWord.id)}
+                  {info.room.closingWord.fr && chip('c-fr', `🇫🇷 ${formatDuration(info.room.closingWord.fr.durationMs)}`, 'closing-fr', info.room.closingWord.id)}
+                </div>
+                {info.room.closingWord.note && <p className="mt-2 whitespace-pre-line text-[14px] leading-relaxed text-slate-800">{info.room.closingWord.note}</p>}
+              </div>
+            )}
+            {info.room && (info.room.reactions.AMEN > 0 || info.room.reactions.POWER > 0 || info.room.reactions.GLORY > 0 || info.room.reactions.LOVE > 0) && (
+              <p className="mt-3 text-[14px] font-bold text-slate-700" data-testid="gathering-public-reactions">
+                {[['AMEN', '🙏'], ['POWER', '🔥'], ['GLORY', '🙌'], ['LOVE', '❤️']].filter(([k]) => info.room!.reactions[k] > 0).map(([k, e]) => `${e} ${info.room!.reactions[k]}`).join('  ')}
+              </p>
+            )}
+            {info.room && info.room.comments.length > 0 && (
+              <ul className="mt-2 space-y-1.5" data-testid="gathering-public-comments">
+                {info.room.comments.map((c) => (
+                  <li key={c.id} className="flex items-start gap-2 text-[13px] text-slate-800">
+                    <Photo face={{ photo: c.photo }} size={22} />
+                    <span className="min-w-0 flex-1 break-words">{c.body}</span>
+                  </li>
+                ))}
+              </ul>
             )}
             {!prayer && info.sharingsCount > 0 && (
               <p className="mt-3 text-[13px] font-semibold text-slate-600" data-testid="gathering-public-sharings">🎙 {t('gatheringPublic.sharings', { count: info.sharingsCount })}</p>

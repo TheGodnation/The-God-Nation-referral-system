@@ -10,8 +10,10 @@ import { blockAt, capToBlock, fixedRewardAt, GATHERING_REWARD, round6 } from './
 import { isAllowedAttachmentMime, isStorageKeyForCommunity, maxBytesForMime } from './attachmentPolicy';
 import { headObject, isStorageConfigured } from './storage';
 import { pushToPersonsLocalized } from './pushLocalized';
-import { prayerInfo } from './prayerRounds';
+import { canLeadPrayer, prayerInfo } from './prayerRounds';
 import { roomInfo } from './gatheringRoom';
+import { placeFor, PARTS_MAX } from './gatheringQueue';
+import { suspendedIds, suspensionOf } from './gatheringSuspension';
 import { getHeadquartersCommunityId } from './tree';
 
 // A gathering: a group Bible meditation or a group prayer, held in the assembly's chat (decided by the founder on 6 December
@@ -126,7 +128,7 @@ export async function givesTokens(eventId: string): Promise<boolean> {
 /** Whether the member did something on the gathering's card: recorded a sharing, gave a prayer topic, or joined a prayer. */
 export async function tookPart(eventId: string, personId: string): Promise<boolean> {
   const [sharing, topic, voice] = await Promise.all([
-    prisma.gatheringSharing.findUnique({ where: { eventId_personId: { eventId, personId } }, select: { id: true } }),
+    prisma.gatheringSharing.findFirst({ where: { eventId, personId }, select: { id: true } }),
     prisma.prayerTopic.findFirst({ where: { eventId, personId }, select: { id: true } }),
     prisma.prayerVoice.findFirst({ where: { personId, round: { eventId } }, select: { id: true } }),
   ]);
@@ -153,6 +155,8 @@ export function requiredMinutes(event: { startsAt: Date; endsAt: Date; closedAt?
 export async function presenceEligible(presence: { eventId: string; personId: string; startAt: Date | null; endAt: Date | null; minutes: number; amenAt: Date | null }): Promise<boolean> {
   const event = await prisma.assemblyEvent.findUnique({ where: { id: presence.eventId }, select: { startsAt: true, endsAt: true, closedAt: true } });
   if (!event) return false;
+  // A person paused in the room earns nothing for it.
+  if (await suspensionOf(presence.personId, presence.eventId)) return false;
   const [acted, reacted] = await Promise.all([tookPart(presence.eventId, presence.personId), prisma.gatheringReaction.count({ where: { eventId: presence.eventId, personId: presence.personId } })]);
   if (presence.startAt && presence.endAt && acted) return true;
   return presence.minutes >= requiredMinutes(event) && Boolean(presence.amenAt || reacted > 0 || acted);
@@ -193,6 +197,12 @@ export async function awardPresence(presenceId: string, now = new Date()): Promi
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return 0;
     throw err;
   }
+}
+
+/** A person who was told they are paused cannot record, comment or react (one who was not told is let through, but is not seen). */
+export async function assertNotPaused(personId: string, eventId: string, now = new Date()) {
+  const s = await suspensionOf(personId, eventId, now);
+  if (s?.told) throw new GatheringError('You are paused in this room: you can listen, but not take part for now.', 403, 'SUSPENDED');
 }
 
 export async function loadGathering(eventId: string) {
@@ -239,26 +249,31 @@ export async function verifyClip(clip: ClipIn, communityId: string, maxMs: numbe
   if (!head || head.contentLength !== clip.byteSize || (head.contentType && head.contentType !== clip.mimeType)) throw new GatheringError('The recording could not be verified.');
 }
 
-/** Saves (or replaces) the member's voice sharing. */
+/**
+ * Saves a voice sharing. A member's parts stay together as one sharing (up to three); the central admin's and the leaders' items
+ * are never joined: each one has its own place in the line.
+ */
 export async function saveSharing(personId: string, eventId: string, input: { en?: ClipIn | null; fr?: ClipIn | null; note?: string | null }, now = new Date()) {
   const event = await loadGathering(eventId);
   if (event.cancelledAt) throw new GatheringError('This gathering was cancelled.', 409, 'CANCELLED');
   if (!sharingOpen(event, now.getTime())) throw new GatheringError('Sharing is closed.', 409, 'CLOSED');
+  if (event.closedAt) throw new GatheringError('The room is closed.', 409, 'CLOSED');
+  await assertNotPaused(personId, eventId, now);
   if (!input.en && !input.fr) throw new GatheringError('Please record your sharing first.', 400, 'EMPTY');
   const founder = await isCentralAdminPerson(personId);
+  const leader = founder || (await canLeadPrayer(personId, eventId));
   const maxMs = founder ? FOUNDER_MAX_MS : MEMBER_MAX_MS;
   for (const clip of [input.en, input.fr]) if (clip) await verifyClip(clip, event.communityId, maxMs);
   if (input.en && input.fr && input.en.storageKey === input.fr.storageKey) throw new GatheringError('Duplicate recording reference.');
+  if (!leader && (await prisma.gatheringSharing.count({ where: { eventId, personId } })) >= PARTS_MAX) throw new GatheringError('You can send up to three parts. Remove one to record again.', 409, 'TOO_MANY');
   const clipData = (clip: ClipIn | null | undefined, lang: 'en' | 'fr') =>
     clip
       ? { [`${lang}Key`]: clip.storageKey, [`${lang}Mime`]: clip.mimeType, [`${lang}Bytes`]: clip.byteSize, [`${lang}DurationMs`]: Math.round(clip.durationMs) }
       : { [`${lang}Key`]: null, [`${lang}Mime`]: null, [`${lang}Bytes`]: null, [`${lang}DurationMs`]: null };
   const note = founder ? (input.note ?? '').trim().slice(0, NOTE_MAX) || null : null;
-  const data = { ...clipData(input.en, 'en'), ...clipData(input.fr, 'fr'), note } as Prisma.GatheringSharingUncheckedUpdateInput;
-  const saved = await prisma.gatheringSharing.upsert({
-    where: { eventId_personId: { eventId, personId } },
-    create: { eventId, personId, ...(data as object) } as Prisma.GatheringSharingUncheckedCreateInput,
-    update: { ...data, createdAt: now },
+  const position = await placeFor(eventId, personId, !leader);
+  const saved = await prisma.gatheringSharing.create({
+    data: { eventId, personId, position, createdAt: now, note, ...clipData(input.en, 'en'), ...clipData(input.fr, 'fr') } as Prisma.GatheringSharingUncheckedCreateInput,
   });
   await awardPresenceFor(eventId, personId, now);
   return saved.id;
@@ -308,12 +323,15 @@ export async function gatheringInfo(eventId: string, viewerId: string, lang: 'en
     fr: clip(s.frKey, s.frDurationMs, s.frBytes),
     note: s.note,
   });
-  const founderSharing = founder ? sharings.find((s) => s.personId === founder.id) : undefined;
   const t = now.getTime();
   const w = windowsOf(event);
   const line = timelineOf(event);
   const prayer = await prayerInfo(event, viewerId, founder?.id === viewerId, now);
   const room = await roomInfo(event, viewerId, prayer.canLead, now);
+  // A muted voice, or one from a paused person, is seen by the leaders and by the person who sent it only.
+  const hidden = await suspendedIds(eventId, now);
+  const visible = sharings.filter((s) => prayer.canLead || s.personId === viewerId || (!s.mutedAt && !hidden.has(s.personId)));
+  const founderSharing = founder ? visible.find((s) => s.personId === founder.id) : undefined;
   return {
     eventId: event.id,
     communityId: event.communityId,
@@ -342,7 +360,7 @@ export async function gatheringInfo(eventId: string, viewerId: string, lang: 'en
     isFounder: founder?.id === viewerId,
     maxMs: founder?.id === viewerId ? FOUNDER_MAX_MS : MEMBER_MAX_MS,
     founderWord: founderSharing ? item(founderSharing) : null,
-    sharings: sharings.filter((s) => s !== founderSharing).map(item),
+    sharings: visible.filter((s) => s !== founderSharing).map(item),
     ...prayer,
     room,
   };

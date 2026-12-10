@@ -76,6 +76,51 @@ export interface RoomWord {
   note: string | null;
 }
 
+export type QueueKind = 'SHARING' | 'WORD' | 'LIGHT' | 'CORRECTION';
+
+/** What one language list is playing now: everyone in the list hears it from the same moment (startedAt, server time). */
+export interface QueueHead {
+  type: 'SHARING' | 'WORD';
+  id: string;
+  kind: QueueKind;
+  name: string;
+  photoUrl: string | null;
+  isFounder: boolean;
+  startedAt: string;
+  endsAt: string;
+  durationMs: number;
+}
+
+export interface QueueItem {
+  type: 'SHARING' | 'WORD';
+  id: string;
+  kind: QueueKind;
+  targetId: string | null;
+  personId: string;
+  name: string;
+  photoUrl: string | null;
+  isOwn: boolean;
+  isFounder: boolean;
+  createdAt: string;
+  en: { durationMs: number } | null;
+  fr: { durationMs: number } | null;
+  note: string | null;
+  playedEn: boolean;
+  playedFr: boolean;
+  playingEn: boolean;
+  playingFr: boolean;
+  /** Leaders only: the voice is muted / the person is paused. */
+  muted: boolean;
+  paused: boolean;
+}
+
+export interface RoomQueue {
+  paused: boolean;
+  heads: { en: QueueHead | null; fr: QueueHead | null };
+  items: QueueItem[];
+  suspended: { personId: string; name: string; photoUrl: string | null; scope: 'ROOM' | 'DAY' | 'UNTIL_LIFTED'; until: string | null; told: boolean }[];
+}
+
 export type ReactionKind = 'AMEN' | 'POWER' | 'GLORY' | 'LOVE';
 
 export interface RoomInfo {
@@ -91,8 +136,10 @@ export interface RoomInfo {
   comments: { id: string; personId: string; name: string; photoUrl: string | null; isOwn: boolean; isFounder: boolean; body: string; createdAt: string }[];
   myWord: RoomWord | null;
   closingWord: RoomWord | null;
-  me: { minutes: number; required: number; counted: boolean; amen: boolean; reacted: boolean };
+  me: { minutes: number; required: number; counted: boolean; amen: boolean; reacted: boolean; suspended?: boolean };
   canLead: boolean;
+  /** The live line of voices, with what each language list is playing now. */
+  queue: RoomQueue;
 }
 
 export interface PrayerTopicItem {
