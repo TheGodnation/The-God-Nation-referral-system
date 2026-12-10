@@ -29,6 +29,15 @@ interface PublicRound {
   faces: Face[];
   mix: { durationMs: number; voices: number } | null;
 }
+interface PublicHead {
+  id: string;
+  isFounder: boolean;
+  name: string | null;
+  photo: string | null;
+  startedAt: string;
+  endsAt: string;
+  durationMs: number;
+}
 interface PublicGathering {
   eventId: string;
   communityId: string;
@@ -49,7 +58,9 @@ interface PublicGathering {
   /** The room, read-only: reactions, comments (photo and words only) and the closing word. */
   room?: {
     step: string;
+    serverNow: string;
     listening: number;
+    playing: { en: PublicHead | null; fr: PublicHead | null };
     reactions: Record<string, number>;
     comments: { id: string; photo: string | null; body: string; createdAt: string }[];
     closingWord: { id: string; name: string | null; photo: string | null; en: { durationMs: number } | null; fr: { durationMs: number } | null; note: string | null } | null;
@@ -80,6 +91,10 @@ export function GatheringSharePage() {
   const [state, setState] = useState<'loading' | 'ready' | 'missing'>('loading');
   const [now, setNow] = useState(Date.now());
   const [locked, setLocked] = useState(false);
+  // A visitor first sees the welcome sheet; a tap enters the room to listen. A member goes straight in.
+  const [entered, setEntered] = useState(Boolean(member));
+  const [soundOn, setSoundOn] = useState(true);
+  const liveRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const joinRef = useRef<HTMLDivElement>(null);
@@ -110,6 +125,50 @@ export function GatheringSharePage() {
     };
   }, [live, fast, load]);
   useEffect(() => () => audioRef.current?.pause(), []);
+
+  // The founder's voice playing live is followed from where it is now (a member's is never played to a visitor).
+  const liveHead = info?.room?.playing?.[lang] ?? null;
+  const liveKey = liveHead && liveHead.isFounder ? `${liveHead.id}|${liveHead.startedAt}` : '';
+  const serverNow = info?.room?.serverNow;
+  useEffect(() => {
+    liveRef.current?.pause();
+    liveRef.current = null;
+    if (!entered || !soundOn || !liveHead || !liveHead.isFounder) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const skew = serverNow ? Date.parse(serverNow) - Date.now() : 0;
+    void (async () => {
+      try {
+        const { url } = await api.get<{ url: string }>(`/api/public/gatherings/${encodeURIComponent(id)}/audio?what=live-${lang}&id=${encodeURIComponent(liveHead.id)}`);
+        if (cancelled) return;
+        const audio = new Audio(url);
+        liveRef.current = audio;
+        const startAt = Date.parse(liveHead.startedAt);
+        const begin = async () => {
+          const offset = Date.now() + skew - startAt;
+          if (cancelled || offset >= liveHead.durationMs) return;
+          if (offset > 1500) audio.currentTime = offset / 1000;
+          try {
+            await audio.play();
+          } catch {
+            /* the phone wants a tap: the sound button below */
+          }
+        };
+        const wait = startAt - (Date.now() + skew);
+        if (wait > 0) timer = setTimeout(() => void begin(), wait);
+        else await begin();
+      } catch {
+        /* the next refresh tries again */
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      liveRef.current?.pause();
+      liveRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveKey, entered, soundOn, lang]);
 
   useDocumentMeta(info ? `🙏 ${info.title}${info.scriptureRef ? ` · ${info.scriptureRef}` : ''}` : t('gatheringPublic.page_title'), info?.direction ?? '');
 
@@ -178,11 +237,64 @@ export function GatheringSharePage() {
 
   return (
     <PageShell whatsapp>
+      {!entered && !info.cancelled && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-[radial-gradient(130%_80%_at_50%_0%,#1d2e78_0%,#0b1640_55%,#060c26_100%)] px-5 pb-8 pt-8 text-white" role="dialog" aria-modal="true" data-testid="gathering-welcome">
+          <div className="mx-auto max-w-md">
+            {stage !== 'BEFORE' && stage !== 'ENDED' && (
+              <p className="text-center">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" /> {t('gatheringPublic.live')}
+                </span>
+              </p>
+            )}
+            <h1 className="mt-3 text-center font-display text-[24px] font-bold leading-tight">{info.title}</h1>
+            {info.scriptureRef && <p className="mt-1 text-center text-[14px] text-indigo-200">{info.scriptureRef}</p>}
+            <div className="my-5 flex gap-2.5" aria-hidden="true">
+              {[['📖', t('room.step_meditate')], ['🎧', t('room.step_listen')], ['🙏', t('room.step_pray')]].map(([icon, label]) => (
+                <div key={label} className="flex-1 rounded-[18px] bg-white/[0.08] px-1 py-3.5 text-center text-[12.5px] font-bold">
+                  <b className="mb-1 block text-[34px] leading-none">{icon}</b>
+                  {label}
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-center" data-testid="gathering-welcome-faces">
+              {info.present.faces.slice(0, 5).map((f, i) => (
+                <span key={i} className="-ml-2 first:ml-0">
+                  <Photo face={f} size={34} ring="ring-[#0b1640]" />
+                </span>
+              ))}
+            </div>
+            {info.present.count > 0 && <p className="mb-5 mt-1.5 text-center text-[13px] text-indigo-200">{t('gatheringPublic.welcome_people', { count: info.present.count })}</p>}
+            <button type="button" onClick={() => setEntered(true)} className="block w-full rounded-[20px] bg-gold-400 py-4 text-center text-[19px] font-black text-brand-900 shadow-[0_8px_24px_rgba(245,197,66,0.25)] active:scale-[0.99]" data-testid="gathering-welcome-enter">
+              👂 {t('gatheringPublic.welcome_enter')}
+              <small className="block text-[12.5px] font-bold opacity-80">{t('gatheringPublic.welcome_enter_hint')}</small>
+            </button>
+            <Link to="/member/join" onClick={() => rememberPostToReturnTo(back)} className="mt-3 block rounded-[20px] border-2 border-gold-400 py-3 text-center text-[15px] font-extrabold text-gold-400 no-underline" data-testid="gathering-welcome-join">
+              {t('gatheringPublic.welcome_speak')}
+              <small className="block text-[12px] font-semibold text-indigo-200">{t('gatheringPublic.welcome_join')}</small>
+            </Link>
+            <p className="mt-4 text-center text-[12px] text-indigo-300">{t('gatheringPublic.welcome_privacy')}</p>
+          </div>
+        </div>
+      )}
       <div className="mx-auto max-w-md space-y-3 px-3 py-4" data-testid="gathering-public">
         {member && (
           <Link to={back} className="block rounded-xl bg-brand-700 px-4 py-3 text-center font-bold text-white no-underline" data-testid="gathering-public-open-chat">
             {t('gatheringPublic.open_in_chat')}
           </Link>
+        )}
+        {entered && liveHead && (
+          <div className="rounded-2xl bg-indigo-50 p-3" data-testid="gathering-public-playing">
+            <div className="flex items-center gap-2.5">
+              <Photo face={{ photo: liveHead.photo }} size={36} ring={liveHead.isFounder ? 'ring-gold-400' : 'ring-white'} />
+              <span className="min-w-0 flex-1 truncate text-[13.5px] font-bold text-slate-900">{liveHead.name ?? t('gatheringPublic.playing_member')}</span>
+              {liveHead.isFounder && (
+                <button type="button" className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-extrabold text-slate-700" onClick={() => setSoundOn((v) => !v)} data-testid="gathering-public-sound">
+                  {soundOn ? t('gatheringPublic.playing_founder_sound') : t('gatheringPublic.playing_sound_off')}
+                </button>
+              )}
+            </div>
+          </div>
         )}
         <div className="overflow-hidden rounded-[18px] bg-white text-sm shadow-[0_4px_14px_rgba(15,34,96,0.12)]">
           <div className="bg-[radial-gradient(120%_140%_at_100%_0%,#2442a8_0%,#0f2260_60%,#0a1745_100%)] px-3.5 py-3.5 text-white">
@@ -385,6 +497,11 @@ export function GatheringSharePage() {
           </div>
         )}
       </div>
+      {entered && !member && !info.cancelled && (
+        <button type="button" onClick={lock} className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-md rounded-[18px] bg-white px-3 py-3 text-center text-[14px] font-extrabold text-brand-900 shadow-[0_6px_20px_rgba(0,0,0,0.25)]" data-testid="gathering-public-joinbar">
+          {t('gatheringPublic.join_bar')}
+        </button>
+      )}
     </PageShell>
   );
 }

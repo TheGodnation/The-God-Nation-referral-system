@@ -20,7 +20,7 @@ const card = {
   founderWord: { name: 'Evangelist Stanley', photo: null, en: { durationMs: 60_000 }, fr: null, note: null },
   sharingsCount: 0,
   room: {
-    step: 'CLOSED', listening: 0, reactions: { AMEN: 12, POWER: 3, GLORY: 0, LOVE: 0 },
+    step: 'CLOSED', serverNow: new Date().toISOString(), playing: { en: null, fr: null }, listening: 0, reactions: { AMEN: 12, POWER: 3, GLORY: 0, LOVE: 0 },
     comments: [{ id: 'm1', photo: null, body: 'Amen, powerful word', createdAt: at(-1) }],
     closingWord: { id: 'c1', name: 'Evangelist Stanley', photo: null, en: { durationMs: 300_000 }, fr: null, note: 'Go in peace.' },
   },
@@ -45,9 +45,59 @@ afterEach(() => {
   auth = { member: null, loading: false };
 });
 
+describe('The welcome sheet', () => {
+  it('a visitor first sees the welcome: the three pictures, who is in the room, one big button to enter and listen, and a way to join', async () => {
+    show();
+    const sheet = await screen.findByTestId('gathering-welcome');
+    expect(sheet).toHaveTextContent('Group prayer');
+    expect(sheet).toHaveTextContent('Meditate');
+    expect(sheet).toHaveTextContent('Listen');
+    expect(sheet).toHaveTextContent('Pray');
+    expect(sheet).toHaveTextContent('12 people are in the room');
+    expect(sheet).toHaveTextContent('Your name is never shown. Only photos.');
+    expect(screen.getByTestId('gathering-welcome-enter')).toHaveTextContent('Tap to enter and listen');
+    expect(screen.getByTestId('gathering-welcome-join')).toHaveAttribute('href', '/member/join');
+    expect(screen.getByTestId('gathering-welcome-join')).toHaveTextContent('Join free in 1 minute');
+    expect(screen.queryByTestId('gathering-public-joinbar')).toBeNull();
+    fireEvent.click(screen.getByTestId('gathering-welcome-enter'));
+    expect(screen.queryByTestId('gathering-welcome')).toBeNull();
+    // In the room, listening only: a bar says how to take part.
+    expect(screen.getByTestId('gathering-public-joinbar')).toHaveTextContent('Join free');
+    fireEvent.click(screen.getByTestId('gathering-public-joinbar'));
+    expect(screen.getByTestId('gathering-public-join')).toHaveTextContent("Register to take part. It's free.");
+  });
+
+  it('a member goes straight in, without the welcome sheet', async () => {
+    auth = { member: { personId: 'p1' }, loading: false };
+    show();
+    await screen.findByTestId('gathering-public');
+    expect(screen.queryByTestId('gathering-welcome')).toBeNull();
+    expect(screen.queryByTestId('gathering-public-joinbar')).toBeNull();
+  });
+
+  it('inside, the founder\'s voice playing live is named; a member\'s is only a photo', async () => {
+    const mk = (head: object) => {
+      vi.stubGlobal('Audio', class { currentTime = 0; pause() {} play() { return Promise.resolve(); } });
+      vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => (String(url).includes('/audio') ? { url: 'https://f/x.webm' } : String(url).includes('/api/public/gatherings/e1') ? { ...card, room: { ...card.room, playing: { en: head, fr: head } } } : { content: {} }) })));
+      return render(<MemoryRouter initialEntries={['/g/e1']}><Routes><Route path="/g/:id" element={<GatheringSharePage />} /></Routes></MemoryRouter>);
+    };
+    const base = { id: 'x1', photo: null, startedAt: new Date(Date.now() - 5000).toISOString(), endsAt: new Date(Date.now() + 60_000).toISOString(), durationMs: 65_000 };
+    const { unmount } = mk({ ...base, isFounder: true, name: 'Evangelist Stanley' });
+    fireEvent.click(await screen.findByTestId('gathering-welcome-enter'));
+    expect(screen.getByTestId('gathering-public-playing')).toHaveTextContent('Evangelist Stanley');
+    expect(screen.getByTestId('gathering-public-sound')).toBeInTheDocument();
+    unmount();
+    mk({ ...base, isFounder: false, name: null });
+    fireEvent.click(await screen.findByTestId('gathering-welcome-enter'));
+    expect(screen.getByTestId('gathering-public-playing')).toHaveTextContent('A member is sharing');
+    expect(screen.queryByTestId('gathering-public-sound')).toBeNull();
+  });
+});
+
 describe('The shared card (public)', () => {
   it('shows the card live, photos only, the public topics and who is praying; taking part asks to register', async () => {
     show();
+    fireEvent.click(await screen.findByTestId('gathering-welcome-enter'));
     expect(await screen.findByTestId('gathering-public')).toBeInTheDocument();
     expect(screen.getByTestId('gathering-public-live')).toBeInTheDocument();
     expect(screen.getByTestId('gathering-public-present')).toHaveTextContent('12 present');

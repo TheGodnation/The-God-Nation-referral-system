@@ -18,7 +18,7 @@ type Face = { photo: string | null };
 const FACES = 8;
 
 /** A photo reference that works only through this gathering's public photo route. */
-const photoRef = (eventId: string, kind: 'p' | 't' | 'v' | 'f' | 'm' | 'w', id: string, has: boolean): string | null => (has ? `/api/public/gatherings/${eventId}/photo?of=${kind}:${id}` : null);
+const photoRef = (eventId: string, kind: 'p' | 't' | 'v' | 'f' | 'm' | 'w' | 'h', id: string, has: boolean): string | null => (has ? `/api/public/gatherings/${eventId}/photo?of=${kind}:${id}` : null);
 
 export async function publicGatheringInfo(eventId: string, lang: 'en' | 'fr', now = new Date()) {
   const event = await prisma.assemblyEvent.findUnique({ where: { id: eventId } });
@@ -45,6 +45,18 @@ export async function publicGatheringInfo(eventId: string, lang: 'en' | 'fr', no
     prisma.gatheringComment.findMany({ where: { eventId, deletedAt: null }, orderBy: { createdAt: 'desc' }, take: 30, select: { id: true, personId: true, body: true, createdAt: true, person: { select: { photoStorageKey: true } } } }),
     prisma.gatheringWord.findFirst({ where: { eventId, kind: 'CLOSING', mutedAt: null }, orderBy: { createdAt: 'desc' } }),
   ]);
+  // What each language list is playing now: the founder's voice can be followed by a visitor (named); a member's only as a
+  // photo (never a name, never the recording).
+  const headRows = await prisma.gatheringPlayhead.findMany({ where: { eventId } });
+  const headOf = async (lang: 'en' | 'fr') => {
+    const h = headRows.find((x) => x.lang === lang);
+    if (!h || h.endsAt.getTime() <= now.getTime()) return null;
+    const item = h.itemType === 'SHARING' ? await prisma.gatheringSharing.findUnique({ where: { id: h.itemId }, select: { personId: true, mutedAt: true, person: { select: { photoStorageKey: true } } } }) : await prisma.gatheringWord.findUnique({ where: { id: h.itemId }, select: { personId: true, mutedAt: true, person: { select: { photoStorageKey: true } } } });
+    if (!item || item.mutedAt) return null;
+    const isFounder = Boolean(founder && item.personId === founder.id);
+    return { id: h.itemId, isFounder, name: isFounder ? founder!.name : null, photo: photoRef(eventId, 'h', h.itemId, Boolean(item.person.photoStorageKey)), startedAt: h.startedAt.toISOString(), endsAt: h.endsAt.toISOString(), durationMs: h.endsAt.getTime() - h.startedAt.getTime() };
+  };
+  const playing = { en: await headOf('en'), fr: await headOf('fr') };
   const founderPhoto = founder ? (await prisma.person.findUnique({ where: { id: founder.id }, select: { photoStorageKey: true } }))?.photoStorageKey : null;
   const t = now.getTime();
   const line = timelineOf(event);
@@ -93,6 +105,8 @@ export async function publicGatheringInfo(eventId: string, lang: 'en' | 'fr', no
     sharingsCount,
     room: {
       step: stepNow(event as Parameters<typeof stepNow>[0], t),
+      serverNow: now.toISOString(),
+      playing,
       listening,
       reactions: Object.fromEntries(REACTION_KINDS.map((k) => [k, reactionCounts.find((c) => c.kind === k)?._count._all ?? 0])),
       comments: commentRows
@@ -120,6 +134,11 @@ export async function publicPhotoKey(eventId: string, of: string): Promise<strin
   if (kind === 'v') return (await prisma.prayerVoice.findFirst({ where: { id, round: { eventId } }, select: { person: { select: { photoStorageKey: true } } } }))?.person.photoStorageKey ?? null;
   if (kind === 'm') return (await prisma.gatheringComment.findFirst({ where: { id, eventId, deletedAt: null }, select: { person: { select: { photoStorageKey: true } } } }))?.person.photoStorageKey ?? null;
   if (kind === 'w') return (await prisma.gatheringWord.findFirst({ where: { id, eventId, kind: 'CLOSING' }, select: { person: { select: { photoStorageKey: true } } } }))?.person.photoStorageKey ?? null;
+  if (kind === 'h') {
+    const s = await prisma.gatheringSharing.findFirst({ where: { id, eventId }, select: { person: { select: { photoStorageKey: true } } } });
+    if (s) return s.person.photoStorageKey;
+    return (await prisma.gatheringWord.findFirst({ where: { id, eventId }, select: { person: { select: { photoStorageKey: true } } } }))?.person.photoStorageKey ?? null;
+  }
   if (kind === 'f') {
     const founder = await centralAdminPerson();
     if (!founder) return null;
@@ -136,6 +155,15 @@ export async function publicAudioKey(eventId: string, what: string, id: string):
     if (!founder) return null;
     const s = await prisma.gatheringSharing.findFirst({ where: { eventId, personId: founder.id, mutedAt: null }, orderBy: { createdAt: 'desc' }, select: { enKey: true, frKey: true } });
     return (what === 'founder-en' ? s?.enKey : s?.frKey) ?? null;
+  }
+  // The voice playing live: only the founder's can be followed by a visitor.
+  if (what === 'live-en' || what === 'live-fr') {
+    const founder = await centralAdminPerson();
+    if (!founder) return null;
+    const key = what === 'live-en' ? 'enKey' : 'frKey';
+    const sharing = await prisma.gatheringSharing.findFirst({ where: { id, eventId, personId: founder.id, mutedAt: null }, select: { enKey: true, frKey: true } });
+    const row = sharing ?? (await prisma.gatheringWord.findFirst({ where: { id, eventId, personId: founder.id, mutedAt: null, kind: { not: 'CLOSING' } }, select: { enKey: true, frKey: true } }));
+    return row?.[key] ?? null;
   }
   if (what === 'closing-en' || what === 'closing-fr') {
     const w = await prisma.gatheringWord.findFirst({ where: { id, eventId, kind: 'CLOSING', mutedAt: null }, select: { enKey: true, frKey: true } });

@@ -742,4 +742,19 @@ describe('The live queue, the moderator and the paused person', () => {
     const audio = await request(app).get(`/api/public/gatherings/${e.id}/audio?what=closing-en&id=${res.body.room.closingWord.id}`);
     expect(audio.status).toBe(200);
   });
+  it('a visitor follows the founder\'s voice live (named, with its recording) but a member\'s only as a photo: no name, no recording', async () => {
+    const { c, founder, a, e, url } = await queueRoom();
+    await send(a, 'post', `${url}/sharings`, { en: clip(c.id, 100_000) });
+    await send(founder, 'put', `${url}/step`, { step: 'SHARING' });
+    const member = (await request(app).get(`/api/public/gatherings/${e.id}`)).body.room;
+    expect(member.playing.en).toMatchObject({ isFounder: false, name: null });
+    expect(JSON.stringify(member)).not.toContain('Anna');
+    expect((await request(app).get(`/api/public/gatherings/${e.id}/audio?what=live-en&id=${member.playing.en.id}`)).status).toBe(404);
+    // The founder's word plays live: a visitor can follow it.
+    const word = await send(founder, 'post', `${url}/words`, { kind: 'WORD', en: clip(c.id, 30_000) });
+    const live = (await request(app).get(`/api/public/gatherings/${e.id}`)).body.room;
+    expect(live.playing.en).toMatchObject({ isFounder: true, name: expect.stringContaining('Founder') });
+    expect((await request(app).get(`/api/public/gatherings/${e.id}/audio?what=live-en&id=${live.playing.en.id}`)).status).toBe(200);
+    void word;
+  });
 });
