@@ -3772,7 +3772,7 @@ model AssemblyEvent {
   // When the leaders closed the live part with their word: presence stops counting, everyone listens at their own pace.
   closedAt           DateTime?
   // The live queue of voices pauses after the voice playing (a leader's choice).
-  queuePaused        Boolean  @default(false)
+  queuePaused        Boolean        @default(false)
   closingMinutes     Int?
   // "How we meditate today" (the leader's directions) and "Think about" (a few questions, one per line), in English and French.
   directionEn        String?
@@ -3781,12 +3781,12 @@ model AssemblyEvent {
   questionsFr        String?
   createdAt          DateTime       @default(now())
 
-  community      Community           @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  replayTeaching Teaching?           @relation("EventReplay", fields: [replayTeachingId], references: [id], onDelete: SetNull)
-  createdBy      Person?             @relation("EventCreator", fields: [createdByPersonId], references: [id], onDelete: SetNull)
+  community      Community             @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  replayTeaching Teaching?             @relation("EventReplay", fields: [replayTeachingId], references: [id], onDelete: SetNull)
+  createdBy      Person?               @relation("EventCreator", fields: [createdByPersonId], references: [id], onDelete: SetNull)
   rsvps          EventRsvp[]
   attendances    EventAttendance[]
-  series         EventSeries?        @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  series         EventSeries?          @relation(fields: [seriesId], references: [id], onDelete: SetNull)
   presences      GatheringPresence[]
   sharings       GatheringSharing[]
   leaders        GatheringLeader[]
@@ -3836,28 +3836,28 @@ model GatheringPresence {
 // A leader's word in the room: "my word" (after the meditation) or the closing word (everyone goes to it at once, then it stays
 // pinned). Recorded in English and/or French, with written words if wanted.
 model GatheringWord {
-  id           String            @id @default(uuid())
-  eventId      String
-  personId     String
-  kind         GatheringWordKind
-  enKey        String?           @unique
-  enMime       String?
-  enBytes      Int?
-  enDurationMs Int?
-  frKey        String?           @unique
-  frMime       String?
-  frBytes      Int?
-  frDurationMs Int?
-  note         String?
-  createdAt    DateTime          @default(now())
+  id              String            @id @default(uuid())
+  eventId         String
+  personId        String
+  kind            GatheringWordKind
+  enKey           String?           @unique
+  enMime          String?
+  enBytes         Int?
+  enDurationMs    Int?
+  frKey           String?           @unique
+  frMime          String?
+  frBytes         Int?
+  frDurationMs    Int?
+  note            String?
+  createdAt       DateTime          @default(now())
   // For a "light" or a "correction": the sharing it answers (it plays right after it).
   targetSharingId String?
-  mutedAt      DateTime?
-  mutedById    String?
-  muteTold     Boolean           @default(false)
-  enPlayedAt   DateTime?
-  frPlayedAt   DateTime?
-  bumpedAt     DateTime?
+  mutedAt         DateTime?
+  mutedById       String?
+  muteTold        Boolean           @default(false)
+  enPlayedAt      DateTime?
+  frPlayedAt      DateTime?
+  bumpedAt        DateTime?
 
   event  AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
   person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
@@ -4012,27 +4012,27 @@ model PrayerVoice {
 
 // A member's voice sharing on a gathering's card: recorded in their language, the other language optional. Never translated.
 model GatheringSharing {
-  id           String   @id @default(uuid())
+  id           String    @id @default(uuid())
   eventId      String
   personId     String
-  enKey        String?  @unique
+  enKey        String?   @unique
   enMime       String?
   enBytes      Int?
   enDurationMs Int?
-  frKey        String?  @unique
+  frKey        String?   @unique
   frMime       String?
   frBytes      Int?
   frDurationMs Int?
   // Written words with the sharing (the central admin only: "The founder's word").
   note         String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
   // The place in the line. A member's parts share one place (they stay together); a leader's items each have their own.
-  position     Int      @default(0)
+  position     Int       @default(0)
   // A leader muted it: nobody else hears or sees it (the author still sees it as usual). Nothing is deleted.
   mutedAt      DateTime?
   mutedById    String?
-  muteTold     Boolean  @default(false)
+  muteTold     Boolean   @default(false)
   // When it was played in the live room, per language (null = "not played live yet").
   enPlayedAt   DateTime?
   frPlayedAt   DateTime?
@@ -5400,6 +5400,9 @@ model DailyReadingImage {
   // The whole picture on a blurred copy of itself (1200x630, small), for the WhatsApp / Facebook link card. Null for pictures
   // uploaded before this existed (the original was not kept): their link card stays the cropped wide picture.
   card      Bytes?
+  // The whole picture as uploaded (turned the right way up, at most 1280 wide, nothing cut), shown on the group card and the page.
+  full      Bytes?
+  hasFull   Boolean  @default(false)
   updatedAt DateTime @updatedAt
 
   reading DailyReading @relation(fields: [readingId], references: [id], onDelete: Cascade)

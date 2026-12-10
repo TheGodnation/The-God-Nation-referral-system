@@ -47,7 +47,7 @@ const READING = {
   body: 'In a village, there lived a family of farmers.\n\n## Made to rule\n\n1. **Be fruitful.** Bear fruit.\n2. **Multiply.** Spread what you have.\n\n**Remember.**\n- You were made in God\'s image.\n\n**Say:** *I was made to rule.*',
   questions: Array.from({ length: 5 }, (_, i) => ({ text: `Question ${i + 1}?`, options: { A: `A${i + 1}`, B: `B${i + 1}`, C: `C${i + 1}` } })),
   postedAt: new Date().toISOString(), doubleUntil: later(70), openUntil: later(160), canAnswer: true, doubleNow: true, result: null,
-  images: { square: 'daily-images/day-1-square.jpg', wide: 'daily-images/day-1-wide.jpg' },
+  images: { square: 'daily-images/day-1-square.jpg', wide: 'daily-images/day-1-wide.jpg', full: 'api/daily-share/r1/full.jpg?v=a' },
 };
 
 describe('the daily card in Headquarters', () => {
@@ -143,7 +143,7 @@ describe('reading and answering', () => {
     const title = await screen.findByRole('heading', { level: 1, name: 'You Were Made to Rule, and the Door Is Open' });
     // The day's picture comes first, above the heading.
     const picture = screen.getByTestId('daily-picture');
-    expect(picture).toHaveAttribute('src', '/daily-images/day-1-wide.jpg');
+    expect(picture).toHaveAttribute('src', '/api/daily-share/r1/full.jpg?v=a');
     expect(picture.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId('daily-token-rule')).toHaveTextContent('2 King\'s Tokens for each correct answer');
     expect(screen.getByTestId('daily-token-rule')).toHaveTextContent('first 72 hours');

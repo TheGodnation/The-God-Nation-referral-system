@@ -454,7 +454,7 @@ function pick(reading: { hookTitle: string; body: string; questions: Prisma.Json
 
 /** One day for a member: the teaching and the questions; the answers and reasons only once they have answered. Records that they read it. */
 export async function readingForMember(personId: string, readingId: string, lang: 'en' | 'fr', now = new Date()) {
-  const reading = await prisma.dailyReading.findUnique({ where: { id: readingId }, include: { image: { select: { updatedAt: true } } } });
+  const reading = await prisma.dailyReading.findUnique({ where: { id: readingId }, include: { image: { select: { updatedAt: true, hasFull: true } } } });
   if (!reading || !reading.postedAt) throw new DailyReadingError('This reading is not open yet.', 404, 'NOT_OPEN');
   await prisma.dailyReadingRead.upsert({ where: { readingId_personId: { readingId, personId } }, create: { readingId, personId }, update: {} });
   const attempt = await prisma.dailyReadingAttempt.findUnique({ where: { readingId_personId: { readingId, personId } } });
@@ -704,7 +704,7 @@ export async function dailyCardInfos(viewerPersonId: string, messageIds: string[
     where: { messageId: { in: messageIds } },
     select: {
       id: true, messageId: true, dayNumber: true, date: true, dateLine: true, hookTitle: true, hookTitleFr: true, body: true, bodyFr: true, postedAt: true,
-      image: { select: { updatedAt: true } },
+      image: { select: { updatedAt: true, hasFull: true } },
       _count: { select: { reads: true } },
       reads: { where: { personId: viewerPersonId }, select: { id: true } },
       attempts: { orderBy: [{ correct: 'desc' }, { createdAt: 'asc' }], select: { personId: true, correct: true, tokens: true, person: { select: { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true, erasedAt: true } } } },
@@ -721,7 +721,7 @@ export async function dailyCardInfos(viewerPersonId: string, messageIds: string[
       readingId: r.id,
       dayNumber: r.dayNumber,
       // The day's picture, shown first on the card.
-      image: shareImagePaths(r).wide,
+      image: shareImagePaths(r).full,
       dateLine: dateLineFor(r, lang),
       hookTitle: lang === 'fr' && r.hookTitleFr ? r.hookTitleFr : r.hookTitle,
       excerpt: excerptOf(lang === 'fr' && r.bodyFr && r.hookTitleFr ? r.bodyFr : r.body),
@@ -881,15 +881,18 @@ export async function dailyRecordsByMember() {
 
 // ---------------------------------------------------------------- sharing
 
-export type ShareKind = 'square' | 'wide' | 'card';
+export type ShareKind = 'square' | 'wide' | 'card' | 'full';
 
 /** The day's share pictures (paths under the site): the central admin's own upload when there is one, else the ready-made picture of that day. */
-export function shareImagePaths(reading: { id: string; dayNumber: number; image?: { updatedAt: Date } | null }): { square: string; wide: string; custom: boolean } {
+export function shareImagePaths(reading: { id: string; dayNumber: number; image?: { updatedAt: Date; hasFull?: boolean } | null }): { square: string; wide: string; full: string; custom: boolean } {
   if (reading.image) {
     const v = reading.image.updatedAt.getTime().toString(36);
-    return { square: `api/daily-share/${reading.id}/square.jpg?v=${v}`, wide: `api/daily-share/${reading.id}/wide.jpg?v=${v}`, custom: true };
+    const wide = `api/daily-share/${reading.id}/wide.jpg?v=${v}`;
+    // "full": the picture as uploaded, nothing cut (for the app); older uploads have only the wide strip.
+    return { square: `api/daily-share/${reading.id}/square.jpg?v=${v}`, wide, full: reading.image.hasFull ? `api/daily-share/${reading.id}/full.jpg?v=${v}` : wide, custom: true };
   }
-  return { square: `daily-images/day-${reading.dayNumber}-square.jpg`, wide: `daily-images/day-${reading.dayNumber}-wide.jpg`, custom: false };
+  const wide = `daily-images/day-${reading.dayNumber}-wide.jpg`;
+  return { square: `daily-images/day-${reading.dayNumber}-square.jpg`, wide, full: wide, custom: false };
 }
 
 /**
@@ -904,7 +907,7 @@ function readingWhere(idOrDate: string): { id: string } | { date: Date } {
 
 /** One posted day for anyone (visitors included): the teaching as written and the five questions with A, B and C — never the correct answers or the reasons. */
 export async function publicReading(readingId: string, lang: 'en' | 'fr') {
-  const r = await prisma.dailyReading.findUnique({ where: readingWhere(readingId), include: { image: { select: { updatedAt: true } } } });
+  const r = await prisma.dailyReading.findUnique({ where: readingWhere(readingId), include: { image: { select: { updatedAt: true, hasFull: true } } } });
   if (!r || (!r.postedAt && !DATE_KEY.test(readingId))) return null;
   const fr = lang === 'fr' && r.bodyFr && r.hookTitleFr;
   const body = fr ? r.bodyFr! : r.body;
@@ -950,7 +953,9 @@ export async function setDailyImage(readingId: string, input: Buffer) {
     const wide = await sharp(input).rotate().flatten({ background: '#ffffff' }).resize({ width: 1200, height: 630, fit: 'cover' }).jpeg({ quality: 78, mozjpeg: true }).toBuffer();
     // The link card: the whole picture, shown big on a blurred copy of itself, small enough for WhatsApp (as the updates' cards).
     const card = await cardJpeg(input);
-    await prisma.dailyReadingImage.upsert({ where: { readingId }, create: { readingId, square, wide, card }, update: { square, wide, card } });
+    // The whole picture, nothing cut, for the group card and the page.
+    const full = await sharp(input).rotate().flatten({ background: '#ffffff' }).resize({ width: 1280, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 78, mozjpeg: true }).toBuffer();
+    await prisma.dailyReadingImage.upsert({ where: { readingId }, create: { readingId, square, wide, card, full, hasFull: true }, update: { square, wide, card, full, hasFull: true } });
   } catch (err) {
     if (err instanceof DailyReadingError) throw err;
     throw new DailyReadingError('This file is not a picture the app can use.', 400, 'BAD_IMAGE');
@@ -965,7 +970,7 @@ export async function clearDailyImage(readingId: string) {
 export async function shareImage(readingId: string, kind: ShareKind): Promise<{ bytes: Buffer } | { dayNumber: number } | null> {
   const r = await prisma.dailyReading.findUnique({ where: readingWhere(readingId), select: { dayNumber: true, postedAt: true, image: true } });
   if (!r) return null;
-  if (r.image) return { bytes: Buffer.from(kind === 'square' ? r.image.square : kind === 'card' && r.image.card ? r.image.card : r.image.wide) };
+  if (r.image) return { bytes: Buffer.from(kind === 'square' ? r.image.square : kind === 'card' && r.image.card ? r.image.card : kind === 'full' && r.image.full ? r.image.full : r.image.wide) };
   return { dayNumber: r.dayNumber };
 }
 
@@ -973,7 +978,7 @@ export async function shareImage(readingId: string, kind: ShareKind): Promise<{ 
 export async function dailyImagesList() {
   const rows = await prisma.dailyReading.findMany({
     orderBy: { date: 'asc' },
-    select: { id: true, dayNumber: true, dateLine: true, hookTitle: true, postedAt: true, image: { select: { updatedAt: true } } },
+    select: { id: true, dayNumber: true, dateLine: true, hookTitle: true, postedAt: true, image: { select: { updatedAt: true, hasFull: true } } },
   });
   return {
     days: rows.map((r) => ({ id: r.id, dayNumber: r.dayNumber, dateLine: r.dateLine, hookTitle: r.hookTitle, posted: Boolean(r.postedAt), images: shareImagePaths(r) })),

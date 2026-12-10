@@ -548,6 +548,7 @@ describe('sharing a day', () => {
     expect(row.posted).toBe(false);
     expect(row.images.custom).toBe(true);
     expect(row.images.square).toMatch(new RegExp(`^api/daily-share/${day3.id}/square\\.jpg\\?v=`));
+    expect(row.images.full).toMatch(new RegExp(`^api/daily-share/${day3.id}/full\\.jpg\\?v=`));
 
     const stored = await prisma.dailyReadingImage.findUniqueOrThrow({ where: { readingId: day3.id } });
     expect((await sharp(Buffer.from(stored.square)).metadata())).toMatchObject({ width: 1080, height: 1080, format: 'jpeg' });
@@ -555,6 +556,12 @@ describe('sharing a day', () => {
     const served = await request(app).get(`/api/daily-share/${day3.id}/square.jpg`);
     expect(served.status).toBe(200);
     expect(served.headers['content-type']).toBe('image/jpeg');
+    // The whole picture, nothing cut (the group card and the page show it as uploaded).
+    expect(stored.hasFull).toBe(true);
+    expect((await sharp(Buffer.from(stored.full!)).metadata())).toMatchObject({ width: 800, height: 600, format: 'jpeg' });
+    const fullServed = await request(app).get(`/api/daily-share/${day3.id}/full.jpg`);
+    expect(fullServed.status).toBe(200);
+    expect(fullServed.headers['content-type']).toBe('image/jpeg');
     // The link card (WhatsApp, Facebook): the whole picture on a blurred copy of itself, small, like the updates' cards.
     expect(stored.card).toBeTruthy();
     expect((await sharp(Buffer.from(stored.card!)).metadata())).toMatchObject({ width: 1200, height: 630, format: 'jpeg' });
@@ -569,9 +576,11 @@ describe('sharing a day', () => {
     expect((await admin.del(`/api/member/central-daily-records/${day3.id}/image`)).status).toBe(200);
     const after = await admin.get('/api/member/central-daily-records/images');
     expect(after.body.days.find((d: any) => d.dayNumber === 3).images).toMatchObject({ square: 'daily-images/day-3-square.jpg', custom: false });
-    // Back to the ready-made picture, the link card too.
+    // Back to the ready-made picture, the link card and the whole picture too.
     expect((await dailyPreview(day3.id, 'en'))?.image).toBe('daily-images/day-3-wide.jpg');
     expect((await request(app).get(`/api/daily-share/${day3.id}/card.jpg`)).headers.location).toBe('/daily-images/day-3-wide.jpg');
+    expect((await request(app).get(`/api/daily-share/${day3.id}/full.jpg`)).headers.location).toBe('/daily-images/day-3-wide.jpg');
+    expect(after.body.days.find((d: any) => d.dayNumber === 3).images.full).toBe('daily-images/day-3-wide.jpg');
   });
 });
 

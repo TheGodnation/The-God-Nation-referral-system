@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
 import { usePublicSettings } from '../../lib/usePublicSettings';
 
-export interface ShareImages { square: string; wide: string }
+/** full: the picture as uploaded, nothing cut (the ready-made pictures use their wide one). */
+export interface ShareImages { square: string; wide: string; full?: string }
 
 /** The member's own link to a day: whoever joins through it is counted as theirs. */
 export function dailyShareLink(origin: string, readingId: string, referralCode: string | null, lang: 'en' | 'fr', source?: string): string {
