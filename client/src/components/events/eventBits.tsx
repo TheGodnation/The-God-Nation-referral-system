@@ -63,6 +63,8 @@ export interface EventFormValues {
   questionsFr?: string | null;
   openingMinutes?: number | null;
   closingMinutes?: number | null;
+  sharingsOn?: boolean;
+  topicsOn?: boolean;
 }
 
 /** Adding a new event, or changing one (the assembly cannot be changed afterwards). */
@@ -101,6 +103,8 @@ export function EventForm({
   const [directionFr, setDirectionFr] = useState(initial?.directionFr ?? '');
   const [questionsEn, setQuestionsEn] = useState(initial?.questionsEn ?? '');
   const [questionsFr, setQuestionsFr] = useState(initial?.questionsFr ?? '');
+  const [sharingsOn, setSharingsOn] = useState(initial?.sharingsOn ?? true);
+  const [topicsOn, setTopicsOn] = useState(initial?.topicsOn ?? false);
   const [openingMinutes, setOpeningMinutes] = useState(initial?.openingMinutes != null ? String(initial.openingMinutes) : '');
   const [closingMinutes, setClosingMinutes] = useState(initial?.closingMinutes != null ? String(initial.closingMinutes) : '');
   const [teachings, setTeachings] = useState<{ id: string; title: string }[]>([]);
@@ -136,6 +140,8 @@ export function EventForm({
       gatheringKind,
       ...(gatheringKind !== 'NONE' || initial?.scriptureRef || initial?.scriptureEn || initial?.scriptureFr
         ? {
+            sharingsOn,
+            topicsOn,
             scriptureRef,
             scriptureEn,
             scriptureFr,
@@ -231,7 +237,7 @@ export function EventForm({
       )}
       <label className="block text-sm font-medium text-slate-700">
         {t('events.f_card')}
-        <select className={field} value={gatheringKind} onChange={(e) => setGatheringKind(e.target.value as 'NONE' | 'MEDITATION' | 'PRAYER')} data-testid="event-card">
+        <select className={field} value={gatheringKind} onChange={(e) => { const k = e.target.value as 'NONE' | 'MEDITATION' | 'PRAYER'; setGatheringKind(k); if (!editing) setTopicsOn(k === 'PRAYER'); }} data-testid="event-card">
           <option value="NONE">{t('events.card_off')}</option>
           <option value="MEDITATION">{t('events.card_meditation')}</option>
           <option value="PRAYER">{t('events.card_prayer')}</option>
@@ -269,6 +275,17 @@ export function EventForm({
             {t('events.f_questions_fr')}
             <textarea className={field} rows={3} value={questionsFr} maxLength={2000} onChange={(e) => setQuestionsFr(e.target.value)} />
           </label>
+          <div className="space-y-1.5 rounded-lg bg-white/70 p-2.5" data-testid="event-room-switches">
+            <p className="text-xs text-amber-900">{t('events.f_room_help')}</p>
+            <label className="flex items-start gap-2 text-sm text-slate-800">
+              <input type="checkbox" className="mt-1" checked={sharingsOn} onChange={(e) => setSharingsOn(e.target.checked)} data-testid="event-sharings" />
+              <span>{t('events.f_sharings')}</span>
+            </label>
+            <label className="flex items-start gap-2 text-sm text-slate-800">
+              <input type="checkbox" className="mt-1" checked={topicsOn} onChange={(e) => setTopicsOn(e.target.checked)} data-testid="event-topics" />
+              <span>{t('events.f_topics')}</span>
+            </label>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <label className="block text-sm font-medium text-slate-700">
               {t('events.f_opening')}

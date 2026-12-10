@@ -1,0 +1,263 @@
+import { Prisma, type RoomStep } from '@prisma/client';
+import { prisma } from './prisma';
+import { profilePhotoPath } from './profilePhoto';
+import { pushToPersonsLocalized } from './pushLocalized';
+import { centralAdminPerson } from './trainingWelcome';
+import {
+  FOUNDER_MAX_MS,
+  GatheringError,
+  NOTE_MAX,
+  START_OPENS_BEFORE_MS,
+  awardPresence,
+  awardPresenceFor,
+  loadGathering,
+  presenceEligible,
+  requiredMinutes,
+  stageOf,
+  verifyClip,
+  type ClipIn,
+} from './gatherings';
+import { canLeadPrayer } from './prayerRounds';
+
+// The Meditation and Prayer Room (decided by the central admin on 10 December 2026). Meditation always comes first; after it the
+// day's leaders steer the room live: their word, the sharings, the prayer, then a closing word that everyone goes to at once.
+// Presence is measured by itself (the room open on the member's screen, a "still here" every minute); with half of the live time
+// and one thing done (a reaction, the closing "Amen, I was here", a sharing, a prayer topic, a prayer joined) the member is present.
+
+const MIN = 60 * 1000;
+export const REACTION_KINDS = ['AMEN', 'POWER', 'GLORY', 'LOVE'] as const;
+export type ReactionKind = (typeof REACTION_KINDS)[number];
+/** A "still here" counts one minute, and no more often than this (so a second phone never counts twice). */
+export const PING_EVERY_MS = 55 * 1000;
+/** Someone is "listening" when their phone said "still here" this recently. */
+export const LISTENING_WITHIN_MS = 150 * 1000;
+/** The live part stays open this long after the planned end; then it closes by itself (no closing word). */
+export const AUTO_CLOSE_AFTER_MS = 30 * MIN;
+export const COMMENT_MAX = 300;
+const COMMENTS_SHOWN = 40;
+const REACTIONS_RECENT_MS = 20 * 1000;
+const STEPS_BY_HAND = ['MEDITATE', 'WORD', 'SHARING', 'PRAYER'] as const;
+
+type Event = Awaited<ReturnType<typeof loadGathering>>;
+
+/** Where the room is now: the leaders' last choice, else the clock (meditate, then sharings until the leaders close). */
+export function stepNow(event: Pick<Event, 'startsAt' | 'endsAt' | 'closedAt' | 'roomStep' | 'openingMinutes' | 'closingMinutes' | 'gatheringKind'>, now: number): 'BEFORE' | RoomStep {
+  if (event.closedAt) return 'CLOSED';
+  if (now < event.startsAt.getTime()) return 'BEFORE';
+  if (event.roomStep) return event.roomStep;
+  return stageOf(event, now) === 'MEDITATE' ? 'MEDITATE' : 'SHARING';
+}
+
+async function lead(personId: string, eventId: string) {
+  if (!(await canLeadPrayer(personId, eventId))) throw new GatheringError('Only the leaders of this gathering can do this.', 403, 'NOT_ALLOWED');
+}
+
+function liveEvent(event: Event, now: Date) {
+  if (event.cancelledAt) throw new GatheringError('This gathering was cancelled.', 409, 'CANCELLED');
+  if (now.getTime() > event.endsAt.getTime() + AUTO_CLOSE_AFTER_MS + 2 * 60 * MIN) throw new GatheringError('The room is closed.', 409, 'CLOSED');
+}
+
+// ---- Steering ----
+
+/** A leader takes the room to the next step (meditate, my word, sharings, prayer). Everyone's screen follows within seconds. */
+export async function setStep(personId: string, eventId: string, step: string, now = new Date()) {
+  const event = await loadGathering(eventId);
+  await lead(personId, eventId);
+  if (event.closedAt) throw new GatheringError('The room is closed.', 409, 'CLOSED');
+  if (!(STEPS_BY_HAND as readonly string[]).includes(step)) throw new GatheringError('Unknown step.');
+  await prisma.assemblyEvent.update({ where: { id: eventId }, data: { roomStep: step as RoomStep, roomStepAt: now } });
+}
+
+async function closeRoom(eventId: string, now: Date, by: { personId: string } | null) {
+  const claimed = await prisma.assemblyEvent.updateMany({ where: { id: eventId, closedAt: null }, data: { closedAt: now, roomStep: 'CLOSED', roomStepAt: now } });
+  if (claimed.count === 0) return false;
+  const event = await prisma.assemblyEvent.findUniqueOrThrow({ where: { id: eventId }, select: { communityId: true, title: true, titleFr: true } });
+  // Presence is final now: whoever was there long enough (and did one thing) is rewarded.
+  const presences = await prisma.gatheringPresence.findMany({ where: { eventId, minutes: { gt: 0 } }, select: { id: true, personId: true } });
+  for (const p of presences) await awardPresence(p.id, now).catch(() => 0);
+  // Who entered the room is told that the closing word is out (not the leader who closed).
+  if (by) {
+    void pushToPersonsLocalized(presences.map((p) => p.personId).filter((id) => id !== by.personId), (french) =>
+      french
+        ? { title: '🙏 La parole de clôture est là', body: `${event.titleFr || event.title} : écoutez-la quand vous voulez.`, url: `/member/chats/group/${event.communityId}`, tag: `closing-${eventId}` }
+        : { title: '🙏 The closing word is out', body: `${event.title}: listen to it whenever you like.`, url: `/member/chats/group/${event.communityId}`, tag: `closing-${eventId}` },
+    );
+  }
+  return true;
+}
+
+interface WordIn {
+  kind: 'WORD' | 'CLOSING';
+  en?: ClipIn | null;
+  fr?: ClipIn | null;
+  note?: string | null;
+}
+
+/**
+ * A leader's word. "My word" takes the room to it; the closing word takes everyone to it at once and ends the live part (presence
+ * stops counting, the room moves to listening at one's own pace).
+ */
+export async function addWord(personId: string, eventId: string, input: WordIn, now = new Date()) {
+  const event = await loadGathering(eventId);
+  await lead(personId, eventId);
+  liveEvent(event, now);
+  if (event.closedAt) throw new GatheringError('The room is closed.', 409, 'CLOSED');
+  if (!input.en && !input.fr) throw new GatheringError('Please record your word first.', 400, 'EMPTY');
+  if (input.en && input.fr && input.en.storageKey === input.fr.storageKey) throw new GatheringError('Duplicate recording reference.');
+  for (const clip of [input.en, input.fr]) if (clip) await verifyClip(clip, event.communityId, FOUNDER_MAX_MS);
+  const clipData = (clip: ClipIn | null | undefined, lang: 'en' | 'fr') =>
+    clip ? { [`${lang}Key`]: clip.storageKey, [`${lang}Mime`]: clip.mimeType, [`${lang}Bytes`]: clip.byteSize, [`${lang}DurationMs`]: Math.round(clip.durationMs) } : {};
+  const word = await prisma.gatheringWord.create({
+    data: { eventId, personId, kind: input.kind, note: (input.note ?? '').trim().slice(0, NOTE_MAX) || null, createdAt: now, ...clipData(input.en, 'en'), ...clipData(input.fr, 'fr') } as Prisma.GatheringWordUncheckedCreateInput,
+  });
+  if (input.kind === 'CLOSING') await closeRoom(eventId, now, { personId });
+  else await prisma.assemblyEvent.update({ where: { id: eventId }, data: { roomStep: 'WORD', roomStepAt: now } });
+  return word.id;
+}
+
+/** A leader closes the live part without a word (or the clock does, 30 minutes after the planned end). */
+export async function closeWithoutWord(personId: string | null, eventId: string, now = new Date()) {
+  if (personId) await lead(personId, eventId);
+  return closeRoom(eventId, now, personId ? { personId } : null);
+}
+
+/** Every minute: rooms still open 30 minutes after their planned end are closed by themselves. */
+export async function closeStaleRooms(now = Date.now()): Promise<number> {
+  const stale = await prisma.assemblyEvent.findMany({
+    where: { gatheringKind: { not: null }, closedAt: null, gatheringMessageId: { not: null }, endsAt: { lt: new Date(now - AUTO_CLOSE_AFTER_MS) } },
+    select: { id: true },
+  });
+  let n = 0;
+  for (const e of stale) if (await closeRoom(e.id, new Date(now), null)) n += 1;
+  return n;
+}
+
+export async function wordKey(eventId: string, wordId: string, lang: 'en' | 'fr'): Promise<string> {
+  const w = await prisma.gatheringWord.findUnique({ where: { id: wordId }, select: { eventId: true, enKey: true, frKey: true } });
+  const key = w && w.eventId === eventId ? (lang === 'en' ? w.enKey : w.frKey) : null;
+  if (!key) throw new GatheringError('Recording not found.', 404);
+  return key;
+}
+
+// ---- Presence, measured by itself ----
+
+/** "Still here": the room is open on the member's screen. One minute at most each 55 seconds, whatever the number of phones. */
+export async function ping(personId: string, eventId: string, now = new Date()) {
+  const event = await loadGathering(eventId);
+  if (event.cancelledAt || event.closedAt) return { counted: false };
+  const t = now.getTime();
+  if (t < event.startsAt.getTime() - START_OPENS_BEFORE_MS || t > event.endsAt.getTime() + AUTO_CLOSE_AFTER_MS) return { counted: false };
+  const presence = await prisma.gatheringPresence.upsert({
+    where: { eventId_personId: { eventId, personId } },
+    create: { eventId, personId, startAt: now },
+    update: {},
+  });
+  const due = !presence.lastPingAt || t - presence.lastPingAt.getTime() >= PING_EVERY_MS;
+  if (!due) return { counted: false };
+  // Taken only if still free, so two phones at the same moment count once.
+  const moved = await prisma.gatheringPresence.updateMany({
+    where: { id: presence.id, OR: [{ lastPingAt: null }, { lastPingAt: { lte: new Date(t - PING_EVERY_MS) } }] },
+    data: { minutes: { increment: 1 }, lastPingAt: now, ...(presence.startAt ? {} : { startAt: now }) },
+  });
+  if (moved.count === 0) return { counted: false };
+  // The moment the half is reached, the reward is looked at (a reaction or Amen may already be there).
+  if (presence.minutes + 1 === requiredMinutes(event)) await awardPresence(presence.id, now).catch(() => 0);
+  return { counted: true };
+}
+
+/** The closing "Amen, I was here": the one thing everybody can do. */
+export async function amen(personId: string, eventId: string, now = new Date()) {
+  const event = await loadGathering(eventId);
+  if (event.cancelledAt) throw new GatheringError('This gathering was cancelled.', 409, 'CANCELLED');
+  if (now.getTime() < event.startsAt.getTime() - START_OPENS_BEFORE_MS) throw new GatheringError('Not open yet.', 409, 'NOT_YET');
+  await prisma.gatheringPresence.upsert({ where: { eventId_personId: { eventId, personId } }, create: { eventId, personId, startAt: now, amenAt: now }, update: {} });
+  await prisma.gatheringPresence.updateMany({ where: { eventId, personId, amenAt: null }, data: { amenAt: now } });
+  return awardPresenceFor(eventId, personId, now);
+}
+
+// ---- Reactions and comments ----
+
+export async function react(personId: string, eventId: string, kind: string, now = new Date()) {
+  const event = await loadGathering(eventId);
+  if (!(REACTION_KINDS as readonly string[]).includes(kind)) throw new GatheringError('Unknown reaction.');
+  if (event.cancelledAt) throw new GatheringError('This gathering was cancelled.', 409, 'CANCELLED');
+  const recent = await prisma.gatheringReaction.count({ where: { eventId, personId, createdAt: { gt: new Date(now.getTime() - 1000) } } });
+  if (recent > 0) throw new GatheringError('A little slower, please.', 429, 'TOO_FAST');
+  const before = await prisma.gatheringReaction.count({ where: { eventId, personId } });
+  await prisma.gatheringReaction.create({ data: { eventId, personId, kind, createdAt: now } });
+  // The first reaction can be the one thing that completes the presence.
+  if (before === 0) await awardPresenceFor(eventId, personId, now);
+}
+
+export async function addComment(personId: string, eventId: string, body: string, now = new Date()) {
+  const event = await loadGathering(eventId);
+  if (event.cancelledAt) throw new GatheringError('This gathering was cancelled.', 409, 'CANCELLED');
+  const text = body.trim().slice(0, COMMENT_MAX);
+  if (!text) throw new GatheringError('Please write something.', 400, 'EMPTY');
+  const recent = await prisma.gatheringComment.count({ where: { eventId, personId, createdAt: { gt: new Date(now.getTime() - 2000) } } });
+  if (recent > 0) throw new GatheringError('A little slower, please.', 429, 'TOO_FAST');
+  const before = await prisma.gatheringComment.count({ where: { eventId, personId } });
+  await prisma.gatheringComment.create({ data: { eventId, personId, body: text, createdAt: now } });
+  if (before === 0) await awardPresenceFor(eventId, personId, now);
+}
+
+/** The author, a leader of the day or the central admin removes a comment. */
+export async function removeComment(personId: string, eventId: string, commentId: string, now = new Date()) {
+  const c = await prisma.gatheringComment.findUnique({ where: { id: commentId }, select: { eventId: true, personId: true, deletedAt: true } });
+  if (!c || c.eventId !== eventId) throw new GatheringError('Comment not found.', 404);
+  if (c.personId !== personId && !(await canLeadPrayer(personId, eventId))) throw new GatheringError('Only the author or a leader can remove it.', 403);
+  if (!c.deletedAt) await prisma.gatheringComment.update({ where: { id: commentId }, data: { deletedAt: now, deletedByPersonId: personId } });
+}
+
+// ---- What the room shows ----
+
+const personSelect = { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } as const;
+
+export async function roomInfo(event: Event, viewerId: string, canLead: boolean, now = new Date()) {
+  const t = now.getTime();
+  const founder = await centralAdminPerson();
+  const [counts, recent, comments, words, listening, mine, reacted] = await Promise.all([
+    prisma.gatheringReaction.groupBy({ by: ['kind'], where: { eventId: event.id }, _count: { _all: true } }),
+    prisma.gatheringReaction.findMany({ where: { eventId: event.id, createdAt: { gt: new Date(t - REACTIONS_RECENT_MS) } }, orderBy: { createdAt: 'asc' }, take: 30, select: { id: true, kind: true } }),
+    prisma.gatheringComment.findMany({ where: { eventId: event.id, deletedAt: null }, orderBy: { createdAt: 'desc' }, take: COMMENTS_SHOWN, include: { person: { select: personSelect } } }),
+    prisma.gatheringWord.findMany({ where: { eventId: event.id }, orderBy: { createdAt: 'asc' }, include: { person: { select: personSelect } } }),
+    prisma.gatheringPresence.count({ where: { eventId: event.id, lastPingAt: { gt: new Date(t - LISTENING_WITHIN_MS) } } }),
+    prisma.gatheringPresence.findUnique({ where: { eventId_personId: { eventId: event.id, personId: viewerId } }, select: { eventId: true, personId: true, startAt: true, endAt: true, minutes: true, amenAt: true } }),
+    prisma.gatheringReaction.count({ where: { eventId: event.id, personId: viewerId } }),
+  ]);
+  const clip = (key: string | null, ms: number | null) => (key ? { durationMs: ms ?? 0 } : null);
+  const wordItem = (w: (typeof words)[number]) => ({
+    id: w.id,
+    kind: w.kind,
+    personId: w.personId,
+    name: w.person.name,
+    photoUrl: profilePhotoPath(w.person),
+    isFounder: founder?.id === w.personId,
+    createdAt: w.createdAt.toISOString(),
+    en: clip(w.enKey, w.enDurationMs),
+    fr: clip(w.frKey, w.frDurationMs),
+    note: w.note,
+  });
+  const required = requiredMinutes(event);
+  const myMinutes = mine?.minutes ?? 0;
+  const counted = mine ? await presenceEligible(mine) : false;
+  const all = words.map(wordItem);
+  return {
+    step: stepNow(event, t),
+    stepAt: event.roomStepAt?.toISOString() ?? null,
+    closedAt: event.closedAt?.toISOString() ?? null,
+    serverNow: now.toISOString(),
+    sharingsOn: event.sharingsOn,
+    topicsOn: event.topicsOn,
+    listening,
+    reactions: Object.fromEntries(REACTION_KINDS.map((k) => [k, counts.find((c) => c.kind === k)?._count._all ?? 0])) as Record<ReactionKind, number>,
+    recentReactions: recent.map((r) => ({ id: r.id, kind: r.kind })),
+    comments: comments
+      .map((c) => ({ id: c.id, personId: c.personId, name: c.person.name, photoUrl: profilePhotoPath(c.person), isOwn: c.personId === viewerId, isFounder: founder?.id === c.personId, body: c.body, createdAt: c.createdAt.toISOString() }))
+      .reverse(),
+    myWord: all.filter((w) => w.kind === 'WORD').slice(-1)[0] ?? null,
+    closingWord: all.filter((w) => w.kind === 'CLOSING').slice(-1)[0] ?? null,
+    me: { minutes: myMinutes, required, counted, amen: Boolean(mine?.amenAt), reacted: reacted > 0 },
+    canLead,
+  };
+}

@@ -1051,6 +1051,9 @@ model Person {
   gatheringPresences                       GatheringPresence[]
   gatheringSharings                        GatheringSharing[]
   gatheringLeads                           GatheringLeader[]
+  gatheringWords                           GatheringWord[]
+  gatheringReactions                       GatheringReaction[]
+  gatheringComments                        GatheringComment[]
   prayerTopics                             PrayerTopic[]
   prayerRoundsStarted                      PrayerRound[]                             @relation("PrayerRoundStarter")
   prayerVoices                             PrayerVoice[]
@@ -3760,6 +3763,13 @@ model AssemblyEvent {
   gatheringMessageId String?        @unique
   // The card's time line: the first part (meditate / scripture and prayer topics) and the closing, in minutes (else 30 or 15, and 10).
   openingMinutes     Int?
+  // The room: sharings on, prayer topics on (a leader can always start a prayer point), and where the leaders have taken it.
+  sharingsOn         Boolean        @default(true)
+  topicsOn           Boolean        @default(false)
+  roomStep           RoomStep?
+  roomStepAt         DateTime?
+  // When the leaders closed the live part with their word: presence stops counting, everyone listens at their own pace.
+  closedAt           DateTime?
   closingMinutes     Int?
   // "How we meditate today" (the leader's directions) and "Think about" (a few questions, one per line), in English and French.
   directionEn        String?
@@ -3777,6 +3787,9 @@ model AssemblyEvent {
   presences      GatheringPresence[]
   sharings       GatheringSharing[]
   leaders        GatheringLeader[]
+  words          GatheringWord[]
+  reactions      GatheringReaction[]
+  comments       GatheringComment[]
   prayerTopics   PrayerTopic[]
   prayerRounds   PrayerRound[]
 
@@ -3797,17 +3810,92 @@ enum GatheringKind {
 
 // "I was here at the start" and "I stayed to the end" on a gathering's card. Both: the member's King's Tokens (once).
 model GatheringPresence {
-  id        String    @id @default(uuid())
-  eventId   String
-  personId  String
-  startAt   DateTime?
-  endAt     DateTime?
-  createdAt DateTime  @default(now())
+  id         String    @id @default(uuid())
+  eventId    String
+  personId   String
+  startAt    DateTime?
+  endAt      DateTime?
+  // Presence measured by itself: the minutes the room was open on the member's screen (a "still here" every minute), the last
+  // one, and the closing "Amen, I was here".
+  minutes    Int       @default(0)
+  lastPingAt DateTime?
+  amenAt     DateTime?
+  createdAt  DateTime  @default(now())
 
   event  AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
   person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
 
   @@unique([eventId, personId])
+}
+
+// A leader's word in the room: "my word" (after the meditation) or the closing word (everyone goes to it at once, then it stays
+// pinned). Recorded in English and/or French, with written words if wanted.
+model GatheringWord {
+  id           String            @id @default(uuid())
+  eventId      String
+  personId     String
+  kind         GatheringWordKind
+  enKey        String?           @unique
+  enMime       String?
+  enBytes      Int?
+  enDurationMs Int?
+  frKey        String?           @unique
+  frMime       String?
+  frBytes      Int?
+  frDurationMs Int?
+  note         String?
+  createdAt    DateTime          @default(now())
+
+  event  AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, kind, createdAt])
+}
+
+// One tap in the room: Amen, Power, Glory, Love. They float up the screen live and are counted.
+model GatheringReaction {
+  id        String   @id @default(uuid())
+  eventId   String
+  personId  String
+  kind      String
+  createdAt DateTime @default(now())
+
+  event  AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, createdAt])
+  @@index([eventId, personId])
+}
+
+// A comment in the room (one stream for both languages). The day's leaders and the central admin can remove any.
+model GatheringComment {
+  id                String    @id @default(uuid())
+  eventId           String
+  personId          String
+  body              String
+  createdAt         DateTime  @default(now())
+  deletedAt         DateTime?
+  deletedByPersonId String?
+
+  event  AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, createdAt])
+}
+
+// Where the room is, steered live by the day's leaders (decided by the central admin on 10 December 2026). Meditation always
+// comes first; after it the leaders open "my word", the sharings and the prayer in the order they choose, then close with a word.
+enum RoomStep {
+  MEDITATE
+  WORD
+  SHARING
+  PRAYER
+  CLOSED
+}
+
+enum GatheringWordKind {
+  WORD
+  CLOSING
 }
 
 enum GatheringLeaderRole {
@@ -3942,6 +4030,8 @@ model EventSeries {
   durationMs        Int
   // A gathering series: each new date gets the card (its scripture is written on each date).
   gatheringKind     GatheringKind?
+  sharingsOn        Boolean        @default(true)
+  topicsOn          Boolean        @default(false)
   openingMinutes    Int?
   closingMinutes    Int?
   // The start of the last date made so far; the next one is one day / one week later.
@@ -4931,19 +5021,19 @@ model DuplicateDismissal {
 // The names and the teaching texts are NEVER in the code (the repository is public): the central admin loads them
 // from a private plan file (lib/teachingRota.ts, loadPlan).
 model TeachingSettings {
-  id                String   @id @default("main")
-  enabled           Boolean  @default(false)
+  id                String    @id @default("main")
+  enabled           Boolean   @default(false)
   // The Monday the first week starts (stored as a date at UTC midnight).
   startDate         DateTime
   // The rota stops before this Monday (a date at UTC midnight): no week from it on is given, reminded or rated. Empty = it goes on.
   endDate           DateTime?
   // The central admin has read the French and approves it (needed before a French-speaking teacher is shown anything).
-  frenchChecked     Boolean  @default(false)
+  frenchChecked     Boolean   @default(false)
   // The group whose members rate the teachings (the Leadership group). Empty = the teachers themselves and the central admin.
   ratersCommunityId String?
   // "How to teach your 15 minutes" and the one-line meaning of a Key and a Right, English and French (JSON: { en: {...}, fr: {...} }).
   guide             Json?
-  updatedAt         DateTime @updatedAt
+  updatedAt         DateTime  @updatedAt
 }
 
 // One topic (a Key or a Right) with its guide text. Every week each teacher moves to the next topic in the list.

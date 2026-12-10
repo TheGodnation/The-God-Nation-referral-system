@@ -40,7 +40,6 @@ export async function canLeadPrayer(personId: string, eventId: string): Promise<
 
 async function prayerEvent(eventId: string): Promise<Event> {
   const event = await loadGathering(eventId);
-  if (event.gatheringKind !== 'PRAYER') throw new GatheringError('This is not a prayer gathering.', 400, 'NOT_PRAYER');
   if (event.cancelledAt) throw new GatheringError('This gathering was cancelled.', 409, 'CANCELLED');
   return event;
 }
@@ -94,6 +93,7 @@ export async function leaderCandidates(byPersonId: string, eventId: string, q: s
 
 export async function addTopic(personId: string, eventId: string, input: { text?: string | null; audio?: ClipIn | null; private?: boolean }, now = new Date()) {
   const event = await prayerEvent(eventId);
+  if (!event.topicsOn && !(await canLeadPrayer(personId, eventId))) throw new GatheringError('Prayer topics are not open today.', 409, 'TOPICS_OFF');
   if (now.getTime() > event.endsAt.getTime() + ROUNDS_UNTIL_MS) throw new GatheringError('This prayer is over.', 409, 'CLOSED');
   const text = (input.text ?? '').trim().slice(0, TOPIC_TEXT_MAX) || null;
   if (!text && !input.audio) throw new GatheringError('Please write or record your prayer topic.', 400, 'EMPTY');
@@ -155,6 +155,8 @@ export async function startRound(personId: string, eventId: string, input: { top
         : {}),
     },
   });
+  // Starting a prayer takes the room to the prayer.
+  await prisma.assemblyEvent.updateMany({ where: { id: eventId, closedAt: null }, data: { roomStep: 'PRAYER', roomStepAt: now } });
   const audience = await communityAudience(event.communityId);
   const what = (french: boolean) => title ?? (topicLabel ? (french ? `Pour ${topicLabel}` : `For ${topicLabel}`) : french ? 'Un sujet de prière' : 'A prayer topic');
   void pushToPersonsLocalized(
@@ -235,7 +237,6 @@ export async function prayerInfo(event: Event, viewerId: string, isAdmin: boolea
   const leaders = await prisma.gatheringLeader.findMany({ where: { eventId: event.id }, orderBy: [{ role: 'asc' }, { createdAt: 'asc' }], include: { person: { select: personSelect } } });
   const canLead = isAdmin || leaders.some((l) => l.personId === viewerId);
   const leaderList = leaders.map((l) => ({ personId: l.personId, name: l.person.name, photoUrl: profilePhotoPath(l.person), role: l.role }));
-  if (event.gatheringKind !== 'PRAYER') return { leaders: leaderList, canLead, topics: [], rounds: [], activeRoundId: null as string | null };
   const [topics, rounds] = await Promise.all([
     prisma.prayerTopic.findMany({ where: { eventId: event.id }, orderBy: { createdAt: 'asc' }, include: { person: { select: personSelect } } }),
     prisma.prayerRound.findMany({

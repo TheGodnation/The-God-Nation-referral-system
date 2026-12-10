@@ -11,6 +11,7 @@ import { isAllowedAttachmentMime, isStorageKeyForCommunity, maxBytesForMime } fr
 import { headObject, isStorageConfigured } from './storage';
 import { pushToPersonsLocalized } from './pushLocalized';
 import { prayerInfo } from './prayerRounds';
+import { roomInfo } from './gatheringRoom';
 import { getHeadquartersCommunityId } from './tree';
 
 // A gathering: a group Bible meditation or a group prayer, held in the assembly's chat (decided by the founder on 6 December
@@ -33,8 +34,8 @@ export const OPENING_MINUTES = { MEDITATION: 30, PRAYER: 15 } as const;
 export const CLOSING_MINUTES = 10;
 /** Sharings can still be sent this long after the end (someone who finishes recording late). */
 export const SHARING_CLOSES_AFTER_MS = 2 * 60 * MIN;
-/** A member's sharing: 2 to 3 minutes asked; up to 4 accepted (with a little room for the recorder's count). */
-export const MEMBER_MAX_MS = 4 * MIN + 10_000;
+/** A member's sharing: 3 to 5 minutes (the central admin, 10 December 2026); a little room for the recorder's count. */
+export const MEMBER_MAX_MS = 5 * MIN + 10_000;
 export const FOUNDER_MAX_MS = 20 * MIN;
 export const NOTE_MAX = 4000;
 
@@ -138,15 +139,32 @@ export async function awardPresenceFor(eventId: string, personId: string, now = 
   return presence ? awardPresence(presence.id, now).catch(() => 0) : 0;
 }
 
-/** The King's Tokens for being present at the start and at the end (once per gathering). Returns what was given. */
+/** The minutes of presence that count as "at least half the time": half of the live part (start to the closing, or to the planned end). */
+export function requiredMinutes(event: { startsAt: Date; endsAt: Date; closedAt?: Date | null }): number {
+  const end = event.closedAt ?? event.endsAt;
+  return Math.max(1, Math.ceil((end.getTime() - event.startsAt.getTime()) / MIN / 2));
+}
+
+/**
+ * Whether a member earned the presence reward. Since 10 December 2026 presence is measured by itself: the room was open on their
+ * screen for at least half the live time, and they did one thing: a reaction, the closing "Amen, I was here", a sharing, a prayer
+ * topic, or a prayer joined. (The older way, the two taps at the start and the end, still counts for cards already posted.)
+ */
+export async function presenceEligible(presence: { eventId: string; personId: string; startAt: Date | null; endAt: Date | null; minutes: number; amenAt: Date | null }): Promise<boolean> {
+  const event = await prisma.assemblyEvent.findUnique({ where: { id: presence.eventId }, select: { startsAt: true, endsAt: true, closedAt: true } });
+  if (!event) return false;
+  const [acted, reacted] = await Promise.all([tookPart(presence.eventId, presence.personId), prisma.gatheringReaction.count({ where: { eventId: presence.eventId, personId: presence.personId } })]);
+  if (presence.startAt && presence.endAt && acted) return true;
+  return presence.minutes >= requiredMinutes(event) && Boolean(presence.amenAt || reacted > 0 || acted);
+}
+
+/** The King's Tokens for presence (once per gathering). Returns what was given. */
 export async function awardPresence(presenceId: string, now = new Date()): Promise<number> {
-  const presence = await prisma.gatheringPresence.findUnique({ where: { id: presenceId }, select: { id: true, personId: true, eventId: true, startAt: true, endAt: true } });
-  if (!presence?.startAt || !presence.endAt) return 0;
+  const presence = await prisma.gatheringPresence.findUnique({ where: { id: presenceId }, select: { id: true, personId: true, eventId: true, startAt: true, endAt: true, minutes: true, amenAt: true } });
+  if (!presence) return 0;
   // Only the gatherings of Headquarters give King's Tokens: a gathering in another group (a test group) gives none.
   if (!(await givesTokens(presence.eventId))) return 0;
-  // Besides the two taps, one real act on the card (the correction of 6 December 2026): a sharing recorded, a prayer topic
-  // given, or a prayer joined.
-  if (!(await tookPart(presence.eventId, presence.personId))) return 0;
+  if (!(await presenceEligible(presence))) return 0;
   const started = await tokensStartAt();
   if (!started || started.getTime() > now.getTime()) return 0;
   const block = blockAt(now);
@@ -166,8 +184,8 @@ export async function awardPresence(presenceId: string, now = new Date()): Promi
     if (given > 0) {
       void pushToPersonsLocalized([presence.personId], (french) =>
         french
-          ? { title: '👑 Merci d\'avoir été présent', body: `${given} King's Tokens : présent au début et à la fin.`, url: '/member/tokens', tag: `gathering-${presence.eventId}` }
-          : { title: '👑 Thank you for being present', body: `${given} King's Tokens: present at the start and at the end.`, url: '/member/tokens', tag: `gathering-${presence.eventId}` },
+          ? { title: '👑 Merci d\'avoir été présent', body: `${given} King's Tokens pour votre présence.`, url: '/member/tokens', tag: `gathering-${presence.eventId}` }
+          : { title: '👑 Thank you for being present', body: `${given} King's Tokens for your presence.`, url: '/member/tokens', tag: `gathering-${presence.eventId}` },
       );
     }
     return given;
@@ -295,6 +313,7 @@ export async function gatheringInfo(eventId: string, viewerId: string, lang: 'en
   const w = windowsOf(event);
   const line = timelineOf(event);
   const prayer = await prayerInfo(event, viewerId, founder?.id === viewerId, now);
+  const room = await roomInfo(event, viewerId, prayer.canLead, now);
   return {
     eventId: event.id,
     communityId: event.communityId,
@@ -325,6 +344,7 @@ export async function gatheringInfo(eventId: string, viewerId: string, lang: 'en
     founderWord: founderSharing ? item(founderSharing) : null,
     sharings: sharings.filter((s) => s !== founderSharing).map(item),
     ...prayer,
+    room,
   };
 }
 

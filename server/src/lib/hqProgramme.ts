@@ -153,6 +153,7 @@ export async function seedHqProgramme(now = Date.now()): Promise<number> {
           lastStartsAt: new Date(first),
           createdByPersonId: founder.id,
           gatheringKind: p.gatheringKind,
+          topicsOn: p.gatheringKind === 'PRAYER',
         },
       });
       const event = await prisma.assemblyEvent.create({
@@ -168,6 +169,7 @@ export async function seedHqProgramme(now = Date.now()): Promise<number> {
           endsAt: new Date(first + HOUR),
           createdByPersonId: founder.id,
           gatheringKind: p.gatheringKind,
+          topicsOn: p.gatheringKind === 'PRAYER',
         },
       });
       await extendSeries(series.id, now);

@@ -267,7 +267,7 @@ describe('Events: the card and the scripture', () => {
 
 describe('The prayer card', () => {
   async function prayerDay(c: string, startsAt = new Date(Date.now() - 20 * MIN)) {
-    return gathering(c, startsAt, { gatheringKind: 'PRAYER', title: 'Group prayer' });
+    return gathering(c, startsAt, { gatheringKind: 'PRAYER', title: 'Group prayer', topicsOn: true });
   }
 
   it('the central admin chooses who leads and who helps; only they can start a prayer; the time line follows the minutes set', async () => {
@@ -364,11 +364,16 @@ describe('The prayer card', () => {
     expect((await send(marie, 'delete', `/api/gatherings/${e.id}/topics/${topicId}`)).status).toBe(200);
   });
 
-  it('a meditation card has no prayer topics', async () => {
+  it('a meditation day takes no prayer topics from members, but a leader can still start a prayer point', async () => {
     const c = await prisma.community.create({ data: { name: `HQ ${n++}` } });
     const founder = await signedIn('Founder', { admin: true });
+    const member = await signedIn('Member', { communityId: c.id });
     const e = await gathering(c.id, new Date(Date.now() - 10 * MIN));
-    expect((await send(founder, 'post', `/api/gatherings/${e.id}/topics`, { text: 'x' })).body.code).toBe('NOT_PRAYER');
+    expect((await send(member, 'post', `/api/gatherings/${e.id}/topics`, { text: 'x' })).body.code).toBe('TOPICS_OFF');
+    const started = await send(founder, 'post', `/api/gatherings/${e.id}/rounds`, { title: 'For Cameroon', minutes: 2 });
+    expect(started.status).toBe(201);
+    // Starting the prayer takes the room to it.
+    expect(started.body.room.step).toBe('PRAYER');
   });
 });
 
@@ -394,7 +399,7 @@ describe('The card shared on WhatsApp / Facebook (public, read-only)', () => {
     const c = await prisma.community.create({ data: { name: `HQ ${n++}` } });
     const founder = await signedIn('Founder', { admin: true });
     const marie = await signedIn('Marie Secret', { communityId: c.id });
-    const e = await gathering(c.id, new Date(Date.now() - 20 * MIN), { gatheringKind: 'PRAYER', title: 'Group prayer', directionEn: 'Pray with faith' });
+    const e = await gathering(c.id, new Date(Date.now() - 20 * MIN), { gatheringKind: 'PRAYER', title: 'Group prayer', directionEn: 'Pray with faith', topicsOn: true });
     await prisma.person.update({ where: { id: marie.person.id }, data: { photoStorageKey: `profile-photos/${marie.person.id}/x.jpg` } });
     await send(marie, 'post', `/api/gatherings/${e.id}/presence`, { phase: 'START' });
     await send(marie, 'post', `/api/gatherings/${e.id}/topics`, { text: 'Healing for my mother' });
@@ -435,5 +440,123 @@ describe('The shared card\'s link preview', () => {
     expect(preview?.title).toBe('🙏 Group prayer · Psalm 1:1–3');
     expect(preview?.text).toContain('Follow it live on The God Nation.');
     expect((await gatheringPreview(e.id, 'fr'))?.title).toContain('Prière collective');
+  });
+});
+
+
+describe('The Meditation and Prayer Room', () => {
+  async function room() {
+    const c = await prisma.community.create({ data: { name: `HQ ${n++}` } });
+    const from = new Date('2026-11-01T00:00:00Z');
+    await prisma.settings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', tokensStartAt: from, headquartersCommunityId: c.id } as any, update: { tokensStartAt: from, headquartersCommunityId: c.id } });
+    const founder = await signedIn('Founder', { admin: true });
+    const helper = await signedIn('Day leader', { communityId: c.id });
+    const member = await signedIn('Member', { communityId: c.id });
+    // Started 40 minutes ago, ends in 20.
+    const e = await gathering(c.id, new Date(Date.now() - 40 * MIN));
+    await prisma.gatheringLeader.create({ data: { eventId: e.id, personId: helper.person.id, role: 'HELPER' } });
+    return { c, founder, helper, member, e };
+  }
+
+  it('the leaders steer the room; members cannot; the clock is the safety net', async () => {
+    const { founder, helper, member, e } = await room();
+    // Nobody steered yet: 40 minutes in is sharing time by the clock.
+    expect((await member.agent.get(`/api/gatherings/${e.id}`)).body.room.step).toBe('SHARING');
+    expect((await send(member, 'put', `/api/gatherings/${e.id}/step`, { step: 'PRAYER' })).status).toBe(403);
+    expect((await send(helper, 'put', `/api/gatherings/${e.id}/step`, { step: 'MEDITATE' })).body.room.step).toBe('MEDITATE');
+    expect((await member.agent.get(`/api/gatherings/${e.id}`)).body.room.step).toBe('MEDITATE');
+    expect((await send(founder, 'put', `/api/gatherings/${e.id}/step`, { step: 'MAYBE' })).status).toBe(400);
+  });
+
+  it('a closing word takes everyone to it at once and ends the live part; my word does not', async () => {
+    const { founder, member, e, c } = await room();
+    const word = await send(founder, 'post', `/api/gatherings/${e.id}/words`, { kind: 'WORD', en: clip(c.id, 8 * MIN), fr: clip(c.id, 7 * MIN) });
+    expect(word.status).toBe(201);
+    expect(word.body.room.step).toBe('WORD');
+    expect(word.body.room.myWord.fr.durationMs).toBe(7 * MIN);
+    expect((await send(member, 'post', `/api/gatherings/${e.id}/words`, { kind: 'WORD', en: clip(c.id) })).status).toBe(403);
+    expect((await send(founder, 'post', `/api/gatherings/${e.id}/words`, { kind: 'WORD' })).body.code).toBe('EMPTY');
+
+    const closing = await send(founder, 'post', `/api/gatherings/${e.id}/words`, { kind: 'CLOSING', en: clip(c.id, 12 * MIN), note: 'Go and be faithful.' });
+    expect(closing.status).toBe(201);
+    // The member sees it on the next refresh: the room is closed and the closing word is pinned.
+    const seen = (await member.agent.get(`/api/gatherings/${e.id}`)).body.room;
+    expect(seen.step).toBe('CLOSED');
+    expect(seen.closedAt).toBeTruthy();
+    expect(seen.closingWord).toMatchObject({ kind: 'CLOSING', note: 'Go and be faithful.', isFounder: true });
+    // Listening links for words, for members.
+    expect((await member.agent.get(`/api/gatherings/${e.id}/words/${seen.closingWord.id}/url?lang=en`)).status).toBe(200);
+    expect((await member.agent.get(`/api/gatherings/${e.id}/words/${seen.closingWord.id}/url?lang=fr`)).status).toBe(404);
+    // Closed: no more steering, and the minutes stop counting.
+    expect((await send(founder, 'put', `/api/gatherings/${e.id}/step`, { step: 'SHARING' })).body.code).toBe('CLOSED');
+    expect((await send(member, 'post', `/api/gatherings/${e.id}/here`)).body.counted).toBe(false);
+  });
+
+  it('presence by itself: minutes only each 55 seconds; half the time plus one thing (Amen, a reaction) gives the tokens once', async () => {
+    const { member, e } = await room();
+    const here = () => send(member, 'post', `/api/gatherings/${e.id}/here`);
+    expect((await here()).body.counted).toBe(true);
+    // A second phone at the same moment counts nothing more.
+    expect((await here()).body.counted).toBe(false);
+    expect((await prisma.gatheringPresence.findFirstOrThrow({ where: { eventId: e.id } })).minutes).toBe(1);
+    // Half the live time (60 minutes planned): 30 minutes. Say they were there 29 minutes already.
+    await prisma.gatheringPresence.updateMany({ where: { eventId: e.id }, data: { minutes: 29, lastPingAt: new Date(Date.now() - 2 * MIN) } });
+    expect((await here()).body.counted).toBe(true);
+    // Half the time, but nothing done yet: nothing.
+    expect(await prisma.tokenEntry.count({ where: { reason: 'GATHERING_PRESENCE' } })).toBe(0);
+    const card = (await member.agent.get(`/api/gatherings/${e.id}`)).body.room.me;
+    expect(card).toMatchObject({ minutes: 30, required: 30, counted: false, amen: false });
+    // The closing Amen, I was here: counted, rewarded once.
+    const amen = await send(member, 'post', `/api/gatherings/${e.id}/amen`);
+    expect(amen.status).toBe(200);
+    expect(amen.body.room.me).toMatchObject({ counted: true, amen: true });
+    expect(await prisma.tokenEntry.count({ where: { reason: 'GATHERING_PRESENCE' } })).toBe(1);
+    await send(member, 'post', `/api/gatherings/${e.id}/amen`);
+    expect(await prisma.tokenEntry.count({ where: { reason: 'GATHERING_PRESENCE' } })).toBe(1);
+  });
+
+  it('too little time is not presence, even with an Amen; a reaction can be the one thing instead', async () => {
+    const { member, helper, e } = await room();
+    await send(member, 'post', `/api/gatherings/${e.id}/here`);
+    await send(member, 'post', `/api/gatherings/${e.id}/amen`);
+    expect(await prisma.tokenEntry.count({ where: { reason: 'GATHERING_PRESENCE' } })).toBe(0);
+    // Another member stays long enough and reacts.
+    await send(helper, 'post', `/api/gatherings/${e.id}/here`);
+    await prisma.gatheringPresence.updateMany({ where: { eventId: e.id, personId: helper.person.id }, data: { minutes: 35 } });
+    expect((await send(helper, 'post', `/api/gatherings/${e.id}/reactions`, { kind: 'FIRE' })).status).toBe(400);
+    expect((await send(helper, 'post', `/api/gatherings/${e.id}/reactions`, { kind: 'AMEN' })).status).toBe(201);
+    expect(await prisma.tokenEntry.count({ where: { reason: 'GATHERING_PRESENCE', personId: helper.person.id } })).toBe(1);
+    // Not twice in one second.
+    expect((await send(helper, 'post', `/api/gatherings/${e.id}/reactions`, { kind: 'GLORY' })).body.code).toBe('TOO_FAST');
+  });
+
+  it('reactions are counted for everyone; comments are one stream and a leader can remove any', async () => {
+    const { founder, helper, member, e } = await room();
+    await send(member, 'post', `/api/gatherings/${e.id}/reactions`, { kind: 'POWER' });
+    await send(helper, 'post', `/api/gatherings/${e.id}/reactions`, { kind: 'POWER' });
+    const posted = await send(member, 'post', `/api/gatherings/${e.id}/comments`, { body: 'Amen! Planted by the rivers 🙌' });
+    expect(posted.status).toBe(201);
+    expect((await send(member, 'post', `/api/gatherings/${e.id}/comments`, { body: '   ' })).body.code).toBe('EMPTY');
+    const view = (await helper.agent.get(`/api/gatherings/${e.id}`)).body.room;
+    expect(view.reactions).toMatchObject({ POWER: 2, AMEN: 0 });
+    expect(view.recentReactions).toHaveLength(2);
+    expect(view.comments.map((c: { body: string }) => c.body)).toEqual(['Amen! Planted by the rivers 🙌']);
+    const id = view.comments[0].id;
+    // Another plain member cannot remove it; a leader of the day can; so can the central admin.
+    const other = await signedIn('Other', { communityId: (await prisma.assemblyEvent.findUniqueOrThrow({ where: { id: e.id } })).communityId });
+    expect((await send(other, 'delete', `/api/gatherings/${e.id}/comments/${id}`)).status).toBe(403);
+    expect((await send(helper, 'delete', `/api/gatherings/${e.id}/comments/${id}`)).body.room.comments).toHaveLength(0);
+    await send(member, 'post', `/api/gatherings/${e.id}/comments`, { body: 'Hello again' }).catch(() => {});
+    void founder;
+  });
+
+  it('a room still open 30 minutes after its planned end closes by itself', async () => {
+    const { c } = await room();
+    const { closeStaleRooms } = await import('../lib/gatheringRoom');
+    const old = await gathering(c.id, new Date(Date.now() - 3 * HOUR));
+    await prisma.assemblyEvent.update({ where: { id: old.id }, data: { gatheringMessageId: `msg-${n++}` } });
+    expect(await closeStaleRooms()).toBe(1);
+    expect((await prisma.assemblyEvent.findUniqueOrThrow({ where: { id: old.id } })).closedAt).toBeTruthy();
+    expect(await closeStaleRooms()).toBe(0);
   });
 });
