@@ -38,6 +38,8 @@ interface EventDetail {
   questionsFr?: string | null;
   openingMinutes?: number | null;
   closingMinutes?: number | null;
+  sharingsOn?: boolean;
+  topicsOn?: boolean;
   going: boolean;
   goingCount: number;
   mine: { live: boolean; replayDone: boolean };
@@ -223,7 +225,7 @@ export function MemberEventPage() {
         {event && editing && (
           <EventForm
             assemblies={[]}
-            initial={{ id: event.id, communityId: event.communityId, title: event.titleEn ?? event.title, description: event.descriptionEn ?? event.description, titleFr: event.titleFr ?? null, descriptionFr: event.descriptionFr ?? null, startsAt: event.startsAt, endsAt: event.endsAt, location: event.location, onlineUrl: event.onlineUrl, replayTeachingId: event.replay?.teachingId ?? null, repeat: event.repeat ?? null, gatheringKind: event.gatheringKind ?? null, scriptureRef: event.scriptureRef ?? null, scriptureEn: event.scriptureEn ?? null, scriptureFr: event.scriptureFr ?? null, directionEn: event.directionEn ?? null, directionFr: event.directionFr ?? null, questionsEn: event.questionsEn ?? null, questionsFr: event.questionsFr ?? null, openingMinutes: event.openingMinutes ?? null, closingMinutes: event.closingMinutes ?? null }}
+            initial={{ id: event.id, communityId: event.communityId, title: event.titleEn ?? event.title, description: event.descriptionEn ?? event.description, titleFr: event.titleFr ?? null, descriptionFr: event.descriptionFr ?? null, startsAt: event.startsAt, endsAt: event.endsAt, location: event.location, onlineUrl: event.onlineUrl, replayTeachingId: event.replay?.teachingId ?? null, repeat: event.repeat ?? null, gatheringKind: event.gatheringKind ?? null, scriptureRef: event.scriptureRef ?? null, scriptureEn: event.scriptureEn ?? null, scriptureFr: event.scriptureFr ?? null, directionEn: event.directionEn ?? null, directionFr: event.directionFr ?? null, questionsEn: event.questionsEn ?? null, questionsFr: event.questionsFr ?? null, openingMinutes: event.openingMinutes ?? null, closingMinutes: event.closingMinutes ?? null, sharingsOn: event.sharingsOn ?? true, topicsOn: event.topicsOn ?? false }}
             onClose={() => setEditing(false)}
             onSaved={() => {
               setEditing(false);

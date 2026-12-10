@@ -9,6 +9,7 @@ import { wantsFrench } from '../lib/communityName';
 import { canSeeEvents } from '../lib/events';
 import { createDownloadUrl, isStorageConfigured } from '../lib/storage';
 import { GatheringError, gatheringInfo, markPresence, removeSharing, saveSharing, sharingKey } from '../lib/gatherings';
+import { addComment, addWord, amen, closeWithoutWord, ping, react, removeComment, setStep, wordKey } from '../lib/gatheringRoom';
 import { addTopic, amenRound, joinRound, leaderCandidates, prayerAudioKey, removeTopic, sendMix, sendVoice, setLeaders, startRound } from '../lib/prayerRounds';
 
 // /api/gatherings/:eventId — the card of a group Bible meditation or prayer in the assembly's chat (see lib/gatherings.ts).
@@ -166,5 +167,45 @@ router.get('/:eventId/audio', asyncHandler(async (req, res) => {
     fail(res, err);
   }
 }));
+
+// ---- The room: steering, words, presence by itself, reactions, comments ----
+
+const stepSchema = z.object({ step: z.enum(['MEDITATE', 'WORD', 'SHARING', 'PRAYER']) });
+router.put('/:eventId/step', socialMutationLimiter, requireCsrf, action((req, personId) => setStep(personId, req.params.eventId, stepSchema.parse(req.body).step)));
+
+const wordSchema = z.object({ kind: z.enum(['WORD', 'CLOSING']), en: clipSchema.nullable().optional(), fr: clipSchema.nullable().optional(), note: z.string().max(4000).nullable().optional() });
+router.post('/:eventId/words', socialMutationLimiter, requireCsrf, action((req, personId) => addWord(personId, req.params.eventId, wordSchema.parse(req.body)), 201));
+router.post('/:eventId/close', socialMutationLimiter, requireCsrf, action((req, personId) => closeWithoutWord(personId, req.params.eventId)));
+
+router.get('/:eventId/words/:wordId/url', asyncHandler(async (req, res) => {
+  const personId = await allowed(req, res);
+  if (!personId) return;
+  try {
+    const storageKey = await wordKey(req.params.eventId, req.params.wordId, req.query.lang === 'fr' ? 'fr' : 'en');
+    if (!isStorageConfigured()) return res.status(503).json({ error: 'Recordings are not available right now.' });
+    const { url, expiresAt } = await createDownloadUrl({ storageKey });
+    res.json({ url, expiresAt });
+  } catch (err) {
+    fail(res, err);
+  }
+}));
+
+// "Still here" (every minute while the room is open on the screen): a light answer, no card.
+router.post('/:eventId/here', requireCsrf, asyncHandler(async (req, res) => {
+  const personId = await allowed(req, res);
+  if (!personId) return;
+  try {
+    res.json(await ping(personId, req.params.eventId));
+  } catch (err) {
+    fail(res, err);
+  }
+}));
+router.post('/:eventId/amen', socialMutationLimiter, requireCsrf, action((req, personId) => amen(personId, req.params.eventId)));
+
+const reactSchema = z.object({ kind: z.string().min(1).max(20) });
+router.post('/:eventId/reactions', requireCsrf, action((req, personId) => react(personId, req.params.eventId, reactSchema.parse(req.body).kind), 201));
+const commentSchema = z.object({ body: z.string().max(1000) });
+router.post('/:eventId/comments', requireCsrf, action((req, personId) => addComment(personId, req.params.eventId, commentSchema.parse(req.body).body), 201));
+router.delete('/:eventId/comments/:commentId', socialMutationLimiter, requireCsrf, action((req, personId) => removeComment(personId, req.params.eventId, req.params.commentId)));
 
 export default router;

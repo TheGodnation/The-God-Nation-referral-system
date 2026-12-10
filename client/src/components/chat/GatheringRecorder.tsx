@@ -19,15 +19,24 @@ interface Clip {
 
 const MIN_MS = 3000;
 
-export function GatheringRecorder({ info, onClose, onSent }: { info: GatheringInfo; onClose: () => void; onSent: (next: GatheringInfo) => void }) {
+/**
+ * mode 'sharing': a member's sharing: the language is chosen first (two big buttons: some people follow the link of one language
+ * and speak the other), then the recording, the other language being optional. mode 'word' / 'closing': a leader's word or closing
+ * word, in English and/or French, with written words if wished.
+ */
+export function GatheringRecorder({ info, onClose, onSent, mode = 'sharing' }: { info: GatheringInfo; onClose: () => void; onSent: (next: GatheringInfo) => void; mode?: 'sharing' | 'word' | 'closing' }) {
   const { t, i18n } = useTranslation();
-  const own: Lang = i18n.language.startsWith('fr') ? 'fr' : 'en';
+  const appLang: Lang = i18n.language.startsWith('fr') ? 'fr' : 'en';
+  // A sharing: the speaker says which language they speak (nothing is guessed); a word: both blocks, the app's language first.
+  const [chosen, setChosen] = useState<Lang | null>(mode === 'sharing' ? null : appLang);
+  const own: Lang = chosen ?? appLang;
   const order: Lang[] = own === 'fr' ? ['fr', 'en'] : ['en', 'fr'];
+  const leaderMode = mode !== 'sharing';
   const [clips, setClips] = useState<Partial<Record<Lang, Clip>>>({});
   const [active, setActive] = useState<Lang | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [listening, setListening] = useState<Lang | null>(null);
-  const [note, setNote] = useState(info.isFounder ? info.founderWord?.note ?? '' : '');
+  const [note, setNote] = useState(leaderMode ? '' : info.isFounder ? info.founderWord?.note ?? '' : '');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -175,7 +184,9 @@ export function GatheringRecorder({ info, onClose, onSent }: { info: GatheringIn
         return { storageKey: r.storageKey, mimeType: r.mimeType, byteSize: r.byteSize, durationMs: Math.round(c.durationMs) };
       };
       const [en, fr] = await Promise.all([up('en'), up('fr')]);
-      const next = await api.post<GatheringInfo>(`/api/gatherings/${info.eventId}/sharings`, { en, fr, ...(info.isFounder ? { note } : {}) });
+      const next = leaderMode
+        ? await api.post<GatheringInfo>(`/api/gatherings/${info.eventId}/words`, { kind: mode === 'closing' ? 'CLOSING' : 'WORD', en, fr, note })
+        : await api.post<GatheringInfo>(`/api/gatherings/${info.eventId}/sharings`, { en, fr, ...(info.isFounder ? { note } : {}) });
       onSent(next);
     } catch (err) {
       setError(err instanceof ApiError && err.message ? err.message : t('gathering.failed'));
@@ -184,13 +195,27 @@ export function GatheringRecorder({ info, onClose, onSent }: { info: GatheringIn
   }
 
   const prayer = info.kind === 'PRAYER';
+  const title = mode === 'closing' ? t('room.closing_title') : mode === 'word' ? t('room.word_title') : t(prayer ? 'gathering.sheet_title_prayer' : 'gathering.sheet_title_meditation');
+  const sub = mode === 'closing' ? t('room.closing_sub') : mode === 'word' ? t('room.word_sub') : t('gathering.sheet_sub');
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={t(prayer ? 'gathering.sheet_title_prayer' : 'gathering.sheet_title_meditation')}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={title}>
       <button type="button" aria-label={t('gathering.close')} className="absolute inset-0 bg-slate-900/45" onClick={() => !active && !sending && onClose()} />
       <div className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-[22px] bg-white px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3" data-testid="gathering-recorder">
         <div className="mx-auto mb-2.5 h-[5px] w-[42px] rounded-full bg-slate-300" />
-        <h4 className="text-center text-[16px] font-bold text-slate-900">{t(prayer ? 'gathering.sheet_title_prayer' : 'gathering.sheet_title_meditation')}</h4>
-        <p className="mt-0.5 text-center text-[12.5px] text-slate-500">{t('gathering.sheet_sub')}</p>
+        <h4 className="text-center text-[16px] font-bold text-slate-900">{title}</h4>
+        <p className="mt-0.5 text-center text-[12.5px] text-slate-500">{sub}</p>
+
+        {chosen === null && (
+          <div className="mt-4 space-y-3" data-testid="choose-language">
+            <p className="text-center text-[13.5px] font-bold text-slate-800">{t('room.which_language')}</p>
+            {(appLang === 'fr' ? (['fr', 'en'] as const) : (['en', 'fr'] as const)).map((l) => (
+              <button key={l} type="button" className="flex w-full items-center justify-center gap-3 rounded-2xl bg-brand-700 py-4 text-[17px] font-extrabold text-white active:scale-[0.99]" onClick={() => setChosen(l)} data-testid={`speak-${l}`}>
+                {l === 'en' ? '🇬🇧 I speak in English' : '🇫🇷 Je parle en français'}
+              </button>
+            ))}
+          </div>
+        )}
+        {chosen !== null && (<>
 
         {order.map((lang, i) => {
           const clip = clips[lang];
@@ -237,7 +262,7 @@ export function GatheringRecorder({ info, onClose, onSent }: { info: GatheringIn
           );
         })}
 
-        {info.isFounder && (
+        {(info.isFounder || leaderMode) && (
           <label className="mt-3.5 block text-[13px] font-semibold text-slate-700">
             {t('gathering.note_label')}
             <textarea className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-[14px]" rows={4} maxLength={4000} value={note} onChange={(e) => setNote(e.target.value)} />
@@ -257,8 +282,9 @@ export function GatheringRecorder({ info, onClose, onSent }: { info: GatheringIn
           disabled={sending || active !== null || (!clips.en && !clips.fr)}
           data-testid="gathering-send"
         >
-          {sending ? t('gathering.sending') : t('gathering.send')}
+          {sending ? t('gathering.sending') : mode === 'closing' ? t('room.send_closing') : mode === 'word' ? t('room.send_word') : t('gathering.send')}
         </button>
+        </>)}
         <button type="button" className="mt-2 w-full py-2 text-[13.5px] font-semibold text-slate-500" onClick={onClose} disabled={sending || active !== null}>
           {t('gathering.close')}
         </button>

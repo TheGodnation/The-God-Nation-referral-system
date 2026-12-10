@@ -2,6 +2,7 @@ import { prisma } from './prisma';
 import { notifyEventStage, type EventStage } from './notifications';
 import { extendSeries } from './eventSeries';
 import { postDueGatheringCards } from './gatherings';
+import { closeStaleRooms } from './gatheringRoom';
 
 // Reminders before an event, to every member of its assembly, by phone alert and in the bell (each once):
 //   - the evening before at 18:00 Cameroon time ("Tomorrow at 20:00") — not for events that repeat every day;
@@ -93,6 +94,8 @@ export function startEventReminderLoop(): void {
       await processEventReminders();
       // The card of a meditation or prayer is posted in the chat a few minutes before it starts.
       await postDueGatheringCards();
+      // A room still open 30 minutes after its planned end closes by itself.
+      await closeStaleRooms();
     } catch (err) {
       console.error('[events] reminder tick failed', { error: err instanceof Error ? err.message : String(err) });
     } finally {

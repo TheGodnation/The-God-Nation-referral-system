@@ -49,6 +49,9 @@ const eventSchema = z.object({
   applyToSeries: z.boolean().optional(),
   // A gathering card in the chat (group Bible meditation or prayer), and the day's scripture (written on each date).
   gatheringKind: z.enum(['NONE', 'MEDITATION', 'PRAYER']).optional(),
+  // What the room uses that day: the sharings, and prayer topics from members (a leader can always start a prayer point).
+  sharingsOn: z.boolean().optional(),
+  topicsOn: z.boolean().optional(),
   scriptureRef: text(200).optional(),
   scriptureEn: text(8000).optional(),
   scriptureFr: text(8000).optional(),
@@ -70,7 +73,9 @@ const scriptureOf = (d: DayText) => {
   return out;
 };
 /** The time line's minutes that were sent (null: back to the usual). */
-const minutesOf = (d: { openingMinutes?: number | null; closingMinutes?: number | null }) => ({
+const minutesOf = (d: { openingMinutes?: number | null; closingMinutes?: number | null; sharingsOn?: boolean; topicsOn?: boolean }) => ({
+  ...(d.sharingsOn !== undefined ? { sharingsOn: d.sharingsOn } : {}),
+  ...(d.topicsOn !== undefined ? { topicsOn: d.topicsOn } : {}),
   ...(d.openingMinutes !== undefined ? { openingMinutes: d.openingMinutes } : {}),
   ...(d.closingMinutes !== undefined ? { closingMinutes: d.closingMinutes } : {}),
 });
@@ -289,6 +294,8 @@ router.get('/:id', asyncHandler(async (req, res) => {
     questionsFr: event.questionsFr,
     openingMinutes: event.openingMinutes,
     closingMinutes: event.closingMinutes,
+    sharingsOn: event.sharingsOn,
+    topicsOn: event.topicsOn,
     hasCard: Boolean(event.gatheringMessageId),
     going: Boolean(mineRsvp),
     goingCount,
