@@ -9,7 +9,8 @@ import type { GatheringInfo, QueueItem } from './GatheringCard';
 // translated): each listener starts on their own language and can switch with one tap. Everyone in a list hears the same voice
 // at the same moment (the server says what is playing and when it started; the phone plays from there). A voice that did not get
 // its turn stays in the list as "not played live yet". The leaders have their tools on each voice: move up or down, add light,
-// correct, play now or next, mute; and on the line: pause, skip. The central admin can also pause a person.
+// correct, play now or next, mute; and on the line: pause, skip. They can also pause a member (only the central admin can pause
+// another leader).
 
 type Lang = 'en' | 'fr';
 type Tool = null | { kind: 'mute'; item: QueueItem } | { kind: 'pause'; item: QueueItem };
@@ -328,7 +329,7 @@ export function RoomQueue({
                             </button>
                           )
                         )}
-                        {info.isFounder && !i.isOwn && !i.isFounder && !i.paused && (
+                        {!i.isOwn && !i.isFounder && !i.paused && (
                           <button type="button" className={toolBtn} onClick={() => { setTell(false); setScope('ROOM'); setTool({ kind: 'pause', item: i }); }} data-testid="tool-pause-person">
                             {t('room.tool_pause_person')}
                           </button>
@@ -350,7 +351,7 @@ export function RoomQueue({
             <div key={p.personId} className="flex items-center gap-2 py-1 text-[13px]">
               <Avatar name={p.name} photoUrl={p.photoUrl} size={26} personId={p.personId} />
               <span className="min-w-0 flex-1 truncate font-bold">{p.name}</span>
-              {info.isFounder && (
+              {lead && (
                 <button type="button" className={toolBtn} onClick={() => void act(`${base}/suspend/lift`, 'post', { personId: p.personId })} data-testid="lift-person">
                   {t('room.lift')}
                 </button>

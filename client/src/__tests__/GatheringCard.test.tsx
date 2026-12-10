@@ -449,15 +449,17 @@ describe('The live line of voices', () => {
     await waitFor(() => expect(calls.find((c) => c.url.endsWith('/queue/paused'))?.body).toEqual({ paused: false }));
   });
 
-  it('only the central admin can pause a person; the leaders can lift nothing', async () => {
-    const items = [qitem('3', 'Marie Nkeng')];
+  it('a day\'s leader can pause a member and lift it, but not a founder\'s own voice', async () => {
+    const items = [qitem('3', 'Marie Nkeng'), qitem('f', 'Evangelist Stanley', { isFounder: true })];
     const suspended = [{ personId: 'p-9', name: 'Disturber', photoUrl: null, scope: 'ROOM' as const, until: null, told: false }];
-    const leadOnly = info({ canLead: true, isFounder: false, room: roomOf({ canLead: true, queue: queueOf(items, { suspended }) }) });
-    await enter({}, leadOnly);
+    await enter({ 'POST /api/gatherings/e1/suspend/lift': () => ({ body: info({ canLead: true, room: roomOf({ canLead: true, queue: queueOf(items, { suspended }) }) }) }) }, info({ canLead: true, isFounder: false, room: roomOf({ canLead: true, queue: queueOf(items, { suspended }) }) }));
     fireEvent.click(screen.getByTestId('tools-3'));
+    expect(screen.getByTestId('tool-pause-person')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('tools-f'));
     expect(screen.queryByTestId('tool-pause-person')).toBeNull();
     expect(screen.getByTestId('paused-people')).toHaveTextContent('Disturber');
-    expect(screen.queryByTestId('lift-person')).toBeNull();
+    fireEvent.click(screen.getByTestId('lift-person'));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/suspend/lift'))?.body).toEqual({ personId: 'p-9' }));
   });
 
   it('the central admin pauses a person for this room, 24 hours or until lifted, and can lift it', async () => {

@@ -263,11 +263,14 @@ const SUSPEND_TEXT = {
   fr: { title: 'Vous êtes en pause dans la salle', body: 'Vous pouvez continuer à écouter. Vous ne pouvez plus enregistrer, commenter ni réagir pour le moment.' },
 };
 
-/** The central admin pauses a person: for this room, for 24 hours, or until he lifts it. */
+/** The central admin or a leader of the day pauses a member: for this room, for 24 hours, or until it is lifted. */
 export async function suspendPerson(byId: string, eventId: string, input: { personId: string; scope: 'ROOM' | 'DAY' | 'UNTIL_LIFTED'; tell?: boolean }, now = new Date()) {
-  if (!(await isCentralAdminPerson(byId))) throw new GatheringError('Only the central admin can pause a person.', 403, 'NOT_ALLOWED');
+  await lead(byId, eventId);
   await loadGathering(eventId);
+  if (input.personId === byId) throw new GatheringError('You cannot pause yourself.', 400);
   if (await isCentralAdminPerson(input.personId)) throw new GatheringError('The central admin cannot be paused.', 400);
+  // A leader of the day can pause members; only the central admin can pause another leader.
+  if ((await canLeadPrayer(input.personId, eventId)) && !(await isCentralAdminPerson(byId))) throw new GatheringError('Only the central admin can pause a leader.', 403, 'NOT_ALLOWED');
   const person = await prisma.person.findUnique({ where: { id: input.personId }, select: { id: true } });
   if (!person) throw new GatheringError('Person not found.', 404);
   await prisma.gatheringSuspension.updateMany({ where: { personId: input.personId, liftedAt: null, OR: [{ scope: 'UNTIL_LIFTED' }, { scope: 'DAY' }, { scope: 'ROOM', eventId }] }, data: { liftedAt: now } });
@@ -281,7 +284,7 @@ export async function suspendPerson(byId: string, eventId: string, input: { pers
 }
 
 export async function liftSuspension(byId: string, eventId: string, personId: string, now = new Date()) {
-  if (!(await isCentralAdminPerson(byId))) throw new GatheringError('Only the central admin can do this.', 403, 'NOT_ALLOWED');
+  await lead(byId, eventId);
   await prisma.gatheringSuspension.updateMany({ where: { personId, liftedAt: null }, data: { liftedAt: now } });
 }
 
