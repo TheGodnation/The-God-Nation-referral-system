@@ -413,7 +413,10 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
             {helpers.length > 0 && ` · ${t('gathering.helped_by', { names: helpers.map((l) => l.name).join(', ') })}`}
           </p>
         )}
-        {!info.cancelled && new Date(info.endsAt).getTime() + 30 * 60_000 > clock && (
+        {!info.cancelled && new Date(info.endsAt).getTime() + 30 * 60_000 > clock && !info.canLead && info.room.topicsOpen === false && (
+          <p className="rounded-2xl bg-slate-100 px-3 py-3 text-center text-[13px] font-semibold text-slate-600" data-testid="topics-locked">{t('room.topics_locked')}</p>
+        )}
+        {!info.cancelled && new Date(info.endsAt).getTime() + 30 * 60_000 > clock && (info.canLead || info.room.topicsOpen !== false) && (
           <button type="button" className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-700 px-3 py-3 text-[14.5px] font-extrabold text-white shadow-sm" onClick={() => setTopicSheet(true)} data-testid="give-topic">
             ✋ {t('gathering.give_topic')}
           </button>

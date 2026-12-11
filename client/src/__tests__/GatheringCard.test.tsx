@@ -53,6 +53,7 @@ const queueOf = (items: QueueItem[] = [
 ], over: Partial<RoomInfo['queue']> = {}): RoomInfo['queue'] => ({ paused: false, heads: { en: null, fr: null }, items, suspended: [], ...over });
 const roomOf = (over: Partial<RoomInfo> = {}): RoomInfo => ({
   step: 'SHARING', stepAt: null, closedAt: null, serverNow: new Date().toISOString(), sharingsOn: true, topicsOn: false, listening: 34,
+  contributionsOpen: true, topicsOpen: true, meditationEndsAt: null,
   reactions: { AMEN: 12, POWER: 5, GLORY: 0, LOVE: 0 }, recentReactions: [], comments: [], myWord: null, closingWord: null,
   me: { minutes: 12, required: 30, counted: false, amen: false, reacted: false }, canLead: false, queue: queueOf(), ...over,
 });
@@ -792,5 +793,62 @@ describe('The live line of voices', () => {
     const parts = (n: number) => Array.from({ length: n }, (_, k) => qitem(`m${k}`, 'Me', { isOwn: true }));
     await enter({}, info({ room: roomOf({ queue: queueOf(parts(1)) }) }));
     expect(screen.getByTestId('gathering-share')).toHaveTextContent('Add another part');
+  });
+});
+
+describe('The leader runs the evening', () => {
+  it('Welcome: members see the waiting words and the lock; nothing is open yet', async () => {
+    await enter({}, info({ sharingOpen: false, room: roomOf({ step: 'WELCOME', contributionsOpen: false, topicsOpen: false }) }));
+    expect(screen.getByTestId('room-status')).toHaveTextContent('Welcome');
+    expect(screen.getByTestId('welcome-hint')).toBeInTheDocument();
+    expect(screen.getByTestId('contrib-locked')).toBeInTheDocument();
+    expect(screen.getByTestId('room-step-welcome')).toHaveAttribute('aria-current', 'step');
+  });
+
+  it('Meditation shows the big clock the leader set; when time is up members wait for the leader', async () => {
+    const endsAt = new Date(Date.now() + 12 * 60_000).toISOString();
+    await enter({}, info({ sharingOpen: false, room: roomOf({ step: 'MEDITATE', contributionsOpen: false, meditationEndsAt: endsAt }) }));
+    expect(screen.getByTestId('meditate-clock')).toHaveTextContent(/1[12]:\d\d/);
+  });
+
+  it('a leader picks the minutes, starts the meditation, and can add or take away five minutes or finish now', async () => {
+    const endsAt = new Date(Date.now() + 20 * 60_000).toISOString();
+    const lead = info({ canLead: true, room: roomOf({ canLead: true, step: 'WELCOME', contributionsOpen: false }) });
+    const running = info({ canLead: true, room: roomOf({ canLead: true, step: 'MEDITATE', contributionsOpen: false, meditationEndsAt: endsAt }) });
+    await enter({
+      'POST /api/gatherings/e1/meditation': () => ({ body: running }),
+      'POST /api/gatherings/e1/meditation/adjust': () => ({ body: running }),
+      'POST /api/gatherings/e1/meditation/finish': () => ({ body: lead }),
+    }, lead);
+    fireEvent.click(screen.getByTestId('leader-minutes-30'));
+    fireEvent.click(screen.getByTestId('leader-meditate'));
+    await waitFor(() => expect(screen.getByTestId('leader-meditating')).toBeInTheDocument());
+    expect(calls.find((c) => c.url.endsWith('/meditation'))?.body).toEqual({ minutes: 30 });
+    fireEvent.click(screen.getByTestId('leader-plus5'));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/meditation/adjust') && JSON.stringify(c.body) === '{"delta":5}')).toBe(true));
+    fireEvent.click(screen.getByTestId('leader-minus5'));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/meditation/adjust') && JSON.stringify(c.body) === '{"delta":-5}')).toBe(true));
+    fireEvent.click(screen.getByTestId('leader-finish'));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/meditation/finish'))).toBe(true));
+  });
+
+  it('when the time is up the leader is asked: open contributions or add five minutes', async () => {
+    const lead = info({ canLead: true, room: roomOf({ canLead: true, step: 'MEDITATE', contributionsOpen: false, meditationEndsAt: new Date(Date.now() - 1000).toISOString() }) });
+    await enter({ 'PUT /api/gatherings/e1/step': () => ({ body: lead }) }, lead);
+    expect(screen.getByTestId('time-up')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('time-up-open'));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ step: 'SHARING' }));
+  });
+
+  it('the leader opens and closes prayer requests with one button', async () => {
+    const lead = info({ canLead: true, room: roomOf({ canLead: true, topicsOpen: false }) });
+    await enter({ 'PUT /api/gatherings/e1/topics/open': () => ({ body: lead }) }, lead);
+    fireEvent.click(screen.getByTestId('leader-topics'));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/topics/open'))?.body).toEqual({ open: true }));
+  });
+
+  it('members see that prayer requests are not open yet', async () => {
+    await enter({}, info({ kind: 'PRAYER', title: 'Group prayer', sharings: [], founderWord: null, room: roomOf({ topicsOn: true, topicsOpen: false, step: 'PRAYER' }) }));
+    expect(screen.getByTestId('topics-locked')).toBeInTheDocument();
   });
 });

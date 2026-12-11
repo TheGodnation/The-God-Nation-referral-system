@@ -9,7 +9,7 @@ import { wantsFrench } from '../lib/communityName';
 import { canSeeEvents } from '../lib/events';
 import { createDownloadUrl, isStorageConfigured } from '../lib/storage';
 import { GatheringError, gatheringInfo, markPresence, removeSharing, saveSharing } from '../lib/gatherings';
-import { addComment, addWord, amen, closeWithoutWord, ping, react, removeComment, setStep } from '../lib/gatheringRoom';
+import { addComment, addWord, adjustMeditation, amen, closeWithoutWord, finishMeditation, ping, react, removeComment, setStep, setTopicsOpen, startMeditation } from '../lib/gatheringRoom';
 import { liftSuspension, moveSharing, muteItem, playControl, setPaused, skip, suspendPerson, voiceKey } from '../lib/gatheringQueue';
 import { addTopic, amenRound, joinRound, leaderCandidates, prayerAudioKey, removeTopic, sendMix, sendSmallMix, sendVoice, setLeaders, startRound } from '../lib/prayerRounds';
 
@@ -173,8 +173,14 @@ router.get('/:eventId/audio', asyncHandler(async (req, res) => {
 
 // ---- The room: steering, words, presence by itself, reactions, comments ----
 
-const stepSchema = z.object({ step: z.enum(['MEDITATE', 'WORD', 'SHARING', 'PRAYER']) });
+const stepSchema = z.object({ step: z.enum(['WELCOME', 'MEDITATE', 'WORD', 'SHARING', 'PRAYER']) });
 router.put('/:eventId/step', socialMutationLimiter, requireCsrf, action((req, personId) => setStep(personId, req.params.eventId, stepSchema.parse(req.body).step)));
+
+// The meditation countdown, and the opening of the prayer requests: all the leader's.
+router.post('/:eventId/meditation', socialMutationLimiter, requireCsrf, action((req, personId) => startMeditation(personId, req.params.eventId, z.object({ minutes: z.number().int() }).parse(req.body).minutes)));
+router.post('/:eventId/meditation/adjust', socialMutationLimiter, requireCsrf, action((req, personId) => adjustMeditation(personId, req.params.eventId, z.object({ delta: z.number().int() }).parse(req.body).delta)));
+router.post('/:eventId/meditation/finish', socialMutationLimiter, requireCsrf, action((req, personId) => finishMeditation(personId, req.params.eventId)));
+router.put('/:eventId/topics/open', socialMutationLimiter, requireCsrf, action((req, personId) => setTopicsOpen(personId, req.params.eventId, z.object({ open: z.boolean() }).parse(req.body).open)));
 
 const wordSchema = z.object({
   kind: z.enum(['WORD', 'CLOSING', 'LIGHT', 'CORRECTION']),

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../lib/api';
 import { formatDuration } from '../../lib/chatMedia';
@@ -19,7 +19,7 @@ const HEARTBEAT_MS = 60_000;
 const REFRESH_MS = 4_000;
 const FLOAT_MS = 3_200;
 
-type Step = 'meditate' | 'listen' | 'pray' | 'amen';
+type Step = 'welcome' | 'meditate' | 'listen' | 'pray' | 'amen';
 
 export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }: { info: GatheringInfo; onInfo: (next: GatheringInfo) => void; onRefresh: () => Promise<void>; onClose: () => void; canRemoveAll: boolean }) {
   const { t, i18n } = useTranslation();
@@ -176,24 +176,43 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
   const step = room.step;
   const prayerUsed = room.topicsOn || info.rounds.length > 0 || step === 'PRAYER';
   const steps: { key: Step; icon: string; label: string }[] = [
+    { key: 'welcome', icon: '👋', label: t('room.step_welcome') },
     { key: 'meditate', icon: '📖', label: t('room.step_meditate') },
     ...(room.sharingsOn || room.myWord ? [{ key: 'listen' as Step, icon: '🎧', label: t('room.step_listen') }] : []),
     ...(prayerUsed ? [{ key: 'pray' as Step, icon: '🙏', label: t('room.step_pray') }] : []),
     { key: 'amen', icon: '🙏', label: t('room.step_amen') },
   ];
-  const at: Step | null = step === 'MEDITATE' ? 'meditate' : step === 'WORD' || step === 'SHARING' ? 'listen' : step === 'PRAYER' ? 'pray' : step === 'CLOSED' ? 'amen' : null;
+  const at: Step | null = step === 'WELCOME' ? 'welcome' : step === 'MEDITATE' ? 'meditate' : step === 'WORD' || step === 'SHARING' ? 'listen' : step === 'PRAYER' ? 'pray' : step === 'CLOSED' ? 'amen' : null;
   const order = steps.map((s) => s.key);
   const atIndex = at ? order.indexOf(at === 'listen' && !order.includes('listen') ? 'meditate' : at) : -1;
   const active = info.rounds.find((r) => r.id === info.activeRoundId) ?? null;
   const left = info.openingEndsAt ? Math.max(0, new Date(info.openingEndsAt).getTime() - now) : 0;
   const leader = room.canLead;
+  // The meditation countdown the leader set (server time, so every phone shows the same).
+  const serverOffset = useMemo(() => Date.parse(room.serverNow) - Date.now(), [room.serverNow]);
+  const countdownLeft = room.meditationEndsAt ? Date.parse(room.meditationEndsAt) - (now + serverOffset) : null;
+  const timeUp = step === 'MEDITATE' && countdownLeft !== null && countdownLeft <= 0;
+  const clockText = (ms: number) => {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+  };
+  const [medMinutes, setMedMinutes] = useState(() => {
+    const planned = info.openingEndsAt ? Math.round((new Date(info.openingEndsAt).getTime() - new Date(info.startsAt).getTime()) / 60_000) : 20;
+    return planned >= 1 && planned <= 180 ? planned : 20;
+  });
   const status =
     now < startsAt
       ? t('room.status_before', { time: new Date(info.startsAt).toLocaleTimeString(lang === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) })
       : step === 'CLOSED'
       ? t('room.status_closed')
+      : step === 'WELCOME'
+      ? t('room.status_welcome')
       : step === 'MEDITATE'
-      ? left > 0 && !room.myWord
+      ? countdownLeft !== null
+        ? countdownLeft > 0
+          ? t('room.status_meditate')
+          : t('room.status_meditate_done')
+        : left > 0 && !room.myWord
         ? t('room.status_meditate_left', { min: Math.ceil(left / 60_000) })
         : t('room.status_meditate')
       : step === 'WORD'
@@ -267,6 +286,18 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
             {status}
           </p>
 
+          {step === 'WELCOME' && <p className="text-center text-[13px] text-indigo-200" data-testid="welcome-hint">{t('room.welcome_hint')}</p>}
+          {step === 'MEDITATE' && countdownLeft !== null && countdownLeft > 0 && (
+            <div className="text-center" data-testid="meditate-clock">
+              <p className="text-[54px] font-black tabular-nums leading-none text-gold-400">{clockText(countdownLeft)}</p>
+              <p className="mt-1 text-[12.5px] text-indigo-200">{t('room.meditate_minutes_left')}</p>
+            </div>
+          )}
+          {!closed && !leader && step !== 'BEFORE' && room.sharingsOn && !info.sharingOpen && (
+            <p className="rounded-2xl bg-white/[0.07] px-3 py-3 text-center text-[13.5px] font-semibold text-indigo-100" data-testid="contrib-locked">
+              {t('room.contrib_locked')}
+            </p>
+          )}
           {wordPanel(room.closingWord, t('room.closing_word'), 'room-closing-word')}
           {room.closingWord && (
             <div className="-mt-1 rounded-2xl border border-gold-400/30 bg-gold-400/[0.06] px-3 pb-3" data-testid="closing-reactions">
@@ -302,17 +333,65 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
           {leader && !closed && (
             <div className="rounded-2xl border border-gold-400/40 bg-gold-400/[0.08] p-3" data-testid="room-leader">
               <p className="mb-2 text-[11px] font-extrabold uppercase tracking-[0.12em] text-gold-400">{t('room.leader_title')}</p>
-              <div className="grid grid-cols-2 gap-2 text-[13px] font-extrabold">
-                <button type="button" className={`rounded-xl px-2 py-2.5 ${step === 'MEDITATE' ? 'bg-gold-400 text-brand-900' : 'bg-white/10'}`} onClick={() => void act(`${base}/step`, 'put', { step: 'MEDITATE' })}>
-                  📖 {t('room.leader_meditate')}
+              {timeUp && (
+                <div className="mb-2 rounded-xl bg-amber-100 p-2.5 text-[13px] font-extrabold text-amber-900" data-testid="time-up">
+                  {t('room.leader_time_up')}
+                  <span className="mt-1.5 flex gap-2">
+                    <button type="button" className="flex-1 rounded-lg bg-brand-700 px-2 py-2 text-white" onClick={() => void act(`${base}/step`, 'put', { step: 'SHARING' })} data-testid="time-up-open">
+                      🎧 {t('room.leader_open_contrib')}
+                    </button>
+                    <button type="button" className="flex-1 rounded-lg bg-white px-2 py-2 text-brand-900" onClick={() => void act(`${base}/meditation/adjust`, 'post', { delta: 5 })} data-testid="time-up-add">
+                      {t('room.leader_time_up_add')}
+                    </button>
+                  </span>
+                </div>
+              )}
+              <div className="space-y-2 text-[13px] font-extrabold">
+                <button type="button" className={`w-full rounded-xl px-2 py-2.5 ${step === 'WELCOME' ? 'bg-gold-400 text-brand-900' : 'bg-white/10'}`} onClick={() => void act(`${base}/step`, 'put', { step: 'WELCOME' })} data-testid="leader-welcome">
+                  👋 {t('room.leader_welcome')}
                 </button>
-                <button type="button" className="rounded-xl bg-white/10 px-2 py-2.5" onClick={() => setRecording({ mode: 'word' })} data-testid="leader-word">
+                {step === 'MEDITATE' && room.meditationEndsAt ? (
+                  <div className="rounded-xl bg-gold-400 p-2 text-brand-900" data-testid="leader-meditating">
+                    <p className="px-1 pb-1.5">
+                      📖 {t('room.leader_meditate')} · {countdownLeft !== null && countdownLeft > 0 ? `${clockText(countdownLeft)} ${t('room.leader_minutes_left')}` : '0:00'}
+                    </p>
+                    <span className="flex gap-1.5">
+                      <button type="button" className="flex-1 rounded-lg bg-white/70 px-1 py-2" onClick={() => void act(`${base}/meditation/adjust`, 'post', { delta: -5 })} data-testid="leader-minus5">
+                        {t('room.leader_minus5')}
+                      </button>
+                      <button type="button" className="flex-1 rounded-lg bg-white/70 px-1 py-2" onClick={() => void act(`${base}/meditation/adjust`, 'post', { delta: 5 })} data-testid="leader-plus5">
+                        {t('room.leader_plus5')}
+                      </button>
+                      <button type="button" className="flex-1 rounded-lg bg-brand-900 px-1 py-2 text-white" onClick={() => void act(`${base}/meditation/finish`, 'post')} data-testid="leader-finish">
+                        {t('room.leader_finish_now')}
+                      </button>
+                    </span>
+                  </div>
+                ) : (
+                  <div className="rounded-xl bg-white/10 p-2">
+                    <span className="flex gap-1.5" role="radiogroup">
+                      {[10, 15, 20, 30, 45].map((m) => (
+                        <button key={m} type="button" role="radio" aria-checked={medMinutes === m} className={`flex-1 rounded-lg px-1 py-1.5 ${medMinutes === m ? 'bg-gold-400 text-brand-900' : 'bg-white/10'}`} onClick={() => setMedMinutes(m)} data-testid={`leader-minutes-${m}`}>
+                          {m}
+                        </button>
+                      ))}
+                    </span>
+                    <button type="button" className="mt-1.5 w-full rounded-lg bg-white/15 px-2 py-2.5" onClick={() => void act(`${base}/meditation`, 'post', { minutes: medMinutes })} data-testid="leader-meditate">
+                      📖 {t('room.leader_start_meditation', { min: medMinutes })}
+                    </button>
+                  </div>
+                )}
+                <button type="button" className="w-full rounded-xl bg-white/10 px-2 py-2.5" onClick={() => setRecording({ mode: 'word' })} data-testid="leader-word">
                   🎙 {t('room.leader_word')}
                 </button>
-                <button type="button" className={`rounded-xl px-2 py-2.5 ${step === 'SHARING' ? 'bg-gold-400 text-brand-900' : 'bg-white/10'}`} onClick={() => void act(`${base}/step`, 'put', { step: 'SHARING' })} data-testid="leader-sharings">
-                  🎧 {t('room.leader_sharings')}
+                <button type="button" className={`w-full rounded-xl px-2 py-2.5 ${step === 'SHARING' ? 'bg-gold-400 text-brand-900' : 'bg-white/10'}`} onClick={() => void act(`${base}/step`, 'put', { step: 'SHARING' })} data-testid="leader-sharings">
+                  🎧 {t('room.leader_open_contrib')}
+                  {room.contributionsOpen && <span className="ml-1.5 text-[11px] opacity-80">✓ {t('room.leader_now')}</span>}
                 </button>
-                <button type="button" className={`rounded-xl px-2 py-2.5 ${step === 'PRAYER' ? 'bg-gold-400 text-brand-900' : 'bg-white/10'}`} onClick={() => void act(`${base}/step`, 'put', { step: 'PRAYER' })} data-testid="leader-prayer">
+                <button type="button" className={`w-full rounded-xl px-2 py-2.5 ${room.topicsOpen ? 'bg-emerald-600/80' : 'bg-white/10'}`} onClick={() => void act(`${base}/topics/open`, 'put', { open: !room.topicsOpen })} data-testid="leader-topics">
+                  🙏 {room.topicsOpen ? t('room.leader_close_topics') : t('room.leader_open_topics')}
+                </button>
+                <button type="button" className={`w-full rounded-xl px-2 py-2.5 ${step === 'PRAYER' ? 'bg-gold-400 text-brand-900' : 'bg-white/10'}`} onClick={() => void act(`${base}/step`, 'put', { step: 'PRAYER' })} data-testid="leader-prayer">
                   🙏 {t('room.leader_prayer')}
                 </button>
               </div>
