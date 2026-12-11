@@ -46,6 +46,10 @@ export function ffmpegAvailable(): Promise<boolean> {
     } catch {
       resolve(false);
     }
+  }).then((ok) => {
+    // One line in the server log, so it can be seen whether the audio tool runs on this server.
+    console.log(ok ? `[prayer-mix] audio tool ready (${ffmpegBin()})` : `[prayer-mix] audio tool NOT available (${ffmpegBin()}): the leader's phone will join the voices instead`);
+    return ok;
   });
   return available;
 }
@@ -96,7 +100,17 @@ const tries = new Map<string, { n: number; at: number }>();
 
 /** Joins one round's voices on the server and saves the result as the round's joined prayer. One at a time (a small server). */
 export function mixRoundOnServer(roundId: string): Promise<boolean> {
-  const job = queue.then(() => doMix(roundId)).catch(() => false);
+  const job = queue
+    .then(async () => {
+      const started = Date.now();
+      const ok = await doMix(roundId);
+      console.log(`[prayer-mix] round ${roundId}: ${ok ? 'joined' : 'nothing made'} in ${Date.now() - started} ms`);
+      return ok;
+    })
+    .catch((err) => {
+      console.error(`[prayer-mix] round ${roundId} failed`, { error: err instanceof Error ? err.message : String(err) });
+      return false;
+    });
   queue = job;
   return job;
 }
