@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { VoiceNotePlayer } from '../components/chat/VoiceNotePlayer';
+import { setVoiceLevelling } from '../lib/voiceSettings';
 import { MAX_LIFT_DB, TARGET_SPEECH_DB, knownLift, levelBlocked, liftDb, measureNote, measureSpeech, resetLevelForTests } from '../lib/voiceLevel';
 
 // Even loudness: each voice note is measured once, a quiet one is lifted by one steady amount to the same level as the others, a loud
@@ -137,7 +138,24 @@ describe('Even loudness on a voice note', () => {
     expect(screen.queryByTestId('voice-boost')).toBeNull();
   });
 
-  describe('on a phone that can', () => {
+  // Voices are played straight (the levelling is switched off, see voiceSettings): nothing is hooked up, whatever the phone can do.
+  it('plays a note straight, with nothing added, while the levelling is switched off', () => {
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    vi.stubGlobal('OfflineAudioContext', FakeOfflineAudioContext);
+    vi.stubGlobal('fetch', fetchOk());
+    render(<VoiceNotePlayer {...props} />);
+    expect(audio()).not.toHaveAttribute('crossorigin');
+    play();
+    expect(FakeAudioContext.last).toBeNull();
+  });
+
+  describe('on a phone that can (the levelling switched on)', () => {
+    beforeEach(() => {
+      setVoiceLevelling(true);
+    });
+    afterEach(() => {
+      setVoiceLevelling(false);
+    });
     beforeEach(() => {
       vi.stubGlobal('AudioContext', FakeAudioContext);
       vi.stubGlobal('OfflineAudioContext', FakeOfflineAudioContext);
