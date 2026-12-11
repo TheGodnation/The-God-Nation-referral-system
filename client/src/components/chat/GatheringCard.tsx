@@ -68,7 +68,7 @@ export interface RoomWord {
   /** What was given to this word (the closing word included). */
   reactions?: Record<ReactionKind, number>;
   myReactions?: ReactionKind[];
-  kind: 'WORD' | 'CLOSING';
+  kind: 'WORD' | 'CLOSING' | 'WELCOME' | 'GUIDE';
   personId: string;
   name: string;
   photoUrl: string | null;
@@ -147,6 +147,9 @@ export interface RoomInfo {
   comments: { id: string; personId: string; name: string; photoUrl: string | null; isOwn: boolean; isFounder: boolean; body: string; createdAt: string }[];
   myWord: RoomWord | null;
   closingWord: RoomWord | null;
+  /** The leader's welcome and instructions for the night, and his instruction for the meditation (each heard in its own player). */
+  welcome?: RoomWord | null;
+  guide?: RoomWord | null;
   me: { minutes: number; required: number; counted: boolean; amen: boolean; reacted: boolean; suspended?: boolean };
   canLead: boolean;
   /** The live line of voices, with what each language list is playing now. */
@@ -176,6 +179,8 @@ export interface PrayerRoundItem {
   endsAt: string;
   plannedMs: number;
   active: boolean;
+  /** Ended by a leader's Amen, not by the time running out. */
+  endedByAmen?: boolean;
   instruction: GatheringClip | null;
   joined: number;
   /** What was given to the prayed-together recording, and which of them this person gave. */

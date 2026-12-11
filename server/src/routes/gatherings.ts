@@ -183,7 +183,7 @@ router.post('/:eventId/meditation/finish', socialMutationLimiter, requireCsrf, a
 router.put('/:eventId/topics/open', socialMutationLimiter, requireCsrf, action((req, personId) => setTopicsOpen(personId, req.params.eventId, z.object({ open: z.boolean() }).parse(req.body).open)));
 
 const wordSchema = z.object({
-  kind: z.enum(['WORD', 'CLOSING', 'LIGHT', 'CORRECTION']),
+  kind: z.enum(['WORD', 'CLOSING', 'LIGHT', 'CORRECTION', 'WELCOME', 'GUIDE']),
   en: clipSchema.nullable().optional(),
   fr: clipSchema.nullable().optional(),
   note: z.string().max(4000).nullable().optional(),

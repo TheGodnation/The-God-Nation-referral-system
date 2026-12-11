@@ -106,7 +106,8 @@ export async function addTopic(personId: string, eventId: string, input: { text?
       eventId,
       personId,
       text,
-      private: Boolean(input.private),
+      // Every prayer request is prayed for by everyone: there is no private one any more (older private ones stay hidden as they were).
+      private: false,
       ...(input.audio ? { audioKey: input.audio.storageKey, audioMime: input.audio.mimeType, audioBytes: input.audio.byteSize, audioDurationMs: Math.round(input.audio.durationMs) } : {}),
       createdAt: now,
     },
@@ -284,6 +285,8 @@ export async function prayerInfo(event: Event, viewerId: string, isAdmin: boolea
       endsAt: new Date(roundEnd(r)).toISOString(),
       plannedMs: r.plannedMs,
       active: roundActive(r, t),
+      // Ended by a leader's Amen (not by the time running out): the members' screen says which.
+      endedByAmen: Boolean(r.endedAt),
       instruction: clipOf(r.instructionKey, r.instructionMs, r.instructionBytes),
       joined: r.voices.length,
       // What was given to the prayed-together recording, and what this viewer gave.

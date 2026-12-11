@@ -3922,6 +3922,9 @@ enum GatheringWordKind {
   CLOSING
   LIGHT
   CORRECTION
+  // The leader's welcome and instructions for the night, and the instruction that opens the meditation: heard in a small player, never in the line of voices.
+  WELCOME
+  GUIDE
 }
 
 enum SuspensionScope {

@@ -84,6 +84,25 @@ export async function setStep(personId: string, eventId: string, step: string, n
   });
   // Leaving the sharings stops the voices playing live; coming back to them starts the line again.
   if (step !== 'SHARING') await prisma.gatheringPlayhead.deleteMany({ where: { eventId } });
+  // The first time the leader opens the contributions, those in the room are told by phone: "Sharing is open".
+  if (step === 'SHARING' && !event.contributionsOpenedAt) await tellRoom(event, personId, 'sharing', now);
+}
+
+/** A short phone alert to those who are in the room now (never to the whole community), except the leader who did it. */
+async function tellRoom(event: Event, exceptId: string, what: 'sharing' | 'topics', now: Date) {
+  const here = await prisma.gatheringPresence.findMany({ where: { eventId: event.id, lastPingAt: { gt: new Date(now.getTime() - 10 * MIN) } }, select: { personId: true } });
+  const ids = here.map((p) => p.personId).filter((id) => id !== exceptId);
+  if (!ids.length) return;
+  const url = `/member/chats/group/${event.communityId}`;
+  void pushToPersonsLocalized(ids, (french) =>
+    what === 'sharing'
+      ? french
+        ? { title: '🎧 À vous de partager !', body: 'Le partage est ouvert : appuyez et parlez.', url, tag: `sharing-${event.id}` }
+        : { title: '🎧 Your turn to share!', body: 'Sharing is open: tap and speak.', url, tag: `sharing-${event.id}` }
+      : french
+        ? { title: '🙏 Besoin de prière ?', body: 'Les sujets de prière sont ouverts : dites-nous.', url, tag: `topics-${event.id}` }
+        : { title: '🙏 Need prayer?', body: 'Prayer requests are open: tell us.', url, tag: `topics-${event.id}` },
+  );
 }
 
 /** The leader starts the meditation with a countdown (minutes he chooses). Everyone sees it; when it ends nothing moves by itself. */
@@ -122,6 +141,7 @@ export async function setTopicsOpen(personId: string, eventId: string, open: boo
   await lead(personId, eventId);
   if (event.closedAt) throw new GatheringError('The room is closed.', 409, 'CLOSED');
   await prisma.assemblyEvent.update({ where: { id: eventId }, data: { topicsOpenedAt: open ? event.topicsOpenedAt ?? now : null } });
+  if (open && !event.topicsOpenedAt) await tellRoom(event, personId, 'topics', now);
 }
 
 /**
@@ -171,7 +191,7 @@ async function closeRoom(eventId: string, now: Date, by: { personId: string } | 
 }
 
 interface WordIn {
-  kind: 'WORD' | 'CLOSING' | 'LIGHT' | 'CORRECTION';
+  kind: 'WORD' | 'CLOSING' | 'LIGHT' | 'CORRECTION' | 'WELCOME' | 'GUIDE';
   en?: ClipIn | null;
   fr?: ClipIn | null;
   note?: string | null;
@@ -209,6 +229,8 @@ export async function addWord(personId: string, eventId: string, input: WordIn, 
     } as Prisma.GatheringWordUncheckedCreateInput,
   });
   if (input.kind === 'CLOSING') await closeRoom(eventId, now, { personId });
+  // The welcome and the meditation instruction are heard in their own small player, never in the line of voices.
+  else if (input.kind === 'WELCOME' || input.kind === 'GUIDE') return word.id;
   else {
     const play = input.play ?? (answer ? 'after' : 'now');
     if (play === 'now') await playNow(eventId, 'WORD', word.id, now);
@@ -337,7 +359,7 @@ export async function roomInfo(event: Event, viewerId: string, canLead: boolean,
     prisma.gatheringReaction.groupBy({ by: ['kind'], where: { eventId: event.id }, _count: { _all: true } }),
     prisma.gatheringReaction.findMany({ where: { eventId: event.id, createdAt: { gt: new Date(t - REACTIONS_RECENT_MS) } }, orderBy: { createdAt: 'asc' }, take: 30, select: { id: true, kind: true } }),
     prisma.gatheringComment.findMany({ where: { eventId: event.id, deletedAt: null }, orderBy: { createdAt: 'desc' }, take: COMMENTS_SHOWN, include: { person: { select: personSelect } } }),
-    prisma.gatheringWord.findMany({ where: { eventId: event.id, kind: { in: ['WORD', 'CLOSING'] } }, orderBy: { createdAt: 'asc' }, include: { person: { select: personSelect } } }),
+    prisma.gatheringWord.findMany({ where: { eventId: event.id, kind: { in: ['WORD', 'CLOSING', 'WELCOME', 'GUIDE'] } }, orderBy: { createdAt: 'asc' }, include: { person: { select: personSelect } } }),
     prisma.gatheringPresence.count({ where: { eventId: event.id, lastPingAt: { gt: new Date(t - LISTENING_WITHIN_MS) } } }),
     prisma.gatheringPresence.findUnique({ where: { eventId_personId: { eventId: event.id, personId: viewerId } }, select: { eventId: true, personId: true, startAt: true, endAt: true, minutes: true, amenAt: true } }),
     prisma.gatheringReaction.count({ where: { eventId: event.id, personId: viewerId } }),
@@ -384,6 +406,8 @@ export async function roomInfo(event: Event, viewerId: string, canLead: boolean,
       .reverse(),
     myWord: all.filter((w) => w.kind === 'WORD').slice(-1)[0] ?? null,
     closingWord: all.filter((w) => w.kind === 'CLOSING').slice(-1)[0] ?? null,
+    welcome: all.filter((w) => w.kind === 'WELCOME').slice(-1)[0] ?? null,
+    guide: all.filter((w) => w.kind === 'GUIDE').slice(-1)[0] ?? null,
     me: { minutes: myMinutes, required, counted, amen: Boolean(mine?.amenAt), reacted: reacted > 0, suspended: Boolean(mySuspension?.told) },
     canLead,
   };

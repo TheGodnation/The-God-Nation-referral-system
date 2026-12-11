@@ -317,7 +317,11 @@ describe('The prayer card', () => {
     expect((await send(marie, 'post', `/api/gatherings/${e.id}/topics`, {})).body.code).toBe('EMPTY');
     const pub = await send(marie, 'post', `/api/gatherings/${e.id}/topics`, { text: 'Healing', audio: clip(c.id, 40_000) });
     expect(pub.status).toBe(201);
+    // There is no private request any more (the choice is ignored)…
     await send(marie, 'post', `/api/gatherings/${e.id}/topics`, { text: 'A private matter', private: true });
+    expect((await prisma.prayerTopic.findFirstOrThrow({ where: { text: 'A private matter' } })).private).toBe(false);
+    // …but one asked for privately before stays hidden as it was.
+    await prisma.prayerTopic.updateMany({ where: { text: 'A private matter' }, data: { private: true } });
     expect((await paul.agent.get(`/api/gatherings/${e.id}`)).body.topics.map((t: { text: string }) => t.text)).toEqual(['Healing']);
     expect((await founder.agent.get(`/api/gatherings/${e.id}`)).body.topics).toHaveLength(2);
     const topicId = pub.body.topics[0].id;
@@ -414,7 +418,8 @@ describe('The card shared on WhatsApp / Facebook (public, read-only)', () => {
     await prisma.person.update({ where: { id: marie.person.id }, data: { photoStorageKey: `profile-photos/${marie.person.id}/x.jpg` } });
     await send(marie, 'post', `/api/gatherings/${e.id}/presence`, { phase: 'START' });
     await send(marie, 'post', `/api/gatherings/${e.id}/topics`, { text: 'Healing for my mother' });
-    await send(marie, 'post', `/api/gatherings/${e.id}/topics`, { text: 'A very private matter', private: true });
+    await send(marie, 'post', `/api/gatherings/${e.id}/topics`, { text: 'A very private matter' });
+    await prisma.prayerTopic.updateMany({ where: { text: 'A very private matter' }, data: { private: true } });
     await send(founder, 'post', `/api/gatherings/${e.id}/rounds`, { title: 'For Cameroon', minutes: 2 });
 
     const res = await request(app).get(`/api/public/gatherings/${e.id}`);
@@ -818,6 +823,21 @@ describe('The leader runs the evening', () => {
     await prisma.gatheringLeader.create({ data: { eventId: e.id, personId: helper.person.id, role: 'HELPER' } });
     return { c, founder, helper, member, e, url: `/api/gatherings/${e.id}` };
   }
+
+  it('the welcome and the meditation instruction are the leader\'s to record; they are heard in their own player, not in the line of voices', async () => {
+    const { c, founder, member, url } = await evening();
+    expect((await send(member, 'post', `${url}/words`, { kind: 'WELCOME', en: clip(c.id) })).status).toBe(403);
+    const first = await send(founder, 'post', `${url}/words`, { kind: 'WELCOME', en: clip(c.id, 100_000), fr: clip(c.id, 100_000) });
+    expect(first.status, JSON.stringify(first.body)).toBeLessThan(300);
+    await send(founder, 'post', `${url}/words`, { kind: 'GUIDE', en: clip(c.id, 30_000) });
+    const room = (await member.agent.get(url)).body.room;
+    expect(room.welcome).toMatchObject({ kind: 'WELCOME', en: { durationMs: 100_000 } });
+    expect(room.guide).toMatchObject({ kind: 'GUIDE' });
+    // Neither of them is a word in the line, nor the leader's contribution.
+    expect(room.queue.items).toHaveLength(0);
+    expect(room.myWord).toBeNull();
+    expect((await member.agent.get(`${url}/words/${room.welcome.id}/url?lang=en`)).status).toBe(200);
+  });
 
   it('starts as a quiet welcome; members cannot contribute or give prayer requests until the leader opens them', async () => {
     const { c, founder, member, e, url } = await evening();
