@@ -130,12 +130,15 @@ describe('The room', () => {
     const rows = screen.getByTestId('gathering-sharings').querySelectorAll('li');
     expect(rows).toHaveLength(5);
     expect(rows[0]).toHaveTextContent('Only in Français');
-    expect(rows[1]).toHaveTextContent('🇬🇧 ▶ 2:41');
+    // Every voice has its own small player (its time, and a button that moves as it plays).
+    expect(rows[0]).toHaveTextContent('🇫🇷 Français');
+    expect(rows[1]).toHaveTextContent('2:41');
+    expect(within(rows[1] as HTMLElement).getByTestId('voice-1-toggle')).toHaveAccessibleName('Play');
     expect(rows[1]).toHaveTextContent('Not played live yet');
     fireEvent.click(screen.getByTestId('list-fr'));
     const french = screen.getByTestId('gathering-sharings').querySelectorAll('li');
-    expect(french[0]).toHaveTextContent('🇫🇷 ▶ 4:00');
-    expect(french[1]).toHaveTextContent('🇫🇷 ▶ 2:30');
+    expect(french[0]).toHaveTextContent('4:00');
+    expect(french[1]).toHaveTextContent('2:30');
     expect(screen.getByTestId('queue-item-f')).toHaveTextContent('Meditate day and night.');
     expect(screen.getByTestId('gathering-share')).toHaveTextContent('Share what touched you');
     expect(screen.getByTestId('room-here')).toHaveTextContent('You\'re here · 12 min');
@@ -559,6 +562,54 @@ describe('The live line of voices', () => {
     fireEvent.click(screen.getByTestId('live-sound'));
     await waitFor(() => expect(audio.paused).toBe(true));
     expect(screen.getByTestId('live-sound')).toHaveTextContent('Sound off');
+  });
+
+  it('a voice listened to at one\'s own pace has a small player that moves, and the live voice stops for that listener meanwhile', async () => {
+    const made: { src: string; paused: boolean; currentTime: number }[] = [];
+    class FakeAudio {
+      src = '';
+      currentTime = 0;
+      playbackRate = 1;
+      duration = 161;
+      paused = true;
+      ended = false;
+      onplay: (() => void) | null = null;
+      onpause: (() => void) | null = null;
+      ontimeupdate: (() => void) | null = null;
+      onended: (() => void) | null = null;
+      onloadedmetadata: (() => void) | null = null;
+      ondurationchange: (() => void) | null = null;
+      constructor(src?: string) {
+        this.src = src ?? '';
+        made.push(this);
+      }
+      pause() {
+        if (this.paused) return;
+        this.paused = true;
+        queueMicrotask(() => this.onpause?.());
+      }
+      play() {
+        this.paused = false;
+        queueMicrotask(() => this.onplay?.());
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal('Audio', FakeAudio);
+    const startedAt = new Date(Date.now() - 20_000).toISOString();
+    const head = { type: 'SHARING' as const, id: '3', kind: 'SHARING' as const, name: 'Marie Nkeng', photoUrl: null, isFounder: false, startedAt, endsAt: new Date(Date.now() + 140_000).toISOString(), durationMs: 160_000 };
+    const items = [qitem('3', 'Marie Nkeng', { playingEn: true }), qitem('4', 'John Fon')];
+    await enter({ 'GET /api/gatherings/e1/sharings/3/url': () => ({ body: { url: 'https://files.example/marie.webm' } }), 'GET /api/gatherings/e1/sharings/4/url': () => ({ body: { url: 'https://files.example/john.webm' } }) }, info({ room: roomOf({ queue: queueOf(items, { heads: { en: head, fr: null } }) }) }));
+    await waitFor(() => expect(made.some((a) => a.src === 'https://files.example/marie.webm' && !a.paused)).toBe(true));
+    const live = made.find((a) => a.src === 'https://files.example/marie.webm')!;
+    fireEvent.click(screen.getByTestId('voice-4-toggle'));
+    await waitFor(() => expect(screen.getByTestId('voice-4')).toHaveAttribute('data-status', 'playing'));
+    expect(live.paused).toBe(true);
+    expect(screen.getByTestId('voice-4-seek')).not.toBeDisabled();
+    // It moves: the time goes on.
+    const mine = made[made.length - 1];
+    mine.currentTime = 42;
+    (mine as unknown as { ontimeupdate: () => void }).ontimeupdate();
+    await waitFor(() => expect(screen.getByTestId('voice-4-times')).toHaveTextContent('0:42'));
   });
 
   it('marks what was played and what was not, and says when nothing is playing', async () => {

@@ -48,7 +48,7 @@ export function PlayerCard({
       onClick={onToggle}
       aria-label={label}
       aria-pressed={playing}
-      className={`relative flex shrink-0 items-center justify-center rounded-full font-black active:scale-95 ${variant === 'mini' ? 'h-10 w-10 text-[16px]' : 'h-16 w-16 text-[26px]'} ${
+      className={`relative flex shrink-0 items-center justify-center rounded-full font-black active:scale-95 ${variant === 'mini' ? 'h-9 w-9 text-[14px]' : 'h-16 w-16 text-[26px]'} ${
         loading ? 'bg-white/15 text-gold-400' : 'bg-gradient-to-br from-[#ffd66b] to-gold-400 text-brand-900 shadow-[0_6px_16px_rgba(245,197,66,0.45)]'
       }`}
       data-testid={`${testId}-toggle`}
@@ -83,7 +83,7 @@ export function PlayerCard({
         style={{ ['--pct' as string]: `${pct}%` }}
         data-testid={`${testId}-seek`}
       />
-      <div className="mt-1 flex justify-between text-[11.5px] tabular-nums text-indigo-200" data-testid={`${testId}-times`}>
+      <div className={`flex justify-between tabular-nums text-indigo-200 ${variant === 'mini' ? 'mt-0.5 text-[10.5px]' : 'mt-1 text-[11.5px]'}`} data-testid={`${testId}-times`}>
         <span>{formatDuration(view.time * 1000)}</span>
         <span>{started ? `−${formatDuration(left * 1000)}` : formatDuration(dur * 1000)}</span>
       </div>
@@ -102,7 +102,7 @@ export function PlayerCard({
 
   if (variant === 'mini') {
     return (
-      <div className="flex items-center gap-2.5 rounded-2xl bg-gradient-to-br from-brand-900 to-brand-700 px-2.5 py-2 text-white" data-testid={testId} data-status={view.status}>
+      <div className="flex items-center gap-2.5 rounded-2xl bg-gradient-to-br from-brand-900 to-brand-700 px-2.5 py-1.5 text-white" data-testid={testId} data-status={view.status}>
         {styles}
         {button}
         <div className="min-w-0 flex-1">

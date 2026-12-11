@@ -7477,7 +7477,10 @@
     "comments_title": "Talk with everyone",
     "comments_box": "Comments of the room",
     "comments_help": "Everyone in this room, in English and French, can read what you write here.",
-    "react_float": "React"
+    "react_float": "React",
+    "back": "Back to the group",
+    "listen_title": "Listen",
+    "listen_help": "The live part has ended. Tap any voice below to listen at your own pace."
   },
   "player": {
     "badge": "🙏 Prayed together",
