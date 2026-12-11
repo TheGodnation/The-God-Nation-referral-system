@@ -90,7 +90,7 @@ describe('Group cards', () => {
     });
     open();
     const card = await screen.findByTestId('group-card');
-    expect(card).toHaveTextContent('GROUP · all can talk');
+    expect(card).toHaveTextContent('GROUP · Discussion, prayer, fellowship');
     await waitFor(() => expect(within(card).getByTestId('group-faces')).toHaveTextContent('1,245 members in this assembly'));
     expect(within(card).getByTestId('group-faces')).toHaveTextContent('+1.2K');
     expect(within(card).getByTestId('chat-bubble')).toHaveTextContent('Evangelist');
@@ -171,8 +171,12 @@ describe('Private messages', () => {
     open();
     const cards = await screen.findAllByTestId('private-card');
     expect(cards).toHaveLength(2);
-    expect(cards[0]).toHaveTextContent('PRIVATE · only you two');
+    expect(cards[0]).not.toHaveTextContent('PRIVATE');
+    expect(cards[0]).not.toHaveTextContent('only you two');
     expect(cards[0]).toHaveTextContent('Thank you for the prayer');
+    // The last message sits under the name, with the button at its end, and the new-messages count stays.
+    expect(cards[0]).toHaveTextContent('Open chat');
+    expect(cards[0].querySelector('[data-testid="card-unread"]')).not.toBeNull();
     expect(cards[1]).toHaveTextContent('FROM HEADQUARTERS');
     expect(screen.queryByTestId('private-empty-hint')).toBeNull();
     expect(screen.getByTestId('find-people')).toHaveAttribute('href', '/member/people');

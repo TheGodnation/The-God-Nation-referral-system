@@ -41,9 +41,9 @@ export function chatListTime(iso: string, language: string): string {
 }
 
 /** The last message, or the red "Draft: …" when there is unsent text for this chat. */
-function PrivatePreview({ chatId, fallback }: { chatId: string; fallback: React.ReactNode }) {
+function PrivatePreview({ chatId, fallback, unread }: { chatId: string; fallback: React.ReactNode; unread?: React.ReactNode }) {
   const draft = useChatDraft(`private:${chatId}`);
-  return <>{draft ? <span className="mt-3 block rounded-2xl bg-brand-50 px-3 py-2 text-sm"><DraftPreview draft={draft} /></span> : fallback}</>;
+  return <>{draft ? <span className="mt-1.5 block rounded-2xl bg-brand-50 px-3 py-2 text-sm"><DraftPreview draft={draft} /></span> : fallback}{unread ? <span className="mt-1 flex justify-end">{unread}</span> : null}</>;
 }
 
 // Private chats as WhatsApp-style rows: photo, name, the last message and
@@ -154,6 +154,16 @@ export function PrivateChatList({ onUnread, onRows, limit }: { onUnread?: (total
         {visible.map((c) => {
           const name = c.otherPartyType === 'CENTRAL_AUTHORITY' ? t('privateChat.headquarters') : c.otherPartyName || t('privateChat.someone');
           const hq = c.otherPartyType === 'CENTRAL_AUTHORITY';
+          const lastLine = (
+            <MessageLine name={name} own={Boolean(c.lastMessage?.isOwn)} showName={false}>
+              {c.lastMessage?.isOwn && c.lastMessage.status && (
+                <>
+                  <Ticks status={c.lastMessage.status} />{' '}
+                </>
+              )}
+              {preview(c)}
+            </MessageLine>
+          );
           return (
             <li key={c.id}>
               <Link to={`/member/chats/private/${c.id}`} className={cardClass(false)} data-testid="private-card">
@@ -177,30 +187,18 @@ export function PrivateChatList({ onUnread, onRows, limit }: { onUnread?: (total
                         </span>
                       )}
                     </span>
-                    <span className="flex items-center justify-between gap-2">
-                      <TagPill tone={hq ? 'star' : 'private'}>{hq ? t('chatsPage.tag_hq') : t('chatsPage.tag_private', { name: name.split(' ')[0] })}</TagPill>
-                      {c.unreadCount > 0 && <UnreadPill count={c.unreadCount} />}
-                    </span>
+                    {hq ? (
+                      <span className="flex items-center justify-between gap-2">
+                        <TagPill tone="star">{t('chatsPage.tag_hq')}</TagPill>
+                        {c.unreadCount > 0 && <UnreadPill count={c.unreadCount} />}
+                      </span>
+                    ) : (
+                      // A person's chat needs no label: the last message comes up, under the name, with the button at its end.
+                      <PrivatePreview chatId={c.id} fallback={<MessageRow className="mt-1.5" label={t('chatsPage.open_chat')} line={lastLine} />} unread={c.unreadCount > 0 ? <UnreadPill count={c.unreadCount} /> : null} />
+                    )}
                   </span>
                 </span>
-                <PrivatePreview
-                  chatId={c.id}
-                  fallback={
-                    <MessageRow
-                      label={t('chatsPage.open_chat')}
-                      line={
-                        <MessageLine name={name} own={Boolean(c.lastMessage?.isOwn)} showName={false}>
-                          {c.lastMessage?.isOwn && c.lastMessage.status && (
-                            <>
-                              <Ticks status={c.lastMessage.status} />{' '}
-                            </>
-                          )}
-                          {preview(c)}
-                        </MessageLine>
-                      }
-                    />
-                  }
-                />
+                {hq && <PrivatePreview chatId={c.id} fallback={<MessageRow label={t('chatsPage.open_chat')} line={lastLine} />} />}
               </Link>
             </li>
           );

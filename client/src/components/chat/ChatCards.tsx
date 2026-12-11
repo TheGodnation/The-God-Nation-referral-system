@@ -66,9 +66,9 @@ export function OpenPill({ label, tone = 'blue' }: { label: string; tone?: 'blue
 }
 
 /** The latest message and the "Open chat" button on the same line. */
-export function MessageRow({ line, label }: { line: ReactNode; label: string }) {
+export function MessageRow({ line, label, className = 'mt-3' }: { line: ReactNode; label: string; className?: string }) {
   return (
-    <div className="mt-3 flex items-center gap-2">
+    <div className={`${className} flex items-center gap-2`}>
       {line}
       <OpenPill label={label} />
     </div>
