@@ -24,6 +24,8 @@ const MAX_TRIES = 3;
 /** Plain-sound joins made by a leader's phone before this change are redone, for this many days back. */
 const REDO_DAYS = 14;
 const PER_TICK = 2;
+/** 2: the silence before the first voice is taken off (the voices are placed from the first one, not from the moment the prayer was started). */
+export const MIX_VERSION = 2;
 
 let ffmpegStatic: string | null = null;
 try {
@@ -84,7 +86,7 @@ export function mixArguments(files: { path: string; offsetMs: number }[], outPat
   const level = Math.min(1, 1.6 / Math.sqrt(n)).toFixed(3);
   const parts = files.map((f, i) => `[${i}:a]aresample=22050,aformat=channel_layouts=mono,adelay=${Math.max(0, Math.round(f.offsetMs))}:all=1,volume=${level}[a${i}]`);
   const labels = files.map((_, i) => `[a${i}]`).join('');
-  const graph = `${parts.join(';')};${labels}amix=inputs=${n}:duration=longest:dropout_transition=0:normalize=0,acompressor=threshold=-18dB:ratio=6:attack=20:release=250,alimiter=limit=0.95[out]`;
+  const graph = `${parts.join(';')};${labels}amix=inputs=${n}:duration=longest:dropout_transition=0:normalize=0,silenceremove=start_periods=1:start_duration=0.12:start_threshold=-40dB:start_silence=0.25,acompressor=threshold=-18dB:ratio=6:attack=20:release=250,alimiter=limit=0.95[out]`;
   return ['-hide_banner', '-nostdin', '-y', ...files.flatMap((f) => ['-i', f.path]), '-filter_complex', graph, '-map', '[out]', '-t', (limitMs / 1000).toFixed(2), '-ac', '1', '-ar', '22050', '-c:a', 'aac', '-b:a', '32k', '-movflags', '+faststart', outPath];
 }
 
@@ -119,11 +121,11 @@ async function doMix(roundId: string): Promise<boolean> {
   if (!isStorageConfigured() || !(await ffmpegAvailable())) return false;
   const round = await prisma.prayerRound.findUnique({
     where: { id: roundId },
-    select: { id: true, startedAt: true, plannedMs: true, mixKey: true, mixMime: true, event: { select: { communityId: true } }, voices: { where: { storageKey: { not: null } }, orderBy: { joinedAt: 'asc' }, select: { storageKey: true, joinedAt: true } } },
+    select: { id: true, startedAt: true, plannedMs: true, mixKey: true, mixMime: true, mixVersion: true, event: { select: { communityId: true } }, voices: { where: { storageKey: { not: null } }, orderBy: { joinedAt: 'asc' }, select: { storageKey: true, joinedAt: true } } },
   });
   if (!round || round.voices.length === 0) return false;
   // Already joined by the server (a plain sound from a leader's phone is replaced by this smaller one).
-  if (round.mixKey && round.mixMime !== 'audio/wav') return true;
+  if (round.mixKey && round.mixMime !== 'audio/wav' && round.mixVersion >= MIX_VERSION) return true;
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'prayer-'));
   try {
     const files: { path: string; offsetMs: number }[] = [];
@@ -139,6 +141,9 @@ async function doMix(roundId: string): Promise<boolean> {
       }
     }
     if (files.length === 0) return false;
+    // Placed from the first voice, not from the moment the prayer was started (those first seconds are only waiting).
+    const first = Math.min(...files.map((f) => f.offsetMs));
+    for (const f of files) f.offsetMs -= first;
     const out = path.join(dir, 'joined.m4a');
     const limitMs = round.plannedMs + 30_000;
     const { stderr } = await run(mixArguments(files, out, limitMs));
@@ -148,8 +153,8 @@ async function doMix(roundId: string): Promise<boolean> {
     await putObject({ storageKey: key, body, mimeType: 'audio/mp4' });
     const durationMs = durationFromLog(stderr) ?? limitMs;
     const saved = await prisma.prayerRound.updateMany({
-      where: { id: roundId, OR: [{ mixKey: null }, { mixMime: 'audio/wav' }] },
-      data: { mixKey: key, mixMime: 'audio/mp4', mixBytes: body.length, mixMs: durationMs, mixVoices: files.length, mixSmallKey: null, mixSmallMime: null, mixSmallBytes: null },
+      where: { id: roundId, OR: [{ mixKey: null }, { mixMime: 'audio/wav' }, { mixVersion: { lt: MIX_VERSION } }] },
+      data: { mixKey: key, mixMime: 'audio/mp4', mixVersion: MIX_VERSION, mixBytes: body.length, mixMs: durationMs, mixVoices: files.length, mixSmallKey: null, mixSmallMime: null, mixSmallBytes: null },
     });
     return saved.count > 0;
   } finally {
@@ -174,7 +179,7 @@ export async function processPrayerMixes(now = Date.now()): Promise<number> {
   if (!isStorageConfigured() || !(await ffmpegAvailable())) return 0;
   const since = new Date(now - REDO_DAYS * 24 * 60 * MIN);
   const rounds = await prisma.prayerRound.findMany({
-    where: { startedAt: { gt: since }, OR: [{ mixKey: null }, { mixMime: 'audio/wav' }], voices: { some: { storageKey: { not: null } } } },
+    where: { startedAt: { gt: since }, OR: [{ mixKey: null }, { mixMime: 'audio/wav' }, { mixVersion: { lt: MIX_VERSION } }], voices: { some: { storageKey: { not: null } } } },
     orderBy: { startedAt: 'desc' },
     take: 12,
     select: { id: true, startedAt: true, plannedMs: true, endedAt: true, mixKey: true, voices: { select: { storageKey: true } } },

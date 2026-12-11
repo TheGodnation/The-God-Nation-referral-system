@@ -41,6 +41,9 @@ export async function mixVoices(voices: VoiceToMix[], maxMs: number): Promise<{ 
     }
   }
   if (decoded.length === 0) return null;
+  // Placed from the first voice, not from the moment the prayer was started: nobody waits for the people who were only joining.
+  const firstMs = Math.min(...decoded.map((d) => d.offsetMs));
+  for (const d of decoded) d.offsetMs -= firstMs;
   const lengthMs = Math.min(maxMs, Math.max(...decoded.map((d) => d.offsetMs + d.buffer.duration * 1000)));
   const ctx = new Offline(1, Math.max(1, Math.ceil((lengthMs / 1000) * RATE)), RATE);
   // Many voices together: each a little softer, then a compressor so the whole stays even and never crackles.

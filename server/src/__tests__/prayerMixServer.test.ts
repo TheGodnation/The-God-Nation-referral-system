@@ -29,16 +29,18 @@ import { durationFromLog, ffmpegAvailable, mixArguments, mixRoundOnServer, proce
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'prayer-test-'));
 const ffmpeg = () => process.env.FFMPEG_PATH || (require('ffmpeg-static') as string);
 
-function tone(name: string, hz: number, seconds: number, ext: 'webm' | 'm4a'): string {
+function tone(name: string, hz: number, seconds: number, ext: 'webm' | 'm4a', waitSeconds = 0): string {
   const out = path.join(TMP, `${name}.${ext}`);
   const codec = ext === 'webm' ? ['-c:a', 'libopus'] : ['-c:a', 'aac'];
-  const r = spawnSync(ffmpeg(), ['-y', '-f', 'lavfi', '-i', `sine=frequency=${hz}:duration=${seconds}`, ...codec, '-b:a', '24k', out]);
+  // waitSeconds: nothing is said for that long first (a person who joined and then took a moment).
+  const filter = waitSeconds > 0 ? ['-af', `adelay=${waitSeconds * 1000}:all=1`] : [];
+  const r = spawnSync(ffmpeg(), ['-y', '-f', 'lavfi', '-i', `sine=frequency=${hz}:duration=${seconds}`, ...filter, ...codec, '-b:a', '24k', out]);
   expect(r.status).toBe(0);
   return out;
 }
 
 let n = 0;
-async function prayer(voiceCount: number) {
+async function prayer(voiceCount: number, opts: { firstJoinAfterMs?: number; wait?: number } = {}) {
   n += 1;
   const community = await prisma.community.create({ data: { name: `Prayer HQ ${n}` } });
   const event = await prisma.assemblyEvent.create({ data: { communityId: community.id, title: 'Group prayer', startsAt: new Date(Date.now() - 3600_000), endsAt: new Date(Date.now() - 600_000), gatheringKind: 'PRAYER' } });
@@ -47,8 +49,8 @@ async function prayer(voiceCount: number) {
   for (let i = 0; i < voiceCount; i++) {
     const person = await prisma.person.create({ data: { name: `Voice ${n}-${i}`, whatsappNumber: `+2376610${String(n * 10 + i).padStart(5, '0')}` } });
     const key = `communities/${community.id}/attachments/${crypto.randomUUID()}`;
-    sources.set(key, tone(`v${n}-${i}`, 300 + i * 150, 8, i % 2 ? 'm4a' : 'webm'));
-    await prisma.prayerVoice.create({ data: { roundId: round.id, personId: person.id, joinedAt: new Date(startedAt.getTime() + i * 2000), storageKey: key, mime: 'audio/webm', bytes: 1000, durationMs: 8000, sentAt: new Date() } });
+    sources.set(key, tone(`v${n}-${i}`, 300 + i * 150, 8, i % 2 ? 'm4a' : 'webm', opts.wait ?? 0));
+    await prisma.prayerVoice.create({ data: { roundId: round.id, personId: person.id, joinedAt: new Date(startedAt.getTime() + (opts.firstJoinAfterMs ?? 0) + i * 2000), storageKey: key, mime: 'audio/webm', bytes: 1000, durationMs: 8000, sentAt: new Date() } });
   }
   return { round, community };
 }
@@ -76,7 +78,7 @@ describe('joining on the server', () => {
     const { round } = await prayer(3);
     expect(await mixRoundOnServer(round.id)).toBe(true);
     const saved = await prisma.prayerRound.findUniqueOrThrow({ where: { id: round.id } });
-    expect(saved).toMatchObject({ mixMime: 'audio/mp4', mixVoices: 3 });
+    expect(saved).toMatchObject({ mixMime: 'audio/mp4', mixVoices: 3, mixVersion: 2 });
     const file = stored.get(saved.mixKey!)!;
     expect(file.mime).toBe('audio/mp4');
     expect(saved.mixBytes).toBe(file.body.length);
@@ -92,6 +94,28 @@ describe('joining on the server', () => {
     // Joined once: asking again changes nothing.
     expect(await mixRoundOnServer(round.id)).toBe(true);
     expect((await prisma.prayerRound.findUniqueOrThrow({ where: { id: round.id } })).mixKey).toBe(saved.mixKey);
+  });
+
+  it('the silence before the first voice is taken off: nobody waits for the people who were only joining and getting ready', async () => {
+    // The first person joined 9 seconds after the prayer was started and then waited 3 seconds before speaking for 8 seconds.
+    const { round } = await prayer(1, { firstJoinAfterMs: 9000, wait: 3 });
+    expect(await mixRoundOnServer(round.id)).toBe(true);
+    const saved = await prisma.prayerRound.findUniqueOrThrow({ where: { id: round.id } });
+    // Without the trim it would be about 9 + 3 + 8 = 20 seconds, and the voice would be heard only at 12.
+    expect(saved.mixMs!).toBeLessThan(9500);
+    expect(saved.mixMs!).toBeGreaterThan(7500);
+    const probe = path.join(TMP, 'lead.m4a');
+    fs.writeFileSync(probe, stored.get(saved.mixKey!)!.body);
+    const out = spawnSync(ffmpeg(), ['-i', probe, '-af', 'silencedetect=noise=-40dB:d=0.5', '-f', 'null', '-'], { encoding: 'utf8' });
+    // No silence of half a second or more at the start.
+    expect(out.stderr).not.toMatch(/silence_start: 0(\.\d+)?\b/);
+  });
+
+  it('prayers joined by an earlier version (the silence still in front) are joined again', async () => {
+    const { round } = await prayer(1);
+    await prisma.prayerRound.update({ where: { id: round.id }, data: { mixKey: `communities/x/attachments/${crypto.randomUUID()}`, mixMime: 'audio/mp4', mixVersion: 0, mixBytes: 1, mixMs: 1, mixVoices: 1 } });
+    expect(await processPrayerMixes()).toBeGreaterThanOrEqual(1);
+    expect((await prisma.prayerRound.findUniqueOrThrow({ where: { id: round.id } })).mixVersion).toBe(2);
   });
 
   it('every minute: prayers that ended and were not joined are joined; a leader phone\'s large plain sound is replaced; a prayer still going on waits', async () => {
