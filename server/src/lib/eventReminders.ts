@@ -3,6 +3,7 @@ import { notifyEventStage, type EventStage } from './notifications';
 import { extendSeries } from './eventSeries';
 import { postDueGatheringCards } from './gatherings';
 import { closeStaleRooms } from './gatheringRoom';
+import { processPrayerMixes } from './prayerMixServer';
 
 // Reminders before an event, to every member of its assembly, by phone alert and in the bell (each once):
 //   - the evening before at 18:00 Cameroon time ("Tomorrow at 20:00") — not for events that repeat every day;
@@ -96,6 +97,8 @@ export function startEventReminderLoop(): void {
       await postDueGatheringCards();
       // A room still open 30 minutes after its planned end closes by itself.
       await closeStaleRooms();
+      // Praying together: the server joins the voices of prayers that ended into one small sound.
+      await processPrayerMixes();
     } catch (err) {
       console.error('[events] reminder tick failed', { error: err instanceof Error ? err.message : String(err) });
     } finally {
