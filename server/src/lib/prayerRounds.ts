@@ -4,6 +4,7 @@ import { profilePhotoPath } from './profilePhoto';
 import { pushToPersonsLocalized } from './pushLocalized';
 import { communityAudience } from './presence';
 import { mixIfComplete } from './prayerMixServer';
+import { reactionTallies } from './reactionTally';
 import { assertNotPaused, awardPresenceFor, GatheringError, loadGathering, verifyClip, type ClipIn } from './gatherings';
 
 // The prayer card (decided by the founder on 6 December 2026). Members give prayer topics (written, or a short voice note; private
@@ -265,6 +266,7 @@ export async function prayerInfo(event: Event, viewerId: string, isAdmin: boolea
     }),
   ]);
   const t = now.getTime();
+  const roundTallies = await reactionTallies(event.id, viewerId, rounds.map((r) => r.id));
   const visible = topics.filter((x) => !x.private || canLead || x.personId === viewerId);
   const visibleIds = new Set(visible.map((x) => x.id));
   const roundItems = rounds.map((r) => {
@@ -284,6 +286,9 @@ export async function prayerInfo(event: Event, viewerId: string, isAdmin: boolea
       active: roundActive(r, t),
       instruction: clipOf(r.instructionKey, r.instructionMs, r.instructionBytes),
       joined: r.voices.length,
+      // What was given to the prayed-together recording, and what this viewer gave.
+      reactions: roundTallies.counts(r.id),
+      myReactions: roundTallies.mine(r.id),
       faces: r.voices.slice(0, 6).map((v) => ({ personId: v.personId, name: v.person.name, photoUrl: profilePhotoPath(v.person) })),
       // Every voice that arrived, with when its person joined (the joined recording lines them up from there).
       voices: r.voices

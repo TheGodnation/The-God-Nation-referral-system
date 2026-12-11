@@ -226,7 +226,7 @@ router.post('/:eventId/here', requireCsrf, asyncHandler(async (req, res) => {
 }));
 router.post('/:eventId/amen', socialMutationLimiter, requireCsrf, action((req, personId) => amen(personId, req.params.eventId)));
 
-const reactSchema = z.object({ kind: z.string().min(1).max(20), target: z.object({ type: z.enum(['SHARING', 'WORD']), id: z.string().min(1) }).nullable().optional() });
+const reactSchema = z.object({ kind: z.string().min(1).max(20), target: z.object({ type: z.enum(['SHARING', 'WORD', 'ROUND']), id: z.string().min(1) }).nullable().optional() });
 router.post('/:eventId/reactions', requireCsrf, action((req, personId) => { const b = reactSchema.parse(req.body); return react(personId, req.params.eventId, b.kind, b.target ?? null); }, 201));
 const commentSchema = z.object({ body: z.string().max(1000) });
 router.post('/:eventId/comments', requireCsrf, action((req, personId) => addComment(personId, req.params.eventId, commentSchema.parse(req.body).body), 201));

@@ -781,6 +781,17 @@ describe('The live queue, the moderator and the paused person', () => {
     expect((await send(b, 'post', `${url}/reactions`, { kind: 'AMEN', target: { type: 'SHARING', id: 'not-a-voice' } })).body.code).toBe('NO_TARGET');
     const mine = (await queue(a)).items[0];
     expect(mine.reactions).toEqual({ AMEN: 2, POWER: 1, GLORY: 0, LOVE: 0 });
+    // What each person gave shows lit for them only.
+    expect(mine.myReactions).toEqual([]);
+    expect((await queue(b)).items[0].myReactions.sort()).toEqual(['AMEN', 'POWER']);
+    // A prayed-together recording can be reacted to as well.
+    const round = await prisma.prayerRound.create({ data: { eventId: e.id, plannedMs: 60_000, startedAt: new Date(Date.now() - 20 * MIN), endedAt: new Date(Date.now() - 19 * MIN) } });
+    await prisma.gatheringReaction.updateMany({ data: { createdAt: new Date(Date.now() - 60_000) } });
+    expect((await send(b, 'post', `${url}/reactions`, { kind: 'GLORY', target: { type: 'ROUND', id: round.id } })).status).toBe(201);
+    const seenRound = (await a.agent.get(url)).body.rounds[0];
+    expect(seenRound.reactions).toEqual({ AMEN: 0, POWER: 0, GLORY: 1, LOVE: 0 });
+    expect(seenRound.myReactions).toEqual([]);
+    expect((await b.agent.get(url)).body.rounds[0].myReactions).toEqual(['GLORY']);
     // The room still counts everything (the whole room's total).
     expect((await b.agent.get(url)).body.room.reactions).toMatchObject({ AMEN: 2, POWER: 1, LOVE: 1 });
     // The closing word has its own counts.
@@ -789,6 +800,7 @@ describe('The live queue, the moderator and the paused person', () => {
     await prisma.gatheringReaction.updateMany({ data: { createdAt: new Date(Date.now() - 60_000) } });
     await send(a, 'post', `${url}/reactions`, { kind: 'GLORY', target: { type: 'WORD', id: wordId } });
     expect((await a.agent.get(url)).body.room.closingWord.reactions).toEqual({ AMEN: 0, POWER: 0, GLORY: 1, LOVE: 0 });
+    expect((await a.agent.get(url)).body.room.closingWord.myReactions).toEqual(['GLORY']);
     void e;
   });
 });

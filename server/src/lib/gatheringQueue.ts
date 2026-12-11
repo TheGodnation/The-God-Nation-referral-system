@@ -7,6 +7,7 @@ import { centralAdminPerson } from './trainingWelcome';
 import { GatheringError, loadGathering } from './gatherings';
 import { canLeadPrayer } from './prayerRounds';
 import { suspendedIds } from './gatheringSuspension';
+import { reactionTallies } from './reactionTally';
 
 // The live queue of voices in the Meditation and Prayer Room (decided by the central admin on 10 December 2026).
 //   - There is one queue, and one list per language (English and French). Everyone in a list hears the same voice at the same
@@ -313,14 +314,8 @@ export interface HeadView {
 }
 
 export async function queueView(eventId: string, viewerId: string, canLead: boolean, paused: boolean, now: Date) {
-  const [items, heads, hidden, founder, given] = await Promise.all([
-    loadQueue(eventId),
-    prisma.gatheringPlayhead.findMany({ where: { eventId } }),
-    suspendedIds(eventId, now),
-    centralAdminPerson(),
-    prisma.gatheringReaction.groupBy({ by: ['targetId', 'kind'], where: { eventId, targetId: { not: null } }, _count: { _all: true } }),
-  ]);
-  const tally = (id: string) => ({ AMEN: 0, POWER: 0, GLORY: 0, LOVE: 0, ...Object.fromEntries(given.filter((g) => g.targetId === id).map((g) => [g.kind, g._count._all])) }) as Record<'AMEN' | 'POWER' | 'GLORY' | 'LOVE', number>;
+  const [items, heads, hidden, founder] = await Promise.all([loadQueue(eventId), prisma.gatheringPlayhead.findMany({ where: { eventId } }), suspendedIds(eventId, now), centralAdminPerson()]);
+  const tallies = await reactionTallies(eventId, viewerId, items.map((i) => i.id));
   const seen = items.filter((i) => canLead || i.personId === viewerId || (!i.mutedAt && !hidden.has(i.personId)));
   const itemOf = (type: string, id: string) => items.find((i) => i.type === type && i.id === id);
   const headOf = (lang: Lang): HeadView | null => {
@@ -348,7 +343,8 @@ export async function queueView(eventId: string, viewerId: string, canLead: bool
       fr: i.fr,
       note: i.note,
       // What was given to this voice.
-      reactions: tally(i.id),
+      reactions: tallies.counts(i.id),
+      myReactions: tallies.mine(i.id),
       playedEn: i.playedEn,
       playedFr: i.playedFr,
       playingEn: playingOn(i, 'en'),
