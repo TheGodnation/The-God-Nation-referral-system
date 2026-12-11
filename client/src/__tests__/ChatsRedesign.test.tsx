@@ -175,7 +175,10 @@ describe('Private messages', () => {
     expect(cards[0]).not.toHaveTextContent('only you two');
     expect(cards[0]).toHaveTextContent('Thank you for the prayer');
     // The last message sits under the name, with the button at its end, and the new-messages count stays.
-    expect(cards[0]).toHaveTextContent('Open chat');
+    expect(cards[0]).toHaveTextContent('Open ›');
+    expect(cards[0]).not.toHaveTextContent('Open chat');
+    // The message keeps its green line (bubble).
+    expect(cards[0].querySelector('[data-testid="chat-bubble"]')).not.toBeNull();
     expect(cards[0].querySelector('[data-testid="card-unread"]')).not.toBeNull();
     expect(cards[1]).toHaveTextContent('FROM HEADQUARTERS');
     expect(screen.queryByTestId('private-empty-hint')).toBeNull();

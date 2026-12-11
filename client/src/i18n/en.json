@@ -5590,7 +5590,8 @@
     "moments_hint": "swipe →",
     "online_now": "{{count}} online now",
     "find_slim": "🔍 Find people to message ›",
-    "tag_group_for": "Discussion, prayer, fellowship"
+    "tag_group_for": "Discussion, prayer, fellowship",
+    "open_short": "Open ›"
   },
   "chatsTabs": {
     "access": "Tap here to access where the whole community gathers.",
