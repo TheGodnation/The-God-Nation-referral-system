@@ -143,15 +143,15 @@ function PlayableAttachment({
   const kind = mediaKind(a.mimeType);
   // Voice notes get their link ready well before they scroll into view (a screen and a half ahead), so they are there when reached.
   const [ref, inView] = useInView<HTMLDivElement>(kind === 'voice' ? '1200px' : '300px');
-  // Voice notes come down whole and play from the copy on the phone (as they always did), so they cannot stutter or stop on a weak
-  // connection; a note this phone just sent plays from its own copy; videos are never kept (too big).
+  // A voice note kept on this phone plays from that copy at once; one that is not is played straight from its link (no waiting for the
+  // whole file) while a copy is kept in the background for next time. A note this phone just sent plays from its own copy.
   const { url, failed, retry } = useAttachmentUrl(
     mediaBase,
     messageId,
     a.id,
     inView && (!saver || wanted),
     kind === 'voice' ? { mime: a.mimeType, byteSize: a.byteSize } : undefined,
-    kind === 'voice' ? { own: isOwn } : undefined,
+    kind === 'voice' ? { own: isOwn, instant: true } : undefined,
   );
   const waitForTap = saver && !wanted && !url;
   return (
