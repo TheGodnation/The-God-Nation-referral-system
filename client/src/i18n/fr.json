@@ -7477,7 +7477,10 @@
     "comments_title": "Parler avec tout le monde",
     "comments_box": "Commentaires de la salle",
     "comments_help": "Tout le monde dans cette salle, en français et en anglais, peut lire ce que vous écrivez ici.",
-    "react_float": "Réagir"
+    "react_float": "Réagir",
+    "back": "Retour au groupe",
+    "listen_title": "Écouter",
+    "listen_help": "La partie en direct est terminée. Touchez une voix ci-dessous pour l'écouter à votre rythme."
   },
   "player": {
     "badge": "🙏 Prié ensemble",

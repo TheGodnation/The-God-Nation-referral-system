@@ -234,8 +234,8 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
       <style>{`@keyframes gr-float{from{transform:translateY(0) scale(1);opacity:1}to{transform:translateY(-260px) scale(1.4);opacity:0}}`}</style>
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col overflow-hidden">
         <div className="flex items-center justify-between px-4 pt-3 text-[12px] text-indigo-200">
-          <button type="button" onClick={onClose} aria-label={t('gathering.close')} className="text-2xl leading-none text-white" data-testid="room-close">
-            ⌄
+          <button type="button" onClick={onClose} aria-label={t('room.back')} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[13.5px] font-extrabold text-white active:scale-95" data-testid="room-close">
+            <span aria-hidden="true" className="text-[17px] leading-none">←</span> {t('room.back')}
           </button>
           {!closed ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white" data-testid="room-live">
@@ -249,7 +249,7 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
           </span>
         </div>
 
-        <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-4 pt-3">
+        <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-24 pt-3">
           <div className="flex gap-1.5" data-testid="room-steps">
             {steps.map((s, i) => {
               const on = i === atIndex;

@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../lib/api';
 import { formatDuration } from '../../lib/chatMedia';
 import { Avatar } from '../Avatar';
+import { PlayerCard } from './PlayerCard';
 import { ReactionPanel } from './ReactionPanel';
+import { usePlayer } from './usePlayer';
 import { REACTION_EMOJI, type GatheringInfo, type QueueItem, type ReactionKind } from './GatheringCard';
 
 /** What a reaction is given to: a voice (a sharing, or a leader's word), or nothing in particular (the whole room). */
@@ -54,14 +56,15 @@ export function RoomQueue({
   const [liveOn, setLiveOn] = useState(true);
   const [needTap, setNeedTap] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [solo, setSolo] = useState<string | null>(null);
   const [openTools, setOpenTools] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>(null);
   const [tell, setTell] = useState(false);
   const [scope, setScope] = useState<'ROOM' | 'DAY' | 'UNTIL_LIFTED'>('ROOM');
   const [error, setError] = useState<string | null>(null);
   const liveRef = useRef<HTMLAudioElement | null>(null);
-  const soloRef = useRef<HTMLAudioElement | null>(null);
+  // The player of the voices one listens to at one's own pace (a voice that is live plays on its own, see below).
+  const player = usePlayer();
+  const solo = player.active && player.view(player.active, 0).status !== 'idle' ? player.active : null;
   // The server's clock against the phone's, at the moment the room was last read.
   const skew = useRef(0);
   skew.current = Date.parse(room.serverNow) - Date.now();
@@ -128,29 +131,6 @@ export function RoomQueue({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [headKey, listLang, liveOn, solo, closed, retry]);
-  useEffect(() => () => soloRef.current?.pause(), []);
-
-  async function playSolo(item: QueueItem, which: Lang) {
-    const key = `${item.id}-${which}`;
-    if (solo === key) {
-      soloRef.current?.pause();
-      setSolo(null);
-      return;
-    }
-    soloRef.current?.pause();
-    setSolo(key);
-    setError(null);
-    try {
-      const { url } = await api.get<{ url: string }>(`${base}/${item.type === 'SHARING' ? 'sharings' : 'words'}/${item.id}/url?lang=${which}`);
-      const audio = new Audio(url);
-      soloRef.current = audio;
-      audio.onended = () => setSolo((p) => (p === key ? null : p));
-      await audio.play();
-    } catch {
-      setSolo(null);
-      setError(t('gathering.play_failed'));
-    }
-  }
 
   async function act(path: string, method: 'post' | 'put' | 'delete', body: unknown = {}) {
     setError(null);
@@ -183,21 +163,28 @@ export function RoomQueue({
     return t('gathering.ago_hour', { n: Math.floor(m / 60) });
   };
 
-  const chip = (i: QueueItem, which: Lang) => {
+  /** The small player of one voice, in the language of the list (or the other one when it only exists there). */
+  const voicePlayer = (i: QueueItem, which: Lang) => {
     const c = i[which];
     if (!c) return null;
-    const on = solo === `${i.id}-${which}`;
+    const key = `${i.id}-${which}`;
+    const link = async () => (await api.get<{ url: string }>(`${base}/${i.type === 'SHARING' ? 'sharings' : 'words'}/${i.id}/url?lang=${which}`)).url;
     return (
-      <button
-        key={which}
-        type="button"
-        onClick={() => void playSolo(i, which)}
-        aria-label={`${on ? t('gathering.pause') : t('gathering.play')} · ${langName(which)}`}
-        className={`ml-1 inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[12px] font-extrabold ${on ? 'bg-brand-700 text-white' : 'bg-indigo-50 text-brand-900'}`}
-        data-testid={`play-${which}`}
-      >
-        {which === 'en' ? '🇬🇧' : '🇫🇷'} {on ? '❚❚' : '▶'} {formatDuration(c.durationMs)}
-      </button>
+      <div className="mt-1.5 pl-[44px]" data-testid={`play-${which}`}>
+        <PlayerCard
+          variant="mini"
+          testId={`voice-${i.id}`}
+          title={which === listLang ? '' : `${which === 'en' ? '🇬🇧' : '🇫🇷'} ${langName(which)}`}
+          view={player.view(key, c.durationMs)}
+          onToggle={() => {
+            setError(null);
+            player.toggle(key, link, c.durationMs, () => setError(t('gathering.play_failed')));
+          }}
+          onSeek={player.seek}
+          onSkip={player.skip}
+          onRate={player.cycleRate}
+        />
+      </div>
     );
   };
 
@@ -208,7 +195,7 @@ export function RoomQueue({
       {/* What is playing now in this list. */}
       <div className="mb-3 rounded-2xl bg-indigo-50 p-2.5" data-testid="now-playing">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-slate-500">{t('room.now_playing')}</p>
+          <p className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-slate-500">{closed ? t('room.listen_title') : t('room.now_playing')}</p>
           {!closed && (
             <button type="button" className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-extrabold text-slate-700" onClick={() => setLiveOn((v) => !v)} data-testid="live-sound">
               {liveOn ? t('room.live_sound') : t('room.sound_off')}
@@ -239,7 +226,7 @@ export function RoomQueue({
         ) : (
           <>
             <p className="mt-1 text-[13px] text-slate-600" data-testid="now-empty">
-              {closed ? t('room.status_closed') : room.step !== 'SHARING' ? t('room.queue_not_open') : queue.paused ? t('room.queue_paused') : t('room.queue_waiting')}
+              {closed ? t('room.listen_help') : room.step !== 'SHARING' ? t('room.queue_not_open') : queue.paused ? t('room.queue_paused') : t('room.queue_waiting')}
             </p>
             {aim && <ReactionPanel tone="light" what={aim.what} onReact={(k) => onReact(k, aim.target)} />}
           </>
@@ -319,7 +306,6 @@ export function RoomQueue({
                     </span>
                   </span>
                   <span className="flex flex-col items-end gap-1">
-                    <span className="flex flex-wrap justify-end gap-y-1">{here ? chip(i, listLang) : chip(i, listLang === 'en' ? 'fr' : 'en')}</span>
                     {(['AMEN', 'POWER', 'GLORY', 'LOVE'] as const).some((k) => i.reactions?.[k] > 0) && (
                       <span className="whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[11.5px] font-extrabold text-amber-900" data-testid={`tally-${i.id}`}>
                         {(['AMEN', 'POWER', 'GLORY', 'LOVE'] as const).filter((k) => i.reactions[k] > 0).map((k) => `${REACTION_EMOJI[k]} ${i.reactions[k]}`).join(' ')}
@@ -327,6 +313,7 @@ export function RoomQueue({
                     )}
                   </span>
                 </div>
+                {voicePlayer(i, here ? listLang : listLang === 'en' ? 'fr' : 'en')}
                 {i.note && <p className="mt-1.5 whitespace-pre-line pl-[44px] text-[13.5px] leading-relaxed text-slate-800">{i.note}</p>}
                 {lead && !closed && (
                   <div className="pl-[44px]">
