@@ -349,8 +349,16 @@ describe('The prayer card', () => {
 
     const mixed = await send(founder, 'post', `/api/gatherings/${e.id}/rounds/${roundId}/mix`, { ...clip(c.id, 120_000), voices: 1 });
     expect(mixed.status).toBe(200);
-    expect(mixed.body.rounds[0].mix).toEqual({ durationMs: 120_000, byteSize: 1000, voices: 1 });
+    expect(mixed.body.rounds[0].mix).toEqual({ durationMs: 120_000, byteSize: 1000, voices: 1, small: null });
     expect((await paul.agent.get(`/api/gatherings/${e.id}/audio?what=mix&id=${roundId}`)).status).toBe(200);
+    // The compact version (about 12 times smaller, for a phone on a slow line): only a leader sends it, after the first.
+    expect((await paul.agent.get(`/api/gatherings/${e.id}/audio?what=mixsmall&id=${roundId}`)).status).toBe(404);
+    const small = { ...clip(c.id, 120_000), mimeType: 'audio/webm', byteSize: 1000 };
+    expect((await send(paul, 'post', `/api/gatherings/${e.id}/rounds/${roundId}/mix-small`, small)).status).toBe(403);
+    const withSmall = await send(founder, 'post', `/api/gatherings/${e.id}/rounds/${roundId}/mix-small`, small);
+    expect(withSmall.status).toBe(200);
+    expect(withSmall.body.rounds[0].mix.small).toEqual({ byteSize: 1000, mime: 'audio/webm' });
+    expect((await paul.agent.get(`/api/gatherings/${e.id}/audio?what=mixsmall&id=${roundId}`)).status).toBe(200);
 
     // A round for a private topic does not show the topic to others.
     const privateTopic = (await founder.agent.get(`/api/gatherings/${e.id}`)).body.topics.find((t: { private: boolean }) => t.private);

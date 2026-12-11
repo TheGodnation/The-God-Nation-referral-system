@@ -214,8 +214,19 @@ export async function sendMix(personId: string, eventId: string, roundId: string
   await prisma.prayerRound.update({ where: { id: roundId }, data: { mixKey: clip.storageKey, mixMime: clip.mimeType, mixBytes: clip.byteSize, mixMs: Math.round(clip.durationMs), mixVoices: clip.voices, ...(round.endedAt ? {} : { endedAt: new Date(roundEnd(round)) }) } });
 }
 
+/** The same joined prayer in a compact sound, sent by the leader's phone after the first (a phone on a slow line plays it at once). */
+export async function sendSmallMix(personId: string, eventId: string, roundId: string, clip: ClipIn, now = new Date()) {
+  if (!(await canLeadPrayer(personId, eventId))) throw new GatheringError('Only the leaders of this prayer can post it.', 403, 'NOT_ALLOWED');
+  const round = await loadRound(eventId, roundId);
+  if (roundActive(round, now.getTime())) throw new GatheringError('The prayer is still going on.', 409, 'ACTIVE');
+  if (!round.mixKey) throw new GatheringError('The joined prayer is not ready yet.', 409, 'NO_MIX');
+  const event = await loadGathering(eventId);
+  await verifyClip(clip, event.communityId, round.plannedMs + VOICE_SLACK_MS * 2);
+  await prisma.prayerRound.update({ where: { id: roundId }, data: { mixSmallKey: clip.storageKey, mixSmallMime: clip.mimeType, mixSmallBytes: clip.byteSize } });
+}
+
 /** The storage key of one recording of this prayer card (topic, instruction, voice or joined recording), for a listening link. */
-export async function prayerAudioKey(viewerId: string, eventId: string, what: 'topic' | 'instruction' | 'voice' | 'mix', id: string): Promise<string> {
+export async function prayerAudioKey(viewerId: string, eventId: string, what: 'topic' | 'instruction' | 'voice' | 'mix' | 'mixsmall', id: string): Promise<string> {
   let key: string | null = null;
   if (what === 'topic') {
     const t = await prisma.prayerTopic.findUnique({ where: { id }, select: { eventId: true, audioKey: true, private: true, personId: true } });
@@ -224,8 +235,8 @@ export async function prayerAudioKey(viewerId: string, eventId: string, what: 't
     const v = await prisma.prayerVoice.findUnique({ where: { id }, select: { storageKey: true, round: { select: { eventId: true } } } });
     if (v && v.round.eventId === eventId) key = v.storageKey;
   } else {
-    const r = await prisma.prayerRound.findUnique({ where: { id }, select: { eventId: true, instructionKey: true, mixKey: true } });
-    if (r && r.eventId === eventId) key = what === 'mix' ? r.mixKey : r.instructionKey;
+    const r = await prisma.prayerRound.findUnique({ where: { id }, select: { eventId: true, instructionKey: true, mixKey: true, mixSmallKey: true } });
+    if (r && r.eventId === eventId) key = what === 'mix' ? r.mixKey : what === 'mixsmall' ? r.mixSmallKey : r.instructionKey;
   }
   if (!key) throw new GatheringError('Recording not found.', 404);
   return key;
@@ -272,7 +283,7 @@ export async function prayerInfo(event: Event, viewerId: string, isAdmin: boolea
       voices: r.voices
         .filter((v) => v.storageKey)
         .map((v) => ({ id: v.id, personId: v.personId, name: v.person.name, durationMs: v.durationMs ?? 0, offsetMs: Math.max(0, v.joinedAt.getTime() - r.startedAt.getTime()) })),
-      mix: r.mixKey ? { durationMs: r.mixMs ?? 0, byteSize: r.mixBytes ?? 0, voices: r.mixVoices ?? 0 } : null,
+      mix: r.mixKey ? { durationMs: r.mixMs ?? 0, byteSize: r.mixBytes ?? 0, voices: r.mixVoices ?? 0, small: r.mixSmallKey ? { byteSize: r.mixSmallBytes ?? 0, mime: r.mixSmallMime ?? 'audio/webm' } : null } : null,
       mine: { joined: Boolean(mine), sent: Boolean(mine?.storageKey) },
     };
   });

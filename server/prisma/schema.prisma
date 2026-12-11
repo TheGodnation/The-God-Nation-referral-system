@@ -3982,6 +3982,10 @@ model PrayerRound {
   mixBytes          Int?
   mixMs             Int?
   mixVoices         Int?
+  // The same joined prayer in a compact sound (about 12 times smaller), made by the leader's phone a little after the first one.
+  mixSmallKey       String?   @unique
+  mixSmallMime      String?
+  mixSmallBytes     Int?
   createdAt         DateTime  @default(now())
 
   event     AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
