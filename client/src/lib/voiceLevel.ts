@@ -1,3 +1,6 @@
+import { voiceLevellingOn } from './voiceSettings';
+
+// (Switched off since 11 December 2026, see voiceSettings: voices are played straight, as on the meditation and prayer card.)
 // Every voice note at the same, comfortable loudness. When a note is played, its whole sound is measured once: how loud the speaking
 // is (the pauses between words are left out of the measurement). A note that is quieter than the level all notes are brought to is
 // lifted by one steady amount for the whole note; a note that is already loud enough is left exactly as it is. Nothing else is done:
@@ -68,8 +71,8 @@ const contextConstructor = (): typeof AudioContext | null =>
 const offlineConstructor = (): typeof OfflineAudioContext | null =>
   typeof window === 'undefined' ? null : (window.OfflineAudioContext ?? (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext ?? null);
 
-/** Whether this phone's browser can even out the loudness at all. */
-export const levelSupported = (): boolean => contextConstructor() !== null && offlineConstructor() !== null;
+/** Whether voice notes are levelled at all: switched on in voiceSettings, and this phone's browser can do it. */
+export const levelSupported = (): boolean => voiceLevellingOn() && contextConstructor() !== null && offlineConstructor() !== null;
 
 // One shared audio context for every voice note (phones allow only a few).
 let context: AudioContext | null = null;
