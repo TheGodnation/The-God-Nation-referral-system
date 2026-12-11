@@ -55,10 +55,10 @@ export function MessageLine({ name, own, children, showName = true, dashed = fal
 }
 
 /** The "Open chat" button. */
-export function OpenPill({ label, tone = 'blue' }: { label: string; tone?: 'blue' | 'green' }) {
+export function OpenPill({ label, tone = 'blue', small = false }: { label: string; tone?: 'blue' | 'green'; small?: boolean }) {
   return (
     <span
-      className={`shrink-0 rounded-full px-3.5 py-1.5 text-[13.5px] font-extrabold text-white shadow-md ${tone === 'green' ? 'bg-gradient-to-b from-emerald-500 to-emerald-600' : 'bg-gradient-to-b from-brand-500 to-brand-600'}`}
+      className={`shrink-0 rounded-full font-extrabold text-white shadow-md ${small ? 'px-3 py-1 text-[12.5px]' : 'px-3.5 py-1.5 text-[13.5px]'} ${tone === 'green' ? 'bg-gradient-to-b from-emerald-500 to-emerald-600' : 'bg-gradient-to-b from-brand-500 to-brand-600'}`}
     >
       {label}
     </span>
@@ -66,11 +66,11 @@ export function OpenPill({ label, tone = 'blue' }: { label: string; tone?: 'blue
 }
 
 /** The latest message and the "Open chat" button on the same line. */
-export function MessageRow({ line, label, className = 'mt-3' }: { line: ReactNode; label: string; className?: string }) {
+export function MessageRow({ line, label, className = 'mt-3', small = false }: { line: ReactNode; label: string; className?: string; small?: boolean }) {
   return (
     <div className={`${className} flex items-center gap-2`}>
       {line}
-      <OpenPill label={label} />
+      <OpenPill label={label} small={small} />
     </div>
   );
 }

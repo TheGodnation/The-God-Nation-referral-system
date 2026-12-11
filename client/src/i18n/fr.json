@@ -5590,7 +5590,8 @@
     "moments_hint": "glissez →",
     "online_now": "{{count}} en ligne maintenant",
     "find_slim": "🔍 Trouver des personnes à qui écrire ›",
-    "tag_group_for": "Échanges, prière, communion"
+    "tag_group_for": "Échanges, prière, communion",
+    "open_short": "Ouvrir ›"
   },
   "chatsTabs": {
     "access": "Touchez ici pour accéder au lieu où toute la communauté se réunit.",
