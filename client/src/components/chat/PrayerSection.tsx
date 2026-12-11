@@ -303,7 +303,7 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
             <button
               type="button"
               className="rounded-full bg-indigo-50 px-2.5 py-1 text-[12px] font-extrabold text-brand-900"
-              onClick={() => { player.stop(); void audio.play(`all-${r.id}`, r.voices.map((v) => ({ url: audioUrl('voice', v.id), offsetMs: v.offsetMs }))).catch(() => setError(t('gathering.play_failed'))); }}
+              onClick={() => { player.stop(); void audio.play(`all-${r.id}`, r.voices.map((v) => ({ url: audioUrl('voice', v.id), offsetMs: v.offsetMs - Math.min(...r.voices.map((x) => x.offsetMs)) }))).catch(() => setError(t('gathering.play_failed'))); }}
             >
               {audio.mark(`all-${r.id}`)} {t('gathering.play_together')}
             </button>

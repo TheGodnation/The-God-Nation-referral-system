@@ -3986,6 +3986,8 @@ model PrayerRound {
   mixBytes          Int?
   mixMs             Int?
   mixVoices         Int?
+  // 2: made by the server with the silence before the first voice taken off (earlier ones started with a few seconds of nothing).
+  mixVersion        Int       @default(0)
   // The same joined prayer in a compact sound (about 12 times smaller), made by the leader's phone a little after the first one.
   mixSmallKey       String?   @unique
   mixSmallMime      String?
