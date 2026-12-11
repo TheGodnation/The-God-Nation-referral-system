@@ -7478,5 +7478,19 @@
     "comments_box": "Comments of the room",
     "comments_help": "Everyone in this room, in English and French, can read what you write here.",
     "react_float": "React"
+  },
+  "player": {
+    "badge": "🙏 Prayed together",
+    "play": "Play",
+    "pause": "Pause",
+    "continue": "Continue",
+    "getting_ready": "Getting ready…",
+    "starts_by_itself": "It will play as soon as it arrives",
+    "playing": "PLAYING",
+    "position": "Position in the recording",
+    "back10": "Back 10 seconds",
+    "forward10": "Forward 10 seconds",
+    "speed": "Speed",
+    "paused_hint": "Paused · tap to continue"
   }
 }

@@ -7478,5 +7478,19 @@
     "comments_box": "Commentaires de la salle",
     "comments_help": "Tout le monde dans cette salle, en français et en anglais, peut lire ce que vous écrivez ici.",
     "react_float": "Réagir"
+  },
+  "player": {
+    "badge": "🙏 Prié ensemble",
+    "play": "Lire",
+    "pause": "Pause",
+    "continue": "Reprendre",
+    "getting_ready": "Préparation…",
+    "starts_by_itself": "La lecture commencera dès son arrivée",
+    "playing": "EN LECTURE",
+    "position": "Position dans l'enregistrement",
+    "back10": "Reculer de 10 secondes",
+    "forward10": "Avancer de 10 secondes",
+    "speed": "Vitesse",
+    "paused_hint": "En pause · touchez pour reprendre"
   }
 }
