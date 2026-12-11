@@ -42,7 +42,7 @@ const sharing = (id: string, name: string, over: Record<string, unknown> = {}) =
 });
 const qitem = (id: string, name: string, over: Partial<QueueItem> = {}): QueueItem => ({
   type: 'SHARING', id, kind: 'SHARING', targetId: null, personId: `p-${id}`, name, photoUrl: null, isOwn: false, isFounder: false, createdAt: at(-2),
-  en: { durationMs: 161_000 }, fr: null, note: null, playedEn: false, playedFr: false, playingEn: false, playingFr: false, muted: false, paused: false, ...over,
+  en: { durationMs: 161_000 }, fr: null, note: null, reactions: { AMEN: 0, POWER: 0, GLORY: 0, LOVE: 0 }, playedEn: false, playedFr: false, playingEn: false, playingFr: false, muted: false, paused: false, ...over,
 });
 const queueOf = (items: QueueItem[] = [
   qitem('f', 'Evangelist Stanley', { isFounder: true, en: null, fr: { durationMs: 240_000 }, note: 'Meditate day and night.' }),
@@ -256,7 +256,7 @@ describe('The room', () => {
     expect(screen.getByTestId('room-reactions')).toHaveTextContent('Glory');
     expect(screen.getByTestId('room-reactions')).toHaveTextContent('Love');
     fireEvent.click(screen.getByTestId('react-AMEN'));
-    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/reactions'))?.body).toEqual({ kind: 'AMEN' }));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/reactions'))?.body).toEqual({ kind: 'AMEN', target: null }));
     fireEvent.change(screen.getByTestId('comment-input'), { target: { value: 'Amen!' } });
     fireEvent.click(screen.getByTestId('comment-send'));
     await waitFor(() => expect(calls.find((c) => c.url.endsWith('/comments') && c.method === 'POST')?.body).toEqual({ body: 'Amen!' }));
@@ -266,6 +266,59 @@ describe('The room', () => {
   });
 });
 
+
+describe('Reactions and comments: who they are for', () => {
+  const head = (over: object = {}) => ({ type: 'SHARING' as const, id: '3', kind: 'SHARING' as const, name: 'Marie Nkeng', photoUrl: null, isFounder: false, startedAt: new Date(Date.now() - 5000).toISOString(), endsAt: new Date(Date.now() + 60_000).toISOString(), durationMs: 65_000, ...over });
+  const withHead = () => info({ room: roomOf({ queue: queueOf([qitem('3', 'Marie Nkeng', { reactions: { AMEN: 12, POWER: 5, GLORY: 0, LOVE: 0 }, playingEn: true }), qitem('4', 'John Fon')], { heads: { en: head(), fr: null } }) }) });
+  const REACT = { 'POST /api/gatherings/e1/reactions': () => ({ status: 201, body: withHead() }), 'GET /api/gatherings/e1/sharings/3/url': () => ({ body: { url: 'https://files.example/m.webm' } }) };
+
+  it('under a voice that is playing the sentence names it, its own counts show, and the reaction goes to that voice', async () => {
+    vi.stubGlobal('Audio', class { currentTime = 0; pause() {} play() { return Promise.resolve(); } });
+    await enter(REACT, withHead());
+    expect(screen.getByTestId('react-target')).toHaveTextContent("React to Marie Nkeng's sharing");
+    expect(screen.getByTestId('now-playing')).toContainElement(screen.getByTestId('room-reactions'));
+    expect(screen.getByTestId('react-AMEN')).toHaveTextContent('12');
+    fireEvent.click(screen.getByTestId('react-POWER'));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/reactions'))?.body).toEqual({ kind: 'POWER', target: { type: 'SHARING', id: '3' } }));
+    // Each voice in the list shows what it received.
+    expect(screen.getByTestId('tally-3')).toHaveTextContent('🙏 12 🔥 5');
+    expect(screen.queryByTestId('tally-4')).toBeNull();
+  });
+
+  it('with no voice playing it says "the whole room" and gives to nothing in particular', async () => {
+    await enter({ 'POST /api/gatherings/e1/reactions': () => ({ status: 201, body: info() }) }, info());
+    expect(screen.getByTestId('react-target')).toHaveTextContent('React to the whole room');
+    fireEvent.click(screen.getByTestId('react-LOVE'));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/reactions'))?.body).toEqual({ kind: 'LOVE', target: null }));
+  });
+
+  it('on the closing word the sentence says so, with its counts, and the reaction goes to it', async () => {
+    const closing = { id: 'c1', reactions: { AMEN: 31, POWER: 9, GLORY: 14, LOVE: 6 }, kind: 'CLOSING' as const, personId: 'f', name: 'Evangelist Stanley', photoUrl: null, isFounder: true, createdAt: at(-1), en: { durationMs: 600_000 }, fr: null, note: null };
+    await enter({ 'POST /api/gatherings/e1/reactions': () => ({ status: 201, body: info() }), 'GET /api/gatherings/e1/words/c1/url': () => ({ body: { url: 'https://files.example/c.webm' } }) }, info({ room: roomOf({ step: 'CLOSED', closedAt: at(-1), closingWord: closing }) }));
+    expect(screen.getByTestId('react-target')).toHaveTextContent('React to the closing word');
+    expect(screen.getByTestId('closing-reactions')).toHaveTextContent('31');
+    fireEvent.click(screen.getByTestId('react-GLORY'));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/reactions'))?.body).toEqual({ kind: 'GLORY', target: { type: 'WORD', id: 'c1' } }));
+  });
+
+  it('the floating "React" button opens the same four buttons with the same sentence', async () => {
+    await enter({ 'POST /api/gatherings/e1/reactions': () => ({ status: 201, body: info() }) }, info());
+    fireEvent.click(screen.getByTestId('react-float'));
+    const sheet = screen.getByTestId('react-sheet');
+    expect(sheet).toHaveTextContent('React to the whole room');
+    fireEvent.click(within(sheet).getByTestId('react-AMEN'));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/reactions'))?.body).toEqual({ kind: 'AMEN', target: null }));
+    expect(screen.queryByTestId('react-sheet')).toBeNull();
+  });
+
+  it('the comments have their own box, with a title and who can read them', async () => {
+    await enter({}, info());
+    const box = screen.getByTestId('room-comments');
+    expect(box).toHaveTextContent('Talk with everyone');
+    expect(box).toHaveTextContent('Everyone in this room, in English and French, can read what you write here.');
+    expect(box).toContainElement(screen.getByTestId('comment-input'));
+  });
+});
 
 describe('Prayer in the room', () => {
   const prayerInfo = (over: Partial<GatheringInfo> = {}) =>

@@ -7466,6 +7466,17 @@
     "when_after": "Juste après ce partage",
     "another_part": "Ajouter une autre partie",
     "parts_help": "Vos parties restent ensemble comme un seul partage (trois au plus).",
-    "kind_sharing": "Partage"
+    "kind_sharing": "Partage",
+    "react_to": "Réagir à",
+    "react_what_sharing": "le partage de {{name}}",
+    "react_what_word": "la parole de {{name}}",
+    "react_what_light": "la lumière de {{name}}",
+    "react_what_correction": "la correction de {{name}}",
+    "react_what_closing": "la parole de clôture",
+    "react_what_room": "toute la salle",
+    "comments_title": "Parler avec tout le monde",
+    "comments_box": "Commentaires de la salle",
+    "comments_help": "Tout le monde dans cette salle, en français et en anglais, peut lire ce que vous écrivez ici.",
+    "react_float": "Réagir"
   }
 }

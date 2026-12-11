@@ -766,4 +766,29 @@ describe('The live queue, the moderator and the paused person', () => {
     expect((await request(app).get(`/api/public/gatherings/${e.id}/audio?what=live-en&id=${live.playing.en.id}`)).status).toBe(200);
     void word;
   });
+  it('a reaction goes to what the person is hearing: a voice, the closing word, or the whole room; each voice shows its own counts', async () => {
+    const { c, founder, a, b, e, url, queue } = await queueRoom();
+    await send(a, 'post', `${url}/sharings`, { en: clip(c.id, 100_000) });
+    const annaId = (await queue(b)).items[0].id;
+    // To Anna's sharing (twice, by two people), to the whole room (nothing given), to a voice of another room (refused).
+    expect((await send(b, 'post', `${url}/reactions`, { kind: 'AMEN', target: { type: 'SHARING', id: annaId } })).status).toBe(201);
+    await prisma.gatheringReaction.updateMany({ data: { createdAt: new Date(Date.now() - 60_000) } });
+    expect((await send(b, 'post', `${url}/reactions`, { kind: 'POWER', target: { type: 'SHARING', id: annaId } })).status).toBe(201);
+    expect((await send(founder, 'post', `${url}/reactions`, { kind: 'AMEN', target: { type: 'SHARING', id: annaId } })).status).toBe(201);
+    await prisma.gatheringReaction.updateMany({ data: { createdAt: new Date(Date.now() - 60_000) } });
+    expect((await send(b, 'post', `${url}/reactions`, { kind: 'LOVE' })).status).toBe(201);
+    await prisma.gatheringReaction.updateMany({ data: { createdAt: new Date(Date.now() - 60_000) } });
+    expect((await send(b, 'post', `${url}/reactions`, { kind: 'AMEN', target: { type: 'SHARING', id: 'not-a-voice' } })).body.code).toBe('NO_TARGET');
+    const mine = (await queue(a)).items[0];
+    expect(mine.reactions).toEqual({ AMEN: 2, POWER: 1, GLORY: 0, LOVE: 0 });
+    // The room still counts everything (the whole room's total).
+    expect((await b.agent.get(url)).body.room.reactions).toMatchObject({ AMEN: 2, POWER: 1, LOVE: 1 });
+    // The closing word has its own counts.
+    const closing = await send(founder, 'post', `${url}/words`, { kind: 'CLOSING', en: clip(c.id, 60_000) });
+    const wordId = closing.body.room.closingWord.id;
+    await prisma.gatheringReaction.updateMany({ data: { createdAt: new Date(Date.now() - 60_000) } });
+    await send(a, 'post', `${url}/reactions`, { kind: 'GLORY', target: { type: 'WORD', id: wordId } });
+    expect((await a.agent.get(url)).body.room.closingWord.reactions).toEqual({ AMEN: 0, POWER: 0, GLORY: 1, LOVE: 0 });
+    void e;
+  });
 });

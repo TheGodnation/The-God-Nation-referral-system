@@ -313,7 +313,14 @@ export interface HeadView {
 }
 
 export async function queueView(eventId: string, viewerId: string, canLead: boolean, paused: boolean, now: Date) {
-  const [items, heads, hidden, founder] = await Promise.all([loadQueue(eventId), prisma.gatheringPlayhead.findMany({ where: { eventId } }), suspendedIds(eventId, now), centralAdminPerson()]);
+  const [items, heads, hidden, founder, given] = await Promise.all([
+    loadQueue(eventId),
+    prisma.gatheringPlayhead.findMany({ where: { eventId } }),
+    suspendedIds(eventId, now),
+    centralAdminPerson(),
+    prisma.gatheringReaction.groupBy({ by: ['targetId', 'kind'], where: { eventId, targetId: { not: null } }, _count: { _all: true } }),
+  ]);
+  const tally = (id: string) => ({ AMEN: 0, POWER: 0, GLORY: 0, LOVE: 0, ...Object.fromEntries(given.filter((g) => g.targetId === id).map((g) => [g.kind, g._count._all])) }) as Record<'AMEN' | 'POWER' | 'GLORY' | 'LOVE', number>;
   const seen = items.filter((i) => canLead || i.personId === viewerId || (!i.mutedAt && !hidden.has(i.personId)));
   const itemOf = (type: string, id: string) => items.find((i) => i.type === type && i.id === id);
   const headOf = (lang: Lang): HeadView | null => {
@@ -340,6 +347,8 @@ export async function queueView(eventId: string, viewerId: string, canLead: bool
       en: i.en,
       fr: i.fr,
       note: i.note,
+      // What was given to this voice.
+      reactions: tally(i.id),
       playedEn: i.playedEn,
       playedFr: i.playedFr,
       playingEn: playingOn(i, 'en'),

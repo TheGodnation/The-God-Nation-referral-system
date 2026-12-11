@@ -3,7 +3,16 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../lib/api';
 import { formatDuration } from '../../lib/chatMedia';
 import { Avatar } from '../Avatar';
-import type { GatheringInfo, QueueItem } from './GatheringCard';
+import { ReactionPanel } from './ReactionPanel';
+import { REACTION_EMOJI, type GatheringInfo, type QueueItem, type ReactionKind } from './GatheringCard';
+
+/** What a reaction is given to: a voice (a sharing, or a leader's word), or nothing in particular (the whole room). */
+export type ReactionTarget = { type: 'SHARING' | 'WORD'; id: string } | null;
+export interface ReactionAim {
+  what: string;
+  target: ReactionTarget;
+  counts?: Record<ReactionKind, number>;
+}
 
 // The voices of the Meditation and Prayer Room. One line, shown as two lists, English and French (nothing is transcribed or
 // translated): each listener starts on their own language and can switch with one tap. Everyone in a list hears the same voice
@@ -21,12 +30,17 @@ export function RoomQueue({
   now,
   canRemoveAll,
   onRecord,
+  onReact,
+  onAim,
 }: {
   info: GatheringInfo;
   onInfo: (next: GatheringInfo) => void;
   now: number;
   canRemoveAll: boolean;
   onRecord: (mode: 'light' | 'correction', target: { id: string; name: string }) => void;
+  onReact: (kind: ReactionKind, target: ReactionTarget) => void;
+  /** Tells the room who the reaction buttons are for right now (the floating button uses it). */
+  onAim?: (aim: ReactionAim | null) => void;
 }) {
   const { t, i18n } = useTranslation();
   const eventId = info.eventId;
@@ -56,6 +70,20 @@ export function RoomQueue({
   const head = queue.heads[listLang];
   const headKey = head ? `${head.id}|${head.startedAt}` : '';
   const closed = room.step === 'CLOSED';
+
+  // Who the reaction buttons are for: the voice that is playing in this list, else the whole room.
+  const headItem = head ? queue.items.find((i) => i.id === head.id) ?? null : null;
+  const kindWhat = (kind: string, name: string) => t(`room.react_what_${kind === 'SHARING' ? 'sharing' : kind === 'LIGHT' ? 'light' : kind === 'CORRECTION' ? 'correction' : 'word'}`, { name });
+  const aim: ReactionAim | null = closed
+    ? null
+    : head
+      ? { what: kindWhat(head.kind, head.name), target: { type: head.type, id: head.id }, counts: headItem?.reactions }
+      : { what: t('room.react_what_room'), target: null };
+  const aimKey = aim ? `${aim.target?.id ?? 'room'}|${aim.what}` : '';
+  useEffect(() => {
+    onAim?.(aim);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aimKey]);
 
   // The live voice: plays from where the list is now, and stops when the room is closed, the voice is muted or the person goes solo.
   useEffect(() => {
@@ -206,11 +234,15 @@ export function RoomQueue({
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-indigo-100">
               <div className="h-full rounded-full bg-brand-700 transition-[width] duration-1000 ease-linear" style={{ width: `${pct}%` }} data-testid="now-progress" />
             </div>
+            {aim && <ReactionPanel tone="light" what={aim.what} counts={aim.counts} onReact={(k) => onReact(k, aim.target)} />}
           </div>
         ) : (
-          <p className="mt-1 text-[13px] text-slate-600" data-testid="now-empty">
-            {closed ? t('room.status_closed') : room.step !== 'SHARING' ? t('room.queue_not_open') : queue.paused ? t('room.queue_paused') : t('room.queue_waiting')}
-          </p>
+          <>
+            <p className="mt-1 text-[13px] text-slate-600" data-testid="now-empty">
+              {closed ? t('room.status_closed') : room.step !== 'SHARING' ? t('room.queue_not_open') : queue.paused ? t('room.queue_paused') : t('room.queue_waiting')}
+            </p>
+            {aim && <ReactionPanel tone="light" what={aim.what} onReact={(k) => onReact(k, aim.target)} />}
+          </>
         )}
       </div>
 
@@ -286,7 +318,14 @@ export function RoomQueue({
                       )}
                     </span>
                   </span>
-                  <span className="flex flex-wrap justify-end gap-y-1">{here ? chip(i, listLang) : chip(i, listLang === 'en' ? 'fr' : 'en')}</span>
+                  <span className="flex flex-col items-end gap-1">
+                    <span className="flex flex-wrap justify-end gap-y-1">{here ? chip(i, listLang) : chip(i, listLang === 'en' ? 'fr' : 'en')}</span>
+                    {(['AMEN', 'POWER', 'GLORY', 'LOVE'] as const).some((k) => i.reactions?.[k] > 0) && (
+                      <span className="whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[11.5px] font-extrabold text-amber-900" data-testid={`tally-${i.id}`}>
+                        {(['AMEN', 'POWER', 'GLORY', 'LOVE'] as const).filter((k) => i.reactions[k] > 0).map((k) => `${REACTION_EMOJI[k]} ${i.reactions[k]}`).join(' ')}
+                      </span>
+                    )}
+                  </span>
                 </div>
                 {i.note && <p className="mt-1.5 whitespace-pre-line pl-[44px] text-[13.5px] leading-relaxed text-slate-800">{i.note}</p>}
                 {lead && !closed && (

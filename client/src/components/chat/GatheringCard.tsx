@@ -65,6 +65,8 @@ export interface GatheringInfo {
 
 export interface RoomWord {
   id: string;
+  /** What was given to this word (the closing word included). */
+  reactions?: Record<ReactionKind, number>;
   kind: 'WORD' | 'CLOSING';
   personId: string;
   name: string;
@@ -109,6 +111,8 @@ export interface QueueItem {
   playedFr: boolean;
   playingEn: boolean;
   playingFr: boolean;
+  /** What was given to this voice (Amen, Power, Glory, Love). */
+  reactions: Record<ReactionKind, number>;
   /** Leaders only: the voice is muted / the person is paused. */
   muted: boolean;
   paused: boolean;

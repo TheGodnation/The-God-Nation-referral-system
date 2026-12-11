@@ -6,6 +6,8 @@ import { Avatar } from '../Avatar';
 import { GatheringBody } from './GatheringBody';
 import { GatheringRecorder } from './GatheringRecorder';
 import { REACTION_EMOJI, type GatheringInfo, type ReactionKind, type RoomWord } from './GatheringCard';
+import { ReactionPanel } from './ReactionPanel';
+import type { ReactionAim, ReactionTarget } from './RoomQueue';
 
 // The Meditation and Prayer Room (decided by the central admin on 10 December 2026): a full-screen room, simple enough for anyone.
 // Three or four big steps with pictures at the top (Meditate, Listen, Pray, Amen), one sentence saying what is happening, one big
@@ -16,7 +18,6 @@ import { REACTION_EMOJI, type GatheringInfo, type ReactionKind, type RoomWord } 
 const HEARTBEAT_MS = 60_000;
 const REFRESH_MS = 4_000;
 const FLOAT_MS = 3_200;
-const REACTIONS: ReactionKind[] = ['AMEN', 'POWER', 'GLORY', 'LOVE'];
 
 type Step = 'meditate' | 'listen' | 'pray' | 'amen';
 
@@ -27,6 +28,9 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
   const [now, setNow] = useState(() => Date.now());
   const [recording, setRecording] = useState<null | { mode: 'sharing' | 'word' | 'closing' | 'light' | 'correction'; target?: { id: string; name: string } }>(null);
   const [text, setText] = useState('');
+  // Who the reaction buttons are for right now (the voice playing, else the whole room); the floating button uses it.
+  const [aim, setAim] = useState<ReactionAim | null>(null);
+  const [reactSheet, setReactSheet] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [floats, setFloats] = useState<{ id: string; kind: string; left: number }[]>([]);
   const [playingWord, setPlayingWord] = useState<string | null>(null);
@@ -155,9 +159,9 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
     if (next && 'room' in (next as object)) onInfo(next as GatheringInfo);
   };
   const base = `/api/gatherings/${info.eventId}`;
-  const react = (kind: ReactionKind) => {
+  const react = (kind: ReactionKind, target: ReactionTarget = null) => {
     float([kind]);
-    void act(`${base}/reactions`, 'post', { kind });
+    void act(`${base}/reactions`, 'post', { kind, target });
   };
   const sendComment = () => {
     const body = text.trim();
@@ -264,6 +268,11 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
           </p>
 
           {wordPanel(room.closingWord, t('room.closing_word'), 'room-closing-word')}
+          {room.closingWord && (
+            <div className="-mt-1 rounded-2xl border border-gold-400/30 bg-gold-400/[0.06] px-3 pb-3" data-testid="closing-reactions">
+              <ReactionPanel tone="gold" what={t('room.react_what_closing')} counts={room.closingWord.reactions} onReact={(k) => react(k, { type: 'WORD', id: room.closingWord!.id })} />
+            </div>
+          )}
           {wordPanel(room.myWord, t('room.the_word'), 'room-word')}
 
           {paused && (
@@ -322,11 +331,12 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
             </div>
           )}
 
-          <GatheringBody info={info} onInfo={onInfo} now={now} canRemoveAll={canRemoveAll} onRecord={(mode, target) => setRecording({ mode, target })} />
+          <GatheringBody info={info} onInfo={onInfo} now={now} canRemoveAll={canRemoveAll} onRecord={(mode, target) => setRecording({ mode, target })} onReact={react} onAim={setAim} />
 
-          {/* Comments: one stream for both languages. */}
-          <div className="rounded-2xl bg-white/[0.06] p-3" data-testid="room-comments">
-            <p className="mb-2 text-[11px] font-extrabold uppercase tracking-[0.12em] text-indigo-200">💬 {t('room.comments')}</p>
+          {/* Comments: one stream for the whole room, both languages, with its own title and its own writing line. */}
+          <div className="rounded-2xl bg-white/[0.07] p-3" data-testid="room-comments">
+            <p className="text-[15px] font-extrabold">💬 {t('room.comments_title')}</p>
+            <p className="mb-2 text-[12px] text-indigo-200">{t('room.comments_help')}</p>
             <div className="max-h-56 space-y-1.5 overflow-y-auto">
               {room.comments.length === 0 && <p className="text-[12.5px] text-indigo-200">{t('room.no_comments')}</p>}
               {room.comments.map((c) => (
@@ -344,6 +354,18 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
               ))}
               <div ref={commentsEnd} />
             </div>
+            <form
+              className="mt-2.5 flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                sendComment();
+              }}
+            >
+              <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} disabled={paused} placeholder={t('room.comment_ph')} className="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-2.5 text-[14px] text-white placeholder:text-indigo-300" data-testid="comment-input" />
+              <button type="submit" disabled={!text.trim()} className="rounded-full bg-blue-600 px-4 text-[14px] font-extrabold disabled:opacity-40" data-testid="comment-send">
+                {t('room.send')}
+              </button>
+            </form>
           </div>
           {error && (
             <p role="alert" className="text-center text-[12.5px] text-red-300">
@@ -352,37 +374,38 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
           )}
         </div>
 
-        {/* The reactions and the comment line, always at hand. */}
-        <div className="relative shrink-0 border-t border-white/10 bg-black/20 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5">
-          <div className="pointer-events-none absolute inset-x-0 bottom-full h-0" aria-hidden="true">
-            {floats.map((f) => (
-              <span key={f.id} className="absolute bottom-0 text-3xl" style={{ left: `${f.left}%`, animation: `gr-float ${FLOAT_MS}ms ease-out forwards` }}>
-                {REACTION_EMOJI[f.kind as ReactionKind] ?? '🙏'}
-              </span>
-            ))}
-          </div>
-          <div className="flex justify-between" data-testid="room-reactions">
-            {REACTIONS.map((k) => (
-              <button key={k} type="button" onClick={() => react(k)} className="flex h-[56px] w-[56px] flex-col items-center justify-center rounded-full bg-white/10 text-[22px] active:scale-95" data-testid={`react-${k}`}>
-                {REACTION_EMOJI[k]}
-                <small className="text-[9.5px] font-extrabold uppercase text-indigo-200">{t(`room.react_${k.toLowerCase()}`)}</small>
-              </button>
-            ))}
-          </div>
-          <form
-            className="mt-2 flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              sendComment();
-            }}
-          >
-            <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} disabled={paused} placeholder={t('room.comment_ph')} className="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-2.5 text-[14px] text-white placeholder:text-indigo-300" data-testid="comment-input" />
-            <button type="submit" disabled={!text.trim()} className="rounded-full bg-blue-600 px-4 text-[14px] font-extrabold disabled:opacity-40" data-testid="comment-send">
-              {t('room.send')}
+        {/* The floating button: the four reactions, with the sentence that says who they are for. */}
+        {!closed || room.closingWord ? (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-end px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="pointer-events-none absolute inset-x-0 bottom-full h-0" aria-hidden="true">
+              {floats.map((f) => (
+                <span key={f.id} className="absolute bottom-0 text-3xl" style={{ left: `${f.left}%`, animation: `gr-float ${FLOAT_MS}ms ease-out forwards` }}>
+                  {REACTION_EMOJI[f.kind as ReactionKind] ?? '🙏'}
+                </span>
+              ))}
+            </div>
+            <button type="button" onClick={() => setReactSheet(true)} className="pointer-events-auto rounded-full bg-gold-400 px-4 py-2.5 text-[14px] font-black text-brand-900 shadow-[0_6px_20px_rgba(0,0,0,0.35)] active:scale-95" data-testid="react-float">
+              🙏 {t('room.react_float')}
             </button>
-          </form>
-        </div>
+          </div>
+        ) : null}
       </div>
+
+      {reactSheet && (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center" role="dialog" aria-modal="true" data-testid="react-sheet">
+          <button type="button" aria-label={t('gathering.close')} className="absolute inset-0 bg-black/50" onClick={() => setReactSheet(false)} />
+          <div className="relative w-full max-w-md rounded-t-[22px] bg-[#0b1640] px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-1 text-white">
+            <ReactionPanel
+              what={room.closingWord ? t('room.react_what_closing') : aim?.what ?? t('room.react_what_room')}
+              counts={room.closingWord ? room.closingWord.reactions : aim?.counts}
+              onReact={(k) => {
+                react(k, room.closingWord ? { type: 'WORD', id: room.closingWord.id } : aim?.target ?? null);
+                setReactSheet(false);
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       {recording && (
         <GatheringRecorder

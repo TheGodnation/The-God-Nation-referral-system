@@ -3867,17 +3867,21 @@ model GatheringWord {
 
 // One tap in the room: Amen, Power, Glory, Love. They float up the screen live and are counted.
 model GatheringReaction {
-  id        String   @id @default(uuid())
-  eventId   String
-  personId  String
-  kind      String
-  createdAt DateTime @default(now())
+  id         String   @id @default(uuid())
+  eventId    String
+  personId   String
+  kind       String
+  // What it was given to: a member's sharing (SHARING), or a word of a leader (WORD, the closing word included). Empty: the whole room.
+  targetType String?
+  targetId   String?
+  createdAt  DateTime @default(now())
 
   event  AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
   person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
 
   @@index([eventId, createdAt])
   @@index([eventId, personId])
+  @@index([eventId, targetId])
 }
 
 // A comment in the room (one stream for both languages). The day's leaders and the central admin can remove any.
