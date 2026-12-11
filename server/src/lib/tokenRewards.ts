@@ -299,6 +299,58 @@ export async function awardPastBooks(list: { personId: string; bookNumber: numbe
   return results;
 }
 
+/**
+ * Books done on WhatsApp before the app (recorded by the central admin with "WhatsApp credit": books finished, books paid): each book
+ * that is both finished and paid for earns the student 200 King's Tokens, once. Only when the central admin asks (never by itself).
+ */
+async function creditedBookOrders(personIds: string[]): Promise<Map<string, number[]>> {
+  const out = new Map<string, number[]>();
+  if (personIds.length === 0) return out;
+  const [books, enrollments] = await Promise.all([
+    prisma.libraryBook.findMany({ where: { kind: 'TRAINING', trainingOrder: { not: null } }, orderBy: { trainingOrder: 'asc' }, select: { trainingOrder: true } }),
+    prisma.trainingEnrollment.findMany({ where: { personId: { in: personIds }, booksCredited: { gt: 0 }, booksPaid: { gt: 0 } }, select: { personId: true, booksCredited: true, booksPaid: true } }),
+  ]);
+  const orders = books.map((b) => b.trainingOrder as number);
+  for (const e of enrollments) out.set(e.personId, orders.slice(0, Math.min(e.booksCredited, e.booksPaid)));
+  return out;
+}
+
+/** Gives the tokens for the WhatsApp-era books of these people that have not been given yet. Returns what was given. */
+export async function awardCreditedBooks(personIds: string[], now = new Date()): Promise<{ personId: string; books: number; tokens: number }[]> {
+  const orders = await creditedBookOrders(personIds);
+  const results: { personId: string; books: number; tokens: number }[] = [];
+  for (const [personId, list] of orders) {
+    let books = 0;
+    let tokens = 0;
+    for (const n of list) {
+      const t = await awardBook(personId, n, now, now);
+      if (t > 0) {
+        books += 1;
+        tokens += t;
+      }
+    }
+    results.push({ personId, books, tokens });
+  }
+  return results;
+}
+
+/** People whose WhatsApp-era books have tokens still to give (for the central admin to approve). */
+export async function creditedTokensPending(now = new Date()) {
+  const rows = await prisma.trainingEnrollment.findMany({ where: { booksCredited: { gt: 0 }, booksPaid: { gt: 0 } }, select: { personId: true } });
+  const orders = await creditedBookOrders(rows.map((r) => r.personId));
+  const keys = [...orders].flatMap(([personId, list]) => list.map((n) => `${personId}:${n}`));
+  const given = new Set((await prisma.tokenEntry.findMany({ where: { leadershipBookKey: { in: keys } }, select: { leadershipBookKey: true } })).map((g) => g.leadershipBookKey));
+  const names = new Map((await prisma.person.findMany({ where: { id: { in: [...orders.keys()] } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
+  const each = fixedRewardAt(BOOK_REWARD, blockAt(now));
+  return [...orders]
+    .map(([personId, list]) => {
+      const missing = list.filter((n) => !given.has(`${personId}:${n}`)).length;
+      return { personId, name: names.get(personId) ?? '', books: list.length, missing, tokens: round6(missing * each) };
+    })
+    .filter((r) => r.missing > 0)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** The books paid for and finished before 6 December, for the central admin to confirm from his record (given or not yet). */
 export async function pastBooksToConfirm() {
   const past = (await paidAndFinished()).filter((b) => b.at < NEW_REWARDS_FROM);

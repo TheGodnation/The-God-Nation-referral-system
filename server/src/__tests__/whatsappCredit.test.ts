@@ -194,3 +194,62 @@ describe('Books completed on WhatsApp', () => {
   });
 });
 
+
+describe('The 200 King\'s Tokens for the books done on WhatsApp', () => {
+  const startTokens = () => prisma.settings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', tokensStartAt: new Date('2026-11-01T00:00:00Z') }, update: { tokensStartAt: new Date('2026-11-01T00:00:00Z') } });
+  const earned = (personId: string) => prisma.tokenEntry.findMany({ where: { personId, reason: 'LEADERSHIP_BOOK' }, orderBy: { createdAt: 'asc' } });
+
+  it('gives 200 for each book both finished and paid, once; only the new books when the number goes up; nothing for books studied but not paid; the box can be unticked', async () => {
+    await programme(5);
+    await startTokens();
+    const { agent, csrf } = await admin();
+    const credit = (id: string, body: object) => agent.post(`/api/admin/library/trainees/${id}/credit`).set('X-CSRF-Token', csrf).send(body);
+
+    const a = await person('Finished seven');
+    const first = await credit(a.id, { books: 4 });
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({ tokenBooks: 4, tokens: 800 });
+    expect((await earned(a.id)).map((e) => e.leadershipBookKey)).toEqual([1, 2, 3, 4].map((k) => `${a.id}:${k}`));
+    // Saved again, or raised to 5: only the new book.
+    expect((await credit(a.id, { books: 4 })).body).toMatchObject({ tokenBooks: 0, tokens: 0 });
+    expect((await credit(a.id, { books: 5 })).body).toMatchObject({ tokenBooks: 1, tokens: 200 });
+    expect(await earned(a.id)).toHaveLength(5);
+
+    // Studied 3 but paid 2: tokens for 2 only; paying the third later gives it.
+    const b = await person('Owes one');
+    expect((await credit(b.id, { books: 3, paid: 2 })).body).toMatchObject({ tokenBooks: 2, tokens: 400 });
+    expect((await credit(b.id, { books: 3, paid: 3 })).body).toMatchObject({ tokenBooks: 1, tokens: 200 });
+
+    // The box unticked: books open, no tokens.
+    const c = await person('No tokens');
+    const none = await credit(c.id, { books: 2, tokens: false });
+    expect(none.status).toBe(200);
+    expect(none.body).toMatchObject({ tokenBooks: 0, tokens: 0 });
+    expect(await earned(c.id)).toHaveLength(0);
+    expect((await getTrainingBooksFor(c.id))[0]).toMatchObject({ credited: true, unlocked: true });
+  });
+
+  it('people credited earlier are never paid by themselves: the central admin sees the list and approves', async () => {
+    await programme(3);
+    await startTokens();
+    const { agent, csrf } = await admin();
+    const d = await person('Credited earlier');
+    const e = await person('Credited too');
+    for (const p of [d, e]) await agent.post(`/api/admin/library/trainees/${p.id}/credit`).set('X-CSRF-Token', csrf).send({ books: 2, tokens: false });
+    expect(await prisma.tokenEntry.count({ where: { personId: { in: [d.id, e.id] }, reason: 'LEADERSHIP_BOOK' } })).toBe(0);
+    const pending = (await agent.get('/api/admin/library/credit-tokens')).body.items;
+    const mine = pending.filter((r: { personId: string }) => [d.id, e.id].includes(r.personId));
+    expect(mine).toHaveLength(2);
+    expect(mine).toEqual(expect.arrayContaining([expect.objectContaining({ personId: d.id, books: 2, missing: 2, tokens: 400 }), expect.objectContaining({ personId: e.id, books: 2, missing: 2, tokens: 400 })]));
+    // Approving one person gives theirs only.
+    const done = await agent.post('/api/admin/library/credit-tokens').set('X-CSRF-Token', csrf).send({ personIds: [d.id] });
+    expect(done.status).toBe(200);
+    expect(done.body.results).toEqual([expect.objectContaining({ personId: d.id, books: 2, tokens: 400 })]);
+    expect(await prisma.tokenEntry.count({ where: { personId: d.id, reason: 'LEADERSHIP_BOOK' } })).toBe(2);
+    expect(await prisma.tokenEntry.count({ where: { personId: e.id, reason: 'LEADERSHIP_BOOK' } })).toBe(0);
+    expect(done.body.items.map((r: { personId: string }) => r.personId)).not.toContain(d.id);
+    expect(done.body.items.map((r: { personId: string }) => r.personId)).toContain(e.id);
+    // A second approval changes nothing.
+    expect((await agent.post('/api/admin/library/credit-tokens').set('X-CSRF-Token', csrf).send({ personIds: [d.id] })).body.results).toEqual([expect.objectContaining({ personId: d.id, books: 0, tokens: 0 })]);
+  });
+});
