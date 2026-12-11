@@ -369,7 +369,7 @@ export function MemberMePage() {
         </div>
 
         <div className="mt-4 px-4 sm:px-0">
-          {tab === 'posts' && member.personId && <UpdatesFeed authorPersonId={member.personId} linkAuthors />}
+          {tab === 'posts' && member.personId && <UpdatesFeed authorPersonId={member.personId} linkAuthors composer="launcher" />}
           {tab === 'photos' && member.personId && <PhotoGrid personId={member.personId} />}
           {tab === 'progress' && <Progress />}
           {tab === 'needsMe' && member.isCentralAdmin && <NeedsMePanel base="/api/member/central-needs-me" />}
