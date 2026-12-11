@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PrayerSection } from './PrayerSection';
-import { RoomQueue } from './RoomQueue';
-import type { GatheringInfo } from './GatheringCard';
+import { RoomQueue, type ReactionAim, type ReactionTarget } from './RoomQueue';
+import type { GatheringInfo, ReactionKind } from './GatheringCard';
 
 // What is inside the Meditation and Prayer Room, under the steps: the scripture, the leader's directions and questions, everyone's
 // voice sharings (English and French, never translated) and the prayer part (topics and praying together).
 
 const LONG_SCRIPTURE = 320;
 
-export function GatheringBody({ info, onInfo, now, canRemoveAll, onRecord }: { info: GatheringInfo; onInfo: (next: GatheringInfo) => void; now: number; canRemoveAll: boolean; onRecord: (mode: 'light' | 'correction', target: { id: string; name: string }) => void }) {
+export function GatheringBody({ info, onInfo, now, canRemoveAll, onRecord, onReact, onAim }: { info: GatheringInfo; onInfo: (next: GatheringInfo) => void; now: number; canRemoveAll: boolean; onRecord: (mode: 'light' | 'correction', target: { id: string; name: string }) => void; onReact: (kind: ReactionKind, target: ReactionTarget) => void; onAim?: (aim: ReactionAim | null) => void }) {
   const { t } = useTranslation();
   const [fullScripture, setFullScripture] = useState(false);
 
@@ -52,7 +52,7 @@ export function GatheringBody({ info, onInfo, now, canRemoveAll, onRecord }: { i
         </div>
       )}
 
-      {showSharings && <RoomQueue info={info} onInfo={onInfo} now={now} canRemoveAll={canRemoveAll} onRecord={onRecord} />}
+      {showSharings && <RoomQueue info={info} onInfo={onInfo} now={now} canRemoveAll={canRemoveAll} onRecord={onRecord} onReact={onReact} onAim={onAim} />}
 
       {showPrayer && <PrayerSection info={info} onInfo={onInfo} now={now} />}
 

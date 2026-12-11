@@ -202,7 +202,8 @@ export async function amen(personId: string, eventId: string, now = new Date()) 
 
 // ---- Reactions and comments ----
 
-export async function react(personId: string, eventId: string, kind: string, now = new Date()) {
+/** A reaction, to the whole room or to one voice (a member's sharing or a leader's word, the closing word included). */
+export async function react(personId: string, eventId: string, kind: string, target?: { type: 'SHARING' | 'WORD'; id: string } | null, now = new Date()) {
   const event = await loadGathering(eventId);
   if (!(REACTION_KINDS as readonly string[]).includes(kind)) throw new GatheringError('Unknown reaction.');
   await assertNotPaused(personId, eventId, now);
@@ -210,7 +211,11 @@ export async function react(personId: string, eventId: string, kind: string, now
   const recent = await prisma.gatheringReaction.count({ where: { eventId, personId, createdAt: { gt: new Date(now.getTime() - 1000) } } });
   if (recent > 0) throw new GatheringError('A little slower, please.', 429, 'TOO_FAST');
   const before = await prisma.gatheringReaction.count({ where: { eventId, personId } });
-  await prisma.gatheringReaction.create({ data: { eventId, personId, kind, createdAt: now } });
+  if (target) {
+    const row = target.type === 'SHARING' ? await prisma.gatheringSharing.findUnique({ where: { id: target.id }, select: { eventId: true } }) : await prisma.gatheringWord.findUnique({ where: { id: target.id }, select: { eventId: true } });
+    if (!row || row.eventId !== eventId) throw new GatheringError('Choose a voice of this room.', 400, 'NO_TARGET');
+  }
+  await prisma.gatheringReaction.create({ data: { eventId, personId, kind, targetType: target?.type ?? null, targetId: target?.id ?? null, createdAt: now } });
   // The first reaction can be the one thing that completes the presence.
   if (before === 0) await awardPresenceFor(eventId, personId, now);
 }
@@ -256,7 +261,12 @@ export async function roomInfo(event: Event, viewerId: string, canLead: boolean,
     prisma.gatheringReaction.count({ where: { eventId: event.id, personId: viewerId } }),
   ]);
   const clip = (key: string | null, ms: number | null) => (key ? { durationMs: ms ?? 0 } : null);
+  // What was given to each leader's word (the closing word among them).
+  const wordIds = words.map((w) => w.id);
+  const given = wordIds.length ? await prisma.gatheringReaction.groupBy({ by: ['targetId', 'kind'], where: { eventId: event.id, targetType: 'WORD', targetId: { in: wordIds } }, _count: { _all: true } }) : [];
+  const tally = (id: string) => Object.fromEntries(REACTION_KINDS.map((k) => [k, given.find((g) => g.targetId === id && g.kind === k)?._count._all ?? 0])) as Record<ReactionKind, number>;
   const wordItem = (w: (typeof words)[number]) => ({
+    reactions: tally(w.id),
     id: w.id,
     kind: w.kind,
     personId: w.personId,

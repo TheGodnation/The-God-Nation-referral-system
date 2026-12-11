@@ -7466,6 +7466,17 @@
     "when_after": "Right after that sharing",
     "another_part": "Add another part",
     "parts_help": "Your parts stay together as one sharing (up to three).",
-    "kind_sharing": "Sharing"
+    "kind_sharing": "Sharing",
+    "react_to": "React to",
+    "react_what_sharing": "{{name}}'s sharing",
+    "react_what_word": "{{name}}'s word",
+    "react_what_light": "{{name}}'s light",
+    "react_what_correction": "{{name}}'s correction",
+    "react_what_closing": "the closing word",
+    "react_what_room": "the whole room",
+    "comments_title": "Talk with everyone",
+    "comments_box": "Comments of the room",
+    "comments_help": "Everyone in this room, in English and French, can read what you write here.",
+    "react_float": "React"
   }
 }
