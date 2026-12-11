@@ -92,8 +92,8 @@ describe('Kept messages (chatCache)', () => {
 describe('Kept photos and voice notes: size limits', () => {
   const blob = (bytes: number) => new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' });
 
-  it('states the limits: 100 MB in all, 10 MB for one file', () => {
-    expect(MEDIA_LIMIT_BYTES).toBe(100 * 1024 * 1024);
+  it('states the limits: 200 MB in all, 10 MB for one file', () => {
+    expect(MEDIA_LIMIT_BYTES).toBe(200 * 1024 * 1024);
     expect(MEDIA_FILE_MAX_BYTES).toBe(10 * 1024 * 1024);
   });
 
@@ -306,7 +306,7 @@ describe('The chat list and the Downloads page', () => {
     render(withMember(<MemberDownloadsPage />));
     const usage = await screen.findByTestId('downloads-media-usage');
     await waitFor(() => expect(usage).toHaveTextContent('1 kept'));
-    expect(screen.getByTestId('downloads-media')).toHaveTextContent('Never more than 100 MB');
+    expect(screen.getByTestId('downloads-media')).toHaveTextContent('Never more than 200 MB');
     fireEvent.click(screen.getByTestId('downloads-media-clear'));
     await waitFor(() => expect(screen.getByTestId('downloads-media-usage')).toHaveTextContent('None kept yet.'));
   });

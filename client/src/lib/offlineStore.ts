@@ -96,7 +96,7 @@ export const mediaKey = (ownerId: string, attachmentId: string) => `${ownerId}:m
  * internet. They are kept within limits so they never fill a basic phone: this much in total (the oldest go first), and
  * no single file bigger than the second number. Videos are never kept. Books and PDFs are not counted here.
  */
-export const MEDIA_LIMIT_BYTES = 100 * 1024 * 1024;
+export const MEDIA_LIMIT_BYTES = 200 * 1024 * 1024;
 export const MEDIA_FILE_MAX_BYTES = 10 * 1024 * 1024;
 
 /** A Blob's bytes (older browsers have no Blob.arrayBuffer). */
