@@ -63,8 +63,12 @@ export function RoomQueue({
   const [error, setError] = useState<string | null>(null);
   const liveRef = useRef<HTMLAudioElement | null>(null);
   // The player of the voices one listens to at one's own pace (a voice that is live plays on its own, see below).
-  const player = usePlayer();
+  const player = usePlayer((key) => advance(key));
   const solo = player.active && player.view(player.active, 0).status !== 'idle' ? player.active : null;
+  // "Play all in order" (once the live part has ended): the voices of the list one after the other, then the closing word.
+  const [playlist, setPlaylist] = useState<{ keys: { key: string; link: () => Promise<string>; ms: number }[]; index: number } | null>(null);
+  const playlistRef = useRef(playlist);
+  playlistRef.current = playlist;
   // The server's clock against the phone's, at the moment the room was last read.
   const skew = useRef(0);
   skew.current = Date.parse(room.serverNow) - Date.now();
@@ -73,6 +77,51 @@ export function RoomQueue({
   const head = queue.heads[listLang];
   const headKey = head ? `${head.id}|${head.startedAt}` : '';
   const closed = room.step === 'CLOSED';
+
+  const urlOf = (type: 'SHARING' | 'WORD', id: string, which: Lang) => async () => (await api.get<{ url: string }>(`${base}/${type === 'SHARING' ? 'sharings' : 'words'}/${id}/url?lang=${which}`)).url;
+  /** The voices of the list in order, then the closing word: what "Play all in order" plays. */
+  function playlistItems() {
+    const out: { key: string; link: () => Promise<string>; ms: number }[] = [];
+    for (const i of queue.items) {
+      const c = i[listLang];
+      if (!c || i.muted) continue;
+      out.push({ key: `${i.id}-${listLang}`, link: urlOf(i.type, i.id, listLang), ms: c.durationMs });
+    }
+    const w = room.closingWord;
+    const which: Lang | null = w ? (w[listLang] ? listLang : w[listLang === 'en' ? 'fr' : 'en'] ? (listLang === 'en' ? 'fr' : 'en') : null) : null;
+    if (w && which) out.push({ key: `${w.id}-${which}`, link: urlOf('WORD', w.id, which), ms: (w[which] as { durationMs: number }).durationMs });
+    return out;
+  }
+  function startAll() {
+    const keys = playlistItems();
+    if (keys.length === 0) return;
+    setPlaylist({ keys, index: 0 });
+    setError(null);
+    player.toggle(keys[0].key, keys[0].link, keys[0].ms, () => setError(t('gathering.play_failed')));
+    if (keys[1]) player.prefetch(keys[1].key, keys[1].link);
+  }
+  function advance(finished: string) {
+    const pl = playlistRef.current;
+    if (!pl || pl.keys[pl.index]?.key !== finished) return;
+    const next = pl.index + 1;
+    if (next >= pl.keys.length) {
+      setPlaylist(null);
+      return;
+    }
+    setPlaylist({ ...pl, index: next });
+    const n = pl.keys[next];
+    player.toggle(n.key, n.link, n.ms, () => setError(t('gathering.play_failed')));
+    if (pl.keys[next + 1]) player.prefetch(pl.keys[next + 1].key, pl.keys[next + 1].link);
+  }
+  function stopAll() {
+    player.stop();
+    setPlaylist(null);
+  }
+  // Someone who taps another voice by hand leaves the playlist.
+  useEffect(() => {
+    if (playlist && player.active !== playlist.keys[playlist.index]?.key) setPlaylist(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player.active]);
 
   // Who the reaction buttons are for: the voice that is playing in this list, else the whole room.
   const headItem = head ? queue.items.find((i) => i.id === head.id) ?? null : null;
@@ -228,6 +277,16 @@ export function RoomQueue({
             <p className="mt-1 text-[13px] text-slate-600" data-testid="now-empty">
               {closed ? t('room.listen_help') : room.step !== 'SHARING' ? t('room.queue_not_open') : queue.paused ? t('room.queue_paused') : t('room.queue_waiting')}
             </p>
+            {closed && playlistItems().length > 0 && (
+              <button
+                type="button"
+                onClick={() => (playlist ? stopAll() : startAll())}
+                className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-br from-[#ffd66b] to-gold-400 px-4 py-2.5 text-[14px] font-black text-brand-900 shadow-[0_4px_12px_rgba(245,197,66,0.4)] active:scale-[0.99]"
+                data-testid="play-all"
+              >
+                {playlist ? `■ ${t('room.play_all_stop')} · ${t('room.play_all_progress', { n: playlist.index + 1, total: playlist.keys.length })}` : `▶ ${t('room.play_all')}`}
+              </button>
+            )}
             {aim && <ReactionPanel tone="light" what={aim.what} onReact={(k) => onReact(k, aim.target)} />}
           </>
         )}

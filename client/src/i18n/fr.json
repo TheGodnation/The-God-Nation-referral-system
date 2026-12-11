@@ -7480,7 +7480,10 @@
     "react_float": "Réagir",
     "back": "Retour au groupe",
     "listen_title": "Écouter",
-    "listen_help": "La partie en direct est terminée. Touchez une voix ci-dessous pour l'écouter à votre rythme."
+    "listen_help": "La partie en direct est terminée. Touchez une voix ci-dessous pour l'écouter à votre rythme.",
+    "play_all": "Tout écouter dans l'ordre",
+    "play_all_stop": "Arrêter",
+    "play_all_progress": "{{n}} sur {{total}}"
   },
   "player": {
     "badge": "🙏 Prié ensemble",

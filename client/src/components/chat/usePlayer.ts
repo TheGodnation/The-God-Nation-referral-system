@@ -31,7 +31,9 @@ interface Entry {
 /** A recording brought onto the phone stays good for this long (its link may be gone by then, but the copy on the phone is not). */
 const READY_MS = 30 * 60_000;
 
-export function usePlayer() {
+export function usePlayer(onEnded?: (key: string) => void) {
+  const endedRef = useRef(onEnded);
+  endedRef.current = onEnded;
   const el = useRef<HTMLAudioElement | null>(null);
   const [state, setState] = useState<{ key: string | null; status: PlayerStatus; time: number; duration: number; rate: number }>({ key: null, status: 'idle', time: 0, duration: 0, rate: 1 });
   // Recordings coming onto the phone: percent, or -1 when not known.
@@ -66,7 +68,9 @@ export function usePlayer() {
     a.ondurationchange = meta;
     a.onended = () => {
       if (unlocking.current) return;
-      setState((s) => (s.key === wanted.current ? { ...s, status: 'idle', time: 0 } : s));
+      const finished = wanted.current;
+      setState((s) => (s.key === finished ? { ...s, status: 'idle', time: 0 } : s));
+      if (finished) endedRef.current?.(finished);
     };
     el.current = a;
     return a;
