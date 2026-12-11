@@ -7480,7 +7480,10 @@
     "react_float": "React",
     "back": "Back to the group",
     "listen_title": "Listen",
-    "listen_help": "The live part has ended. Tap any voice below to listen at your own pace."
+    "listen_help": "The live part has ended. Tap any voice below to listen at your own pace.",
+    "play_all": "Play all in order",
+    "play_all_stop": "Stop",
+    "play_all_progress": "{{n}} of {{total}}"
   },
   "player": {
     "badge": "🙏 Prayed together",

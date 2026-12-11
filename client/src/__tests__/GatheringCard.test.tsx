@@ -612,6 +612,68 @@ describe('The live line of voices', () => {
     await waitFor(() => expect(screen.getByTestId('voice-4-times')).toHaveTextContent('0:42'));
   });
 
+  it('once the live part has ended, "Play all in order" plays the voices of the list one after the other, then the closing word, and can be stopped', async () => {
+    const made: { src: string; paused: boolean; onended: (() => void) | null }[] = [];
+    class FakeAudio {
+      src = '';
+      currentTime = 0;
+      playbackRate = 1;
+      duration = 100;
+      paused = true;
+      ended = false;
+      onplay: (() => void) | null = null;
+      onpause: (() => void) | null = null;
+      ontimeupdate: (() => void) | null = null;
+      onended: (() => void) | null = null;
+      onloadedmetadata: (() => void) | null = null;
+      ondurationchange: (() => void) | null = null;
+      constructor() {
+        made.push(this);
+      }
+      pause() {
+        if (this.paused) return;
+        this.paused = true;
+        queueMicrotask(() => this.onpause?.());
+      }
+      play() {
+        this.paused = false;
+        queueMicrotask(() => this.onplay?.());
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal('Audio', FakeAudio);
+    const closing = { id: 'c1', reactions: { AMEN: 0, POWER: 0, GLORY: 0, LOVE: 0 }, kind: 'CLOSING' as const, personId: 'f', name: 'Evangelist Stanley', photoUrl: null, isFounder: true, createdAt: at(-1), en: { durationMs: 60_000 }, fr: null, note: null };
+    const url = (id: string) => ({ body: { url: `https://files.example/${id}.webm` } });
+    const items = [qitem('3', 'Marie Nkeng'), qitem('4', 'John Fon'), qitem('5', 'Only French', { en: null, fr: { durationMs: 50_000 } })];
+    await enter(
+      { 'GET /api/gatherings/e1/sharings/3/url': () => url('s3'), 'GET /api/gatherings/e1/sharings/4/url': () => url('s4'), 'GET /api/gatherings/e1/words/c1/url': () => url('c1') },
+      info({ room: roomOf({ step: 'CLOSED', closedAt: at(-1), closingWord: closing, queue: queueOf(items) }) }),
+    );
+    // The closing word has its own player (auto-play of the closing word is not asked here), so only the room's tap counts.
+    expect(screen.getByTestId('play-all')).toHaveTextContent('Play all in order');
+    fireEvent.click(screen.getByTestId('play-all'));
+    const current = () => made.filter((a) => !a.paused).map((a) => a.src);
+    await waitFor(() => expect(current()).toEqual(['https://files.example/s3.webm']));
+    expect(screen.getByTestId('play-all')).toHaveTextContent('Stop · 1 of 3');
+    // Voice 1 ends: voice 2 follows on its own (the French-only voice is not in the English list), then the closing word.
+    const player = made[made.length - 1];
+    player.paused = true;
+    player.onended?.();
+    await waitFor(() => expect(player.src).toBe('https://files.example/s4.webm'));
+    await waitFor(() => expect(screen.getByTestId('play-all')).toHaveTextContent('2 of 3'));
+    player.onended?.();
+    await waitFor(() => expect(player.src).toBe('https://files.example/c1.webm'));
+    await waitFor(() => expect(screen.getByTestId('play-all')).toHaveTextContent('3 of 3'));
+    player.onended?.();
+    await waitFor(() => expect(screen.getByTestId('play-all')).toHaveTextContent('Play all in order'));
+    // Started again and stopped by hand.
+    fireEvent.click(screen.getByTestId('play-all'));
+    await waitFor(() => expect(screen.getByTestId('play-all')).toHaveTextContent('Stop'));
+    fireEvent.click(screen.getByTestId('play-all'));
+    await waitFor(() => expect(screen.getByTestId('play-all')).toHaveTextContent('Play all in order'));
+    expect(player.paused).toBe(true);
+  });
+
   it('marks what was played and what was not, and says when nothing is playing', async () => {
     const items = [qitem('3', 'Marie Nkeng', { playedEn: true }), qitem('4', 'John Fon')];
     await enter({}, info({ room: roomOf({ queue: queueOf(items) }) }));
