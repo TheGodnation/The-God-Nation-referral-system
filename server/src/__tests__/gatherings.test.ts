@@ -66,7 +66,9 @@ const send = (who: Who, method: 'post' | 'patch' | 'delete', path: string, body:
 
 async function gathering(communityId: string, startsAt: Date, over: Record<string, unknown> = {}) {
   return prisma.assemblyEvent.create({
-    data: { communityId, title: 'Group Bible meditation', titleFr: 'Méditation biblique collective', startsAt, endsAt: new Date(startsAt.getTime() + HOUR), gatheringKind: 'MEDITATION', scriptureRef: 'Psalm 1:1–3', scriptureEn: 'Blessed is the man…', scriptureFr: 'Heureux l’homme…', ...over },
+    // The tests start with the leader having opened contributions and prayer requests (see 'The leader runs the evening' below for
+    // the rooms where he has not).
+    data: { communityId, title: 'Group Bible meditation', titleFr: 'Méditation biblique collective', startsAt, endsAt: new Date(startsAt.getTime() + HOUR), gatheringKind: 'MEDITATION', scriptureRef: 'Psalm 1:1–3', scriptureEn: 'Blessed is the man…', scriptureFr: 'Heureux l’homme…', contributionsOpenedAt: new Date(), topicsOpenedAt: new Date(), ...over },
   });
 }
 
@@ -377,7 +379,7 @@ describe('The prayer card', () => {
     const c = await prisma.community.create({ data: { name: `HQ ${n++}` } });
     const founder = await signedIn('Founder', { admin: true });
     const member = await signedIn('Member', { communityId: c.id });
-    const e = await gathering(c.id, new Date(Date.now() - 10 * MIN));
+    const e = await gathering(c.id, new Date(Date.now() - 10 * MIN), { topicsOpenedAt: null });
     expect((await send(member, 'post', `/api/gatherings/${e.id}/topics`, { text: 'x' })).body.code).toBe('TOPICS_OFF');
     const started = await send(founder, 'post', `/api/gatherings/${e.id}/rounds`, { title: 'For Cameroon', minutes: 2 });
     expect(started.status).toBe(201);
@@ -802,5 +804,104 @@ describe('The live queue, the moderator and the paused person', () => {
     expect((await a.agent.get(url)).body.room.closingWord.reactions).toEqual({ AMEN: 0, POWER: 0, GLORY: 1, LOVE: 0 });
     expect((await a.agent.get(url)).body.room.closingWord.myReactions).toEqual(['GLORY']);
     void e;
+  });
+});
+
+describe('The leader runs the evening', () => {
+  async function evening(startedMinutesAgo = 10) {
+    const c = await prisma.community.create({ data: { name: `HQ ${n++}` } });
+    const founder = await signedIn('Founder', { admin: true });
+    const helper = await signedIn('Day leader', { communityId: c.id });
+    const member = await signedIn('Member', { communityId: c.id });
+    // Nothing opened yet: the room is a quiet welcome.
+    const e = await gathering(c.id, new Date(Date.now() - startedMinutesAgo * MIN), { contributionsOpenedAt: null, topicsOpenedAt: null, gatheringKind: 'PRAYER', title: 'Group prayer', topicsOn: true });
+    await prisma.gatheringLeader.create({ data: { eventId: e.id, personId: helper.person.id, role: 'HELPER' } });
+    return { c, founder, helper, member, e, url: `/api/gatherings/${e.id}` };
+  }
+
+  it('starts as a quiet welcome; members cannot contribute or give prayer requests until the leader opens them', async () => {
+    const { c, founder, member, e, url } = await evening();
+    const view = (await member.agent.get(url)).body;
+    expect(view.room.step).toBe('WELCOME');
+    expect(view.room).toMatchObject({ contributionsOpen: false, topicsOpen: false, meditationEndsAt: null });
+    expect(view.sharingOpen).toBe(false);
+    expect((await send(member, 'post', `${url}/sharings`, { en: clip(c.id) })).body.code).toBe('NOT_OPEN');
+    expect((await send(member, 'post', `${url}/topics`, { text: 'Healing' })).body.code).toBe('TOPICS_OFF');
+    // The leader can always contribute (his own word first), and always give prayer points.
+    expect((await send(founder, 'post', `${url}/sharings`, { en: clip(c.id) })).status).toBe(201);
+    expect((await (await founder.agent.get(url)).body).sharingOpen).toBe(true);
+    void e;
+  });
+
+  it('"Open contributions" lets members share, from then on; "Open prayer requests" lets them give requests, and can be closed again', async () => {
+    const { c, helper, member, url } = await evening();
+    expect((await send(member, 'put', `${url}/step`, { step: 'SHARING' })).status).toBe(403);
+    const opened = await send(helper, 'put', `${url}/step`, { step: 'SHARING' });
+    expect(opened.body.room).toMatchObject({ step: 'SHARING', contributionsOpen: true });
+    expect((await send(member, 'post', `${url}/sharings`, { en: clip(c.id) })).status).toBe(201);
+    // They stay open when the leader moves on to the prayer.
+    await send(helper, 'put', `${url}/step`, { step: 'PRAYER' });
+    expect((await member.agent.get(url)).body.room.contributionsOpen).toBe(true);
+    expect((await send(member, 'put', `${url}/topics/open`, { open: true })).status).toBe(403);
+    const topics = await send(helper, 'put', `${url}/topics/open`, { open: true });
+    expect(topics.body.room.topicsOpen).toBe(true);
+    expect((await send(member, 'post', `${url}/topics`, { text: 'Healing for my mother' })).status).toBe(201);
+    await send(helper, 'put', `${url}/topics/open`, { open: false });
+    expect((await send(member, 'post', `${url}/topics`, { text: 'Another' })).body.code).toBe('TOPICS_OFF');
+  });
+
+  it('the meditation has a countdown the leader sets and changes; at zero nothing moves by itself; only leaders can change it', async () => {
+    const { helper, member, e, url } = await evening();
+    expect((await send(member, 'post', `${url}/meditation`, { minutes: 20 })).status).toBe(403);
+    expect((await send(helper, 'post', `${url}/meditation`, { minutes: 0 })).body.code).toBe('BAD_MINUTES');
+    const started = await send(helper, 'post', `${url}/meditation`, { minutes: 20 });
+    expect(started.body.room.step).toBe('MEDITATE');
+    const ends = () => prisma.assemblyEvent.findUniqueOrThrow({ where: { id: e.id } }).then((x) => x.meditationEndsAt!.getTime());
+    const first = await ends();
+    expect(Math.abs(first - (Date.now() + 20 * MIN))).toBeLessThan(5000);
+    await send(helper, 'post', `${url}/meditation/adjust`, { delta: 5 });
+    expect(await ends()).toBe(first + 5 * MIN);
+    await send(helper, 'post', `${url}/meditation/adjust`, { delta: -10 });
+    expect(await ends()).toBe(first - 5 * MIN);
+    expect((await send(member, 'post', `${url}/meditation/adjust`, { delta: 5 })).status).toBe(403);
+    // Time is up (the leader's own "finish now"): the room stays on the meditation, contributions stay closed.
+    await send(helper, 'post', `${url}/meditation/finish`);
+    const after = (await member.agent.get(url)).body.room;
+    expect(after).toMatchObject({ step: 'MEDITATE', contributionsOpen: false });
+    expect(new Date(after.meditationEndsAt).getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('when the meditation time is up the leaders get a phone alert once; more time earns a new alert; nothing moves by itself', async () => {
+    const { helper, founder, e, url } = await evening();
+    const { processMeditationAlerts } = await import('../lib/gatheringRoom');
+    const push = await import('../lib/push');
+    const sent: string[][] = [];
+    vi.spyOn(push, 'pushToPersons').mockImplementation(async (ids: string[]) => {
+      sent.push(ids);
+      return undefined as never;
+    });
+    await send(helper, 'post', `${url}/meditation`, { minutes: 5 });
+    expect(await processMeditationAlerts()).toBe(0);
+    await prisma.assemblyEvent.update({ where: { id: e.id }, data: { meditationEndsAt: new Date(Date.now() - 1000) } });
+    expect(await processMeditationAlerts()).toBe(1);
+    await vi.waitFor(() => expect(sent.flat().sort()).toEqual([helper.person.id, founder.person.id].sort()));
+    expect(await processMeditationAlerts()).toBe(0);
+    expect((await helper.agent.get(url)).body.room.step).toBe('MEDITATE');
+    // Five more minutes, and then the time is up again: another alert.
+    await send(helper, 'post', `${url}/meditation/adjust`, { delta: 5 });
+    await prisma.assemblyEvent.update({ where: { id: e.id }, data: { meditationEndsAt: new Date(Date.now() - 1000) } });
+    expect(await processMeditationAlerts()).toBe(1);
+  });
+
+  it('if nobody leads for 20 minutes after the start, the clock takes over (contributions by the clock, as before)', async () => {
+    const { c, member, url } = await evening(45);
+    const room = (await member.agent.get(url)).body.room;
+    expect(room).toMatchObject({ step: 'SHARING', contributionsOpen: true, topicsOpen: true });
+    expect((await send(member, 'post', `${url}/sharings`, { en: clip(c.id) })).status).toBe(201);
+    // But a leader who has steered the room keeps control, whatever the clock says.
+    const led = await evening(45);
+    await send(led.helper, 'put', `${led.url}/step`, { step: 'WELCOME' });
+    const held = (await led.member.agent.get(led.url)).body.room;
+    expect(held).toMatchObject({ step: 'WELCOME', contributionsOpen: false, topicsOpen: false });
   });
 });

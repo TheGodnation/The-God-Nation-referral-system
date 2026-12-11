@@ -5,7 +5,7 @@ import { pushToPersonsLocalized } from './pushLocalized';
 import { communityAudience } from './presence';
 import { mixIfComplete } from './prayerMixServer';
 import { reactionTallies } from './reactionTally';
-import { assertNotPaused, awardPresenceFor, GatheringError, loadGathering, verifyClip, type ClipIn } from './gatherings';
+import { topicsOpen, assertNotPaused, awardPresenceFor, GatheringError, loadGathering, verifyClip, type ClipIn } from './gatherings';
 
 // The prayer card (decided by the founder on 6 December 2026). Members give prayer topics (written, or a short voice note; private
 // if they wish: only the day's prayer leaders and the central admin see it). The central admin chooses, for each date, who leads
@@ -96,7 +96,7 @@ export async function leaderCandidates(byPersonId: string, eventId: string, q: s
 export async function addTopic(personId: string, eventId: string, input: { text?: string | null; audio?: ClipIn | null; private?: boolean }, now = new Date()) {
   const event = await prayerEvent(eventId);
   await assertNotPaused(personId, eventId, now);
-  if (!event.topicsOn && !(await canLeadPrayer(personId, eventId))) throw new GatheringError('Prayer topics are not open today.', 409, 'TOPICS_OFF');
+  if (!topicsOpen(event, now) && !(await canLeadPrayer(personId, eventId))) throw new GatheringError('Prayer requests are not open yet.', 409, 'TOPICS_OFF');
   if (now.getTime() > event.endsAt.getTime() + ROUNDS_UNTIL_MS) throw new GatheringError('This prayer is over.', 409, 'CLOSED');
   const text = (input.text ?? '').trim().slice(0, TOPIC_TEXT_MAX) || null;
   if (!text && !input.audio) throw new GatheringError('Please write or record your prayer topic.', 400, 'EMPTY');

@@ -130,12 +130,17 @@ export interface RoomQueue {
 export type ReactionKind = 'AMEN' | 'POWER' | 'GLORY' | 'LOVE';
 
 export interface RoomInfo {
-  step: 'BEFORE' | 'MEDITATE' | 'WORD' | 'SHARING' | 'PRAYER' | 'CLOSED';
+  step: 'BEFORE' | 'WELCOME' | 'MEDITATE' | 'WORD' | 'SHARING' | 'PRAYER' | 'CLOSED';
   stepAt: string | null;
   closedAt: string | null;
   serverNow: string;
   sharingsOn: boolean;
   topicsOn: boolean;
+  /** The leader opens these: members may contribute / give prayer requests only when they are open. */
+  contributionsOpen?: boolean;
+  topicsOpen?: boolean;
+  /** The meditation countdown (server time), when the leader has started one. */
+  meditationEndsAt?: string | null;
   listening: number;
   reactions: Record<ReactionKind, number>;
   recentReactions: { id: string; kind: string }[];

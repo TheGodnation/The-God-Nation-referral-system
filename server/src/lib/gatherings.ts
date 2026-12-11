@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, type AssemblyEvent } from '@prisma/client';
 import { prisma } from './prisma';
 import { getOrCreateConversation } from './communityConversation';
 import { centralAdminPerson } from './trainingWelcome';
@@ -88,6 +88,30 @@ export function windowsOf(e: Times) {
     endOpensAt: new Date(Math.max(end - END_OPENS_BEFORE_MS, s)),
     endClosesAt: new Date(end + END_CLOSES_AFTER_MS),
   };
+}
+
+/**
+ * The leader runs the evening (decided by the central admin on 11 December 2026): the room opens at the start in a quiet "Welcome"
+ * and nothing moves by itself. Members may contribute only once a leader has opened contributions, and give prayer requests only
+ * once a leader has opened them. If no leader has steered anything within 20 minutes of the start (a day without a leader), the
+ * clock takes over, as it always did.
+ */
+export const CLOCK_TAKES_OVER_AFTER_MS = 20 * MIN;
+type Running = Pick<AssemblyEvent, 'startsAt' | 'endsAt' | 'closedAt' | 'roomStep' | 'contributionsOpenedAt' | 'topicsOpenedAt' | 'topicsOn' | 'openingMinutes' | 'closingMinutes' | 'gatheringKind'>;
+const clockMode = (e: Pick<Running, 'startsAt' | 'roomStep'>, now: number) => !e.roomStep && now >= e.startsAt.getTime() + CLOCK_TAKES_OVER_AFTER_MS;
+/** Whether members may send their contributions now. */
+export function contributionsOpen(e: Running, now: Date | number): boolean {
+  const t = typeof now === 'number' ? now : now.getTime();
+  if (e.closedAt) return false;
+  if (e.contributionsOpenedAt) return true;
+  return clockMode(e, t) && (stageOf(e, t) === 'SHARING' || stageOf(e, t) === 'CLOSING');
+}
+/** Whether members may give prayer requests now. */
+export function topicsOpen(e: Running, now: Date | number): boolean {
+  const t = typeof now === 'number' ? now : now.getTime();
+  if (e.closedAt) return false;
+  if (e.topicsOpenedAt) return true;
+  return e.topicsOn && clockMode(e, t);
 }
 
 const sharingOpen = (e: Times, now: number) => now >= e.startsAt.getTime() - START_OPENS_BEFORE_MS && now < e.endsAt.getTime() + SHARING_CLOSES_AFTER_MS;
@@ -262,6 +286,7 @@ export async function saveSharing(personId: string, eventId: string, input: { en
   if (!input.en && !input.fr) throw new GatheringError('Please record your sharing first.', 400, 'EMPTY');
   const founder = await isCentralAdminPerson(personId);
   const leader = founder || (await canLeadPrayer(personId, eventId));
+  if (!leader && !contributionsOpen(event, now)) throw new GatheringError('The leader has not opened contributions yet.', 409, 'NOT_OPEN');
   const maxMs = founder ? FOUNDER_MAX_MS : MEMBER_MAX_MS;
   for (const clip of [input.en, input.fr]) if (clip) await verifyClip(clip, event.communityId, maxMs);
   if (input.en && input.fr && input.en.storageKey === input.fr.storageKey) throw new GatheringError('Duplicate recording reference.');
@@ -356,7 +381,7 @@ export async function gatheringInfo(eventId: string, viewerId: string, lang: 'en
     mine: { startAt: mine?.startAt?.toISOString() ?? null, endAt: mine?.endAt?.toISOString() ?? null, tokens: myTokens ? round6(myTokens.amount.toNumber()) : null, tookPart: await tookPart(event.id, viewerId) },
     windows: { startOpensAt: w.startOpensAt.toISOString(), startClosesAt: w.startClosesAt.toISOString(), endOpensAt: w.endOpensAt.toISOString(), endClosesAt: w.endClosesAt.toISOString() },
     reward,
-    sharingOpen: !event.cancelledAt && sharingOpen(event, t),
+    sharingOpen: !event.cancelledAt && sharingOpen(event, t) && (contributionsOpen(event, now) || prayer.canLead),
     isFounder: founder?.id === viewerId,
     maxMs: founder?.id === viewerId ? FOUNDER_MAX_MS : MEMBER_MAX_MS,
     founderWord: founderSharing ? item(founderSharing) : null,

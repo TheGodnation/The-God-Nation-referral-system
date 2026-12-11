@@ -5,9 +5,13 @@ import { pushToPersonsLocalized } from './pushLocalized';
 import { centralAdminPerson } from './trainingWelcome';
 import {
   FOUNDER_MAX_MS,
+  CLOCK_TAKES_OVER_AFTER_MS,
   GatheringError,
   NOTE_MAX,
+  OPENING_MINUTES,
   assertNotPaused,
+  contributionsOpen,
+  topicsOpen,
   START_OPENS_BEFORE_MS,
   awardPresence,
   awardPresenceFor,
@@ -40,7 +44,7 @@ export const AUTO_CLOSE_AFTER_MS = 30 * MIN;
 export const COMMENT_MAX = 300;
 const COMMENTS_SHOWN = 40;
 const REACTIONS_RECENT_MS = 20 * 1000;
-const STEPS_BY_HAND = ['MEDITATE', 'WORD', 'SHARING', 'PRAYER'] as const;
+const STEPS_BY_HAND = ['WELCOME', 'MEDITATE', 'WORD', 'SHARING', 'PRAYER'] as const;
 
 type Event = Awaited<ReturnType<typeof loadGathering>>;
 
@@ -49,6 +53,8 @@ export function stepNow(event: Pick<Event, 'startsAt' | 'endsAt' | 'closedAt' | 
   if (event.closedAt) return 'CLOSED';
   if (now < event.startsAt.getTime()) return 'BEFORE';
   if (event.roomStep) return event.roomStep;
+  // The leader has not moved anything yet: a quiet welcome (the clock only takes over if nobody leads, see gatherings.ts).
+  if (now < event.startsAt.getTime() + CLOCK_TAKES_OVER_AFTER_MS) return 'WELCOME';
   return stageOf(event, now) === 'MEDITATE' ? 'MEDITATE' : 'SHARING';
 }
 
@@ -69,9 +75,79 @@ export async function setStep(personId: string, eventId: string, step: string, n
   await lead(personId, eventId);
   if (event.closedAt) throw new GatheringError('The room is closed.', 409, 'CLOSED');
   if (!(STEPS_BY_HAND as readonly string[]).includes(step)) throw new GatheringError('Unknown step.');
-  await prisma.assemblyEvent.update({ where: { id: eventId }, data: { roomStep: step as RoomStep, roomStepAt: now } });
+  // Meditation always has a countdown: the usual number of minutes unless the leader chose another (see startMeditation).
+  if (step === 'MEDITATE') return startMeditation(personId, eventId, event.openingMinutes ?? OPENING_MINUTES[event.gatheringKind === 'PRAYER' ? 'PRAYER' : 'MEDITATION'], now);
+  await prisma.assemblyEvent.update({
+    where: { id: eventId },
+    // "Open sharings" is what opens contributions for the members (and they stay open from then on).
+    data: { roomStep: step as RoomStep, roomStepAt: now, ...(step === 'SHARING' && !event.contributionsOpenedAt ? { contributionsOpenedAt: now } : {}) },
+  });
   // Leaving the sharings stops the voices playing live; coming back to them starts the line again.
   if (step !== 'SHARING') await prisma.gatheringPlayhead.deleteMany({ where: { eventId } });
+}
+
+/** The leader starts the meditation with a countdown (minutes he chooses). Everyone sees it; when it ends nothing moves by itself. */
+export async function startMeditation(personId: string, eventId: string, minutes: number, now = new Date()) {
+  const event = await loadGathering(eventId);
+  await lead(personId, eventId);
+  if (event.closedAt) throw new GatheringError('The room is closed.', 409, 'CLOSED');
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 180) throw new GatheringError('Choose between 1 and 180 minutes.', 400, 'BAD_MINUTES');
+  await prisma.assemblyEvent.update({ where: { id: eventId }, data: { roomStep: 'MEDITATE', roomStepAt: now, meditationEndsAt: new Date(now.getTime() + minutes * MIN), meditationAlertedAt: null } });
+  await prisma.gatheringPlayhead.deleteMany({ where: { eventId } });
+}
+
+/** More time, or less (a few minutes at a time), when the situation changes. */
+export async function adjustMeditation(personId: string, eventId: string, deltaMinutes: number, now = new Date()) {
+  const event = await loadGathering(eventId);
+  await lead(personId, eventId);
+  if (event.closedAt) throw new GatheringError('The room is closed.', 409, 'CLOSED');
+  if (!event.meditationEndsAt || event.roomStep !== 'MEDITATE') throw new GatheringError('The meditation has not started.', 409, 'NOT_MEDITATING');
+  if (!Number.isInteger(deltaMinutes) || deltaMinutes === 0 || Math.abs(deltaMinutes) > 60) throw new GatheringError('Change the time by up to 60 minutes.', 400, 'BAD_MINUTES');
+  const end = new Date(Math.max(now.getTime(), event.meditationEndsAt.getTime() + deltaMinutes * MIN));
+  await prisma.assemblyEvent.update({ where: { id: eventId }, data: { meditationEndsAt: end, meditationAlertedAt: end.getTime() > now.getTime() ? null : now } });
+}
+
+/** The meditation time is over now (the leader's own choice: no alert is needed). */
+export async function finishMeditation(personId: string, eventId: string, now = new Date()) {
+  const event = await loadGathering(eventId);
+  await lead(personId, eventId);
+  if (event.closedAt) throw new GatheringError('The room is closed.', 409, 'CLOSED');
+  if (!event.meditationEndsAt) throw new GatheringError('The meditation has not started.', 409, 'NOT_MEDITATING');
+  await prisma.assemblyEvent.update({ where: { id: eventId }, data: { meditationEndsAt: now, meditationAlertedAt: now } });
+}
+
+/** The leader opens (or closes again) the prayer requests. */
+export async function setTopicsOpen(personId: string, eventId: string, open: boolean, now = new Date()) {
+  const event = await loadGathering(eventId);
+  await lead(personId, eventId);
+  if (event.closedAt) throw new GatheringError('The room is closed.', 409, 'CLOSED');
+  await prisma.assemblyEvent.update({ where: { id: eventId }, data: { topicsOpenedAt: open ? event.topicsOpenedAt ?? now : null } });
+}
+
+/**
+ * Every minute: a meditation whose time is up tells the leaders by phone (once each time it ends): "Time is up: open contributions?".
+ * Nothing moves by itself.
+ */
+export async function processMeditationAlerts(now = Date.now()): Promise<number> {
+  const due = await prisma.assemblyEvent.findMany({
+    where: { gatheringKind: { not: null }, closedAt: null, roomStep: 'MEDITATE', meditationEndsAt: { lte: new Date(now) }, meditationAlertedAt: null },
+    select: { id: true, communityId: true, title: true, titleFr: true },
+  });
+  let sent = 0;
+  for (const e of due) {
+    const claimed = await prisma.assemblyEvent.updateMany({ where: { id: e.id, meditationAlertedAt: null }, data: { meditationAlertedAt: new Date(now) } });
+    if (claimed.count === 0) continue;
+    const leaders = await prisma.gatheringLeader.findMany({ where: { eventId: e.id }, select: { personId: true } });
+    const admin = await centralAdminPerson();
+    const ids = [...new Set([...leaders.map((l) => l.personId), ...(admin ? [admin.id] : [])])];
+    void pushToPersonsLocalized(ids, (french) =>
+      french
+        ? { title: '⏰ La méditation est terminée', body: `${e.titleFr || e.title} : ouvrir les contributions ?`, url: `/member/chats/group/${e.communityId}`, tag: `meditation-up-${e.id}` }
+        : { title: '⏰ Meditation time is up', body: `${e.title}: open contributions now?`, url: `/member/chats/group/${e.communityId}`, tag: `meditation-up-${e.id}` },
+    );
+    sent += 1;
+  }
+  return sent;
 }
 
 async function closeRoom(eventId: string, now: Date, by: { personId: string } | null) {
@@ -294,6 +370,10 @@ export async function roomInfo(event: Event, viewerId: string, canLead: boolean,
     serverNow: now.toISOString(),
     sharingsOn: event.sharingsOn,
     topicsOn: event.topicsOn,
+    // The leader opens these (see gatherings.ts); the members' buttons follow them.
+    contributionsOpen: contributionsOpen(event, now),
+    topicsOpen: topicsOpen(event, now),
+    meditationEndsAt: event.meditationEndsAt?.toISOString() ?? null,
     listening,
     reactions: Object.fromEntries(REACTION_KINDS.map((k) => [k, counts.find((c) => c.kind === k)?._count._all ?? 0])) as Record<ReactionKind, number>,
     recentReactions: recent.map((r) => ({ id: r.id, kind: r.kind })),

@@ -2,7 +2,7 @@ import { prisma } from './prisma';
 import { notifyEventStage, type EventStage } from './notifications';
 import { extendSeries } from './eventSeries';
 import { postDueGatheringCards } from './gatherings';
-import { closeStaleRooms } from './gatheringRoom';
+import { closeStaleRooms, processMeditationAlerts } from './gatheringRoom';
 import { processPrayerMixes } from './prayerMixServer';
 
 // Reminders before an event, to every member of its assembly, by phone alert and in the bell (each once):
@@ -97,6 +97,8 @@ export function startEventReminderLoop(): void {
       await postDueGatheringCards();
       // A room still open 30 minutes after its planned end closes by itself.
       await closeStaleRooms();
+      // The meditation time is up: the leaders are told by phone.
+      await processMeditationAlerts();
       // Praying together: the server joins the voices of prayers that ended into one small sound.
       await processPrayerMixes();
     } catch (err) {

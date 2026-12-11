@@ -3732,54 +3732,60 @@ model PaymentOrderMessage {
 // ---------------------------------------------------------------------------
 
 model AssemblyEvent {
-  id                 String         @id @default(uuid())
-  communityId        String
-  title              String
-  description        String?
+  id                    String         @id @default(uuid())
+  communityId           String
+  title                 String
+  description           String?
   // The French title and details, when written; French speakers see them (else the main ones).
-  titleFr            String?
-  descriptionFr      String?
-  startsAt           DateTime
-  endsAt             DateTime
-  location           String?
-  onlineUrl          String?
+  titleFr               String?
+  descriptionFr         String?
+  startsAt              DateTime
+  endsAt                DateTime
+  location              String?
+  onlineUrl             String?
   // A teaching in the same assembly that counts as attending when finished.
-  replayTeachingId   String?
-  createdByPersonId  String?
-  cancelledAt        DateTime?
+  replayTeachingId      String?
+  createdByPersonId     String?
+  cancelledAt           DateTime?
   // When the "starts soon" reminder was sent (once).
-  reminderSentAt     DateTime?
+  reminderSentAt        DateTime?
   // The other reminders (each once): the evening before (18:00 Cameroon), the morning of the day (08:00), and "starting now".
-  dayBeforeSentAt    DateTime?
-  morningSentAt      DateTime?
-  startedSentAt      DateTime?
+  dayBeforeSentAt       DateTime?
+  morningSentAt         DateTime?
+  startedSentAt         DateTime?
   // A repeating event (every day / every week): each date is its own event, made a few days or weeks ahead.
-  seriesId           String?
+  seriesId              String?
   // A gathering (group Bible meditation or prayer): a card is posted in the assembly's chat a few minutes before it starts, with
   // the day's scripture (English and French), who is present, and the voice sharings. See lib/gatherings.ts.
-  gatheringKind      GatheringKind?
-  scriptureRef       String?
-  scriptureEn        String?
-  scriptureFr        String?
-  gatheringMessageId String?        @unique
+  gatheringKind         GatheringKind?
+  scriptureRef          String?
+  scriptureEn           String?
+  scriptureFr           String?
+  gatheringMessageId    String?        @unique
   // The card's time line: the first part (meditate / scripture and prayer topics) and the closing, in minutes (else 30 or 15, and 10).
-  openingMinutes     Int?
+  openingMinutes        Int?
   // The room: sharings on, prayer topics on (a leader can always start a prayer point), and where the leaders have taken it.
-  sharingsOn         Boolean        @default(true)
-  topicsOn           Boolean        @default(false)
-  roomStep           RoomStep?
-  roomStepAt         DateTime?
+  sharingsOn            Boolean        @default(true)
+  topicsOn              Boolean        @default(false)
+  roomStep              RoomStep?
+  roomStepAt            DateTime?
   // When the leaders closed the live part with their word: presence stops counting, everyone listens at their own pace.
-  closedAt           DateTime?
+  closedAt              DateTime?
   // The live queue of voices pauses after the voice playing (a leader's choice).
-  queuePaused        Boolean        @default(false)
-  closingMinutes     Int?
+  queuePaused           Boolean        @default(false)
+  // The leader runs the evening: contributions (sharings) and prayer requests open only when he opens them; the meditation has a
+  // countdown he sets and can change; when it is up he is told (phone alert) and nothing moves by itself.
+  contributionsOpenedAt DateTime?
+  topicsOpenedAt        DateTime?
+  meditationEndsAt      DateTime?
+  meditationAlertedAt   DateTime?
+  closingMinutes        Int?
   // "How we meditate today" (the leader's directions) and "Think about" (a few questions, one per line), in English and French.
-  directionEn        String?
-  directionFr        String?
-  questionsEn        String?
-  questionsFr        String?
-  createdAt          DateTime       @default(now())
+  directionEn           String?
+  directionFr           String?
+  questionsEn           String?
+  questionsFr           String?
+  createdAt             DateTime       @default(now())
 
   community      Community             @relation(fields: [communityId], references: [id], onDelete: Cascade)
   replayTeaching Teaching?             @relation("EventReplay", fields: [replayTeachingId], references: [id], onDelete: SetNull)
@@ -3903,6 +3909,7 @@ model GatheringComment {
 // Where the room is, steered live by the day's leaders (decided by the central admin on 10 December 2026). Meditation always
 // comes first; after it the leaders open "my word", the sharings and the prayer in the order they choose, then close with a word.
 enum RoomStep {
+  WELCOME
   MEDITATE
   WORD
   SHARING
