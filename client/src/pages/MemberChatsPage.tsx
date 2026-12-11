@@ -131,7 +131,12 @@ function GroupRow({
               )}
             </span>
             <span className="flex items-center justify-between gap-2">
-              <TagPill tone={welcome ? 'member' : 'group'}>{welcome ? t('chatsPage.tag_member') : t('chatsPage.tag_group')}</TagPill>
+              <TagPill tone={welcome ? 'member' : 'group'}>{welcome ? t('chatsPage.tag_member') : (
+                  <>
+                    {t('chatsPage.tag_group')} · <span className="font-semibold tracking-normal">{t('chatsPage.tag_group_for')}</span>
+                  </>
+                )}
+              </TagPill>
               {unread > 0 && <UnreadPill count={unread} />}
             </span>
           </span>

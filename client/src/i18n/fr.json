@@ -5556,9 +5556,8 @@
     "assemblies_hint": "Vos groupes. Touchez-en un pour lire ce que les gens disent et parler avec tous ses membres.",
     "private_title": "Messages privés",
     "private_hint": "Des discussions entre vous et une seule personne. Personne d'autre ne peut les voir.",
-    "tag_group": "👥 GROUPE · tous peuvent parler",
+    "tag_group": "👥 GROUPE",
     "tag_member": "✅ VOUS ÊTES MEMBRE",
-    "tag_private": "🔒 PRIVÉ · vous deux seulement",
     "tag_hq": "⭐ DU QUARTIER GÉNÉRAL · privé pour vous",
     "member_help": "Toute la communauté est réunie ici. Des gens sont de l'autre côté, prêts à vous rencontrer.",
     "say_hi": "👋 Touchez pour dire bonjour à la communauté",
@@ -5590,7 +5589,8 @@
     "moments_title": "Moments de notre famille",
     "moments_hint": "glissez →",
     "online_now": "{{count}} en ligne maintenant",
-    "find_slim": "🔍 Trouver des personnes à qui écrire ›"
+    "find_slim": "🔍 Trouver des personnes à qui écrire ›",
+    "tag_group_for": "Échanges, prière, communion"
   },
   "chatsTabs": {
     "access": "Touchez ici pour accéder au lieu où toute la communauté se réunit.",

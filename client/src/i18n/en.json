@@ -5556,9 +5556,8 @@
     "assemblies_hint": "Your groups. Tap one to read what people are saying, and to talk with everyone in it.",
     "private_title": "Private messages",
     "private_hint": "Chats between you and one person only. Nobody else can see them.",
-    "tag_group": "👥 GROUP · all can talk",
+    "tag_group": "👥 GROUP",
     "tag_member": "✅ YOU ARE A MEMBER",
-    "tag_private": "🔒 PRIVATE · only you two",
     "tag_hq": "⭐ FROM HEADQUARTERS · private to you",
     "member_help": "The whole community is gathered here. People are on the other side, ready to meet you.",
     "say_hi": "👋 Tap to say hi to the community",
@@ -5590,7 +5589,8 @@
     "moments_title": "Moments from our family",
     "moments_hint": "swipe →",
     "online_now": "{{count}} online now",
-    "find_slim": "🔍 Find people to message ›"
+    "find_slim": "🔍 Find people to message ›",
+    "tag_group_for": "Discussion, prayer, fellowship"
   },
   "chatsTabs": {
     "access": "Tap here to access where the whole community gathers.",
