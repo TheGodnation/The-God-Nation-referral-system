@@ -6174,7 +6174,18 @@
     "paid_label": "Livres payés (0 à {{total}})",
     "paid_now": "payés : {{count}}",
     "owing": "Doit {{count}} livres : étudiés mais pas encore payés.",
-    "advance": "Payé d'avance pour {{count}} livres pas encore réussis (ouverts, rien n'est dû)."
+    "advance": "Payé d'avance pour {{count}} livres pas encore réussis (ouverts, rien n'est dû).",
+    "give_tokens": "Donner aussi 200 King's Tokens pour chaque livre terminé et payé",
+    "tokens_given": "{{books}} livre(s) récompensé(s) : {{tokens}} King's Tokens donnés.",
+    "pending_title": "King's Tokens des livres crédités plus tôt",
+    "pending_help": "Ces personnes ont reçu le crédit de livres faits sur WhatsApp, mais leurs tokens n'ont pas été donnés. Rien n'est donné tant que vous n'avez pas choisi des personnes et approuvé.",
+    "pending_limit": "Chaque jour partage une limite de King's Tokens entre tous les membres. Si beaucoup sont donnés le même jour, la limite est partagée équitablement : chacun peut recevoir un peu moins de 200 par livre. Étalez les dons sur plusieurs jours pour donner le montant complet.",
+    "pending_all": "Choisir tout le monde",
+    "pending_none": "Ne choisir personne",
+    "pending_row": "{{books}} livre(s) · {{tokens}} tokens",
+    "pending_give": "Donner les tokens à {{people}} personnes ({{tokens}} au total)",
+    "pending_confirm": "Donner des King's Tokens à {{people}} personnes ({{tokens}} au total) ?",
+    "pending_done": "Terminé : {{books}} livre(s) récompensé(s), {{tokens}} King's Tokens donnés."
   },
   "postMenu": {
     "more": "Plus d’options"

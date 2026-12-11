@@ -18,6 +18,7 @@ import { creditReferralEarning } from '../lib/referralEarnings';
 import { closeOrdersForBook, decideBookPayment } from '../lib/bookPayments';
 import { centralAdminPerson, sendContinueEmail, sendTrainingWelcome, sendWebsiteInvites, websiteInvitesWaiting } from '../lib/trainingWelcome';
 import { sendPrivateNotice } from '../lib/privateNotice';
+import { awardCreditedBooks, creditedTokensPending } from '../lib/tokenRewards';
 import { MAX_MESSAGE_CHARS } from '../lib/textLimits';
 import { DEFAULT_INTRO_EN, DEFAULT_INTRO_FR, getCurriculumIntro } from '../lib/curriculumIntro';
 import { DEFAULT_BOOKS_TOTAL, MAX_BOOKS_TOTAL, configuredBooksTotal, programmeBookTotal } from '../lib/trainingTotal';
@@ -1049,7 +1050,7 @@ router.get('/trainees/:personId/credit', asyncHandler(async (req, res) => {
   res.json({ ...view, passedByExam: books.filter((b) => !b.credited && b.exam?.passed).length });
 }));
 
-const creditSchema = z.object({ books: z.number().int().min(0).max(MAX_BOOKS_TOTAL), paid: z.number().int().min(0).max(MAX_BOOKS_TOTAL).optional(), notify: z.boolean().optional() });
+const creditSchema = z.object({ books: z.number().int().min(0).max(MAX_BOOKS_TOTAL), paid: z.number().int().min(0).max(MAX_BOOKS_TOTAL).optional(), notify: z.boolean().optional(), tokens: z.boolean().optional() });
 
 // POST /api/admin/library/trainees/:personId/credit — set how many books were completed on WhatsApp.
 router.post('/trainees/:personId/credit', communityMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
@@ -1100,7 +1101,30 @@ router.post('/trainees/:personId/credit', communityMutationLimiter, requireCsrf,
       notified = await sendPrivateNotice(from.id, view.personId, parts.join(' '));
     }
   }
-  res.json({ booksCredited: books, booksPaid: paid, owing, notified });
+  // The tokens for the books both finished and paid (200 each, once): on by default, the central admin can untick it.
+  let tokens = 0;
+  let tokenBooks = 0;
+  if (parsed.data.tokens !== false) {
+    const given = (await awardCreditedBooks([view.personId]))[0];
+    tokens = given?.tokens ?? 0;
+    tokenBooks = given?.books ?? 0;
+    if (tokenBooks > 0) await audit(req, 'TRAINING_BOOKS_CREDIT_TOKENS', 'Person', view.personId, { books: tokenBooks, tokens });
+  }
+  res.json({ booksCredited: books, booksPaid: paid, owing, notified, tokens, tokenBooks });
+}));
+
+// GET /api/admin/library/credit-tokens — people credited earlier whose books have tokens still to give (nothing is given by itself).
+router.get('/credit-tokens', asyncHandler(async (_req, res) => {
+  res.json({ items: await creditedTokensPending() });
+}));
+
+// POST /api/admin/library/credit-tokens — the central admin approves: give the tokens of the chosen people.
+router.post('/credit-tokens', communityMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const parsed = z.object({ personIds: z.array(z.string().min(1)).min(1).max(500) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Choose the people to give the tokens to.' });
+  const results = await awardCreditedBooks(parsed.data.personIds);
+  await audit(req, 'TRAINING_BOOKS_CREDIT_TOKENS', 'Person', 'BULK', { people: results.filter((r) => r.books > 0).length, books: results.reduce((a, r) => a + r.books, 0), tokens: results.reduce((a, r) => a + r.tokens, 0) });
+  res.json({ results, items: await creditedTokensPending() });
 }));
 
 // POST /api/admin/library/trainees/:personId/message — a private message to a trainee from the central admin's own
