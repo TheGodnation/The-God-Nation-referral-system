@@ -3,7 +3,7 @@ import { isCentralAdminPerson } from './centralAdmin';
 import { profilePhotoPath } from './profilePhoto';
 import { pushToPersonsLocalized } from './pushLocalized';
 import { communityAudience } from './presence';
-import { mixIfComplete } from './prayerMixServer';
+import { mixIfComplete, mixRoundOnServer } from './prayerMixServer';
 import { reactionTallies } from './reactionTally';
 import { topicsOpen, assertNotPaused, awardPresenceFor, GatheringError, loadGathering, verifyClip, type ClipIn } from './gatherings';
 
@@ -16,8 +16,8 @@ import { topicsOpen, assertNotPaused, awardPresenceFor, GatheringError, loadGath
 
 const MIN = 60 * 1000;
 export const ROUND_MINUTES = [1, 2, 3, 5] as const;
-/** Recordings of a round are still accepted this long after its end (a slow connection). */
-export const VOICE_GRACE_MS = 5 * MIN;
+/** Recordings of a round are still accepted this long after its end (a very slow connection sends its voice when it can). */
+export const VOICE_GRACE_MS = 30 * MIN;
 /** A recording can be a little longer than the round (the phone stops a moment after the end). */
 const VOICE_SLACK_MS = 30_000;
 export const TOPIC_MAX_MS = 70_000;
@@ -197,8 +197,14 @@ export async function sendVoice(personId: string, eventId: string, roundId: stri
   if (now.getTime() > roundEnd(round) + VOICE_GRACE_MS) throw new GatheringError('This prayer has ended.', 409, 'ENDED');
   await verifyClip(clip, event.communityId, round.plannedMs + VOICE_SLACK_MS);
   await prisma.prayerVoice.update({ where: { id: voice.id }, data: { storageKey: clip.storageKey, mime: clip.mimeType, bytes: clip.byteSize, durationMs: Math.round(clip.durationMs), sentAt: now } });
-  // The last voice in a prayer that has ended: the server joins them at once.
-  void mixIfComplete(roundId, now).catch(() => {});
+  if (round.mixKey) {
+    // A late voice (a slow line): the joined prayer is made again, with this voice in it.
+    await prisma.prayerRound.update({ where: { id: roundId }, data: { mixVersion: 0 } });
+    void mixRoundOnServer(roundId).catch(() => {});
+  } else {
+    // The last voice in a prayer that has ended: the server joins them at once.
+    void mixIfComplete(roundId, now).catch(() => {});
+  }
 }
 
 /** Amen: the prayer stops now for everyone (a leader). */

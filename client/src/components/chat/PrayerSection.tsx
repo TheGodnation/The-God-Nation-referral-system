@@ -5,6 +5,8 @@ import { formatDuration, uploadChatFile, extensionFor } from '../../lib/chatMedi
 import { canMix, compactSound, mixVoices } from '../../lib/prayerMix';
 import { bringToPhone, canPlayKind } from '../../lib/audioOnPhone';
 import { ringBell } from '../../lib/bell';
+import { useMemberAuth } from '../../lib/MemberAuthContext';
+import { forgetPendingPrayer, keepPendingPrayer, pendingPrayersFor } from '../../lib/pendingPrayer';
 import { PlayerCard } from './PlayerCard';
 import { ReactionChips } from './ReactionChips';
 import { usePlayer } from './usePlayer';
@@ -129,7 +131,12 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
   const [topicSheet, setTopicSheet] = useState(false);
   const [startFor, setStartFor] = useState<{ topic: PrayerTopicItem | null; minutes: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [sending, setSending] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [sending, setSending] = useState<'idle' | 'sending' | 'waiting' | 'sent'>('idle');
+  const { member } = useMemberAuth();
+  const ownerId = member?.personId;
+  const delivering = useRef<Set<string>>(new Set());
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
   const [recordingRound, setRecordingRound] = useState<string | null>(null);
   const [mixing, setMixing] = useState<Set<string>>(new Set());
   const [mixFailed, setMixFailed] = useState<Set<string>>(new Set());
@@ -180,7 +187,7 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
     latestMixes.forEach((r, i) => {
       // The server's joined prayer is small (and so is a compact copy): always got ready. A large plain sound only for the latest.
       const small = Boolean(r.mix?.small && canPlayKind(r.mix.small.mime)) || (r.mix?.byteSize ?? 0) <= 1_500_000;
-      if (small || i === latestMixes.length - 1) player.prefetch(`mix-${r.id}`, mixLink(r));
+      if (small || i === latestMixes.length - 1) player.prefetch(`mix-${r.id}-${r.mix?.byteSize ?? 0}`, mixLink(r));
     });
     if (activeInstruction) player.prefetch(`ins-${activeInstruction}`, audioUrl('instruction', activeInstruction));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -210,17 +217,76 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
     const r = await recorder.stop();
     setRecordingRound(null);
     if (!r || r.durationMs < 1500) return;
+    if (ownerId) await keepPendingPrayer(ownerId, eventId, roundId, r.blob, r.mime, r.durationMs);
+    void deliver(roundId, r);
+  }
+
+  /**
+   * Sends the voice until it gets through: on a very poor line it waits and tries again (and again when the phone is back online),
+   * and the phone keeps the recording meanwhile. It gives up only when the server says the prayer is over for good.
+   */
+  async function deliver(roundId: string, r: Recorded) {
+    if (delivering.current.has(roundId)) return;
+    delivering.current.add(roundId);
     setSending('sending');
+    let wait = 4000;
     try {
-      const clip = await upload(info, r, 'prayer');
-      const next = await api.post<GatheringInfo>(`/api/gatherings/${eventId}/rounds/${roundId}/voice`, clip);
-      onInfo(next);
-      setSending('sent');
-    } catch (err) {
-      setSending('idle');
-      setError(err instanceof ApiError && err.message ? err.message : t('gathering.failed'));
+      for (;;) {
+        try {
+          const clip = await upload(info, r, 'prayer');
+          const next = await api.post<GatheringInfo>(`/api/gatherings/${eventId}/rounds/${roundId}/voice`, clip);
+          if (ownerId) await forgetPendingPrayer(ownerId, roundId);
+          if (alive.current) {
+            onInfo(next);
+            setSending('sent');
+          }
+          return;
+        } catch (err) {
+          // The server says it is too late, or this phone never joined: nothing more to send.
+          if (err instanceof ApiError && (err.status === 409 || err.status === 403 || err.status === 404)) {
+            if (ownerId) await forgetPendingPrayer(ownerId, roundId);
+            if (alive.current) {
+              setSending('idle');
+              setError(err.message || t('gathering.failed'));
+            }
+            return;
+          }
+          if (!alive.current) return;
+          setSending('waiting');
+          await new Promise<void>((resolve) => {
+            const done = () => {
+              window.removeEventListener('online', done);
+              clearTimeout(timer);
+              resolve();
+            };
+            const timer = setTimeout(done, wait);
+            window.addEventListener('online', done);
+          });
+          wait = Math.min(wait * 2, 30_000);
+        }
+      }
+    } finally {
+      delivering.current.delete(roundId);
     }
   }
+
+  // A voice kept on this phone from before (the app was closed on a poor line) goes on its way again.
+  useEffect(() => {
+    if (!ownerId) return;
+    let gone = false;
+    void pendingPrayersFor(ownerId, eventId).then((list) => {
+      if (gone) return;
+      for (const p of list) {
+        const round = info.rounds.find((x) => x.id === p.roundId);
+        if (!round || round.mine.sent) void forgetPendingPrayer(ownerId, p.roundId);
+        else void deliver(p.roundId, { blob: p.blob, mime: p.mime, durationMs: p.durationMs });
+      }
+    });
+    return () => {
+      gone = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ownerId, eventId]);
 
   // The prayer stops for everyone at Amen or when the time is up: the recording stops and is sent.
   const recRound = recordingRound ? info.rounds.find((r) => r.id === recordingRound) : null;
@@ -285,7 +351,7 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
     if (r.active) return <p className="mt-1.5 rounded-lg bg-orange-50 px-2.5 py-1.5 text-[12.5px] font-bold text-orange-800">🙏 {t('gathering.praying_now_count', { count: r.joined })}</p>;
     const busy = mixing.has(r.id);
     if (r.mix) {
-      const key = `mix-${r.id}`;
+      const key = `mix-${r.id}-${r.mix.byteSize}`;
       const ms = r.mix.durationMs;
       return (
         <div className="mt-2" data-testid={`round-${r.id}`}>
@@ -454,7 +520,7 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
         );
       })()}
       {sending !== 'idle' && !active && (
-        <p className="mx-3.5 mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-[12.5px] font-semibold text-emerald-800">{sending === 'sending' ? t('gathering.sending_prayer') : `✓ ${t('gathering.prayer_added')}`}</p>
+        <p className="mx-3.5 mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-[12.5px] font-semibold text-emerald-800">{sending === 'sending' ? t('gathering.sending_prayer') : sending === 'waiting' ? `💾 ${t('room.prayer_saved_waiting')}` : `✓ ${t('gathering.prayer_added')}`}</p>
       )}
 
       <div className="px-3.5 py-3">

@@ -121,11 +121,12 @@ async function doMix(roundId: string): Promise<boolean> {
   if (!isStorageConfigured() || !(await ffmpegAvailable())) return false;
   const round = await prisma.prayerRound.findUnique({
     where: { id: roundId },
-    select: { id: true, startedAt: true, plannedMs: true, mixKey: true, mixMime: true, mixVersion: true, event: { select: { communityId: true } }, voices: { where: { storageKey: { not: null } }, orderBy: { joinedAt: 'asc' }, select: { storageKey: true, joinedAt: true } } },
+    select: { id: true, startedAt: true, plannedMs: true, mixKey: true, mixMime: true, mixVersion: true, mixVoices: true, event: { select: { communityId: true } }, voices: { where: { storageKey: { not: null } }, orderBy: { joinedAt: 'asc' }, select: { storageKey: true, joinedAt: true } } },
   });
   if (!round || round.voices.length === 0) return false;
-  // Already joined by the server (a plain sound from a leader's phone is replaced by this smaller one).
-  if (round.mixKey && round.mixMime !== 'audio/wav' && round.mixVersion >= MIX_VERSION) return true;
+  // Already joined by the server, with every voice that has come (a plain sound from a leader's phone is replaced by this smaller one;
+  // a voice that came late makes it again).
+  if (round.mixKey && round.mixMime !== 'audio/wav' && round.mixVersion >= MIX_VERSION && (round.mixVoices ?? 0) >= Math.min(round.voices.length, MAX_VOICES)) return true;
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'prayer-'));
   try {
     const files: { path: string; offsetMs: number }[] = [];
@@ -153,7 +154,7 @@ async function doMix(roundId: string): Promise<boolean> {
     await putObject({ storageKey: key, body, mimeType: 'audio/mp4' });
     const durationMs = durationFromLog(stderr) ?? limitMs;
     const saved = await prisma.prayerRound.updateMany({
-      where: { id: roundId, OR: [{ mixKey: null }, { mixMime: 'audio/wav' }, { mixVersion: { lt: MIX_VERSION } }] },
+      where: { id: roundId, OR: [{ mixKey: null }, { mixMime: 'audio/wav' }, { mixVersion: { lt: MIX_VERSION } }, { mixVoices: { lt: files.length } }] },
       data: { mixKey: key, mixMime: 'audio/mp4', mixVersion: MIX_VERSION, mixBytes: body.length, mixMs: durationMs, mixVoices: files.length, mixSmallKey: null, mixSmallMime: null, mixSmallBytes: null },
     });
     return saved.count > 0;

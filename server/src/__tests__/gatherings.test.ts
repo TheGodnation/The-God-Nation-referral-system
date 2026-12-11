@@ -357,6 +357,11 @@ describe('The prayer card', () => {
     expect(mixed.status).toBe(200);
     expect(mixed.body.rounds[0].mix).toEqual({ durationMs: 120_000, byteSize: 1000, voices: 1, small: null });
     expect((await paul.agent.get(`/api/gatherings/${e.id}/audio?what=mix&id=${roundId}`)).status).toBe(200);
+    // A voice from a very poor line arrives late (20 minutes after the end is still welcome): the joined prayer is marked to be made again.
+    await prisma.prayerRound.update({ where: { id: roundId }, data: { endedAt: new Date(Date.now() - 20 * MIN), mixVersion: 2 } });
+    expect((await send(paul, 'post', `/api/gatherings/${e.id}/rounds/${roundId}/voice`, clip(c.id, 70_000))).status).toBe(200);
+    expect((await prisma.prayerRound.findUniqueOrThrow({ where: { id: roundId } })).mixVersion).toBe(0);
+    await prisma.prayerRound.update({ where: { id: roundId }, data: { endedAt: new Date(Date.now() - 3 * MIN) } });
     // The compact version (a leader's phone sends it after its plain sound file): only a leader sends it, after the first.
     await prisma.prayerRound.update({ where: { id: roundId }, data: { mixMime: 'audio/wav' } });
     expect((await paul.agent.get(`/api/gatherings/${e.id}/audio?what=mixsmall&id=${roundId}`)).status).toBe(404);

@@ -7563,7 +7563,8 @@
     "leader_recorded": "enregistré",
     "tap_join_big": "Rejoindre la prière",
     "already_in": "{{count}} sont déjà dedans",
-    "leader_amen_hint": "Termine la prière pour tous. Sinon elle se termine seule quand le temps est écoulé."
+    "leader_amen_hint": "Termine la prière pour tous. Sinon elle se termine seule quand le temps est écoulé.",
+    "prayer_saved_waiting": "Votre prière est gardée. Envoi dès que le réseau revient."
   },
   "player": {
     "badge": "🙏 Prié ensemble",
