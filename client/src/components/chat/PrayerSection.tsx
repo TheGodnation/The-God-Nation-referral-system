@@ -15,8 +15,8 @@ import type { GatheringInfo, PrayerRoundItem, PrayerTopicItem } from './Gatherin
 const MINUTES = [1, 2, 3, 5] as const;
 const TOPIC_MAX_MS = 60_000;
 const INSTRUCTION_MAX_MS = 2 * 60_000;
-/** The leader's phone joins the voices once they have all arrived, or this long after the end at the latest. */
-const MIX_WAIT_MS = 45_000;
+/** The server joins the voices right after the prayer. The leader's phone only does it if the server has not, this long after the end. */
+const MIX_WAIT_MS = 2 * 60_000;
 
 const authorizePath = (info: GatheringInfo) => `/api/communities/${info.communityId}/attachments/authorize`;
 
@@ -190,7 +190,8 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
   const activeInstruction = active?.instruction ? active.id : '';
   useEffect(() => {
     latestMixes.forEach((r, i) => {
-      const small = Boolean(r.mix?.small && canPlayKind(r.mix.small.mime));
+      // The server's joined prayer is small (and so is a compact copy): always got ready. A large plain sound only for the latest.
+      const small = Boolean(r.mix?.small && canPlayKind(r.mix.small.mime)) || (r.mix?.byteSize ?? 0) <= 1_500_000;
       if (small || i === latestMixes.length - 1) audio.prefetch(`mix-${r.id}`, [mixItem(r)]);
     });
     if (activeInstruction) audio.prefetch(`ins-${activeInstruction}`, [{ url: audioUrl('instruction', activeInstruction) }]);
@@ -280,8 +281,7 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
     if (!info.canLead || !canMix()) return;
     for (const r of info.rounds) {
       if (!r.startedByMe || r.active || r.mix || r.voices.length === 0 || tried.current.has(r.id)) continue;
-      const allIn = r.voices.length >= r.joined;
-      if (allIn || clock >= new Date(r.endsAt).getTime() + MIX_WAIT_MS) void mix(r);
+      if (clock >= new Date(r.endsAt).getTime() + MIX_WAIT_MS) void mix(r);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [info.rounds, info.canLead, clock]);

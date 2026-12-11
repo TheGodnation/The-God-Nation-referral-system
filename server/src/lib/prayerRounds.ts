@@ -3,6 +3,7 @@ import { isCentralAdminPerson } from './centralAdmin';
 import { profilePhotoPath } from './profilePhoto';
 import { pushToPersonsLocalized } from './pushLocalized';
 import { communityAudience } from './presence';
+import { mixIfComplete } from './prayerMixServer';
 import { assertNotPaused, awardPresenceFor, GatheringError, loadGathering, verifyClip, type ClipIn } from './gatherings';
 
 // The prayer card (decided by the founder on 6 December 2026). Members give prayer topics (written, or a short voice note; private
@@ -194,6 +195,8 @@ export async function sendVoice(personId: string, eventId: string, roundId: stri
   if (now.getTime() > roundEnd(round) + VOICE_GRACE_MS) throw new GatheringError('This prayer has ended.', 409, 'ENDED');
   await verifyClip(clip, event.communityId, round.plannedMs + VOICE_SLACK_MS);
   await prisma.prayerVoice.update({ where: { id: voice.id }, data: { storageKey: clip.storageKey, mime: clip.mimeType, bytes: clip.byteSize, durationMs: Math.round(clip.durationMs), sentAt: now } });
+  // The last voice in a prayer that has ended: the server joins them at once.
+  void mixIfComplete(roundId, now).catch(() => {});
 }
 
 /** Amen: the prayer stops now for everyone (a leader). */
@@ -210,6 +213,8 @@ export async function sendMix(personId: string, eventId: string, roundId: string
   const round = await loadRound(eventId, roundId);
   if (roundActive(round, now.getTime())) throw new GatheringError('The prayer is still going on.', 409, 'ACTIVE');
   const event = await loadGathering(eventId);
+  // The server already joined it (small and quick to play): a leader's phone does not replace it.
+  if (round.mixKey && round.mixMime !== 'audio/wav') return;
   await verifyClip(clip, event.communityId, round.plannedMs + VOICE_SLACK_MS * 2);
   await prisma.prayerRound.update({ where: { id: roundId }, data: { mixKey: clip.storageKey, mixMime: clip.mimeType, mixBytes: clip.byteSize, mixMs: Math.round(clip.durationMs), mixVoices: clip.voices, ...(round.endedAt ? {} : { endedAt: new Date(roundEnd(round)) }) } });
 }
@@ -220,6 +225,7 @@ export async function sendSmallMix(personId: string, eventId: string, roundId: s
   const round = await loadRound(eventId, roundId);
   if (roundActive(round, now.getTime())) throw new GatheringError('The prayer is still going on.', 409, 'ACTIVE');
   if (!round.mixKey) throw new GatheringError('The joined prayer is not ready yet.', 409, 'NO_MIX');
+  if (round.mixMime !== 'audio/wav') return;
   const event = await loadGathering(eventId);
   await verifyClip(clip, event.communityId, round.plannedMs + VOICE_SLACK_MS * 2);
   await prisma.prayerRound.update({ where: { id: roundId }, data: { mixSmallKey: clip.storageKey, mixSmallMime: clip.mimeType, mixSmallBytes: clip.byteSize } });
