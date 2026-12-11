@@ -11,7 +11,7 @@ import { createDownloadUrl, isStorageConfigured } from '../lib/storage';
 import { GatheringError, gatheringInfo, markPresence, removeSharing, saveSharing } from '../lib/gatherings';
 import { addComment, addWord, amen, closeWithoutWord, ping, react, removeComment, setStep } from '../lib/gatheringRoom';
 import { liftSuspension, moveSharing, muteItem, playControl, setPaused, skip, suspendPerson, voiceKey } from '../lib/gatheringQueue';
-import { addTopic, amenRound, joinRound, leaderCandidates, prayerAudioKey, removeTopic, sendMix, sendVoice, setLeaders, startRound } from '../lib/prayerRounds';
+import { addTopic, amenRound, joinRound, leaderCandidates, prayerAudioKey, removeTopic, sendMix, sendSmallMix, sendVoice, setLeaders, startRound } from '../lib/prayerRounds';
 
 // /api/gatherings/:eventId — the card of a group Bible meditation or prayer in the assembly's chat (see lib/gatherings.ts).
 // Only members of the assembly (and the central admin) can see it, mark their presence or share.
@@ -153,14 +153,16 @@ router.post('/:eventId/rounds/:roundId/amen', socialMutationLimiter, requireCsrf
 const mixSchema = clipSchema.extend({ voices: z.number().int().nonnegative() });
 router.post('/:eventId/rounds/:roundId/mix', socialMutationLimiter, requireCsrf, action((req, personId) => sendMix(personId, req.params.eventId, req.params.roundId, mixSchema.parse(req.body))));
 
+router.post('/:eventId/rounds/:roundId/mix-small', socialMutationLimiter, requireCsrf, action((req, personId) => sendSmallMix(personId, req.params.eventId, req.params.roundId, clipSchema.parse(req.body))));
+
 // A listening link for one recording of the prayer card: ?what=topic|instruction|voice|mix&id=
 router.get('/:eventId/audio', asyncHandler(async (req, res) => {
   const personId = await allowed(req, res);
   if (!personId) return;
   const what = String(req.query.what);
-  if (!['topic', 'instruction', 'voice', 'mix'].includes(what)) return res.status(400).json({ error: 'Invalid request.' });
+  if (!['topic', 'instruction', 'voice', 'mix', 'mixsmall'].includes(what)) return res.status(400).json({ error: 'Invalid request.' });
   try {
-    const storageKey = await prayerAudioKey(personId, req.params.eventId, what as 'topic' | 'instruction' | 'voice' | 'mix', String(req.query.id ?? ''));
+    const storageKey = await prayerAudioKey(personId, req.params.eventId, what as 'topic' | 'instruction' | 'voice' | 'mix' | 'mixsmall', String(req.query.id ?? ''));
     if (!isStorageConfigured()) return res.status(503).json({ error: 'Recordings are not available right now.' });
     const { url, expiresAt } = await createDownloadUrl({ storageKey });
     res.json({ url, expiresAt });

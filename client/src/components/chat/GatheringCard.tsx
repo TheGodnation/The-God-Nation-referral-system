@@ -169,7 +169,8 @@ export interface PrayerRoundItem {
   joined: number;
   faces: { personId: string; name: string; photoUrl: string | null }[];
   voices: { id: string; personId: string; name: string; durationMs: number; offsetMs: number }[];
-  mix: { durationMs: number; byteSize: number; voices: number } | null;
+  /** small: the compact version of the same joined prayer (about 12 times smaller), when the leader's phone made it. */
+  mix: { durationMs: number; byteSize: number; voices: number; small?: { byteSize: number; mime: string } | null } | null;
   mine: { joined: boolean; sent: boolean };
 }
 

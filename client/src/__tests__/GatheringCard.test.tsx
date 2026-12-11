@@ -355,6 +355,104 @@ describe('Prayer card: a joined prayer plays at once', () => {
   });
 });
 
+describe('Prayer card: the joined prayer is brought onto the phone', () => {
+  const rounds = (mix: object) => [round('r1', { active: false, endsAt: at(-3), voices: [{ id: 'v1', personId: 'a', name: 'A', durationMs: 110_000, offsetMs: 2000 }], mix })];
+  const prayer = (mix: object) => info({ kind: 'PRAYER', sharings: [], founderWord: null, room: roomOf({ topicsOn: true, step: 'PRAYER' }), topics: [topic('1', 'Marie Nkeng')], rounds: rounds(mix) as never });
+  function fakes(canPlay: string) {
+    const made: { src: string; played: boolean }[] = [];
+    class FakeAudio {
+      src: string;
+      preload = '';
+      currentTime = 0;
+      played = false;
+      onended: (() => void) | null = null;
+      constructor(src: string) {
+        this.src = src;
+        made.push(this as never);
+      }
+      canPlayType() {
+        return canPlay;
+      }
+      load() {}
+      pause() {}
+      play() {
+        this.played = true;
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal('Audio', FakeAudio);
+    return made;
+  }
+  /** The sound files come from "files.example": slow ones are held back until released. */
+  function files(hold?: { release: () => void }) {
+    const api = (globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<unknown>).bind(globalThis);
+    let gate: Promise<void> = Promise.resolve();
+    if (hold) gate = new Promise((res) => (hold.release = res));
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('https://files.example/')) {
+        await gate;
+        return { ok: true, status: 200, headers: { get: (h: string) => (h === 'content-type' ? 'audio/webm' : null) }, body: null, blob: async () => new Blob(['sound'], { type: 'audio/webm' }) };
+      }
+      return api(url, init);
+    }));
+    (URL as unknown as { createObjectURL: (b: Blob) => string }).createObjectURL = () => 'blob:on-the-phone';
+    (URL as unknown as { revokeObjectURL: (u: string) => void }).revokeObjectURL = () => {};
+  }
+
+  it('plays from the phone\'s own memory once it has arrived: the tap starts at once, nothing more is asked of the line', async () => {
+    const made = fakes('');
+    mockFetch({ 'GET /api/gatherings/e1/audio': () => ({ body: { url: 'https://files.example/mix.wav' } }), 'GET /api/gatherings/e1': () => ({ body: prayer({ durationMs: 120_000, byteSize: 1000, voices: 24 }) }), ...HERE });
+    files();
+    render(<MemoryRouter><GatheringCard eventId="e1" /></MemoryRouter>);
+    fireEvent.click(await screen.findByTestId('gathering-enter'));
+    await screen.findByTestId('round-r1');
+    await waitFor(() => expect(made.some((a) => a.src === 'blob:on-the-phone')).toBe(true));
+    const asked = calls.filter((c) => c.url.includes('/audio')).length;
+    fireEvent.click(screen.getByText(/2:00/));
+    await waitFor(() => expect(made.find((a) => a.src === 'blob:on-the-phone')!.played).toBe(true));
+    expect(calls.filter((c) => c.url.includes('/audio')).length).toBe(asked);
+  });
+
+  it('a tap before it has arrived says so (⏳, not a pause sign) and starts by itself the moment it has', async () => {
+    const made = fakes('');
+    mockFetch({ 'GET /api/gatherings/e1/audio': () => ({ body: { url: 'https://files.example/mix.wav' } }), 'GET /api/gatherings/e1': () => ({ body: prayer({ durationMs: 120_000, byteSize: 1000, voices: 24 }) }), ...HERE });
+    const hold = { release: () => {} };
+    files(hold);
+    render(<MemoryRouter><GatheringCard eventId="e1" /></MemoryRouter>);
+    fireEvent.click(await screen.findByTestId('gathering-enter'));
+    await screen.findByTestId('round-r1');
+    await waitFor(() => expect(screen.getByTestId('round-r1')).toHaveTextContent('⏳'));
+    fireEvent.click(screen.getByText(/2:00/));
+    expect(screen.getByTestId('round-r1')).not.toHaveTextContent('❚❚');
+    expect(made.some((a) => a.played)).toBe(false);
+    hold.release();
+    await waitFor(() => expect(made.some((a) => a.played)).toBe(true));
+    await waitFor(() => expect(screen.getByTestId('round-r1')).toHaveTextContent('❚❚'));
+  });
+
+  it('uses the compact version when the leader\'s phone made one and this phone can play it; else the plain file', async () => {
+    const small = { byteSize: 90_000, mime: 'audio/mp4' };
+    fakes('maybe');
+    mockFetch({ 'GET /api/gatherings/e1/audio': (b) => ({ body: { url: 'https://files.example/x' } }), 'GET /api/gatherings/e1': () => ({ body: prayer({ durationMs: 120_000, byteSize: 3_800_000, voices: 24, small }) }), ...HERE });
+    files();
+    const { unmount } = render(<MemoryRouter><GatheringCard eventId="e1" /></MemoryRouter>);
+    fireEvent.click(await screen.findByTestId('gathering-enter'));
+    await screen.findByTestId('round-r1');
+    await waitFor(() => expect(calls.some((c) => c.url.includes('/audio?what=mixsmall&id=r1'))).toBe(true));
+    expect(calls.some((c) => c.url.includes('/audio?what=mix&id=r1'))).toBe(false);
+    unmount();
+    calls.length = 0;
+    fakes('');
+    mockFetch({ 'GET /api/gatherings/e1/audio': () => ({ body: { url: 'https://files.example/x' } }), 'GET /api/gatherings/e1': () => ({ body: prayer({ durationMs: 120_000, byteSize: 3_800_000, voices: 24, small }) }), ...HERE });
+    files();
+    render(<MemoryRouter><GatheringCard eventId="e1" /></MemoryRouter>);
+    fireEvent.click(await screen.findByTestId('gathering-enter'));
+    await screen.findByTestId('round-r1');
+    await waitFor(() => expect(calls.some((c) => c.url.includes('/audio?what=mix&id=r1'))).toBe(true));
+    expect(calls.some((c) => c.url.includes('mixsmall'))).toBe(false);
+  });
+});
+
 describe('The live line of voices', () => {
   class FakeAudio {
     static made: FakeAudio[] = [];

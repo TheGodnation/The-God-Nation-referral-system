@@ -1,6 +1,8 @@
 // Joins the voices of a time of praying together into one recording, on the leader's phone (nothing to install on the server).
 // Each voice is placed at the moment its person joined, the voices are added together gently (so many voices never become too loud),
-// and the result is a plain sound file (mono, 16 kHz: clear for voices, about 2 MB a minute).
+// and the result is a plain sound file (mono, 16 kHz: clear for voices, about 2 MB a minute). Right after, the leader's phone also
+// makes a compact version (about 12 times smaller) that a phone on a slow line plays at once (compactSound).
+import { pickRecorderMime } from './chatMedia';
 
 const RATE = 16_000;
 
@@ -21,7 +23,7 @@ export function canMix(): boolean {
 }
 
 /** The voices joined into one recording; null when none could be read. */
-export async function mixVoices(voices: VoiceToMix[], maxMs: number): Promise<{ blob: Blob; durationMs: number; voices: number } | null> {
+export async function mixVoices(voices: VoiceToMix[], maxMs: number): Promise<{ blob: Blob; durationMs: number; voices: number; buffer: AudioBuffer } | null> {
   const Offline = offlineCtx();
   if (!Offline || voices.length === 0) return null;
   // Each voice is read first (a voice that cannot be read is left out, the others still go).
@@ -56,7 +58,7 @@ export async function mixVoices(voices: VoiceToMix[], maxMs: number): Promise<{ 
     src.start(d.offsetMs / 1000);
   }
   const out = await ctx.startRendering();
-  return { blob: toWav(out), durationMs: Math.round(out.duration * 1000), voices: decoded.length };
+  return { blob: toWav(out), durationMs: Math.round(out.duration * 1000), voices: decoded.length, buffer: out };
 }
 
 /** A plain 16-bit mono sound file. */
@@ -83,4 +85,49 @@ export function toWav(buffer: AudioBuffer): Blob {
     view.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true);
   }
   return new Blob([bytes], { type: 'audio/wav' });
+}
+
+/**
+ * The joined prayer as a compact sound (about 24 kbit/s: a 2-minute prayer is about 350 KB instead of 3.8 MB). It is made by
+ * playing the joined sound into a recorder on this phone, so it takes as long as the prayer lasts; null when this phone cannot
+ * (the plain sound file is then all there is).
+ */
+export async function compactSound(buffer: AudioBuffer, onDone?: () => void): Promise<{ blob: Blob; mime: string; durationMs: number } | null> {
+  const w = window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
+  const Ctx = w.AudioContext ?? w.webkitAudioContext;
+  const mime = pickRecorderMime('audio');
+  if (!Ctx || !mime || typeof MediaRecorder === 'undefined') return null;
+  let ctx: AudioContext | null = null;
+  try {
+    ctx = new Ctx();
+    await ctx.resume();
+    const dest = ctx.createMediaStreamDestination();
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(dest);
+    const rec = new MediaRecorder(dest.stream, { mimeType: mime, audioBitsPerSecond: 24_000 });
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data);
+    const stopped = new Promise<void>((resolve) => {
+      rec.onstop = () => resolve();
+    });
+    const ended = new Promise<void>((resolve) => {
+      src.onended = () => resolve();
+      // Never wait for ever: the prayer's length and a few seconds.
+      setTimeout(resolve, buffer.duration * 1000 + 8000);
+    });
+    rec.start(1000);
+    src.start();
+    await ended;
+    rec.stop();
+    await stopped;
+    const baseType = mime.split(';')[0];
+    const blob = new Blob(chunks, { type: baseType });
+    onDone?.();
+    return blob.size > 0 ? { blob, mime: baseType, durationMs: Math.round(buffer.duration * 1000) } : null;
+  } catch {
+    return null;
+  } finally {
+    void ctx?.close().catch(() => {});
+  }
 }
