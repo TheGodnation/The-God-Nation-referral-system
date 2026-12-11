@@ -7563,7 +7563,8 @@
     "leader_recorded": "recorded",
     "tap_join_big": "Join the prayer",
     "already_in": "{{count}} are already in",
-    "leader_amen_hint": "Ends the prayer for everyone. If you do not, it ends by itself when the time is up."
+    "leader_amen_hint": "Ends the prayer for everyone. If you do not, it ends by itself when the time is up.",
+    "prayer_saved_waiting": "Your prayer is saved. Sending when the network returns."
   },
   "player": {
     "badge": "🙏 Prayed together",
