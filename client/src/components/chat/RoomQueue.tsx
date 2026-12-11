@@ -4,12 +4,13 @@ import { api, ApiError } from '../../lib/api';
 import { formatDuration } from '../../lib/chatMedia';
 import { Avatar } from '../Avatar';
 import { PlayerCard } from './PlayerCard';
+import { ReactionChips } from './ReactionChips';
 import { ReactionPanel } from './ReactionPanel';
 import { usePlayer } from './usePlayer';
 import { REACTION_EMOJI, type GatheringInfo, type QueueItem, type ReactionKind } from './GatheringCard';
 
 /** What a reaction is given to: a voice (a sharing, or a leader's word), or nothing in particular (the whole room). */
-export type ReactionTarget = { type: 'SHARING' | 'WORD'; id: string } | null;
+export type ReactionTarget = { type: 'SHARING' | 'WORD' | 'ROUND'; id: string } | null;
 export interface ReactionAim {
   what: string;
   target: ReactionTarget;
@@ -364,15 +365,13 @@ export function RoomQueue({
                       )}
                     </span>
                   </span>
-                  <span className="flex flex-col items-end gap-1">
-                    {(['AMEN', 'POWER', 'GLORY', 'LOVE'] as const).some((k) => i.reactions?.[k] > 0) && (
-                      <span className="whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[11.5px] font-extrabold text-amber-900" data-testid={`tally-${i.id}`}>
-                        {(['AMEN', 'POWER', 'GLORY', 'LOVE'] as const).filter((k) => i.reactions[k] > 0).map((k) => `${REACTION_EMOJI[k]} ${i.reactions[k]}`).join(' ')}
-                      </span>
-                    )}
-                  </span>
                 </div>
                 {voicePlayer(i, here ? listLang : listLang === 'en' ? 'fr' : 'en')}
+                {!i.muted && (
+                  <div className="pl-[44px]">
+                    <ReactionChips testId={`react-voice-${i.id}`} counts={i.reactions} mine={i.myReactions} onReact={(k) => onReact(k, { type: i.type, id: i.id })} />
+                  </div>
+                )}
                 {i.note && <p className="mt-1.5 whitespace-pre-line pl-[44px] text-[13.5px] leading-relaxed text-slate-800">{i.note}</p>}
                 {lead && !closed && (
                   <div className="pl-[44px]">

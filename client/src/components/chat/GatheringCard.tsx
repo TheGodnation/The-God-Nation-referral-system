@@ -67,6 +67,7 @@ export interface RoomWord {
   id: string;
   /** What was given to this word (the closing word included). */
   reactions?: Record<ReactionKind, number>;
+  myReactions?: ReactionKind[];
   kind: 'WORD' | 'CLOSING';
   personId: string;
   name: string;
@@ -111,8 +112,9 @@ export interface QueueItem {
   playedFr: boolean;
   playingEn: boolean;
   playingFr: boolean;
-  /** What was given to this voice (Amen, Power, Glory, Love). */
+  /** What was given to this voice (Amen, Power, Glory, Love), and which of them this person gave. */
   reactions: Record<ReactionKind, number>;
+  myReactions?: ReactionKind[];
   /** Leaders only: the voice is muted / the person is paused. */
   muted: boolean;
   paused: boolean;
@@ -171,6 +173,9 @@ export interface PrayerRoundItem {
   active: boolean;
   instruction: GatheringClip | null;
   joined: number;
+  /** What was given to the prayed-together recording, and which of them this person gave. */
+  reactions?: Record<ReactionKind, number>;
+  myReactions?: ReactionKind[];
   faces: { personId: string; name: string; photoUrl: string | null }[];
   voices: { id: string; personId: string; name: string; durationMs: number; offsetMs: number }[];
   /** small: the compact version of the same joined prayer (about 12 times smaller), when the leader's phone made it. */

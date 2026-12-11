@@ -283,9 +283,35 @@ describe('Reactions and comments: who they are for', () => {
     expect(screen.getByTestId('react-AMEN')).toHaveTextContent('12');
     fireEvent.click(screen.getByTestId('react-POWER'));
     await waitFor(() => expect(calls.find((c) => c.url.endsWith('/reactions'))?.body).toEqual({ kind: 'POWER', target: { type: 'SHARING', id: '3' } }));
-    // Each voice in the list shows what it received.
-    expect(screen.getByTestId('tally-3')).toHaveTextContent('🙏 12 🔥 5');
-    expect(screen.queryByTestId('tally-4')).toBeNull();
+    // Each voice in the list has its own four chips with what it received.
+    expect(screen.getByTestId('react-voice-3-AMEN')).toHaveTextContent('12');
+    expect(screen.getByTestId('react-voice-3-POWER')).toHaveTextContent('5');
+    expect(screen.getByTestId('react-voice-4-AMEN')).not.toHaveTextContent('1');
+  });
+
+  it('under every voice, played or not, four chips: tap one and it goes to that voice; what you gave shows lit', async () => {
+    const items = [qitem('3', 'Marie Nkeng', { reactions: { AMEN: 2, POWER: 0, GLORY: 0, LOVE: 0 }, myReactions: ['AMEN'] }), qitem('4', 'John Fon'), qitem('5', 'Ruth Bih', { playedEn: true })];
+    await enter({ 'POST /api/gatherings/e1/reactions': () => ({ status: 201, body: info({ room: roomOf({ queue: queueOf(items) }) }) }) }, info({ room: roomOf({ queue: queueOf(items) }) }));
+    for (const id of ['3', '4', '5']) expect(screen.getByTestId(`react-voice-${id}-chips`)).toBeInTheDocument();
+    expect(screen.getByTestId('react-voice-3-AMEN')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('react-voice-4-AMEN')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('react-voice-4-chips')).toHaveTextContent('Amen');
+    expect(screen.getByTestId('react-voice-4-chips')).toHaveTextContent('Love');
+    // A voice that is not playing and was not played yet can be given a reaction too.
+    fireEvent.click(screen.getByTestId('react-voice-4-GLORY'));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/reactions'))?.body).toEqual({ kind: 'GLORY', target: { type: 'SHARING', id: '4' } }));
+    fireEvent.click(screen.getByTestId('react-voice-5-LOVE'));
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/reactions'))[1].body).toEqual({ kind: 'LOVE', target: { type: 'SHARING', id: '5' } }));
+  });
+
+  it('the joined prayer has the same four chips, given to that prayer', async () => {
+    const withRound = info({ kind: 'PRAYER', sharings: [], founderWord: null, room: roomOf({ topicsOn: true, step: 'PRAYER' }), topics: [topic('1', 'Marie Nkeng')], rounds: [round('r1', { active: false, endsAt: at(-3), voices: [], mix: { durationMs: 120_000, byteSize: 1000, voices: 24 }, reactions: { AMEN: 4, POWER: 0, GLORY: 0, LOVE: 1 }, myReactions: ['LOVE'] })] as never });
+    vi.stubGlobal('Audio', class { currentTime = 0; pause() {} play() { return Promise.resolve(); } canPlayType() { return ''; } load() {} });
+    await enter({ 'POST /api/gatherings/e1/reactions': () => ({ status: 201, body: withRound }), 'GET /api/gatherings/e1/audio': () => ({ body: { url: 'https://files.example/m.m4a' } }) }, withRound);
+    expect(screen.getByTestId('react-round-r1-AMEN')).toHaveTextContent('4');
+    expect(screen.getByTestId('react-round-r1-LOVE')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('react-round-r1-POWER'));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/reactions'))?.body).toEqual({ kind: 'POWER', target: { type: 'ROUND', id: 'r1' } }));
   });
 
   it('with no voice playing it says "the whole room" and gives to nothing in particular', async () => {

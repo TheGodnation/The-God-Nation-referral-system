@@ -5,6 +5,7 @@ import { formatDuration, uploadChatFile, extensionFor } from '../../lib/chatMedi
 import { canMix, compactSound, mixVoices } from '../../lib/prayerMix';
 import { bringToPhone, canPlayKind } from '../../lib/audioOnPhone';
 import { PlayerCard } from './PlayerCard';
+import { ReactionChips } from './ReactionChips';
 import { usePlayer } from './usePlayer';
 import { Avatar } from '../Avatar';
 import { useVoiceRecorder, type Recorded } from './useVoiceRecorder';
@@ -284,6 +285,12 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
             onSeek={player.seek}
             onSkip={player.skip}
             onRate={player.cycleRate}
+          />
+          <ReactionChips
+            testId={`react-round-${r.id}`}
+            counts={r.reactions}
+            mine={r.myReactions}
+            onReact={(kind) => void api.post<GatheringInfo>(`/api/gatherings/${eventId}/reactions`, { kind, target: { type: 'ROUND', id: r.id } }).then(onInfo, () => setError(t('gathering.failed')))}
           />
         </div>
       );
