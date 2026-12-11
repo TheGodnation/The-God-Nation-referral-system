@@ -3,6 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../lib/api';
 import { formatDuration, uploadChatFile, extensionFor } from '../../lib/chatMedia';
 import { canMix, compactSound, mixVoices } from '../../lib/prayerMix';
+import { bringToPhone, canPlayKind } from '../../lib/audioOnPhone';
+import { PlayerCard } from './PlayerCard';
+import { usePlayer } from './usePlayer';
 import { Avatar } from '../Avatar';
 import { useVoiceRecorder, type Recorded } from './useVoiceRecorder';
 import type { GatheringInfo, PrayerRoundItem, PrayerTopicItem } from './GatheringCard';
@@ -29,42 +32,6 @@ type AudioItem = { url: () => Promise<string>; offsetMs?: number };
 
 /** A recording got ready (downloaded to the phone, or its link made) earlier than this is played as it is. */
 const READY_MS = 30 * 60_000;
-
-/** Whether this phone can play that kind of sound (the compact joined prayer is not for every phone). */
-export function canPlayKind(mime: string): boolean {
-  try {
-    return new Audio().canPlayType(mime) !== '';
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The recording brought onto the phone (so that playing it starts at once, whatever the line): its bytes are downloaded and played
- * from the phone's memory. Null when that cannot be done (then it is played from its link, as a voice note would be).
- */
-async function bringToPhone(url: string, onProgress?: (percent: number) => void): Promise<string | null> {
-  try {
-    const res = await fetch(url, { mode: 'cors', credentials: 'omit' });
-    if (!res.ok) return null;
-    const total = Number(res.headers.get('content-length')) || 0;
-    const type = res.headers.get('content-type') ?? '';
-    if (!res.body || !total || !onProgress) return URL.createObjectURL(await res.blob());
-    const reader = res.body.getReader();
-    const parts: Uint8Array[] = [];
-    let got = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      parts.push(value);
-      got += value.length;
-      onProgress(Math.min(99, Math.round((got / total) * 100)));
-    }
-    return URL.createObjectURL(new Blob(parts as BlobPart[], { type: type.split(';')[0] }));
-  } catch {
-    return null;
-  }
-}
 
 function useAudio() {
   const [playing, setPlaying] = useState<string | null>(null);
@@ -167,6 +134,11 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
   const tried = useRef<Set<string>>(new Set());
   const [tick, setTick] = useState(Date.now());
   const audio = useAudio();
+  const player = usePlayer();
+  const playOne = (key: string, link: () => Promise<string>, ms: number) => {
+    audio.stopAll();
+    player.toggle(key, link, ms, () => setError(t('gathering.play_failed')));
+  };
   const recorder = useVoiceRecorder(5 * 60_000 + 20_000);
 
   const active = info.rounds.find((r) => r.id === info.activeRoundId) ?? null;
@@ -184,7 +156,7 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
   // The latest joined prayers (and the instruction of the one going on) are brought onto the phone while the card is on the screen,
   // so a tap starts at once. The compact version is used when there is one (and this phone can play it); the plain sound file
   // (about 12 times bigger) only for the latest prayer, to spare the phone's data.
-  const mixItem = (r: PrayerRoundItem): AudioItem => ({ url: audioUrl(r.mix?.small && canPlayKind(r.mix.small.mime) ? 'mixsmall' : 'mix', r.id) });
+  const mixLink = (r: PrayerRoundItem) => audioUrl(r.mix?.small && canPlayKind(r.mix.small.mime) ? 'mixsmall' : 'mix', r.id);
   const latestMixes = info.rounds.filter((r) => r.mix).slice(-2);
   const latestMix = latestMixes.map((r) => `${r.id}:${r.mix?.small ? 's' : 'w'}`).join(',');
   const activeInstruction = active?.instruction ? active.id : '';
@@ -192,9 +164,9 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
     latestMixes.forEach((r, i) => {
       // The server's joined prayer is small (and so is a compact copy): always got ready. A large plain sound only for the latest.
       const small = Boolean(r.mix?.small && canPlayKind(r.mix.small.mime)) || (r.mix?.byteSize ?? 0) <= 1_500_000;
-      if (small || i === latestMixes.length - 1) audio.prefetch(`mix-${r.id}`, [mixItem(r)]);
+      if (small || i === latestMixes.length - 1) player.prefetch(`mix-${r.id}`, mixLink(r));
     });
-    if (activeInstruction) audio.prefetch(`ins-${activeInstruction}`, [{ url: audioUrl('instruction', activeInstruction) }]);
+    if (activeInstruction) player.prefetch(`ins-${activeInstruction}`, audioUrl('instruction', activeInstruction));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [latestMix, activeInstruction]);
 
@@ -296,14 +268,30 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
   const roundLine = (r: PrayerRoundItem) => {
     if (r.active) return <p className="mt-1.5 rounded-lg bg-orange-50 px-2.5 py-1.5 text-[12.5px] font-bold text-orange-800">🙏 {t('gathering.praying_now_count', { count: r.joined })}</p>;
     const busy = mixing.has(r.id);
+    if (r.mix) {
+      const key = `mix-${r.id}`;
+      const ms = r.mix.durationMs;
+      return (
+        <div className="mt-2" data-testid={`round-${r.id}`}>
+          <PlayerCard
+            testId={`player-${r.id}`}
+            title={labelOf(r)}
+            badge={`🙏 ${t('gathering.prayed_together', { count: r.mix.voices || r.voices.length || r.joined })}`}
+            meta={formatDuration(ms)}
+            faces={r.faces}
+            view={player.view(key, ms)}
+            onToggle={() => playOne(key, mixLink(r), ms)}
+            onSeek={player.seek}
+            onSkip={player.skip}
+            onRate={player.cycleRate}
+          />
+        </div>
+      );
+    }
     return (
       <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[12.5px] font-bold text-emerald-800" data-testid={`round-${r.id}`}>
-        <span>✓ {t('gathering.prayed_together', { count: r.mix?.voices || r.voices.length || r.joined })}</span>
-        {r.mix ? (
-          <button type="button" className="rounded-full bg-indigo-50 px-2.5 py-1 text-[12px] font-extrabold text-brand-900" onClick={() => void audio.play(`mix-${r.id}`, [mixItem(r)]).catch(() => setError(t('gathering.play_failed')))}>
-            {audio.mark(`mix-${r.id}`)} {formatDuration(r.mix.durationMs)}
-          </button>
-        ) : busy ? (
+        <span>✓ {t('gathering.prayed_together', { count: r.voices.length || r.joined })}</span>
+        {busy ? (
           <span className="text-[12px] font-semibold">{t('gathering.joining_voices')}</span>
         ) : r.voices.length > 0 ? (
           <span className="flex items-center gap-1">
@@ -315,7 +303,7 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
             <button
               type="button"
               className="rounded-full bg-indigo-50 px-2.5 py-1 text-[12px] font-extrabold text-brand-900"
-              onClick={() => void audio.play(`all-${r.id}`, r.voices.map((v) => ({ url: audioUrl('voice', v.id), offsetMs: v.offsetMs }))).catch(() => setError(t('gathering.play_failed')))}
+              onClick={() => { player.stop(); void audio.play(`all-${r.id}`, r.voices.map((v) => ({ url: audioUrl('voice', v.id), offsetMs: v.offsetMs }))).catch(() => setError(t('gathering.play_failed'))); }}
             >
               {audio.mark(`all-${r.id}`)} {t('gathering.play_together')}
             </button>
@@ -360,10 +348,18 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
           </div>
           <h4 className="mt-1.5 text-[16px] font-bold leading-snug">{labelOf(active)}</h4>
           {active.instruction && (
-            <button type="button" className="mt-1 text-[12.5px] font-semibold text-orange-100" onClick={() => void audio.play(`ins-${active.id}`, [{ url: audioUrl('instruction', active.id) }]).catch(() => setError(t('gathering.play_failed')))}>
-              {active.startedBy ? `${active.startedBy}: ` : ''}
-              {audio.mark(`ins-${active.id}`)} {formatDuration(active.instruction.durationMs)} · {t('gathering.instruction')}
-            </button>
+            <div className="mt-2">
+              <PlayerCard
+                variant="mini"
+                testId={`player-ins-${active.id}`}
+                title={`${active.startedBy ? `${active.startedBy} · ` : ''}${t('gathering.instruction')}`}
+                view={player.view(`ins-${active.id}`, active.instruction.durationMs)}
+                onToggle={() => playOne(`ins-${active.id}`, audioUrl('instruction', active.id), active.instruction!.durationMs)}
+                onSeek={player.seek}
+                onSkip={player.skip}
+                onRate={player.cycleRate}
+              />
+            </div>
           )}
           <div className="my-2.5 h-1.5 rounded-full bg-white/25">
             <i className="block h-1.5 rounded-full bg-amber-200" style={{ width: `${Math.round(progress * 100)}%` }} />
@@ -441,12 +437,21 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
                         </button>
                       )}
                     </span>
-                    {e.topic.audio && (
-                      <button type="button" className="rounded-full bg-indigo-50 px-2.5 py-1.5 text-[12px] font-extrabold text-brand-900" onClick={() => void audio.play(`topic-${e.topic!.id}`, [{ url: audioUrl('topic', e.topic!.id) }]).catch(() => setError(t('gathering.play_failed')))}>
-                        {audio.mark(`topic-${e.topic.id}`)} {formatDuration(e.topic.audio.durationMs)}
-                      </button>
-                    )}
                   </div>
+                  {e.topic.audio && (
+                    <div className="ml-[44px] mt-1.5">
+                      <PlayerCard
+                        variant="mini"
+                        testId={`player-topic-${e.topic.id}`}
+                        title=""
+                        view={player.view(`topic-${e.topic.id}`, e.topic.audio.durationMs)}
+                        onToggle={() => playOne(`topic-${e.topic!.id}`, audioUrl('topic', e.topic!.id), e.topic!.audio!.durationMs)}
+                        onSeek={player.seek}
+                        onSkip={player.skip}
+                        onRate={player.cycleRate}
+                      />
+                    </div>
+                  )}
                   {e.topic.text && <p className="ml-[44px] mt-1 whitespace-pre-line text-[13.5px] text-slate-700">{e.topic.text}</p>}
                   <div className="ml-[44px]">
                     {info.rounds.filter((r) => r.topicId === e.topic!.id).map((r) => (
