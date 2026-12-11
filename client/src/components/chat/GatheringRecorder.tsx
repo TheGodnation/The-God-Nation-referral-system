@@ -27,7 +27,7 @@ const MIN_MS = 3000;
  * and speak the other), then the recording, the other language being optional. mode 'word' / 'closing': a leader's word or closing
  * word, in English and/or French, with written words if wished.
  */
-export function GatheringRecorder({ info, onClose, onSent, mode = 'sharing', target }: { info: GatheringInfo; onClose: () => void; onSent: (next: GatheringInfo) => void; mode?: 'sharing' | 'word' | 'closing' | 'light' | 'correction'; target?: { id: string; name: string } }) {
+export function GatheringRecorder({ info, onClose, onSent, mode = 'sharing', target }: { info: GatheringInfo; onClose: () => void; onSent: (next: GatheringInfo) => void; mode?: 'sharing' | 'word' | 'closing' | 'light' | 'correction' | 'welcome' | 'guide'; target?: { id: string; name: string } }) {
   const { t, i18n } = useTranslation();
   const appLang: Lang = i18n.language.startsWith('fr') ? 'fr' : 'en';
   // A sharing: the speaker says which language they speak (nothing is guessed); a word: both blocks, the app's language first.
@@ -191,7 +191,7 @@ export function GatheringRecorder({ info, onClose, onSent, mode = 'sharing', tar
       const [en, fr] = await Promise.all([up('en'), up('fr')]);
       const next = leaderMode
         ? await api.post<GatheringInfo>(`/api/gatherings/${info.eventId}/words`, {
-            kind: mode === 'closing' ? 'CLOSING' : mode === 'light' ? 'LIGHT' : mode === 'correction' ? 'CORRECTION' : 'WORD',
+            kind: mode === 'closing' ? 'CLOSING' : mode === 'light' ? 'LIGHT' : mode === 'correction' ? 'CORRECTION' : mode === 'welcome' ? 'WELCOME' : mode === 'guide' ? 'GUIDE' : 'WORD',
             en,
             fr,
             note,
@@ -206,8 +206,8 @@ export function GatheringRecorder({ info, onClose, onSent, mode = 'sharing', tar
   }
 
   const prayer = info.kind === 'PRAYER';
-  const title = mode === 'closing' ? t('room.closing_title') : mode === 'word' ? t('room.word_title') : mode === 'light' ? t('room.light_title') : mode === 'correction' ? t('room.correct_title') : t(prayer ? 'gathering.sheet_title_prayer' : 'gathering.sheet_title_meditation');
-  const sub = mode === 'closing' ? t('room.closing_sub') : mode === 'word' ? t('room.word_sub') : mode === 'light' ? t('room.light_sub', { name: target?.name ?? '' }) : mode === 'correction' ? t('room.correct_sub', { name: target?.name ?? '' }) : t('gathering.sheet_sub');
+  const title = mode === 'welcome' ? t('room.welcome_title') : mode === 'guide' ? t('room.guide_title') : mode === 'closing' ? t('room.closing_title') : mode === 'word' ? t('room.word_title') : mode === 'light' ? t('room.light_title') : mode === 'correction' ? t('room.correct_title') : t(prayer ? 'gathering.sheet_title_prayer' : 'gathering.sheet_title_meditation');
+  const sub = mode === 'welcome' ? t('room.welcome_sub') : mode === 'guide' ? t('room.guide_sub') : mode === 'closing' ? t('room.closing_sub') : mode === 'word' ? t('room.word_sub') : mode === 'light' ? t('room.light_sub', { name: target?.name ?? '' }) : mode === 'correction' ? t('room.correct_sub', { name: target?.name ?? '' }) : t('gathering.sheet_sub');
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={title}>
       <button type="button" aria-label={t('gathering.close')} className="absolute inset-0 bg-slate-900/45" onClick={() => !active && !sending && onClose()} />
@@ -306,7 +306,7 @@ export function GatheringRecorder({ info, onClose, onSent, mode = 'sharing', tar
           disabled={sending || active !== null || (!clips.en && !clips.fr)}
           data-testid="gathering-send"
         >
-          {sending ? t('gathering.sending') : mode === 'closing' ? t('room.send_closing') : mode === 'word' ? t('room.send_word') : mode === 'light' ? t('room.send_light') : mode === 'correction' ? t('room.send_correct') : t('gathering.send')}
+          {sending ? t('gathering.sending') : mode === 'welcome' || mode === 'guide' ? t('room.send_everyone') : mode === 'closing' ? t('room.send_closing') : mode === 'word' ? t('room.send_word') : mode === 'light' ? t('room.send_light') : mode === 'correction' ? t('room.send_correct') : t('gathering.send')}
         </button>
         </>)}
         <button type="button" className="mt-2 w-full py-2 text-[13.5px] font-semibold text-slate-500" onClick={onClose} disabled={sending || active !== null}>

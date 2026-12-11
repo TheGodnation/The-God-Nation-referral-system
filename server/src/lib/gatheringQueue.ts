@@ -53,7 +53,7 @@ const personSelect = { id: true, name: true, photoStorageKey: true, photoUpdated
 export async function loadQueue(eventId: string): Promise<QItem[]> {
   const [sharings, words] = await Promise.all([
     prisma.gatheringSharing.findMany({ where: { eventId }, include: { person: { select: personSelect } } }),
-    prisma.gatheringWord.findMany({ where: { eventId, kind: { not: 'CLOSING' } }, include: { person: { select: personSelect } } }),
+    prisma.gatheringWord.findMany({ where: { eventId, kind: { notIn: ['CLOSING', 'WELCOME', 'GUIDE'] } }, include: { person: { select: personSelect } } }),
   ]);
   const posOf = new Map(sharings.map((s) => [s.id, s.position]));
   const clip = (key: string | null, ms: number | null) => (key ? { durationMs: ms ?? 0 } : null);

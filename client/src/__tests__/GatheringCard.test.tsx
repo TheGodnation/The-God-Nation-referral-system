@@ -141,7 +141,7 @@ describe('The room', () => {
     expect(french[0]).toHaveTextContent('4:00');
     expect(french[1]).toHaveTextContent('2:30');
     expect(screen.getByTestId('queue-item-f')).toHaveTextContent('Meditate day and night.');
-    expect(screen.getByTestId('gathering-share')).toHaveTextContent('Share what touched you');
+    expect(screen.getByTestId('gathering-share')).toHaveTextContent('Tap here and speak');
     expect(screen.getByTestId('room-here')).toHaveTextContent('You\'re here · 12 min');
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/gatherings/e1/here')).toBe(true));
   });
@@ -382,6 +382,9 @@ describe('Prayer in the room', () => {
     expect(banner).toHaveTextContent('21 praying now');
     expect(screen.getByTestId('join-prayer')).toBeInTheDocument();
     expect(screen.queryByTestId('amen')).toBeNull();
+    // Three pictures say how: tap Join, pray out loud for the minutes, a bell rings.
+    expect(screen.getByTestId('join-guide')).toHaveTextContent('Pray out loud for 2 minutes');
+    expect(screen.getByTestId('now-line')).toHaveTextContent('Now: pray together');
   });
 
   it('on a meditation day a leader can still start a prayer point, and members get no topic button', async () => {
@@ -395,15 +398,15 @@ describe('Prayer in the room', () => {
     expect(screen.queryByTestId('new-point')).toBeNull();
   });
 
-  it('“Give a prayer topic” sends a written, private topic', async () => {
-    await enter({ 'POST /api/gatherings/e1/topics': () => ({ status: 201, body: prayerInfo({ topics: [topic('1', 'Marie Nkeng'), topic('3', 'Me', { isOwn: true, text: 'My exams', private: true })] }) }) }, prayerInfo());
+  it('“Ask for prayer” sends a written request for everyone to pray for (there is no private choice)', async () => {
+    await enter({ 'POST /api/gatherings/e1/topics': () => ({ status: 201, body: prayerInfo({ topics: [topic('1', 'Marie Nkeng'), topic('3', 'Me', { isOwn: true, text: 'My exams' })] }) }) }, prayerInfo());
     fireEvent.click(screen.getByTestId('give-topic'));
     expect(screen.getByTestId('topic-send')).toBeDisabled();
     fireEvent.change(screen.getByTestId('topic-text'), { target: { value: 'My exams' } });
-    fireEvent.click(screen.getByTestId('topic-private'));
+    expect(screen.queryByTestId('topic-private')).toBeNull();
     fireEvent.click(screen.getByTestId('topic-send'));
     await waitFor(() => expect(screen.getByTestId('prayer-topics')).toHaveTextContent('My exams'));
-    expect(calls.find((c) => c.url.endsWith('/topics'))?.body).toEqual({ text: 'My exams', audio: null, private: true });
+    expect(calls.find((c) => c.url.endsWith('/topics'))?.body).toEqual({ text: 'My exams', audio: null });
   });
 });
 
@@ -850,5 +853,49 @@ describe('The leader runs the evening', () => {
   it('members see that prayer requests are not open yet', async () => {
     await enter({}, info({ kind: 'PRAYER', title: 'Group prayer', sharings: [], founderWord: null, room: roomOf({ topicsOn: true, topicsOpen: false, step: 'PRAYER' }) }));
     expect(screen.getByTestId('topics-locked')).toBeInTheDocument();
+  });
+});
+
+describe('A room that explains itself', () => {
+  it('Welcome: the leader\'s welcome plays in its own player; the "Now" line says to listen', async () => {
+    const welcome = { id: 'w1', kind: 'WELCOME' as const, personId: 'f', name: 'Evangelist Stanley', photoUrl: null, isFounder: true, createdAt: at(-3), en: { durationMs: 108_000 }, fr: null, note: null };
+    await enter({}, info({ sharingOpen: false, room: roomOf({ step: 'WELCOME', contributionsOpen: false, welcome }) }));
+    expect(screen.getByTestId('now-line')).toHaveTextContent('Now: listen to the welcome');
+    expect(screen.getByTestId('room-welcome')).toHaveTextContent('Welcome from the leader');
+    expect(screen.getByTestId('contrib-locked')).toHaveTextContent('Sharing opens when the leader opens it');
+  });
+
+  it('Meditating: "read and think quietly", and what comes next; once time is up, "wait for the leader"', async () => {
+    await enter({}, info({ sharingOpen: false, room: roomOf({ step: 'MEDITATE', contributionsOpen: false, meditationEndsAt: new Date(Date.now() + 9 * 60_000).toISOString() }) }));
+    expect(screen.getByTestId('now-line')).toHaveTextContent('Now: read and think quietly');
+    expect(screen.getByTestId('now-line')).toHaveTextContent('Next: you will share');
+  });
+
+  it('Sharing open: three pictures, three taps, one big button', async () => {
+    await enter({}, info({ room: roomOf({ queue: queueOf([]) }) }));
+    expect(screen.getByTestId('now-line')).toHaveTextContent('Now: it is your turn to share!');
+    expect(screen.getByTestId('share-guide')).toHaveTextContent('Tap and speak');
+    expect(screen.getByTestId('share-guide')).toHaveTextContent('Tap Send');
+    expect(screen.getByTestId('gathering-share')).toHaveTextContent('Tap here and speak');
+  });
+
+  it('Prayer requests open: "Need prayer?" with three pictures; there is no private choice', async () => {
+    await enter({}, info({ kind: 'PRAYER', title: 'Group prayer', sharings: [], founderWord: null, room: roomOf({ topicsOn: true, topicsOpen: true, step: 'PRAYER', sharingsOn: false }) }));
+    expect(screen.getByTestId('topic-guide')).toHaveTextContent('Need prayer?');
+    expect(screen.getByTestId('topic-guide')).toHaveTextContent('Everyone prays for it');
+    expect(screen.getByTestId('give-topic')).toHaveTextContent('Ask for prayer');
+  });
+
+  it('Joined and praying: a big clock and "keep praying until the bell"', async () => {
+    await enter({}, prayerInfo({ rounds: [round('r3', { mine: { joined: true, sent: false }, endsAt: at(1.5) })], activeRoundId: 'r3' }));
+    expect(screen.getByTestId('praying-clock')).toHaveTextContent('keep praying until the bell');
+    expect(screen.getByTestId('now-line')).toHaveTextContent('Now: pray out loud');
+  });
+
+  it('A leader records the welcome and the meditation instruction from the strip', async () => {
+    const lead = info({ canLead: true, room: roomOf({ canLead: true, step: 'WELCOME', contributionsOpen: false }) });
+    await enter({}, lead);
+    fireEvent.click(screen.getByTestId('leader-welcome-record'));
+    expect(screen.getByTestId('gathering-recorder')).toHaveTextContent('Welcome and instructions for tonight');
   });
 });

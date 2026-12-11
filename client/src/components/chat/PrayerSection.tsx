@@ -4,6 +4,7 @@ import { api, ApiError } from '../../lib/api';
 import { formatDuration, uploadChatFile, extensionFor } from '../../lib/chatMedia';
 import { canMix, compactSound, mixVoices } from '../../lib/prayerMix';
 import { bringToPhone, canPlayKind } from '../../lib/audioOnPhone';
+import { ringBell } from '../../lib/bell';
 import { PlayerCard } from './PlayerCard';
 import { ReactionChips } from './ReactionChips';
 import { usePlayer } from './usePlayer';
@@ -141,9 +142,23 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
     player.toggle(key, link, ms, () => setError(t('gathering.play_failed')));
   };
   const recorder = useVoiceRecorder(5 * 60_000 + 20_000);
+  // When a prayer I joined ends, a bell rings and the screen says why it ended (time, or the leader's Amen).
+  const [ended, setEnded] = useState<{ id: string; byAmen: boolean } | null>(null);
+  const lastActive = useRef<string | null>(null);
 
   const active = info.rounds.find((r) => r.id === info.activeRoundId) ?? null;
   const clock = Math.max(now, tick);
+
+  useEffect(() => {
+    const prev = lastActive.current;
+    lastActive.current = active?.id ?? null;
+    if (!prev || active) return;
+    const r = info.rounds.find((x) => x.id === prev);
+    if (r?.mine.joined) {
+      setEnded({ id: r.id, byAmen: Boolean(r.endedByAmen) });
+      ringBell();
+    }
+  }, [active, info.rounds]);
 
   // A second-by-second count while a prayer is going on.
   useEffect(() => {
@@ -368,6 +383,26 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
               />
             </div>
           )}
+          {!active.mine.joined && (
+            <div className="mt-3 flex gap-2" data-testid="join-guide">
+              {[['👆', t('room.pic_join')], ['🗣', t('room.pic_pray_loud', { count: Math.round(active.plannedMs / 60_000) })], ['🔔', t('room.pic_bell')]].map(([icon, label], i) => (
+                <div key={i} className="flex-1 rounded-2xl bg-black/20 px-1 py-3 text-center text-[12.5px] font-extrabold">
+                  <span className="mx-auto mb-1.5 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-amber-200 text-[12px] text-orange-900">{i + 1}</span>
+                  <b className="block text-[28px] leading-tight">{icon}</b>
+                  {label}
+                </div>
+              ))}
+            </div>
+          )}
+          {active.mine.joined && (
+            <div className="mt-3 text-center" data-testid="praying-clock">
+              <div className="mx-auto flex h-[84px] w-[84px] items-center justify-center rounded-full bg-red-600/25">
+                <span className="flex h-[58px] w-[58px] animate-pulse items-center justify-center rounded-full bg-red-600 text-[26px]">🎙</span>
+              </div>
+              <p className="mt-2 text-[52px] font-black tabular-nums leading-none text-amber-200">{formatDuration(left)}</p>
+              <p className="mt-1 text-[13px] font-bold text-orange-100">{t('room.keep_praying')}</p>
+            </div>
+          )}
           <div className="my-2.5 h-1.5 rounded-full bg-white/25">
             <i className="block h-1.5 rounded-full bg-amber-200" style={{ width: `${Math.round(progress * 100)}%` }} />
           </div>
@@ -380,12 +415,14 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
               </button>
             </div>
           ) : active.mine.joined ? (
-            <p className="rounded-xl bg-black/20 px-2.5 py-2 text-[13px] font-bold">✓ {active.mine.sent ? t('gathering.prayer_added') : t('gathering.you_joined')}</p>
+            <p className="rounded-xl bg-black/20 px-2.5 py-2 text-center text-[13px] font-bold">✓ {active.mine.sent ? t('gathering.prayer_added') : active.joined > 1 ? t('room.in_prayer', { count: active.joined - 1 }) : t('room.in_prayer_alone')}</p>
           ) : (
-            <button type="button" className="w-full rounded-xl bg-white py-2.5 text-[14.5px] font-extrabold text-orange-800 active:scale-[0.99]" onClick={() => void join(active)} data-testid="join-prayer">
-              🙏 {t('gathering.join_prayer')}
+            <button type="button" className="w-full rounded-2xl bg-amber-200 py-3.5 text-[18px] font-black text-orange-900 shadow-lg active:scale-[0.99]" onClick={() => void join(active)} data-testid="join-prayer">
+              🙏 {t('room.tap_join_big')}
+              <small className="block text-[12.5px] font-bold opacity-75">{t('room.already_in', { count: active.joined })} 👆</small>
             </button>
           )}
+          {active.mine.joined && <p className="mt-2 text-center text-[11.5px] text-orange-100">{t('room.bell_note')}</p>}
           <div className="mt-2 flex items-center">
             {active.faces.map((f, i) => (
               <span key={f.personId} className={`rounded-full ring-2 ring-amber-700 ${i > 0 ? '-ml-2' : ''}`}>
@@ -395,13 +432,27 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
             <span className={`text-[12px] font-semibold text-orange-100 ${active.faces.length ? 'ml-2' : ''}`}>{t('gathering.praying_now_count', { count: active.joined })}</span>
           </div>
           {info.canLead && (
-            <button type="button" className="mt-2.5 w-full rounded-xl bg-amber-200 py-2.5 text-[14.5px] font-extrabold text-orange-900" onClick={() => void act(`/rounds/${active.id}/amen`)} data-testid="amen">
+            <button type="button" className="mt-2.5 w-full rounded-2xl bg-red-600 py-3 text-[15px] font-black text-white" onClick={() => void act(`/rounds/${active.id}/amen`)} data-testid="amen">
               🙏 {t('gathering.amen')}
+              <small className="block text-[11.5px] font-bold opacity-85">{t('room.leader_amen_hint')}</small>
             </button>
           )}
-          <p className="mt-2 text-[11.5px] text-orange-100">{t('gathering.amen_note')}</p>
         </div>
       )}
+      {!active && ended && ended.id && (() => {
+        const r = info.rounds.find((x) => x.id === ended.id);
+        if (!r) return null;
+        return (
+          <div className="mx-3.5 mt-3 rounded-2xl bg-gradient-to-br from-emerald-900 to-emerald-700 p-4 text-center text-white" data-testid="prayer-ended">
+            <p className="inline-block rounded-full bg-white/15 px-3 py-1 text-[12px] font-extrabold">👉 {t('room.now_label')}: {t('room.now_amen')}</p>
+            <p className="mt-2 text-[44px] leading-none">🔔</p>
+            <h4 className="mt-1 text-[22px] font-black">{ended.byAmen ? t('room.leader_amen_title') : t('room.time_up_title')}</h4>
+            <p className="mt-1 text-[14px] font-semibold text-emerald-100">{t('room.stop_praying')}</p>
+            {!r.mix && <p className="mt-3 rounded-xl bg-black/20 px-3 py-2 text-[13px] font-bold">⏳ {t('room.joining_all')}</p>}
+            {r.mix && <p className="mt-3 rounded-xl bg-black/20 px-3 py-2 text-[13px] font-bold">👉 {t('room.now_label')}: {t('room.now_listen_prayer')}</p>}
+          </div>
+        );
+      })()}
       {sending !== 'idle' && !active && (
         <p className="mx-3.5 mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-[12.5px] font-semibold text-emerald-800">{sending === 'sending' ? t('gathering.sending_prayer') : `✓ ${t('gathering.prayer_added')}`}</p>
       )}
@@ -416,9 +467,24 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
         {!info.cancelled && new Date(info.endsAt).getTime() + 30 * 60_000 > clock && !info.canLead && info.room.topicsOpen === false && (
           <p className="rounded-2xl bg-slate-100 px-3 py-3 text-center text-[13px] font-semibold text-slate-600" data-testid="topics-locked">{t('room.topics_locked')}</p>
         )}
+        {!info.cancelled && new Date(info.endsAt).getTime() + 30 * 60_000 > clock && (info.canLead || info.room.topicsOpen !== false) && !active && (
+          <div className="mb-2 text-center" data-testid="topic-guide">
+            <p className="text-[26px] leading-none">🙏</p>
+            <p className="mt-1 text-[19px] font-black text-slate-900">{t('room.need_prayer')}</p>
+            <p className="text-[13px] font-semibold text-slate-600">{t('room.need_prayer_sub')}</p>
+            <div className="mt-2.5 flex gap-2">
+              {[['✍️', 'room.pic_write'], ['🎙', 'room.pic_speak_it'], ['👥', 'room.pic_everyone']].map(([icon, key]) => (
+                <div key={key} className="flex-1 rounded-2xl bg-slate-100 px-1 py-2.5 text-[12px] font-extrabold text-slate-800">
+                  <b className="block text-[26px] leading-tight">{icon}</b>
+                  {t(key)}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {!info.cancelled && new Date(info.endsAt).getTime() + 30 * 60_000 > clock && (info.canLead || info.room.topicsOpen !== false) && (
           <button type="button" className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-700 px-3 py-3 text-[14.5px] font-extrabold text-white shadow-sm" onClick={() => setTopicSheet(true)} data-testid="give-topic">
-            ✋ {t('gathering.give_topic')}
+            ✋ {t('room.ask_prayer')}
           </button>
         )}
         {info.canLead && !active && !info.cancelled && (
@@ -577,7 +643,6 @@ function TopicSheet({ info, onClose, onDone }: { info: GatheringInfo; onClose: (
   const { t } = useTranslation();
   const [text, setText] = useState('');
   const [voice, setVoice] = useState<Recorded | null>(null);
-  const [isPrivate, setIsPrivate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function send() {
@@ -585,7 +650,7 @@ function TopicSheet({ info, onClose, onDone }: { info: GatheringInfo; onClose: (
     setError(null);
     try {
       const audio = voice ? await upload(info, voice, 'prayer-topic') : null;
-      onDone(await api.post<GatheringInfo>(`/api/gatherings/${info.eventId}/topics`, { text, audio, private: isPrivate }));
+      onDone(await api.post<GatheringInfo>(`/api/gatherings/${info.eventId}/topics`, { text, audio }));
     } catch (err) {
       setError(err instanceof ApiError && err.message ? err.message : t('gathering.failed'));
       setBusy(false);
@@ -596,10 +661,6 @@ function TopicSheet({ info, onClose, onDone }: { info: GatheringInfo; onClose: (
       <p className="mt-0.5 text-center text-[12.5px] text-slate-500">{t('gathering.topic_sub')}</p>
       <textarea className="mt-3 w-full rounded-xl border border-slate-300 px-3 py-2 text-[14.5px]" rows={3} maxLength={1000} placeholder={t('gathering.topic_ph')} value={text} onChange={(e) => setText(e.target.value)} data-testid="topic-text" />
       <VoicePart maxMs={TOPIC_MAX_MS} label={t('gathering.topic_voice')} value={voice} onChange={setVoice} disabled={busy} />
-      <label className="mt-3 flex items-start gap-2 text-[13px] text-slate-700">
-        <input type="checkbox" className="mt-0.5" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} data-testid="topic-private" />
-        <span>🔒 {t('gathering.topic_private')}</span>
-      </label>
       {error && <p role="alert" className="mt-2 text-[12.5px] text-red-700">{error}</p>}
       <button type="button" className="mt-3.5 w-full rounded-full bg-blue-700 py-3 text-[15px] font-extrabold text-white disabled:opacity-50" onClick={() => void send()} disabled={busy || (!text.trim() && !voice)} data-testid="topic-send">
         {busy ? t('gathering.sending') : t('gathering.topic_send')}
