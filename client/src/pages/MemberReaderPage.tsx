@@ -27,6 +27,18 @@ interface BookInfo {
 }
 
 const PAGE_GAP = 12;
+
+/** Whether this book's exam is already passed, from the study summary kept on this phone (no extra request). */
+function examAlreadyPassed(ownerId: string | undefined, bookId: string): boolean {
+  try {
+    const raw = localStorage.getItem(`exam-world:${ownerId ?? ''}`);
+    const books = raw ? (JSON.parse(raw)?.training?.books as { id: string; exam?: { passed?: boolean } | null; credited?: boolean }[] | undefined) : undefined;
+    const b = books?.find((x) => x.id === bookId);
+    return Boolean(b?.exam?.passed || b?.credited);
+  } catch {
+    return false;
+  }
+}
 // How big the pages can be made (1 = fitted to the screen's width).
 const ZOOMS = [1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const ZOOM_KEY = 'reader-zoom';
@@ -397,6 +409,17 @@ export function MemberReaderPage() {
         </div>
       </div>
       {status === 'ready' && pdf && <p className="pb-8 text-center text-xs text-slate-400">{t('reader.end', { count: pdf.numPages, normal: normalPages(pdf.numPages) })}</p>}
+      {/* The last page of a training book: the exam comes to the reader (no searching for it). */}
+      {status === 'ready' && pdf && book?.kind === 'TRAINING' && book.examId && !offline && page >= pdf.numPages && !examAlreadyPassed(ownerId, book.id) && (
+        <div className="sticky bottom-0 z-10 mx-auto max-w-md rounded-t-[24px] bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 text-center shadow-[0_-10px_30px_rgba(0,0,0,0.15)]" data-testid="reader-finished">
+          <p className="text-[36px] leading-none">🎉</p>
+          <p className="mt-1 text-[19px] font-black text-brand-900">{t('study.finished_title', { number: book.trainingOrder ?? 1 })}</p>
+          <p className="text-[13px] text-slate-500">{t('study.finished_line')}</p>
+          <Link to={`/member/assessments/${book.examId}`} className="mt-3 block rounded-2xl bg-gold-400 px-4 py-3 text-[17px] font-black text-brand-950 no-underline" data-testid="reader-finished-exam">
+            ✍️ {t('study.finished_take')}
+          </Link>
+        </div>
+      )}
     </div>
   );
 }
