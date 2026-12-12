@@ -565,7 +565,7 @@ export function MemberPrivateChatPage() {
       {other?.otherPartyType === 'CENTRAL_AUTHORITY' ? (
         <img src="/icons/icon-192.png" alt="" className="h-10 w-10 rounded-full bg-white object-contain p-0.5" />
       ) : (
-        <Avatar name={otherName} photoUrl={other?.otherPartyPhotoUrl} size={40} personId={other?.otherPartyPersonId} />
+        <Avatar name={otherName} photoUrl={other?.otherPartyPhotoUrl} size={40} personId={other?.otherPartyPersonId} noLink />
       )}
       <span className="min-w-0">
         <h1 className="truncate font-semibold">{other ? otherName : t('groupChat.loading')}</h1>

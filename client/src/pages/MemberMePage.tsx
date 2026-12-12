@@ -211,6 +211,7 @@ export function MemberMePage() {
     }
   }
 
+  const { user } = useAuth();
   if (!member) return null;
   // The central admin's scheduled teachings live on the admin side.
   const meTab: Tab = tab === 'scheduled' && (member.isCentralAdmin || !member.canTeach) ? 'posts' : tab;
@@ -218,7 +219,6 @@ export function MemberMePage() {
   const activeGroup = groups.find((g) => g.status === 'ACTIVE');
   // Under the name: the role and generation in small gold capitals, when they have been with us, the assembly as a button, and then the
   // three numbers (each one opens its list).
-  const { user } = useAuth();
   const roleWord = member.isCentralAdmin ? t('meHome.role_founder') : user?.role === 'LEADER' ? t('meHome.role_leader') : t('meHome.role_member');
   const generation = activeGroup?.generation;
   const roleLine = generation && generation > 0 ? `${roleWord} · ${t('meHome.generation', { n: generation })}` : roleWord;
