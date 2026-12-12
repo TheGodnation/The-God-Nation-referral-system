@@ -76,10 +76,10 @@ describe('Continue with Google', () => {
   it('shows Google’s button once set up, and sends the signed token to the server when it is used', async () => {
     show();
     expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeInTheDocument();
-    // It is an extra way in, below the email and password form, set apart by a small "or".
+    // It is the first way in, above the email and password form, set apart by a small "or with your email".
     const form = document.querySelector('form')!;
-    expect(form.compareDocumentPosition(screen.getByTestId('google-signin')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByTestId('google-or')).toHaveTextContent('or');
+    expect(form.compareDocumentPosition(screen.getByTestId('google-signin')) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(screen.getByTestId('google-or')).toHaveTextContent('or with your email');
     await waitFor(() => expect(credentialCallback).not.toBeNull());
     // The browser's own sign-in panel is asked for (no separate Google tab where the browser can do it), the pop-up kept as the fallback.
     expect(initConfig).toMatchObject({ use_fedcm_for_button: true, ux_mode: 'popup', auto_select: false });

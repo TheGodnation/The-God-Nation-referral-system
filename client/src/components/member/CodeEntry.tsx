@@ -75,7 +75,7 @@ export function CodeEntry({
   }
 
   return (
-    <form onSubmit={verify} className="mt-6 space-y-4" noValidate>
+    <form onSubmit={verify} className="mt-3 space-y-3" noValidate>
       <p className="text-sm text-slate-600">{t('memberCode.sent_to', { email })}</p>
       <div>
         <label className="label" htmlFor="member-code">
@@ -130,8 +130,7 @@ export function CodeEntry({
           </button>
         )}
       </div>
-      <p className="text-xs text-slate-500">{t('memberCode.spam_hint')}</p>
-      <p className="text-xs text-slate-500">{t('memberCode.slow_hint')}</p>
+      <p className="text-xs leading-4 text-slate-500">{t('memberCode.spam_hint')} {t('memberCode.slow_hint')}</p>
     </form>
   );
 }

@@ -16,8 +16,8 @@ const HOME_LINKS = [
   ['#mission', 'mission'],
 ] as const;
 
-/** `whatsapp`: the round WhatsApp contact button in the corner (the public pages). */
-export function PageShell({ children, minimal = false, homeNav = false, whatsapp = false }: { children: ReactNode; minimal?: boolean; homeNav?: boolean; whatsapp?: boolean }) {
+/** `whatsapp`: the round WhatsApp contact button in the corner (the public pages). `compact`: a slimmer top bar and no footer, so a short form fits one phone screen (join and sign-in pages). */
+export function PageShell({ children, minimal = false, homeNav = false, whatsapp = false, compact = false }: { children: ReactNode; minimal?: boolean; homeNav?: boolean; whatsapp?: boolean; compact?: boolean }) {
   const { t, i18n } = useTranslation();
   const { content } = usePublicSettings();
   // Signed-in members are taken straight back into the community from here.
@@ -29,9 +29,9 @@ export function PageShell({ children, minimal = false, homeNav = false, whatsapp
   return (
     <div className="flex min-h-screen flex-col bg-white">
       <header className="sticky top-0 z-10 border-b border-slate-100 bg-white/90 backdrop-blur">
-        <div className={`mx-auto flex items-center justify-between px-4 py-3 ${homeNav ? 'max-w-6xl' : 'max-w-5xl'}`}>
-          <Link to={appHome} className="flex items-center gap-2 whitespace-nowrap text-base font-bold tracking-tight text-brand-900">
-            <img src="/icons/icon-192.png" alt="" className="h-8 w-8" />
+        <div className={`mx-auto flex items-center justify-between px-4 ${compact ? 'py-2' : 'py-3'} ${homeNav ? 'max-w-6xl' : 'max-w-5xl'}`}>
+          <Link to={appHome} className={`flex items-center gap-2 whitespace-nowrap font-bold tracking-tight text-brand-900 ${compact ? 'text-[14px]' : 'text-base'}`}>
+            <img src="/icons/icon-192.png" alt="" className={compact ? 'h-7 w-7' : 'h-8 w-8'} />
             THE GOD NATION
           </Link>
           {homeNav && (
@@ -69,7 +69,7 @@ export function PageShell({ children, minimal = false, homeNav = false, whatsapp
         </div>
       </header>
       <main className="flex-1">{children}</main>
-      <footer className="border-t border-slate-100 px-4 py-6 text-center text-xs text-slate-400">
+      {!compact && <footer className="border-t border-slate-100 px-4 py-6 text-center text-xs text-slate-400">
         <nav className="mb-3 flex flex-wrap justify-center gap-x-4 gap-y-1">
           <Link to="/teachings" className="hover:text-brand-700 hover:underline">
             {t('nav.teachings')}
@@ -98,7 +98,7 @@ export function PageShell({ children, minimal = false, homeNav = false, whatsapp
         </nav>
         <p>{c('footer') || 'The God Nation'}</p>
         {c('contactInfo') && <p className="mt-1">{c('contactInfo')}</p>}
-      </footer>
+      </footer>}
       {whatsapp && <WhatsAppContactButton />}
     </div>
   );

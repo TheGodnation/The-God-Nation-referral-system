@@ -44,8 +44,8 @@
     "join_link": "Join the community",
     "or": "or",
     "google_failed": "Google sign-in did not work. Please try again, or use your email and password.",
-    "google_join_title": "Almost there",
-    "google_join_intro": "Google confirmed {{email}}. Add your WhatsApp number to finish joining. No code and no password needed.",
+    "google_join_title": "One last step",
+    "google_join_intro": "Google confirmed {{email}}. Add your WhatsApp number to finish. No code and no password.",
     "google_join_submit": "Join with Google",
     "google_join_submitting": "Joining…",
     "google_join_other": "Use a different Google account",
@@ -57,11 +57,12 @@
     "error_email": "Please enter a valid email address.",
     "forgot_password_link": "Forgot your password, or never set one?",
     "back_to_password_link": "Back to password sign-in",
-    "device_code_note": "For your safety, this account needs one more step on a new phone: we sent a 6-digit code to {{email}}. Type it below. You will not be asked again on this phone."
+    "device_code_note": "For your safety, this account needs one more step on a new phone: we sent a 6-digit code to {{email}}. Type it below. You will not be asked again on this phone.",
+    "or_email": "or with your email"
   },
   "memberSignup": {
     "title": "Join the community",
-    "subtitle": "Fill in the form below to join. It takes one minute.",
+    "subtitle": "One minute. Free.",
     "email_label": "Email",
     "phone_label": "Phone number (WhatsApp)",
     "phone_hint": "Choose your country, then type your number. The country code is added for you.",
@@ -85,7 +86,10 @@
     "code_notice": "After you send the form, we email you a 6-digit code. Open your email, copy the code and type it here to finish.",
     "in_app_google": "“Continue with Google” does not work inside Facebook or WhatsApp. Use the form above: it works here.",
     "open_in_chrome": "Open this page in Chrome to use Google",
-    "open_in_browser_ios": "To use Google, tap ⋯ (top right) and choose “Open in browser”."
+    "open_in_browser_ios": "To use Google, tap ⋯ (top right) and choose “Open in browser”.",
+    "whatsapp_why": "Your WhatsApp number helps us confirm you are a real person, and lets us reach you.",
+    "email_placeholder": "you@example.com",
+    "password_placeholder": "Password (at least 8 characters)"
   },
   "memberCompleteProfile": {
     "title": "Tell us about you",

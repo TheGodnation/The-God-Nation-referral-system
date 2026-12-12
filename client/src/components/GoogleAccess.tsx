@@ -23,7 +23,9 @@ function emailInToken(token: string): string {
   }
 }
 
-export function GoogleAccess({ onSignedIn, onCodeRequired, onError }: {
+export function GoogleAccess({ onSignedIn, onCodeRequired, onError, children }: {
+  /** The ordinary email form: shown under the Google button, and hidden while the person finishes joining with Google. */
+  children?: React.ReactNode;
   /** The server's reply once the person is signed in (an existing member, or a new one who just joined). */
   onSignedIn: (response: unknown) => void;
   /** The central admin's profile on a new phone: the emailed code is still needed. */
@@ -99,18 +101,19 @@ export function GoogleAccess({ onSignedIn, onCodeRequired, onError }: {
   }
 
   return (
-    <div className="space-y-3" data-testid="google-area">
-      {!credential && <GoogleSignInButton withDivider onCredential={(c) => void onCredential(c)} />}
+    <div className="space-y-2.5" data-testid="google-area">
+      {!credential && <GoogleSignInButton dividerAfter onCredential={(c) => void onCredential(c)} />}
+      {!credential && children}
       {credential && (
-        <form onSubmit={onJoin} className="space-y-4 rounded-xl border border-brand-100 bg-white p-4" noValidate data-testid="google-join">
+        <form onSubmit={onJoin} className="space-y-3" noValidate data-testid="google-join">
           <div>
             <h2 className="text-lg font-bold text-brand-900">{t('memberLogin.google_join_title')}</h2>
             <p className="mt-1 text-sm text-slate-600">{t('memberLogin.google_join_intro', { email: joinEmail || '' })}</p>
           </div>
           <div>
-            <label className="label" htmlFor="google-join-phone">{t('memberSignup.phone_label')}</label>
+            <label className="sr-only" htmlFor="google-join-phone">{t('memberSignup.phone_label')}</label>
             <PhoneInput id="google-join-phone" onChange={setWhatsapp} required />
-            <p className="mt-1 text-xs text-slate-500">{t('memberSignup.phone_hint')}</p>
+            <p className="mt-1 text-[11.5px] leading-4 text-slate-500" data-testid="whatsapp-why">{t('memberSignup.whatsapp_why')}</p>
           </div>
           <label className="flex items-start gap-2 rounded-lg border border-brand-100 bg-brand-50 px-3 py-3 text-sm text-slate-800" data-testid="google-join-terms">
             <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} required aria-required="true" />
