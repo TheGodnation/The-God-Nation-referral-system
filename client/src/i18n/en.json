@@ -708,7 +708,8 @@
         "footer": "Footer & Contact",
         "emails": "Emails",
         "leaderInvite": "Leader Referral Message",
-        "trainingConditions": "Training conditions (Begin your training)"
+        "trainingConditions": "Training conditions (Begin your training)",
+        "leaderMessages": "Leader messages (ready messages for Start)"
       },
       "emails_hint": "You can use {{name}} and {{link}} (or {{setupUrl}} / {{resetUrl}} where shown) inside your text — they're automatically replaced with the real value when each email is sent.",
       "leader_invite_hint": "This is the message Leaders share on WhatsApp, Telegram, or the phone's own share menu to invite people. Use {{link}} where you want each Leader's own referral link to appear. For Telegram specifically, any line containing {{link}} is left out automatically, since Telegram attaches the link on its own.",
@@ -720,9 +721,15 @@
         "emailPasswordResetSubject": "Password Reset — Subject",
         "emailPasswordResetBody": "Password Reset — Message",
         "leaderInviteMessage": "Message Leaders Share",
-        "trainingConditions": "Training conditions — the list of how the studies go"
+        "trainingConditions": "Training conditions — the list of how the studies go",
+        "leaderMsgWelcome": "Welcome a new person",
+        "leaderMsgCheck": "Check on someone who needs attention",
+        "leaderMsgHello": "Say hello (no contact this week)",
+        "leaderMsgNoreply": "Someone who has not answered",
+        "leaderMsgStudy": "Encourage in their studies"
       },
-      "training_conditions_hint": "This is the list of conditions sent to someone who taps “Begin your training”, before they tap “Yes, I agree”. Write one condition per line. Use {{price}} for the price of one book and {{books}} for the number of books. The welcome line and the “tap Yes, I agree” line are added for you. Leave it empty to use the standard list."
+      "training_conditions_hint": "This is the list of conditions sent to someone who taps “Begin your training”, before they tap “Yes, I agree”. Write one condition per line. Use {{price}} for the price of one book and {{books}} for the number of books. The welcome line and the “tap Yes, I agree” line are added for you. Leave it empty to use the standard list.",
+      "leader_messages_hint": "Leave empty to use the app’s own words. {{name}} is the person’s first name, {{leader}} the leader’s name."
     },
     "audit": {
       "title": "Audit Log",
@@ -7644,5 +7651,54 @@
     "finished_line": "The next step is the exam.",
     "finished_take": "Take the exam now",
     "finished_later": "Later"
+  },
+  "leaderToday": {
+    "title": "Today",
+    "ring_label": "{{done}} of {{total}} people reached this week",
+    "ring_sub": "people reached\nthis week",
+    "things_one": "1 thing to do today",
+    "things_other": "{{count}} things to do today",
+    "nothing": "Nothing waiting today 🙏",
+    "minutes_one": "About {{count}} minute",
+    "minutes_other": "About {{count}} minutes",
+    "start": "Start",
+    "one_at_a_time": "One at a time",
+    "door_people": "My people",
+    "door_messages": "Messages",
+    "door_help": "Ask for help",
+    "more_tools": "More tools",
+    "n_of": "{{n}} of {{total}}",
+    "close": "Close",
+    "all_done": "All done!",
+    "all_done_sub_one": "You sent {{count}} message. God bless you.",
+    "all_done_sub_other": "You sent {{count}} messages. God bless you.",
+    "back_home": "Back to my dashboard",
+    "instructions_title_one": "1 instruction is waiting for you",
+    "instructions_title_other": "{{count}} instructions are waiting for you",
+    "instructions_sub": "Read it, do it, then tap “Done”.",
+    "read": "Read",
+    "title_welcome": "Welcome {{name}}",
+    "title_check": "Check on {{name}}",
+    "title_hello": "Say hello to {{name}}",
+    "title_noreply": "{{name}} has not answered",
+    "title_study": "Encourage {{name}}",
+    "why_welcome": "New with you · you have not written yet",
+    "why_check": "Needs your attention",
+    "why_hello": "You have not been in touch this week",
+    "why_noreply": "No answer for a few days",
+    "why_study": "Studies have slowed down",
+    "change_words": "Change the words",
+    "send": "Send",
+    "sending": "Sending…",
+    "later": "Later",
+    "on_whatsapp": "Send it on WhatsApp instead",
+    "send_failed": "Could not send. Please try again."
+  },
+  "leaderMsg": {
+    "welcome": "Welcome to the family, {{name}}! 🙏 I am {{leader}}, your leader at The God Nation. I am here to walk with you. Any question, write to me here.",
+    "check": "Hello {{name}} 🙏 I am thinking of you today. How are you doing? I am here if you need anything.",
+    "hello": "Hello {{name}} 🙏 Just greeting you and praying for you this week. How is everything?",
+    "noreply": "Hello {{name}}, I hope you are well 🙏 Just checking in. Write to me whenever you can.",
+    "study": "Hello {{name}} 🙏 How is your reading going? Keep going, one page at a time: I am proud of you."
   }
 }

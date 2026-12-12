@@ -708,7 +708,8 @@
         "footer": "Pied de page et contact",
         "emails": "E-mails",
         "leaderInvite": "Message de parrainage des Leaders",
-        "trainingConditions": "Conditions de la formation (Commencer la formation)"
+        "trainingConditions": "Conditions de la formation (Commencer la formation)",
+        "leaderMessages": "Messages des responsables (messages prêts pour Commencer)"
       },
       "emails_hint": "Vous pouvez utiliser {{name}} et {{link}} (ou {{setupUrl}} / {{resetUrl}} lorsqu'ils sont indiqués) dans votre texte — ils sont automatiquement remplacés par la vraie valeur lors de l'envoi de chaque e-mail.",
       "leader_invite_hint": "C'est le message que les Leaders partagent sur WhatsApp, Telegram, ou le menu de partage du téléphone pour inviter des personnes. Utilisez {{link}} à l'endroit où le lien de parrainage de chaque Leader doit apparaître. Pour Telegram en particulier, toute ligne contenant {{link}} est automatiquement omise, car Telegram joint le lien lui-même.",
@@ -720,9 +721,15 @@
         "emailPasswordResetSubject": "Réinitialisation du mot de passe — Objet",
         "emailPasswordResetBody": "Réinitialisation du mot de passe — Message",
         "leaderInviteMessage": "Message partagé par les Leaders",
-        "trainingConditions": "Conditions de la formation — la liste du déroulement des études"
+        "trainingConditions": "Conditions de la formation — la liste du déroulement des études",
+        "leaderMsgWelcome": "Accueillir une nouvelle personne",
+        "leaderMsgCheck": "Prendre des nouvelles de quelqu’un",
+        "leaderMsgHello": "Saluer (pas de contact cette semaine)",
+        "leaderMsgNoreply": "Quelqu’un qui n’a pas répondu",
+        "leaderMsgStudy": "Encourager dans les études"
       },
-      "training_conditions_hint": "Voici la liste des conditions envoyée à celui qui touche « Commencer votre formation », avant qu’il touche « Oui, j’accepte ». Écrivez une condition par ligne. Utilisez {{price}} pour le prix d’un livre et {{books}} pour le nombre de livres. La ligne de bienvenue et la ligne « touchez Oui, j’accepte » sont ajoutées pour vous. Laissez vide pour utiliser la liste habituelle."
+      "training_conditions_hint": "Voici la liste des conditions envoyée à celui qui touche « Commencer votre formation », avant qu’il touche « Oui, j’accepte ». Écrivez une condition par ligne. Utilisez {{price}} pour le prix d’un livre et {{books}} pour le nombre de livres. La ligne de bienvenue et la ligne « touchez Oui, j’accepte » sont ajoutées pour vous. Laissez vide pour utiliser la liste habituelle.",
+      "leader_messages_hint": "Laissez vide pour utiliser les mots de l’application. {{name}} est le prénom de la personne, {{leader}} le nom du responsable."
     },
     "audit": {
       "title": "Journal d'audit",
@@ -7644,5 +7651,54 @@
     "finished_line": "L’étape suivante est l’examen.",
     "finished_take": "Passer l’examen maintenant",
     "finished_later": "Plus tard"
+  },
+  "leaderToday": {
+    "title": "Aujourd’hui",
+    "ring_label": "{{done}} personnes sur {{total}} contactées cette semaine",
+    "ring_sub": "contactées\ncette semaine",
+    "things_one": "1 chose à faire aujourd’hui",
+    "things_other": "{{count}} choses à faire aujourd’hui",
+    "nothing": "Rien en attente aujourd’hui 🙏",
+    "minutes_one": "Environ {{count}} minute",
+    "minutes_other": "Environ {{count}} minutes",
+    "start": "Commencer",
+    "one_at_a_time": "Une à la fois",
+    "door_people": "Mes personnes",
+    "door_messages": "Messages",
+    "door_help": "Demander de l’aide",
+    "more_tools": "Autres outils",
+    "n_of": "{{n}} sur {{total}}",
+    "close": "Fermer",
+    "all_done": "Tout est fait !",
+    "all_done_sub_one": "Vous avez envoyé {{count}} message. Que Dieu vous bénisse.",
+    "all_done_sub_other": "Vous avez envoyé {{count}} messages. Que Dieu vous bénisse.",
+    "back_home": "Retour à mon tableau de bord",
+    "instructions_title_one": "1 instruction vous attend",
+    "instructions_title_other": "{{count}} instructions vous attendent",
+    "instructions_sub": "Lisez-la, faites-la, puis touchez « Fait ».",
+    "read": "Lire",
+    "title_welcome": "Accueillez {{name}}",
+    "title_check": "Prenez des nouvelles de {{name}}",
+    "title_hello": "Saluez {{name}}",
+    "title_noreply": "{{name}} n’a pas répondu",
+    "title_study": "Encouragez {{name}}",
+    "why_welcome": "Nouveau avec vous · vous n’avez pas encore écrit",
+    "why_check": "A besoin de votre attention",
+    "why_hello": "Pas de contact cette semaine",
+    "why_noreply": "Pas de réponse depuis quelques jours",
+    "why_study": "Les études ont ralenti",
+    "change_words": "Changer les mots",
+    "send": "Envoyer",
+    "sending": "Envoi…",
+    "later": "Plus tard",
+    "on_whatsapp": "L’envoyer plutôt sur WhatsApp",
+    "send_failed": "Envoi impossible. Réessayez."
+  },
+  "leaderMsg": {
+    "welcome": "Bienvenue dans la famille, {{name}} ! 🙏 Je suis {{leader}}, votre responsable à The God Nation. Je suis là pour marcher avec vous. Une question ? Écrivez-moi ici.",
+    "check": "Bonjour {{name}} 🙏 Je pense à vous aujourd’hui. Comment allez-vous ? Je suis là si vous avez besoin de quelque chose.",
+    "hello": "Bonjour {{name}} 🙏 Je vous salue et je prie pour vous cette semaine. Comment ça va ?",
+    "noreply": "Bonjour {{name}}, j’espère que vous allez bien 🙏 Je prends simplement de vos nouvelles. Écrivez-moi quand vous pouvez.",
+    "study": "Bonjour {{name}} 🙏 Comment avance votre lecture ? Continuez, une page à la fois : je suis fier de vous."
   }
 }

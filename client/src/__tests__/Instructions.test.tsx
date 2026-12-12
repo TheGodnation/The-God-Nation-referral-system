@@ -172,7 +172,7 @@ describe('A leader\'s instructions', () => {
     expect(banner).toHaveTextContent('3 new message(s) in the leaders’ rooms');
   });
 
-  it('shows a banner on the leader home when instructions are waiting, and opens them', async () => {
+  it('instructions waiting come as the first card of Start, and open from there', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       if (url.startsWith('/api/auth/me')) return json({ user: { id: 'u1', name: 'Grace Etabu', email: 'g@x.org', role: 'LEADER', mustChangePassword: false, personId: 'p1' } });
       if (url.startsWith('/api/member/instructions')) return json({ items: [item(), item({ id: 'i2', status: 'DONE' })] });
@@ -191,9 +191,10 @@ describe('A leader\'s instructions', () => {
         </AuthProvider>
       </MemoryRouter>,
     );
-    const banner = await screen.findByTestId('leader-instructions-banner');
-    expect(banner).toHaveTextContent('1 instruction(s) waiting for you');
-    fireEvent.click(banner);
+    expect(await screen.findByTestId('leader-today-count')).toHaveTextContent('1 thing to do today');
+    fireEvent.click(screen.getByTestId('leader-start'));
+    expect(await screen.findByTestId('runner-card')).toHaveTextContent('1 instruction is waiting for you');
+    fireEvent.click(screen.getByTestId('runner-read'));
     expect(await screen.findByTestId('leader-section-instructions')).toBeInTheDocument();
   });
 });
