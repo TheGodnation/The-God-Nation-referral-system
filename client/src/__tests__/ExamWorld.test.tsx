@@ -76,26 +76,35 @@ function renderLearn() {
 }
 
 describe('The Learn page', () => {
-  it('"My study" comes first: one card saying what to do now, the books in a short list, then the Dominion Clinic', async () => {
+  it('Learn has two tabs: the Academy (what to do now, then every book, each opening in place) and the Dominion Clinic', async () => {
     mockFetch({ 'GET /api/member/auth/me': () => ({ body: ME }), 'GET /api/member/exam-world': () => ({ body: WORLD }) });
     renderLearn();
-    const schoolCard = await screen.findByTestId('learn-school');
-    const clinic = screen.getByTestId('learn-clinic');
-    expect(schoolCard.compareDocumentPosition(clinic) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 1, name: 'My study' })).toBeInTheDocument();
+    await screen.findByTestId('learn-school');
+    expect(screen.getByRole('heading', { level: 1, name: 'Leadership Academy' })).toBeInTheDocument();
     // Book 1 passed, Book 2 open: the card says to read Book 2, with one button into the book.
     const now = screen.getByTestId('study-now');
     expect(now).toHaveAttribute('data-step', 'read');
     expect(now).toHaveTextContent('Read Book 2');
     expect(within(now).getByTestId('study-go')).toHaveAttribute('href', '/member/read/b2');
-    // Every book in a short list: ✓, now, locked; each opens its own page.
-    const ladder = screen.getByTestId('study-ladder');
-    expect(within(ladder).getAllByRole('listitem')).toHaveLength(3);
+    // Every book: passed, now, locked; tapping one opens it right there (Read, and its page for the exam).
     expect(screen.getByTestId('learn-book-1')).toHaveTextContent('Passed with 90%');
     expect(screen.getByTestId('learn-book-2')).toHaveTextContent('Now');
-    expect(screen.getByTestId('learn-book-2')).toHaveAttribute('href', '/member/school/b2');
     expect(screen.getByTestId('learn-book-3')).toHaveTextContent('🔒');
+    fireEvent.click(screen.getByTestId('learn-book-2'));
+    const open = screen.getByTestId('learn-book-open-2');
+    expect(within(open).getByRole('link', { name: /Read/ })).toHaveAttribute('href', '/member/read/b2');
+    expect(within(open).getByRole('link', { name: /Exam and more/ })).toHaveAttribute('href', '/member/school/b2');
     expect(screen.queryByTestId('study-start')).toBeNull();
+    // Everything else about the Academy is on the same page.
+    expect(screen.getByTestId('academy-facts')).toHaveTextContent('pass mark 70%');
+    expect(screen.getByTestId('academy-faq')).toHaveTextContent('Do I need to be a pastor?');
+    expect(screen.queryByTestId('learn-clinic')).toBeNull();
+    // No token-reward line on the Academy (the founder, 12 December 2026).
+    expect(screen.queryByTestId('learn-book-reward')).toBeNull();
+
+    // The Dominion Clinic tab.
+    fireEvent.click(screen.getByRole('tab', { name: /Dominion Clinic/ }));
+    const clinic = await screen.findByTestId('learn-clinic');
     expect(clinic).toHaveTextContent('One short teaching every day of the month, with 5 questions.');
     expect(within(clinic).getByRole('link', { name: "This month's book" })).toHaveAttribute('href', '/member/read/book-d1');
     expect(clinic).toHaveTextContent('Walking in faith');
@@ -158,8 +167,10 @@ describe('The Learn page', () => {
     );
     const price = await screen.findByTestId('learn-price');
     expect(price).toHaveTextContent('1,100 FCFA per book');
-    expect(screen.getByTestId('study-pictures')).toHaveTextContent('Take the exam');
-    expect(screen.getByTestId('learn-details')).toHaveAttribute('href', '/member/school');
+    // The founder's welcome, with a way to write to him, and the four steps.
+    expect(screen.getByTestId('academy-welcome')).toBeInTheDocument();
+    expect(screen.getByTestId('academy-talk')).toBeInTheDocument();
+    expect(screen.getByTestId('academy-steps')).toHaveTextContent('Take the exam');
     fireEvent.click(screen.getByTestId('study-start'));
     const sheet = screen.getByTestId('study-before');
     expect(sheet).toHaveTextContent('Pass with 70%');
@@ -218,6 +229,7 @@ describe('The Learn page', () => {
   it('shows the free-will offering numbers in the details, with the way to write to a representative after giving', async () => {
     mockFetch({ 'GET /api/member/auth/me': () => ({ body: ME }), 'GET /api/member/exam-world': () => ({ body: WORLD }) });
     renderLearn();
+    fireEvent.click(await screen.findByRole('tab', { name: /Dominion Clinic/ }));
     fireEvent.click(await screen.findByTestId('learn-clinic-toggle'));
     expect(await screen.findByText('Give by MoMo to 6XX')).toBeInTheDocument();
     expect(screen.getByTestId('learn-offering-support')).toHaveAttribute('href', '/member/give');

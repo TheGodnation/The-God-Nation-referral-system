@@ -62,11 +62,11 @@ export function MemberNav() {
       >
         <ul className="mx-auto flex max-w-2xl">
           {TABS.map((tab) => (
-            <li key={tab.key} className="flex-1">
+            <li key={tab.key} className="min-w-0 flex-1">
               <NavLink
                 to={tab.to}
                 className={({ isActive }) =>
-                  `flex flex-col items-center gap-0.5 pb-1.5 pt-1.5 text-center text-[11px] leading-tight ${isActive ? 'font-extrabold text-brand-900' : 'font-medium text-slate-500'}`
+                  `flex w-full flex-col items-center gap-0.5 pb-1.5 pt-1.5 text-center text-[11px] leading-tight ${isActive ? 'font-extrabold text-brand-900' : 'font-medium text-slate-500'}`
                 }
               >
                 {({ isActive }) => (
@@ -83,7 +83,7 @@ export function MemberNav() {
                       )}
                       {tab.key === 'me' ? <MeIcon size={isActive ? 34 : 30} /> : <ClayIcon name={tab.key} size={isActive ? 34 : 30} />}
                     </span>
-                    {t(`memberNav.${tab.key}`)}
+                    <span className="block max-w-[64px] break-words">{t(`memberNav.${tab.key}`)}</span>
                   </>
                 )}
               </NavLink>

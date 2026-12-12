@@ -80,4 +80,11 @@ describe('Brother or sister', () => {
     expect(again.body.items.map((i: { personId: string }) => i.personId)).not.toContain(member.person.id);
     expect(await prisma.auditLog.count({ where: { action: 'PERSON_SEX_SET', targetId: member.person.id } })).toBe(1);
   });
+
+  it('the Learn page can show who the founder is (name and photo)', async () => {
+    const me = await signedIn('Reader');
+    const res = await me.agent.get('/api/member/contact/founder');
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty('founder');
+  });
 });

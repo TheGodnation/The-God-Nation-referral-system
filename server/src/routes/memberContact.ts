@@ -4,6 +4,9 @@ import { requireCsrf } from '../lib/csrf';
 import { asyncHandler } from '../lib/asyncHandler';
 import { socialMutationLimiter } from '../lib/rateLimit';
 import { isCentralAdminPerson } from '../lib/centralAdmin';
+import { prisma } from '../lib/prisma';
+import { profilePhotoPath } from '../lib/profilePhoto';
+import { centralAdminPerson } from '../lib/trainingWelcome';
 import { contactMessagesList, markContactAnswered, openLeadershipChat } from '../lib/contactLeadership';
 
 // /api/member/contact — "Contact The God Nation leadership team" inside the app: a member's private chat with the founder,
@@ -18,6 +21,15 @@ router.post('/leadership-chat', socialMutationLimiter, requireCsrf, requireMembe
     return res.status(status).json({ error: r.error === 'SELF' ? 'You are the leadership team.' : 'The leadership chat is not available right now.', code: r.error });
   }
   res.json(r);
+}));
+
+// GET /founder — who the founder is (name and photo), for the welcome on the Learn page.
+router.get('/founder', requireMember, asyncHandler(async (_req, res) => {
+  const founder = await centralAdminPerson();
+  if (!founder) return res.json({ founder: null });
+  const p = await prisma.person.findUnique({ where: { id: founder.id }, select: { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } });
+  res.set('Cache-Control', 'private, max-age=3600');
+  res.json({ founder: p ? { personId: p.id, name: p.name, photoUrl: profilePhotoPath(p) } : null });
 }));
 
 // GET /messages — the visitors' messages (central admin only).

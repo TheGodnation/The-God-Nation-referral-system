@@ -1042,6 +1042,20 @@ const CONTENT_SECTIONS: {
       { key: 'leaderMsgStudy', multiline: true },
     ],
   },
+  {
+    section: 'academyPage',
+    fields: [
+      { key: 'academyWelcome', multiline: true },
+      { key: 'academyFaq1Q' },
+      { key: 'academyFaq1A', multiline: true },
+      { key: 'academyFaq2Q' },
+      { key: 'academyFaq2A', multiline: true },
+      { key: 'academyFaq3Q' },
+      { key: 'academyFaq3A', multiline: true },
+      { key: 'academyFaq4Q' },
+      { key: 'academyFaq4A', multiline: true },
+    ],
+  },
 ];
 
 // Section 22: deliberately simple — a flat set of named bilingual text
@@ -1104,6 +1118,7 @@ function ContentTab() {
             <p className="text-xs text-slate-400">{t('admin.content.training_conditions_hint')}</p>
           )}
           {section === 'leaderMessages' && <p className="text-xs text-slate-400">{t('admin.content.leader_messages_hint')}</p>}
+          {section === 'academyPage' && <p className="text-xs text-slate-400">{t('admin.content.academy_page_hint')}</p>}
           {fields.map(({ key, multiline, bilingual = true }) => (
             <div key={key}>
               <label className="label">{t(`admin.content.fields.${key}`)}</label>
