@@ -2,6 +2,7 @@ import { MutedBanner, type MuteInfo } from '../components/chat/MutedBanner';
 import { ReactionsSheet, type ReactorList } from '../components/ReactionsSheet';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { GroupPeopleStrip, useGroupPeople } from '../components/assembly/GroupPeople';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError, NetworkError, RequestCancelled } from '../lib/api';
 import { AUTO_OLDER_RETRY_MS, nearTop, notFilled } from '../lib/autoOlder';
@@ -121,6 +122,8 @@ export function MemberGroupChatPage() {
   const { t, i18n } = useTranslation();
   const { chatWallpaper } = usePublicSettings();
   const { communityId = '' } = useParams();
+  // The assembly's people for the line of faces under the name (kept on the phone, so it shows without internet).
+  const { people: groupPeople } = useGroupPeople(communityId);
   const { member } = useMemberAuth();
   const draftKey = draftKeyFor(member?.personId, `group:${communityId}`);
   const [groupName, setGroupName] = useState<string>('');
@@ -806,6 +809,9 @@ export function MemberGroupChatPage() {
           🔍
         </button>
       </header>
+
+      {/* Who is in the assembly: the leaders in gold rings, some members, "+N" and "Everyone ›" (opens the assembly's page). */}
+      <GroupPeopleStrip communityId={communityId} people={groupPeople} />
 
       <TeachingLiveBanner
         communityId={communityId}

@@ -58,11 +58,49 @@ describe('Group info page', () => {
     expect(await screen.findByRole('heading', { name: 'Buea Group' })).toBeInTheDocument();
     expect(screen.getByText('We pray for Buea every morning.')).toBeInTheDocument();
     expect(await screen.findByText('3 members · 2 online')).toBeInTheDocument();
-    const leaders = screen.getByRole('heading', { name: 'Leaders' }).closest('section')!;
+    // Our leaders: a card with the gold badge and "Online"; members: a grid of faces with first names, each opening the profile.
+    const leaders = screen.getByTestId('our-leaders');
     expect(within(leaders).getByText('Pastor Ben')).toBeInTheDocument();
-    expect(within(leaders).getByRole('img', { name: 'online' })).toBeInTheDocument();
-    expect(screen.getByText('Members (2)')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Ada Obi/ })).toHaveAttribute('href', '/member/people/p2');
+    expect(within(leaders).getByText('★ Leader')).toBeInTheDocument();
+    expect(within(leaders).getByText('● Online')).toBeInTheDocument();
+    expect(within(leaders).getByRole('link', { name: /Pastor Ben/ })).toHaveAttribute('href', '/member/people/p1');
+    const members = screen.getByTestId('members-section');
+    expect(within(members).getByText('Members')).toBeInTheDocument();
+    expect(within(members).getAllByTestId('member-face')).toHaveLength(2);
+    expect(within(members).getByRole('link', { name: 'Ada Obi' })).toHaveAttribute('href', '/member/people/p2');
+    expect(within(members).getByText('You')).toBeInTheDocument();
+    expect(screen.getByTestId('back-to-chat')).toHaveAttribute('href', '/member/chats/group/g1');
+  });
+
+  it('puts the founder first with ★ Founder, and finds a member by name', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ personId: `m${i}`, name: i === 5 ? 'Éloïse Mbah' : `Member ${i}`, photoUrl: null, isLeader: false, isYou: false, online: false }));
+    mockFetch({
+      'GET /api/communities/g1/conversation': () => ({ body: { name: 'HQ', photoUrl: null, unreadCount: 0 } }),
+      'GET /api/communities/g1/conversation/members': () => ({
+        body: {
+          members: [
+            { personId: 'f', name: 'Stanley Ndoh', photoUrl: null, isLeader: true, isFounder: true, isYou: false, online: true },
+            { personId: 'l', name: 'Ruth Ngo', photoUrl: null, isLeader: true, isYou: false, online: false },
+            ...many,
+          ],
+        },
+      }),
+    });
+    render(
+      <MemoryRouter initialEntries={['/member/chats/group/g1/info']}>
+        <Routes>
+          <Route path="/member/chats/group/:communityId/info" element={<MemberGroupInfoPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const cards = await screen.findAllByTestId('leader-card');
+    expect(within(cards[0]).getByText('★ Founder')).toBeInTheDocument();
+    expect(within(cards[1]).getByText('★ Leader')).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('members-search'), { target: { value: 'eloise' } });
+    expect(screen.getAllByTestId('member-face')).toHaveLength(1);
+    expect(screen.getByText('Éloïse')).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('members-search'), { target: { value: 'nobody' } });
+    expect(screen.getByText('No one by that name.')).toBeInTheDocument();
   });
 });
 

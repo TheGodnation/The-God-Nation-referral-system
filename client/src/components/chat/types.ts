@@ -108,6 +108,8 @@ export interface ChatMessage {
   senderPhotoUrl?: string | null;
   /** "National Coordinator" — the central admin. */
   senderBadge?: string | null;
+  /** A leader of this assembly: a gold edge and "★ Leader" beside the name. */
+  senderLeader?: boolean;
   /** Tapping the sender's photo/name opens /member/people/:id — absent for your own messages. */
   senderPersonId?: string | null;
   isOwn: boolean;

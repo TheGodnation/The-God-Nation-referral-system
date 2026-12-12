@@ -384,12 +384,15 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
 
   // Ticks on the viewer's own messages, how many are online, and who is
   // typing — the WhatsApp details.
-  const [audience, reads, viewerPerson, coordinators] = await Promise.all([
+  const [audience, reads, viewerPerson, coordinators, groupLeaders] = await Promise.all([
     communityAudience(communityId),
     prisma.communityConversationRead.findMany({ where: { conversationId: conversation.id }, select: { personId: true, lastReadAt: true } }),
     prisma.person.findUnique({ where: { id: personId }, select: { preferredLanguage: true } }),
     centralAdminAmong(page.map((m) => m.senderPersonId)),
+    // The group's leaders, so their messages carry "★ Leader" (the central admin keeps their own badge).
+    prisma.roleAssignment.findMany({ where: { communityId, roleType: 'SCOPED_LEADER', status: 'ACTIVE' }, select: { personId: true } }),
   ]);
+  const leaderIds = new Set(groupLeaders.map((l) => l.personId));
   const readAtByPerson = new Map(reads.map((r) => [r.personId, r.lastReadAt]));
   const viewerLanguage = appLanguage(req, viewerPerson?.preferredLanguage);
   // Teachings in this page: the card shows where the viewer is with each.
@@ -415,6 +418,7 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
       senderName: m.sender.name,
       // "National Coordinator" next to the central admin's name.
       senderBadge: badgeOf(coordinators, m.senderPersonId),
+      senderLeader: Boolean(m.senderPersonId && leaderIds.has(m.senderPersonId)),
       senderPhotoUrl: profilePhotoPath(m.sender),
       // Tapping a sender's name/photo opens their profile wall, the same as
       // everywhere else a name/photo is shown (members list, photo slider,
@@ -1238,17 +1242,20 @@ router.get('/:communityId/conversation/members', asyncHandler(async (req, res) =
     }),
   ]);
   const leaderIds = new Set(leaders.map((l) => l.personId));
+  // The founder (the central admin) shows first among the leaders, with "★ Founder".
+  const founders = await centralAdminAmong(audience.map((a) => a.personId));
   const now = Date.now();
   const members = audience
     .map((a) => ({
       personId: a.personId,
       name: a.name,
       photoUrl: a.photoUrl,
-      isLeader: leaderIds.has(a.personId),
+      isLeader: leaderIds.has(a.personId) || founders.has(a.personId),
+      isFounder: founders.has(a.personId),
       isYou: a.personId === personId,
       online: a.personId === personId || isOnline(a.lastSeenAt, now),
     }))
-    .sort((x, y) => Number(y.isLeader) - Number(x.isLeader) || Number(y.online) - Number(x.online) || x.name.localeCompare(y.name));
+    .sort((x, y) => Number(y.isFounder) - Number(x.isFounder) || Number(y.isLeader) - Number(x.isLeader) || Number(y.online) - Number(x.online) || x.name.localeCompare(y.name));
   res.json({ members, memberCount: members.length, onlineCount: members.filter((m) => m.online).length });
 }));
 
