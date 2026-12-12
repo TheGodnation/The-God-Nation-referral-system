@@ -9,7 +9,6 @@ import { PostMenu } from './PostMenu';
 import { useInView } from '../lib/chatMedia';
 import { useDataSaver } from '../lib/dataSaver';
 import { formatBytes } from '../lib/attachmentLimits';
-import { VoiceInputButton } from './VoiceInputButton';
 import { RichText } from '../lib/richText';
 import { REACTIONS, CommentThread, HEADQUARTERS_COMMENT_ENDPOINTS } from './updates/UpdatesFeed';
 import { SocialEmbed, type SocialEmbedInfo } from './updates/SocialEmbed';

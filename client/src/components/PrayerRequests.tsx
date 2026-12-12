@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../lib/api';
 import { Avatar } from './Avatar';
-import { VoiceInputButton } from './VoiceInputButton';
 import { RichText } from '../lib/richText';
 import { FormattedTextarea } from './FormattedTextarea';
 
@@ -108,7 +107,6 @@ function Composer({ onPosted }: { onPosted: () => void }) {
             <input type="radio" name="prayer-visibility" checked={visibility === 'PRIVATE'} onChange={() => setVisibility('PRIVATE')} />
             {t('prayerRequests.visibility_private')}
           </label>
-          <VoiceInputButton onResult={(transcript) => setBody((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript))} />
         </div>
         <button type="submit" className="btn-primary px-5 py-1.5" disabled={posting || !body.trim() || isTooLong(body, MAX_POST_CHARS)}>
           {posting ? t('prayerRequests.posting') : t('prayerRequests.post')}
@@ -154,7 +152,6 @@ function CommentForm({ requestId, onSent }: { requestId: string; onSent: () => v
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
         />
-        <VoiceInputButton onResult={(transcript) => setDraft((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript))} />
         <button type="submit" className="btn-primary rounded-full px-4" disabled={sending || !draft.trim() || isTooLong(draft, MAX_COMMENT_CHARS)}>
           {t('prayerRequests.send')}
         </button>

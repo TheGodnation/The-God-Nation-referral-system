@@ -31,3 +31,42 @@ export function ChatIcon({ name, className = 'h-6 w-6' }: { name: ChatIconName; 
     </svg>
   );
 }
+
+// Thin rounded line icons for the modern chat bar (approved by the central admin on 12 December 2026).
+const LINES = {
+  plus: 'M12 5v14M5 12h14',
+  arrowUp: 'M12 19V5M5.5 11.5 12 5l6.5 6.5',
+  mic: 'M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21',
+  camera: 'M3 8.5A1.5 1.5 0 0 1 4.5 7h2.8l1.6-2.2h6.2L16.7 7h2.8A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5zM15.4 12.8a3.4 3.4 0 1 1-6.8 0 3.4 3.4 0 0 1 6.8 0',
+  smile: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.8h.01M15 9.8h.01',
+  image: 'M6 3.5h12a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-11a3 3 0 0 1 3-3M10.8 9.5a1.8 1.8 0 1 1-3.6 0 1.8 1.8 0 0 1 3.6 0M21 16l-4.5-4.5L8 20',
+  video: 'M5.5 6h7a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-7a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3M15.5 10.5l6-3.5v10l-6-3.5',
+  file: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4',
+  book: 'M12 6.5C10.2 5 7.6 4.3 4 4.5v13c3.6-.2 6.2.5 8 2 1.8-1.5 4.4-2.2 8-2v-13c-3.6-.2-6.2.5-8 2ZM12 6.5v13',
+  trash: 'M4 7h16M9.5 7V4.8h5V7M6 7l1 12.5a1.5 1.5 0 0 0 1.5 1.4h7a1.5 1.5 0 0 0 1.5-1.4L18 7M10 11v6M14 11v6',
+} as const;
+
+export type LineIconName = keyof typeof LINES;
+
+export function LineIcon({ name, className = 'h-6 w-6', strokeWidth = 1.9 }: { name: LineIconName; className?: string; strokeWidth?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className}>
+      <path d={LINES[name]} />
+    </svg>
+  );
+}
+
+/** A glossy 3D tile with a white sign, for the + menu (like app icons on a phone). */
+export function GlossyTile({ name, from, to }: { name: LineIconName; from: string; to: string }) {
+  return (
+    <span
+      className="relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-[18px] text-white"
+      style={{ background: `linear-gradient(160deg, ${from}, ${to})`, boxShadow: 'inset 0 1.5px 0 rgba(255,255,255,.45), inset 0 -2px 0 rgba(0,0,0,.15), 0 5px 12px rgba(11,21,48,.2)' }}
+    >
+      <span className="pointer-events-none absolute inset-x-1 top-0.5 h-[45%] rounded-t-[16px] rounded-b-[22px] bg-gradient-to-b from-white/45 to-white/0" />
+      <span className="relative drop-shadow-[0_1.5px_1px_rgba(0,0,0,0.25)]">
+        <LineIcon name={name} className="h-7 w-7" strokeWidth={2} />
+      </span>
+    </span>
+  );
+}

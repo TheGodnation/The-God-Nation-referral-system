@@ -9,7 +9,6 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../lib/api';
 import { Avatar } from '../Avatar';
 import { useMemberAuth } from '../../lib/MemberAuthContext';
-import { VoiceInputButton } from '../VoiceInputButton';
 import { TranslationNote } from '../TranslationNote';
 import { YoutubeEmbed } from './YoutubeEmbed';
 import { baseMime, shrinkPhoto } from '../../lib/chatMedia';
@@ -339,10 +338,6 @@ function Composer({ onPosted, wall, onClose }: { onPosted: () => void; wall: boo
             aria-label={t('updates.add_photos') ?? ''}
             onChange={(e) => void addFiles(e.target.files)}
           />
-          <VoiceInputButton
-            onResult={(transcript) => setBody((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript))}
-            className="rounded-lg p-2 text-lg hover:bg-slate-100"
-          />
         </div>
         {!sheet && (
           <button type="submit" className="btn-primary px-5 py-1.5" disabled={posting || preparing || isTooLong(body, MAX_POST_CHARS)}>
@@ -597,7 +592,6 @@ function CommentForm({
           autoFocus={autoFocus}
           onChange={(e) => setDraft(e.target.value)}
         />
-        <VoiceInputButton onResult={(transcript) => setDraft((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript))} />
         <button type="submit" className="btn-primary rounded-full px-4" disabled={sending || !draft.trim() || isTooLong(draft, MAX_COMMENT_CHARS)}>
           {t('updates.send')}
         </button>
