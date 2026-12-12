@@ -28,8 +28,8 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <PageShell minimal>
-      <section className="mx-auto max-w-sm px-4 py-16">
+    <PageShell minimal compact>
+      <section className="mx-auto max-w-sm px-4 py-6">
         <h1 className="text-2xl font-bold text-brand-900">{t('forgotPassword.title')}</h1>
 
         {submitted ? (
@@ -37,7 +37,7 @@ export function ForgotPasswordPage() {
             {t('forgotPassword.sent')}
           </p>
         ) : (
-          <form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate>
+          <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
             <div>
               <label className="label" htmlFor="email">
                 {t('forgotPassword.email')}

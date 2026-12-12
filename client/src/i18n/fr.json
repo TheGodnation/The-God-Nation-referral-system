@@ -44,8 +44,8 @@
     "join_link": "Rejoindre la communauté",
     "or": "ou",
     "google_failed": "La connexion avec Google n'a pas fonctionné. Réessayez, ou utilisez votre e-mail et votre mot de passe.",
-    "google_join_title": "Presque terminé",
-    "google_join_intro": "Google a confirmé {{email}}. Ajoutez votre numéro WhatsApp pour terminer l'inscription. Aucun code et aucun mot de passe nécessaires.",
+    "google_join_title": "Dernière étape",
+    "google_join_intro": "Google a confirmé {{email}}. Ajoutez votre numéro WhatsApp pour terminer. Ni code ni mot de passe.",
     "google_join_submit": "Rejoindre avec Google",
     "google_join_submitting": "Inscription…",
     "google_join_other": "Utiliser un autre compte Google",
@@ -57,11 +57,12 @@
     "error_email": "Veuillez entrer une adresse e-mail valide.",
     "forgot_password_link": "Mot de passe oublié, ou jamais défini ?",
     "back_to_password_link": "Retour à la connexion par mot de passe",
-    "device_code_note": "Pour votre sécurité, ce compte demande une étape de plus sur un nouveau téléphone : nous avons envoyé un code à 6 chiffres à {{email}}. Tapez-le ci-dessous. Il ne vous sera plus demandé sur ce téléphone."
+    "device_code_note": "Pour votre sécurité, ce compte demande une étape de plus sur un nouveau téléphone : nous avons envoyé un code à 6 chiffres à {{email}}. Tapez-le ci-dessous. Il ne vous sera plus demandé sur ce téléphone.",
+    "or_email": "ou avec votre e-mail"
   },
   "memberSignup": {
     "title": "Rejoindre la communauté",
-    "subtitle": "Remplissez le formulaire ci-dessous pour nous rejoindre. Cela prend une minute.",
+    "subtitle": "Une minute. Gratuit.",
     "email_label": "E-mail",
     "phone_label": "Numéro de téléphone (WhatsApp)",
     "phone_hint": "Choisissez votre pays, puis tapez votre numéro. L’indicatif du pays est ajouté pour vous.",
@@ -85,7 +86,10 @@
     "code_notice": "Après l’envoi du formulaire, nous vous envoyons un code à 6 chiffres par e-mail. Ouvrez votre e-mail, copiez le code et tapez-le ici pour terminer.",
     "in_app_google": "« Continuer avec Google » ne fonctionne pas dans Facebook ou WhatsApp. Utilisez le formulaire ci-dessus : il fonctionne ici.",
     "open_in_chrome": "Ouvrir cette page dans Chrome pour utiliser Google",
-    "open_in_browser_ios": "Pour utiliser Google, touchez ⋯ (en haut à droite) et choisissez « Ouvrir dans le navigateur »."
+    "open_in_browser_ios": "Pour utiliser Google, touchez ⋯ (en haut à droite) et choisissez « Ouvrir dans le navigateur ».",
+    "whatsapp_why": "Votre numéro WhatsApp nous aide à confirmer que vous êtes une vraie personne, et à vous joindre.",
+    "email_placeholder": "vous@exemple.com",
+    "password_placeholder": "Mot de passe (au moins 8 caractères)"
   },
   "memberCompleteProfile": {
     "title": "Parlez-nous de vous",

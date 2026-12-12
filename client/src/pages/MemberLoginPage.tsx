@@ -97,94 +97,96 @@ function MemberLoginPageInner() {
     }
   }
 
+  const emailForm = (
+    <form onSubmit={mode === 'password' ? onSubmitPassword : onRequestCode} className="space-y-3" noValidate>
+      <div>
+        <label className="sr-only" htmlFor="member-email">
+          {t('memberLogin.email_label')}
+        </label>
+        <input
+          id="member-email"
+          type="email"
+          className="input"
+          placeholder={t('memberLogin.email_placeholder') ?? ''}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          onBlur={emailTypo.onBlur}
+          required
+          autoComplete="email"
+        />
+        {emailTypo.hint}
+      </div>
+
+      {mode === 'password' && (
+        <div>
+          <label className="sr-only" htmlFor="member-password">
+            {t('memberLogin.password_label')}
+          </label>
+          <PasswordInput id="member-password" value={password} onChange={setPassword} autoComplete="current-password" placeholder={t('memberLogin.password_label') ?? ''} />
+        </div>
+      )}
+
+      {error && (
+        <div role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+          {error}
+        </div>
+      )}
+
+      <button type="submit" className="btn-primary w-full" disabled={submitting}>
+        {submitting
+          ? t('memberLogin.submitting')
+          : t(mode === 'password' ? 'memberLogin.submit' : 'memberLogin.submit_code')}
+      </button>
+
+      {mode === 'password' ? (
+        <button type="button" className="block w-full text-center text-sm text-brand-700 underline" onClick={() => { setError(null); setMode('code-request'); }}>
+          {t('memberLogin.forgot_password_link')}
+        </button>
+      ) : (
+        <button type="button" className="block w-full text-center text-sm text-slate-500 underline" onClick={() => { setError(null); setMode('password'); }}>
+          {t('memberLogin.back_to_password_link')}
+        </button>
+      )}
+    </form>
+  );
+
   return (
-    <PageShell whatsapp minimal>
-      <section className="mx-auto max-w-sm px-4 py-16">
+    <PageShell whatsapp minimal compact>
+      <section className="mx-auto max-w-sm px-4 py-4">
         {continueMode && (
-          <p role="status" className="mb-4 rounded-lg bg-brand-50 px-4 py-3 text-sm text-brand-900" data-testid="continue-banner">
+          <p role="status" className="mb-3 rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-900" data-testid="continue-banner">
             🙏 {t('memberLogin.continue_banner')}
           </p>
         )}
-        <h1 className="text-2xl font-bold text-brand-900">{t('memberLogin.title')}</h1>
-        <p className="mt-2 text-sm text-slate-500">
+        <h1 className="text-xl font-bold leading-tight text-brand-900">{t('memberLogin.title')}</h1>
+        <p className="mb-3 mt-0.5 text-xs text-slate-500">
           {t(mode === 'password' ? 'memberLogin.subtitle_password' : 'memberLogin.subtitle_code')}
         </p>
 
         {mode === 'device-code' ? (
-          <div className="mt-6 space-y-3">
-            <p role="status" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <div className="space-y-3">
+            <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
               🔐 {t('memberLogin.device_code_note', { email: codeEmail })}
             </p>
             <CodeEntry email={codeEmail} onChangeEmail={() => setMode('password')} />
           </div>
         ) : mode === 'code-entry' ? (
           <CodeEntry email={codeEmail} onChangeEmail={() => setMode('password')} requirePassword />
+        ) : mode === 'password' ? (
+          <GoogleOrOpenInBrowser
+            onSignedIn={(res) => void finishGoogle(res)}
+            onCodeRequired={(codeAddress) => {
+              setCodeEmail(codeAddress);
+              setMode('device-code');
+            }}
+          >
+            {emailForm}
+          </GoogleOrOpenInBrowser>
         ) : (
-          <form onSubmit={mode === 'password' ? onSubmitPassword : onRequestCode} className="mt-6 space-y-5" noValidate>
-            <div>
-              <label className="label" htmlFor="member-email">
-                {t('memberLogin.email_label')}
-              </label>
-              <input
-                id="member-email"
-                type="email"
-                className="input"
-                placeholder={t('memberLogin.email_placeholder') ?? ''}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                onBlur={emailTypo.onBlur}
-                required
-                autoComplete="email"
-              />
-              {emailTypo.hint}
-            </div>
-
-            {mode === 'password' && (
-              <div>
-                <label className="label" htmlFor="member-password">
-                  {t('memberLogin.password_label')}
-                </label>
-                <PasswordInput id="member-password" value={password} onChange={setPassword} autoComplete="current-password" />
-              </div>
-            )}
-
-            {error && (
-              <div role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-                {error}
-              </div>
-            )}
-
-            <button type="submit" className="btn-primary w-full" disabled={submitting}>
-              {submitting
-                ? t('memberLogin.submitting')
-                : t(mode === 'password' ? 'memberLogin.submit' : 'memberLogin.submit_code')}
-            </button>
-
-            {mode === 'password' ? (
-              <button type="button" className="block w-full text-center text-sm text-brand-700 underline" onClick={() => { setError(null); setMode('code-request'); }}>
-                {t('memberLogin.forgot_password_link')}
-              </button>
-            ) : (
-              <button type="button" className="block w-full text-center text-sm text-slate-500 underline" onClick={() => { setError(null); setMode('password'); }}>
-                {t('memberLogin.back_to_password_link')}
-              </button>
-            )}
-          </form>
+          emailForm
         )}
 
-        {mode === 'password' && (
-          <div className="mt-6">
-            <GoogleOrOpenInBrowser
-              onSignedIn={(res) => void finishGoogle(res)}
-              onCodeRequired={(codeAddress) => {
-                setCodeEmail(codeAddress);
-                setMode('device-code');
-              }}
-            />
-          </div>
-        )}
-
-        <p className="mt-6 text-center text-sm text-slate-500">
+        <p className="mt-3 text-center text-sm text-slate-500">
           {t('memberLogin.new_here')}{' '}
           <Link to="/member/join" className="font-medium text-brand-700 underline">
             {t('memberLogin.join_link')}

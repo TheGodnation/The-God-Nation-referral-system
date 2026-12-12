@@ -7,7 +7,7 @@ import { chromeIntentUrl } from '../components/GoogleOrOpenInBrowser';
 import { recordStep } from '../lib/trackVisit';
 
 // Visitors from a Facebook ad open the site inside Facebook's own browser, where Google refuses "Continue with Google". There the
-// button is replaced by a note (the form works) and a way to open the page in Chrome. Each step towards joining is counted.
+// button is simply not shown: the page is the email form alone. Each step towards joining is counted.
 
 const calls: { url: string; method: string; body: any }[] = [];
 const FB_ANDROID = 'Mozilla/5.0 (Linux; Android 14; TECNO CK6) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/588.0.0.42.55;]';
@@ -48,22 +48,24 @@ function renderSignup() {
 }
 
 describe('joining from inside Facebook’s browser', () => {
-  it('hides the Google button there, says the form works, and offers Chrome on Android', async () => {
+  it('shows only the form there: no Google button, no note, no Chrome link (Android)', async () => {
     setUa(FB_ANDROID);
     mockFetch();
     renderSignup();
-    expect(await screen.findByTestId('google-in-app')).toHaveTextContent('does not work inside Facebook or WhatsApp');
-    expect(screen.getByTestId('open-in-chrome').getAttribute('href')).toMatch(/^intent:\/\/.*#Intent;scheme=https;package=com\.android\.chrome;end$/);
-    expect(screen.getByTestId('signup-code-notice')).toHaveTextContent('6-digit code');
-    expect(screen.getByRole('button', { name: 'Join and get my code' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Join and get my code' })).toBeInTheDocument();
+    expect(screen.queryByTestId('google-in-app')).toBeNull();
+    expect(screen.queryByTestId('open-in-chrome')).toBeNull();
+    expect(screen.queryByTestId('google-signin')).toBeNull();
+    // The one screen says why the WhatsApp number is asked.
+    expect(screen.getByTestId('whatsapp-why')).toHaveTextContent('helps us confirm you are a real person, and lets us reach you');
   });
 
-  it('on an iPhone, says how to open the page in the browser instead', async () => {
+  it('the same on an iPhone', async () => {
     setUa(FB_IPHONE);
     mockFetch();
     renderSignup();
-    expect(await screen.findByTestId('google-in-app')).toHaveTextContent('Open in browser');
-    expect(screen.queryByTestId('open-in-chrome')).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Join and get my code' })).toBeInTheDocument();
+    expect(screen.queryByTestId('google-in-app')).toBeNull();
   });
 
   it('counts that the form was opened', async () => {
