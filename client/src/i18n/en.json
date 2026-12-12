@@ -3788,7 +3788,7 @@
     "f_description_fr": "Details in French (optional)",
     "f_fr_help": "French speakers see the French title and details. When they are empty, they see the ones above.",
     "f_card": "Card in the chat",
-    "card_meditation": "Group Bible meditation",
+    "card_meditation": "Corporate meditation",
     "card_prayer": "Group prayer",
     "f_card_help": "The card is posted in the assembly's chat 5 minutes before the start: the scripture, who is present, and the voice sharings.",
     "scripture_help": "The scripture for this date (each date has its own). Write it in English and in French: each member reads their own language.",
@@ -3814,7 +3814,7 @@
     "leaders_saved": "Saved",
     "leaders_remove": "Remove",
     "f_sharings": "Sharings: everyone says what touched them",
-    "f_topics": "Prayer topics from members",
+    "f_topics": "With prayer (prayer requests and corporate prayer)",
     "f_room_help": "The room has the meditation and the prayer every day. Here you choose what is used on this date. You can always start a prayer for a point of your own."
   },
   "resetPassword": {
@@ -7206,7 +7206,7 @@
     "closed": "This day's token block is closed, so the reward can no longer move."
   },
   "gathering": {
-    "kicker_meditation": "Group Bible meditation",
+    "kicker_meditation": "Corporate meditation",
     "kicker_prayer": "Group prayer",
     "stage_meditate": "Meditate · 30 min",
     "stage_pray": "Pray · 30 min",
@@ -7330,7 +7330,8 @@
     "share_out_help": "People who are not members can follow it live with this link. To take part, they register. Whoever registers through your link counts as your invite.",
     "share_text": "🙏 {{title}} — {{when}}. Follow it live with The God Nation: {{link}}",
     "copy_link": "Copy the link",
-    "copied": "Link copied"
+    "copied": "Link copied",
+    "kicker_meditation_prayer": "Corporate meditation and prayer"
   },
   "kingsInfo": {
     "kicker": "Proof of Faithfulness",

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { api } from '../lib/api';
 import { formatDuration } from '../lib/chatMedia';
+import { gatheringKicker } from '../lib/gatheringName';
 import { useDocumentMeta } from '../lib/useDocumentMeta';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { rememberPostToReturnTo } from '../lib/sharedPreview';
@@ -42,6 +43,7 @@ interface PublicGathering {
   eventId: string;
   communityId: string;
   kind: 'MEDITATION' | 'PRAYER';
+  topicsOn?: boolean;
   title: string;
   startsAt: string;
   endsAt: string;
@@ -297,7 +299,7 @@ export function GatheringSharePage() {
         )}
         <div className="overflow-hidden rounded-[18px] bg-white text-sm shadow-[0_4px_14px_rgba(15,34,96,0.12)]">
           <div className="bg-[radial-gradient(120%_140%_at_100%_0%,#2442a8_0%,#0f2260_60%,#0a1745_100%)] px-3.5 py-3.5 text-white">
-            <p className="text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-gold-400">{t(prayer ? 'gathering.kicker_prayer' : 'gathering.kicker_meditation')}</p>
+            <p className="text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-gold-400">{t(gatheringKicker(info.kind, info.topicsOn))}</p>
             <h1 className="mt-1 font-display text-[20px] font-bold leading-snug">{info.scriptureRef || info.title}</h1>
             <p className="text-[12.5px] text-indigo-200 first-letter:uppercase">{new Date(info.startsAt).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
             {info.cancelled ? (

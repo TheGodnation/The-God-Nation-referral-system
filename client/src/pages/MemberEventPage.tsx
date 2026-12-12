@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { gatheringKicker } from '../lib/gatheringName';
 import { PageShell } from '../components/PageShell';
 import { Avatar } from '../components/Avatar';
 import { EventForm, formatWhen, repeatLabel } from '../components/events/eventBits';
@@ -249,7 +250,7 @@ export function MemberEventPage() {
               )}
               {event.gatheringKind && !event.cancelled && (
                 <p className="text-sm font-semibold text-amber-800" data-testid="event-card-label">
-                  🎙 {t(event.gatheringKind === 'PRAYER' ? 'events.card_prayer' : 'events.card_meditation')}
+                  🎙 {t(gatheringKicker(event.gatheringKind, event.topicsOn))}
                   {event.scriptureRef ? ` · 📖 ${event.scriptureRef}` : ''}
                 </p>
               )}

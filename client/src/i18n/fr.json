@@ -3788,7 +3788,7 @@
     "f_description_fr": "Détails en français (facultatif)",
     "f_fr_help": "Les francophones voient le titre et les détails en français. S’ils sont vides, ils voient ceux du dessus.",
     "f_card": "Carte dans la discussion",
-    "card_meditation": "Méditation biblique collective",
+    "card_meditation": "Méditation collective",
     "card_prayer": "Prière collective",
     "f_card_help": "La carte est publiée dans la discussion de l'assemblée 5 minutes avant le début : le passage biblique, qui est présent, et les partages vocaux.",
     "scripture_help": "Le passage biblique de cette date (chaque date a le sien). Écrivez-le en anglais et en français : chaque membre lit sa propre langue.",
@@ -3814,7 +3814,7 @@
     "leaders_saved": "Enregistré",
     "leaders_remove": "Retirer",
     "f_sharings": "Partages : chacun dit ce qui l'a touché",
-    "f_topics": "Sujets de prière des membres",
+    "f_topics": "Avec prière (sujets de prière et prière collective)",
     "f_room_help": "La salle a la méditation et la prière chaque jour. Ici vous choisissez ce qui sert à cette date. Vous pouvez toujours lancer une prière pour un point de votre choix."
   },
   "resetPassword": {
@@ -7206,7 +7206,7 @@
     "closed": "Le bloc de jetons de ce jour est fermé : la récompense ne peut plus bouger."
   },
   "gathering": {
-    "kicker_meditation": "Méditation biblique collective",
+    "kicker_meditation": "Méditation collective",
     "kicker_prayer": "Prière collective",
     "stage_meditate": "Méditer · 30 min",
     "stage_pray": "Prier · 30 min",
@@ -7330,7 +7330,8 @@
     "share_out_help": "Les personnes qui ne sont pas membres peuvent suivre en direct avec ce lien. Pour participer, elles s'inscrivent. Qui s'inscrit par votre lien compte comme votre invité.",
     "share_text": "🙏 {{title}} — {{when}}. Suivez en direct avec The God Nation : {{link}}",
     "copy_link": "Copier le lien",
-    "copied": "Lien copié"
+    "copied": "Lien copié",
+    "kicker_meditation_prayer": "Méditation et prière collectives"
   },
   "kingsInfo": {
     "kicker": "Preuve de fidélité",
