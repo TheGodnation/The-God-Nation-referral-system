@@ -1,3 +1,4 @@
+import { LineIcon } from './icons';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '../Avatar';
@@ -60,7 +61,11 @@ export function OpenPill({ label, tone = 'blue', small = false }: { label: strin
     <span
       className={`shrink-0 rounded-full font-extrabold text-white shadow-md ${small ? 'px-3 py-1 text-[12.5px]' : 'px-3.5 py-1.5 text-[13.5px]'} ${tone === 'green' ? 'bg-gradient-to-b from-emerald-500 to-emerald-600' : 'bg-gradient-to-b from-brand-500 to-brand-600'}`}
     >
-      {label}
+      {/* A chat bubble before the words (asked by the central admin on 12 December 2026). */}
+      <span className="inline-flex items-center gap-1">
+        <LineIcon name="chat" className={small ? 'h-3.5 w-3.5' : 'h-4 w-4'} strokeWidth={2.2} />
+        {label}
+      </span>
     </span>
   );
 }

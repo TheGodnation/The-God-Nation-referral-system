@@ -123,7 +123,7 @@ describe('Bottom bar', () => {
     );
     const links = screen.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')]);
     expect(links).toEqual([
-      ['Chats', '/member/chats'],
+      ['Assembly chat', '/member/chats'],
       ['Home', '/member/updates'],
       ['Learn', '/member/learn'],
       ['People', '/member/people'],

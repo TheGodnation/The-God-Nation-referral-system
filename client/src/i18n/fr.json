@@ -2180,7 +2180,7 @@
     "updates": "Actualités",
     "people": "Personnes",
     "learn": "Apprendre",
-    "chats": "Discussions",
+    "chats": "Assemblées",
     "me": "Moi"
   },
   "people": {
@@ -5566,7 +5566,7 @@
     "assemblies_hint": "Vos groupes. Touchez-en un pour lire ce que les gens disent et parler avec tous ses membres.",
     "private_title": "Messages privés",
     "private_hint": "Des discussions entre vous et une seule personne. Personne d'autre ne peut les voir.",
-    "tag_group": "👥 GROUPE",
+    "tag_group": "GROUPE",
     "tag_member": "✅ VOUS ÊTES MEMBRE",
     "tag_hq": "⭐ DU QUARTIER GÉNÉRAL · privé pour vous",
     "member_help": "Toute la communauté est réunie ici. Des gens sont de l'autre côté, prêts à vous rencontrer.",

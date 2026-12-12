@@ -66,7 +66,7 @@ export function MemberNav() {
               <NavLink
                 to={tab.to}
                 className={({ isActive }) =>
-                  `flex flex-col items-center gap-0.5 pb-1.5 pt-1.5 text-[11px] ${isActive ? 'font-extrabold text-brand-900' : 'font-medium text-slate-500'}`
+                  `flex flex-col items-center gap-0.5 pb-1.5 pt-1.5 text-center text-[11px] leading-tight ${isActive ? 'font-extrabold text-brand-900' : 'font-medium text-slate-500'}`
                 }
               >
                 {({ isActive }) => (

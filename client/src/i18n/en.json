@@ -2180,7 +2180,7 @@
     "updates": "Updates",
     "people": "People",
     "learn": "Learn",
-    "chats": "Chats",
+    "chats": "Assembly chat",
     "me": "Me"
   },
   "people": {
@@ -5566,7 +5566,7 @@
     "assemblies_hint": "Your groups. Tap one to read what people are saying, and to talk with everyone in it.",
     "private_title": "Private messages",
     "private_hint": "Chats between you and one person only. Nobody else can see them.",
-    "tag_group": "👥 GROUP",
+    "tag_group": "GROUP",
     "tag_member": "✅ YOU ARE A MEMBER",
     "tag_hq": "⭐ FROM HEADQUARTERS · private to you",
     "member_help": "The whole community is gathered here. People are on the other side, ready to meet you.",

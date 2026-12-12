@@ -171,7 +171,7 @@ export function PrivateChatList({ onUnread, onRows, limit }: { onUnread?: (total
                   {hq ? (
                     <img src="/icons/icon-192.png" alt="" className="h-14 w-14 rounded-full border border-slate-200 object-contain p-0.5" />
                   ) : (
-                    <Avatar name={name} photoUrl={c.otherPartyPhotoUrl} size={56} />
+                    <Avatar name={name} photoUrl={c.otherPartyPhotoUrl} size={56} personId={c.otherPartyPersonId} noLink />
                   )}
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">

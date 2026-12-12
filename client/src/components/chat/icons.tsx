@@ -35,6 +35,7 @@ export function ChatIcon({ name, className = 'h-6 w-6' }: { name: ChatIconName; 
 // Thin rounded line icons for the modern chat bar (approved by the central admin on 12 December 2026).
 const LINES = {
   plus: 'M12 5v14M5 12h14',
+  chat: 'M12 3.5c4.7 0 8.5 3.3 8.5 7.5s-3.8 7.5-8.5 7.5c-1.1 0-2.2-.2-3.1-.5L4.5 19.5l1.1-3.4C4.3 14.7 3.5 13 3.5 11c0-4.2 3.8-7.5 8.5-7.5Z',
   arrowUp: 'M12 19V5M5.5 11.5 12 5l6.5 6.5',
   mic: 'M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21',
   camera: 'M3 8.5A1.5 1.5 0 0 1 4.5 7h2.8l1.6-2.2h6.2L16.7 7h2.8A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5zM15.4 12.8a3.4 3.4 0 1 1-6.8 0 3.4 3.4 0 0 1 6.8 0',
