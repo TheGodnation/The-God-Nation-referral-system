@@ -2,37 +2,31 @@ import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
+import { useMemberAuth } from '../../lib/MemberAuthContext';
+import { Avatar3D, ChildFace, ClayIcon } from '../avatar3d';
 
 // The member app's bottom bar, like WhatsApp: Chats · Home · Learn ·
 // People · Me. Fixed to the bottom of the screen; the spacer keeps page
 // content from hiding behind it.
+// The bottom bar's icons are 3D pictures ("clay 3D", approved by the central admin on 12 December 2026); Me is the member's own
+// photo, or their brother / sister avatar, or a little child's face.
 const TABS = [
-  {
-    to: '/member/chats',
-    key: 'chats',
-    icon: 'M4 5h16v10H8l-4 4V5z',
-  },
-  {
-    to: '/member/updates',
-    key: 'home',
-    icon: 'M4 11l8-7 8 7M6 10v9h12v-9',
-  },
-  {
-    to: '/member/learn',
-    key: 'learn',
-    icon: 'M3 6l9-3 9 3-9 3-9-3zm3 2v5c0 1.7 2.7 3 6 3s6-1.3 6-3V8',
-  },
-  {
-    to: '/member/people',
-    key: 'people',
-    icon: 'M9 11a3 3 0 100-6 3 3 0 000 6zm7 0a3 3 0 100-6M3 20c0-3 2.7-5 6-5s6 2 6 5m2-5c2.5 0 4 1.7 4 5',
-  },
-  {
-    to: '/member/me',
-    key: 'me',
-    icon: 'M12 12a4 4 0 100-8 4 4 0 000 8zm-8 9c0-4 3.6-6 8-6s8 2 8 6',
-  },
+  { to: '/member/chats', key: 'chats' },
+  { to: '/member/updates', key: 'home' },
+  { to: '/member/learn', key: 'learn' },
+  { to: '/member/people', key: 'people' },
+  { to: '/member/me', key: 'me' },
 ] as const;
+
+function MeIcon({ size }: { size: number }) {
+  const { member } = useMemberAuth();
+  const [failed, setFailed] = useState(false);
+  if (member?.photoUrl && !failed) {
+    return <img src={member.photoUrl} alt="" onError={() => setFailed(true)} className="rounded-full object-cover shadow ring-2 ring-white" style={{ width: size - 2, height: size - 2 }} data-testid="nav-me-photo" />;
+  }
+  if (member?.sex && member.personId) return <Avatar3D sex={member.sex} seed={member.personId} size={size - 2} />;
+  return <ChildFace size={size} />;
+}
 
 // For online representatives only: how many payment orders are waiting, shown
 // as a badge on the Chats tab. Everyone else gets nothing (and no badge).
@@ -72,24 +66,22 @@ export function MemberNav() {
               <NavLink
                 to={tab.to}
                 className={({ isActive }) =>
-                  `flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${isActive ? 'text-brand-700' : 'text-slate-500'}`
+                  `flex flex-col items-center gap-0.5 pb-1.5 pt-1.5 text-[11px] ${isActive ? 'font-extrabold text-brand-900' : 'font-medium text-slate-500'}`
                 }
               >
                 {({ isActive }) => (
                   <>
-                    <span className={`relative flex h-7 w-14 items-center justify-center rounded-full ${isActive ? 'bg-brand-100' : ''}`}>
+                    <span className={`relative flex h-9 w-14 items-end justify-center transition-transform ${isActive ? '-translate-y-0.5' : ''}`}>
                       {tab.key === 'chats' && waitingPayments > 0 && (
                         <span
-                          className="absolute -right-0.5 -top-1 min-w-[1.1rem] rounded-full bg-red-600 px-1 text-center text-[10px] font-bold leading-4 text-white"
+                          className="absolute -top-1 right-1 z-10 min-w-[1.1rem] rounded-full border-2 border-white bg-red-600 px-1 text-center text-[10px] font-bold leading-4 text-white"
                           aria-label={t('payAgents.desk_card_waiting', { count: waitingPayments }) ?? ''}
                           data-testid="chats-badge"
                         >
                           {waitingPayments}
                         </span>
                       )}
-                      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d={tab.icon} />
-                      </svg>
+                      {tab.key === 'me' ? <MeIcon size={isActive ? 34 : 30} /> : <ClayIcon name={tab.key} size={isActive ? 34 : 30} />}
                     </span>
                     {t(`memberNav.${tab.key}`)}
                   </>

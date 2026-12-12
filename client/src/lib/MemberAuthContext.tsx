@@ -1,3 +1,4 @@
+import { rememberSex } from './personSex';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, NetworkError } from './api';
 import { deleteAllFor } from './offlineStore';
@@ -29,6 +30,8 @@ export interface CurrentMember {
   canTeach?: boolean;
   // Path of the member's own profile picture, or null when they have none.
   photoUrl?: string | null;
+  /** Brother or sister (for the avatar when there is no photo); null until chosen. */
+  sex?: 'MALE' | 'FEMALE' | null;
   // The wide picture at the top of the member's wall, and a short line
   // about themselves.
   coverUrl?: string | null;
@@ -54,8 +57,10 @@ const LAST_MEMBER = 'member:last';
 function remember(member: CurrentMember | null) {
   try {
     if (member?.personId) {
-      const { name, email, preferredLanguage, personId, profileComplete, photoUrl } = member;
-      localStorage.setItem(LAST_MEMBER, JSON.stringify({ name, email, preferredLanguage, personId, profileComplete, photoUrl }));
+      const { name, email, preferredLanguage, personId, profileComplete, photoUrl, sex } = member;
+      // The member's own avatar shows at once everywhere.
+      if (personId && sex) rememberSex(personId, sex);
+      localStorage.setItem(LAST_MEMBER, JSON.stringify({ name, email, preferredLanguage, personId, profileComplete, photoUrl, sex }));
     } else {
       localStorage.removeItem(LAST_MEMBER);
     }

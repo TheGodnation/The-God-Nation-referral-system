@@ -240,6 +240,7 @@ export function MemberMePage() {
           </PageNote>
         </div>
         <WallHeader
+          personId={member.personId}
           name={member.name}
           photoUrl={member.photoUrl}
           coverUrl={member.coverUrl}

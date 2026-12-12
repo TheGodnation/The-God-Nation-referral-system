@@ -24,6 +24,7 @@ declare global {
         name: string;
         email: string;
         preferredLanguage: Language;
+        sex: 'MALE' | 'FEMALE' | null;
         locationCountry: string | null;
         locationCity: string | null;
         locationArea: string | null;
@@ -98,6 +99,7 @@ export async function loadMemberSession(req: Request, res: Response, next: NextF
       name: account.person.name,
       email: account.email,
       preferredLanguage: account.person.preferredLanguage,
+      sex: account.person.sex ?? null,
       locationCountry: account.person.locationCountry,
       locationCity: account.person.locationCity,
       locationArea: account.person.locationArea,

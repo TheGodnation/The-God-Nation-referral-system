@@ -1003,6 +1003,7 @@ router.get('/me', asyncHandler(async (req, res) => {
       name: req.member.name,
       email: req.member.email,
       preferredLanguage: req.member.preferredLanguage,
+      sex: req.member.sex,
       locationCountry: req.member.locationCountry,
       locationCity: req.member.locationCity,
       locationArea: req.member.locationArea,
@@ -1046,6 +1047,8 @@ const completeProfileSchema = z
   .object({
     name: z.string().trim().min(1).max(200),
     preferredLanguage: z.enum(['en', 'fr']).optional(),
+    // Brother or sister (the app asks every new member; optional here so an older app still works).
+    sex: z.enum(['MALE', 'FEMALE']).optional(),
     country: z.string().trim().min(1).max(100),
     region: detailText.optional(),
     division: detailText.optional(),
@@ -1090,6 +1093,7 @@ router.post('/complete-profile', memberCompleteProfileLimiter, requireCsrf, requ
     data: {
       name: d.name,
       ...(d.preferredLanguage ? { preferredLanguage: d.preferredLanguage } : {}),
+      ...(d.sex ? { sex: d.sex } : {}),
       locationCountry: d.country,
       // For Cameroon the "city" column holds the division and "area" the
       // quarter, so older screens that only know country/city/area still

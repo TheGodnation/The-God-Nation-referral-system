@@ -52,6 +52,7 @@ import { suggestEmailFix } from '../lib/emailTypo';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/AuthContext';
 import { AdminHub, type HubDoor, type HubTool } from '../components/admin/AdminHub';
+import { PeopleSexPanel } from '../components/admin/PeopleSexPanel';
 
 interface Overview {
   totalVisits: number;
@@ -1735,6 +1736,7 @@ export function AdminDashboardPage() {
     { id: 'needsMe', door: 'people', icon: '🙋', label: t('needsMe.tab'), hint: t('hub.hint.needsMe') },
     { id: 'people', door: 'people', icon: '🔎', label: t('admin.tabs.people'), hint: t('hub.hint.people') },
     { id: 'registrations', door: 'people', icon: '🆕', label: t('admin.tabs.registrations'), hint: t('hub.hint.registrations') },
+    { id: 'peopleSex', door: 'people', icon: '🧑‍🤝‍🧑', label: t('peopleSex.title'), hint: t('hub.hint.peopleSex') },
     { id: 'bulkMembers', door: 'people', icon: '📋', label: t('bulkMembers.tab'), hint: t('hub.hint.bulk') },
     { id: 'signInTrouble', door: 'people', icon: '🔑', label: t('admin.tabs.signInTrouble'), hint: t('hub.hint.signInTrouble') },
     { id: 'sanctions', door: 'people', icon: '⚖️', label: t('sanctions.tab'), hint: t('hub.hint.sanctions') },
@@ -1836,7 +1838,8 @@ export function AdminDashboardPage() {
             {id === 'library' && <LibraryTab />}
             {id === 'roleAssignments' && <RoleAssignmentsTab />}
             {id === 'giving' && <GivingPanel base="/api/admin/giving" />}
-            {id === 'needsMe' && <NeedsMePanel base="/api/admin/needs-me" />}
+            {id === 'peopleSex' && <PeopleSexPanel base="/api/admin/people-sex" />}
+              {id === 'needsMe' && <NeedsMePanel base="/api/admin/needs-me" />}
             {id === 'instructions' && <InstructionsPanel base="/api/admin/instructions" />}
             {id === 'bulkMembers' && <BulkMembersPanel base="/api/admin/bulk-members" />}
             {id === 'sanctions' && <SanctionsPanel base="/api/admin/sanctions" />}

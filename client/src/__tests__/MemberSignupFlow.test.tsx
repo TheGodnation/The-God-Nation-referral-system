@@ -187,6 +187,8 @@ describe('MemberCompleteProfilePage', () => {
     await waitFor(() => expect(screen.getByLabelText('Region')).toBeInTheDocument());
 
     fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Jean Ngono' } });
+    // Sex, for the avatar.
+    fireEvent.click(screen.getByRole('radio', { name: /Male/ }));
     fireEvent.change(screen.getByLabelText('Region'), { target: { value: 'Centre' } });
     // On joining, division, subdivision and quarter are pick-lists that follow the region.
     const listed = (label: string) => Array.from((screen.getByLabelText(label) as HTMLSelectElement).options).map((o) => o.value);
@@ -203,6 +205,7 @@ describe('MemberCompleteProfilePage', () => {
     expect(post?.body).toEqual({
       name: 'Jean Ngono',
       preferredLanguage: 'en',
+      sex: 'MALE',
       country: 'Cameroon',
       region: 'Centre',
       division: 'Mfoundi',
@@ -221,6 +224,7 @@ describe('MemberCompleteProfilePage', () => {
       renderPage();
       await waitFor(() => expect(screen.getByLabelText('Region')).toBeInTheDocument());
       fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Jean Ngono' } });
+      fireEvent.click(screen.getByRole('radio', { name: /Male/ }));
       fireEvent.change(screen.getByLabelText('Region'), { target: { value: 'Centre' } });
       fireEvent.change(screen.getByLabelText('Division'), { target: { value: 'Mfoundi' } });
       fireEvent.change(screen.getByLabelText('Subdivision'), { target: { value: 'Yaoundé III' } });
@@ -250,6 +254,9 @@ describe('MemberCompleteProfilePage', () => {
     fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Ada' } });
     fireEvent.click(screen.getByRole('button', { name: 'Enter the community' }));
     expect(await screen.findByText('Please fill this in.')).toBeInTheDocument();
+    // Sex is asked of everyone.
+    expect(screen.getByText('Please choose male or female.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /Female/ }));
 
     fireEvent.change(screen.getByLabelText('Region'), { target: { value: 'Lagos State' } });
     fireEvent.change(screen.getByLabelText('Division'), { target: { value: 'Ikeja' } });
@@ -257,6 +264,6 @@ describe('MemberCompleteProfilePage', () => {
 
     await waitFor(() => expect(screen.getByText('Chats page')).toBeInTheDocument());
     const post = calls.find((c) => c.url.includes('/api/member/auth/complete-profile'));
-    expect(post?.body).toEqual({ name: 'Ada', preferredLanguage: 'en', country: 'Nigeria', region: 'Lagos State', division: 'Ikeja' });
+    expect(post?.body).toEqual({ name: 'Ada', preferredLanguage: 'en', sex: 'FEMALE', country: 'Nigeria', region: 'Lagos State', division: 'Ikeja' });
   });
 });

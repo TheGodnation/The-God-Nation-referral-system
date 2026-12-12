@@ -460,6 +460,8 @@ const locationFieldSchema = z.string().trim().max(100).optional();
 const updateProfileSchema = z.object({
   name: z.string().trim().min(1).max(200).optional(),
   preferredLanguage: z.enum(['en', 'fr']).optional(),
+  // Brother or sister, for the avatar shown when there is no photo.
+  sex: z.enum(['MALE', 'FEMALE']).optional(),
   locationCountry: locationFieldSchema,
   locationCity: locationFieldSchema,
   locationArea: locationFieldSchema,
@@ -487,6 +489,7 @@ router.patch('/me/profile', memberProfileUpdateLimiter, requireCsrf, asyncHandle
   const {
     name,
     preferredLanguage,
+    sex,
     locationCountry,
     locationCity,
     locationArea,
@@ -505,6 +508,7 @@ router.patch('/me/profile', memberProfileUpdateLimiter, requireCsrf, asyncHandle
     data: {
       ...(name !== undefined ? { name } : {}),
       ...(preferredLanguage !== undefined ? { preferredLanguage } : {}),
+      ...(sex !== undefined ? { sex } : {}),
       ...(locationCountry !== undefined ? { locationCountry: toNullableLocationValue(locationCountry) } : {}),
       ...(locationCity !== undefined ? { locationCity: toNullableLocationValue(locationCity) } : {}),
       ...(locationArea !== undefined ? { locationArea: toNullableLocationValue(locationArea) } : {}),
