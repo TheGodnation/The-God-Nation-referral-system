@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ClayIcon } from '../components/avatar3d';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { MemberNav } from '../components/member/MemberNav';
@@ -133,7 +134,7 @@ function GroupRow({
             <span className="flex items-center justify-between gap-2">
               <TagPill tone={welcome ? 'member' : 'group'}>{welcome ? t('chatsPage.tag_member') : (
                   <>
-                    {t('chatsPage.tag_group')} · <span className="font-semibold tracking-normal">{t('chatsPage.tag_group_for')}</span>
+                    <span className="mr-0.5 inline-block align-[-4px]"><ClayIcon name="people" size={17} /></span>{t('chatsPage.tag_group')} · <span className="font-semibold tracking-normal">{t('chatsPage.tag_group_for')}</span>
                   </>
                 )}
               </TagPill>
@@ -259,12 +260,13 @@ export function MemberChatsPage() {
   );
 
   // The two "jump" buttons (to the private messages / back to the assemblies): big enough to read, with a clear arrow.
-  const jumpClass = 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border-2 border-brand-300 bg-brand-50 py-1 pl-3 pr-1 text-[13px] font-extrabold text-brand-900 shadow-sm hover:bg-brand-100 active:bg-brand-100';
+  const jumpClass = 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border-2 border-brand-300 bg-brand-50 py-1 pl-2.5 pr-1 text-[12.5px] font-extrabold min-[400px]:text-[13px] text-brand-900 shadow-sm hover:bg-brand-100 active:bg-brand-100';
   const jumpArrow = 'flex h-5 w-5 items-center justify-center rounded-full bg-brand-700 text-[13px] font-black leading-none text-white';
-  const heading = (title: string, hint: string | null, n: number, action?: ReactNode) => (
+  const heading = (title: string, hint: string | null, n: number, action?: ReactNode, icon?: ReactNode) => (
     <div className="mb-3 px-1">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 whitespace-nowrap font-serif text-[18px] font-bold text-brand-900 min-[400px]:text-[20px]">
+          {icon}
           {title}
           {n > 0 && (
             <span className="rounded-full bg-red-600 px-2 py-0.5 font-sans text-xs font-semibold text-white" aria-label={t('groupChat.unread', { count: n }) ?? ''}>
@@ -301,6 +303,7 @@ export function MemberChatsPage() {
                 <span aria-hidden="true" className={jumpArrow}>↓</span>
                 {(privateUnread ?? 0) > 0 && <span className="rounded-full bg-red-600 px-1.5 text-[11px] font-semibold text-white">{privateUnread}</span>}
               </button>,
+              <span className="-mr-1 shrink-0"><ClayIcon name="assembly" size={21} /></span>,
             )}
             {memberships === null && <p className="px-1 text-sm text-slate-400">{t('memberDashboard.loading')}</p>}
             {noAssembly && <NotInAssemblyCard />}
@@ -354,6 +357,7 @@ export function MemberChatsPage() {
                 <span aria-hidden="true" className={jumpArrow}>↑</span>
                 {t('chatsPage.jump_assemblies')}
               </button>,
+              <span className="-mr-1 shrink-0"><ClayIcon name="private" size={21} /></span>,
             )}
             <PrivateChatList onUnread={onPrivateUnread} onRows={onPrivateRows} />
             {privateChats === 0 && (

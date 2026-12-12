@@ -171,7 +171,7 @@ export function PrivateChatList({ onUnread, onRows, limit }: { onUnread?: (total
                   {hq ? (
                     <img src="/icons/icon-192.png" alt="" className="h-14 w-14 rounded-full border border-slate-200 object-contain p-0.5" />
                   ) : (
-                    <Avatar name={name} photoUrl={c.otherPartyPhotoUrl} size={56} />
+                    <Avatar name={name} photoUrl={c.otherPartyPhotoUrl} size={56} personId={c.otherPartyPersonId} noLink />
                   )}
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
@@ -194,11 +194,11 @@ export function PrivateChatList({ onUnread, onRows, limit }: { onUnread?: (total
                       </span>
                     ) : (
                       // A person's chat needs no label: the last message comes up, under the name, with the button at its end.
-                      <PrivatePreview chatId={c.id} fallback={<MessageRow className="mt-1.5" small label={t('chatsPage.open_short')} line={lastLine} />} unread={c.unreadCount > 0 ? <UnreadPill count={c.unreadCount} /> : null} />
+                      <PrivatePreview chatId={c.id} fallback={<MessageRow className="mt-1.5" small iconOnly label={t('chatsPage.open_short')} line={lastLine} />} unread={c.unreadCount > 0 ? <UnreadPill count={c.unreadCount} /> : null} />
                     )}
                   </span>
                 </span>
-                {hq && <PrivatePreview chatId={c.id} fallback={<MessageRow small label={t('chatsPage.open_short')} line={lastLine} />} />}
+                {hq && <PrivatePreview chatId={c.id} fallback={<MessageRow small iconOnly label={t('chatsPage.open_short')} line={lastLine} />} />}
               </Link>
             </li>
           );

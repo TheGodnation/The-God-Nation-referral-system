@@ -227,7 +227,7 @@ function Lin({ id, a, b, x2 = 0, y2 = 1 }: { id: string; a: string; b: string; x
   );
 }
 
-export type ClayIconName = 'chats' | 'home' | 'learn' | 'people';
+export type ClayIconName = 'chats' | 'home' | 'learn' | 'people' | 'assembly' | 'private';
 
 export function ClayIcon({ name, size = 30 }: { name: ClayIconName; size?: number }) {
   const id = useIds('clay', 'drop', 'g1', 'g2', 'g3', 'g4');
@@ -300,6 +300,48 @@ export function ClayIcon({ name, size = 30 }: { name: ClayIconName; size?: numbe
           <path d="M23 12.2v4c0 1.6 3.1 2.8 7 2.8s7-1.2 7-2.8v-4L30 15Z" fill="#334155" />
           <path d="M41 10.4v6" stroke={u('g4')} strokeWidth={1.6} strokeLinecap="round" />
           <circle cx={41} cy={17.2} r={1.6} fill={u('g4')} />
+        </g>
+      </>
+    );
+  } else if (name === 'assembly') {
+    // A small church: the word "assembly".
+    defs = (
+      <>
+        <Lin id={id.g1!} a="#ffffff" b="#dbe4f3" />
+        <Lin id={id.g2!} a="#6ea8ff" b="#2453e0" />
+        <Lin id={id.g3!} a="#fde68a" b="#f59e0b" />
+      </>
+    );
+    body = (
+      <g filter={u('drop')}>
+        <rect x={10} y={22} width={28} height={21} rx={4} fill={u('g1')} filter={u('clay')} />
+        <path d="M24 9.5 41 24.5a1.5 1.5 0 0 1-1 2.6H8a1.5 1.5 0 0 1-1-2.6Z" fill={u('g2')} filter={u('clay')} />
+        <rect x={21.5} y={2.5} width={5} height={10} rx={1.5} fill={u('g3')} />
+        <rect x={18.5} y={5} width={11} height={4} rx={1.5} fill={u('g3')} />
+        <path d="M20 43v-7a4 4 0 0 1 8 0v7Z" fill={u('g2')} filter={u('clay')} />
+        <circle cx={15.5} cy={31} r={2.3} fill="#93c5fd" />
+        <circle cx={32.5} cy={31} r={2.3} fill="#93c5fd" />
+      </g>
+    );
+  } else if (name === 'private') {
+    // A chat bubble with a gold padlock: only the two of you.
+    defs = (
+      <>
+        <Lin id={id.g1!} a="#c4b5fd" b="#7c3aed" />
+        <Lin id={id.g2!} a="#fde68a" b="#f59e0b" />
+      </>
+    );
+    body = (
+      <>
+        <g filter={u('drop')}>
+          <path d="M12 8h24a9 9 0 0 1 9 9v9a9 9 0 0 1-9 9H22l-8 7 1.4-7.2A9 9 0 0 1 3 26v-9a9 9 0 0 1 9-9Z" fill={u('g1')} filter={u('clay')} />
+          <rect x={26} y={26} width={18} height={15} rx={4} fill={u('g2')} filter={u('clay')} />
+          <path d="M30 26.5v-3a5 5 0 0 1 10 0v3" fill="none" stroke="#d97706" strokeWidth={2.6} />
+          <circle cx={35} cy={33} r={2} fill="#92400e" />
+        </g>
+        <g fill="#fff">
+          <circle cx={13} cy={21.5} r={2.2} />
+          <circle cx={20} cy={21.5} r={2.2} />
         </g>
       </>
     );
