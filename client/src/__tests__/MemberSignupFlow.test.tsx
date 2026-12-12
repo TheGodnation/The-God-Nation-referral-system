@@ -187,8 +187,8 @@ describe('MemberCompleteProfilePage', () => {
     await waitFor(() => expect(screen.getByLabelText('Region')).toBeInTheDocument());
 
     fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Jean Ngono' } });
-    // Brother or sister, for the avatar.
-    fireEvent.click(screen.getByRole('radio', { name: /Brother/ }));
+    // Sex, for the avatar.
+    fireEvent.click(screen.getByRole('radio', { name: /Male/ }));
     fireEvent.change(screen.getByLabelText('Region'), { target: { value: 'Centre' } });
     // On joining, division, subdivision and quarter are pick-lists that follow the region.
     const listed = (label: string) => Array.from((screen.getByLabelText(label) as HTMLSelectElement).options).map((o) => o.value);
@@ -224,7 +224,7 @@ describe('MemberCompleteProfilePage', () => {
       renderPage();
       await waitFor(() => expect(screen.getByLabelText('Region')).toBeInTheDocument());
       fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Jean Ngono' } });
-      fireEvent.click(screen.getByRole('radio', { name: /Brother/ }));
+      fireEvent.click(screen.getByRole('radio', { name: /Male/ }));
       fireEvent.change(screen.getByLabelText('Region'), { target: { value: 'Centre' } });
       fireEvent.change(screen.getByLabelText('Division'), { target: { value: 'Mfoundi' } });
       fireEvent.change(screen.getByLabelText('Subdivision'), { target: { value: 'Yaoundé III' } });
@@ -254,9 +254,9 @@ describe('MemberCompleteProfilePage', () => {
     fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Ada' } });
     fireEvent.click(screen.getByRole('button', { name: 'Enter the community' }));
     expect(await screen.findByText('Please fill this in.')).toBeInTheDocument();
-    // Brother or sister is asked of everyone.
-    expect(screen.getByText('Please choose brother or sister.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('radio', { name: /Sister/ }));
+    // Sex is asked of everyone.
+    expect(screen.getByText('Please choose male or female.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /Female/ }));
 
     fireEvent.change(screen.getByLabelText('Region'), { target: { value: 'Lagos State' } });
     fireEvent.change(screen.getByLabelText('Division'), { target: { value: 'Ikeja' } });

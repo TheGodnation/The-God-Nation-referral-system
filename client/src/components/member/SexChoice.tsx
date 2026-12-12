@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Avatar3D, type Sex } from '../avatar3d';
 
-/** "Are you a brother or a sister?": two big buttons, each with its avatar. */
+/** Sex: two boxes, Male and Female, each with its avatar (chosen at sign-up and on Edit profile). */
 export function SexChoice({ value, onChange, seed, error }: { value: Sex | null; onChange: (s: Sex) => void; seed: string; error?: string | null }) {
   const { t } = useTranslation();
   return (
@@ -23,7 +23,6 @@ export function SexChoice({ value, onChange, seed, error }: { value: Sex | null;
           </button>
         ))}
       </div>
-      <p className="mt-1 text-xs text-slate-500">{t('sexChoice.why')}</p>
       {error && (
         <p className="mt-1 text-xs font-medium text-red-700" role="alert">
           {error}

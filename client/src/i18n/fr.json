@@ -7835,19 +7835,18 @@
       "resources": "Fichiers pour les membres",
       "account": "Votre e-mail et mot de passe",
       "audit": "Qui a changé quoi",
-      "peopleSex": "Indiquer qui est frère ou sœur"
+      "peopleSex": "Indiquer qui est homme ou femme"
     }
   },
   "sexChoice": {
-    "label": "Êtes-vous un frère ou une sœur ?",
-    "brother": "Frère",
-    "sister": "Sœur",
-    "why": "Cela vous donne votre avatar jusqu’à ce que vous ajoutiez une photo.",
-    "required": "Veuillez choisir frère ou sœur."
+    "label": "Sexe",
+    "brother": "Homme",
+    "sister": "Femme",
+    "required": "Veuillez choisir homme ou femme."
   },
   "peopleSex": {
-    "title": "Frère ou sœur",
-    "intro": "Les nouveaux membres le choisissent eux-mêmes. Pour les personnes d’avant, touchez Frère ou Sœur : celles sans photo reçoivent alors leur avatar.",
+    "title": "Homme ou femme",
+    "intro": "Les nouveaux membres le choisissent à l’inscription. Pour les personnes d’avant, touchez Homme ou Femme : celles sans photo reçoivent alors leur avatar.",
     "unset_one": "{{count}} personne pas encore indiquée",
     "unset_other": "{{count}} personnes pas encore indiquées",
     "filter_unset": "Pas encore indiqué",
