@@ -806,6 +806,13 @@ const CONTENT_BASE_KEYS = [
   // The conditions the founder sends to someone who taps "Begin your training" (Leadership Academy). `{{price}}` is the
   // price of one book; the line holding it is left out in the Play Store app.
   'trainingConditions',
+  // The ready messages a leader sends with one tap from "Start" (LeaderToday): {{name}} = the person's first name,
+  // {{leader}} = the leader's name. Empty = the app's own words.
+  'leaderMsgWelcome',
+  'leaderMsgCheck',
+  'leaderMsgHello',
+  'leaderMsgNoreply',
+  'leaderMsgStudy',
 ] as const;
 
 const CONTENT_KEYS = CONTENT_BASE_KEYS.flatMap((k) => [`${k}En`, `${k}Fr`] as const);

@@ -30,6 +30,7 @@ import { LeadersReportPanel } from '../admin/LeadersReportPanel';
 import { InstructionsPanel } from '../admin/InstructionsPanel';
 import { SanctionsPanel } from '../admin/SanctionsPanel';
 import { LeaderInstructions, type MyInstruction } from './LeaderInstructions';
+import { LeaderToday } from './LeaderToday';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { usePublicSettings } from '../../lib/usePublicSettings';
@@ -495,7 +496,7 @@ export function LeadershipDashboardBody() {
 
   return (
     <div className="space-y-4" data-testid="leader-home">
-      <section className="card space-y-2">
+      <section className="space-y-0.5">
         <p className="text-lg font-bold text-brand-900">{firstName ? t('leaderHome.welcome', { name: firstName }) : t('leaderHome.welcome_plain')}</p>
         {assemblies && assemblies.length > 0 ? (
           <p className="text-sm text-slate-700" data-testid="leader-assemblies">
@@ -504,22 +505,10 @@ export function LeadershipDashboardBody() {
         ) : (
           assemblies && <p className="text-sm text-slate-500">{t('leaderHome.no_assembly')}</p>
         )}
-        <p className="text-xs text-slate-500">{t('leaderHome.how_it_works')}</p>
       </section>
 
-      {people && (
-        <button
-          type="button"
-          onClick={() => setParams({ section: 'people' })}
-          className={`block w-full rounded-xl border p-4 text-left ${needing > 0 ? 'border-amber-300 bg-amber-50' : 'border-green-200 bg-green-50'}`}
-          data-testid="leader-attention"
-        >
-          <span className="block font-semibold text-slate-900">
-            {needing > 0 ? t('leaderHome.attention_some', { count: needing }) : people.total > 0 ? t('leaderHome.attention_none') : t('leaderHome.attention_nobody')}
-          </span>
-          <span className="mt-0.5 block text-sm text-slate-600">{needing > 0 ? t('leaderHome.attention_tap') : t('leaderHome.people_total', { count: people.total })}</span>
-        </button>
-      )}
+      {/* The ring, "N things to do today", Start (one person at a time, the message ready), and the three main doors. */}
+      <LeaderToday leaderName={user?.name ?? ''} pendingInstructions={pendingInstructions} onOpenSection={(key) => setParams({ section: key })} />
 
       {roomUnread > 0 && (
         <button
@@ -533,19 +522,10 @@ export function LeadershipDashboardBody() {
         </button>
       )}
 
-      {pendingInstructions > 0 && (
-        <button
-          type="button"
-          onClick={() => setParams({ section: 'instructions' })}
-          className="block w-full rounded-xl border border-brand-300 bg-brand-50 p-4 text-left"
-          data-testid="leader-instructions-banner"
-        >
-          <span className="block font-semibold text-brand-900">📌 {t('leaderHome.instructions_waiting', { count: pendingInstructions })}</span>
-          <span className="mt-0.5 block text-sm text-slate-600">{t('leaderHome.instructions_tap')}</span>
-        </button>
-      )}
 
-      <div className="grid grid-cols-2 gap-3" data-testid="leader-tiles">
+      <details className="rounded-2xl bg-white/60 p-2" data-testid="leader-more">
+        <summary className="cursor-pointer list-none px-2 py-2 text-center text-[14px] font-extrabold text-brand-700">⋯ {t('leaderToday.more_tools')}</summary>
+      <div className="mt-2 grid grid-cols-2 gap-3" data-testid="leader-tiles">
         {sections.map((s) => (
           <button
             key={s.key}
@@ -559,6 +539,7 @@ export function LeadershipDashboardBody() {
           </button>
         ))}
       </div>
+      </details>
     </div>
   );
 }

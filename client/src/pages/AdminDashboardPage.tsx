@@ -1092,6 +1092,16 @@ const CONTENT_SECTIONS: {
     section: 'trainingConditions',
     fields: [{ key: 'trainingConditions', multiline: true }],
   },
+  {
+    section: 'leaderMessages',
+    fields: [
+      { key: 'leaderMsgWelcome', multiline: true },
+      { key: 'leaderMsgCheck', multiline: true },
+      { key: 'leaderMsgHello', multiline: true },
+      { key: 'leaderMsgNoreply', multiline: true },
+      { key: 'leaderMsgStudy', multiline: true },
+    ],
+  },
 ];
 
 // Section 22: deliberately simple — a flat set of named bilingual text
@@ -1153,6 +1163,7 @@ function ContentTab() {
           {section === 'trainingConditions' && (
             <p className="text-xs text-slate-400">{t('admin.content.training_conditions_hint')}</p>
           )}
+          {section === 'leaderMessages' && <p className="text-xs text-slate-400">{t('admin.content.leader_messages_hint')}</p>}
           {fields.map(({ key, multiline, bilingual = true }) => (
             <div key={key}>
               <label className="label">{t(`admin.content.fields.${key}`)}</label>
