@@ -813,6 +813,16 @@ const CONTENT_BASE_KEYS = [
   'leaderMsgHello',
   'leaderMsgNoreply',
   'leaderMsgStudy',
+  // The Learn page (Leadership Academy): the founder's word of welcome, and the answers to common questions. Empty = the app's own.
+  'academyWelcome',
+  'academyFaq1Q',
+  'academyFaq1A',
+  'academyFaq2Q',
+  'academyFaq2A',
+  'academyFaq3Q',
+  'academyFaq3A',
+  'academyFaq4Q',
+  'academyFaq4A',
 ] as const;
 
 const CONTENT_KEYS = CONTENT_BASE_KEYS.flatMap((k) => [`${k}En`, `${k}Fr`] as const);

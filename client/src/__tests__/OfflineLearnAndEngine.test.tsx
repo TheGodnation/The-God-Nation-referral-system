@@ -38,7 +38,8 @@ function Gate({ children }: { children: React.ReactNode }) {
   return loading || !member ? null : <>{children}</>;
 }
 function page() {
-  return render(<MemoryRouter><MemberAuthProvider><Gate><MemberLearnPage /></Gate></MemberAuthProvider></MemoryRouter>);
+  // The Dominion Clinic tab (where this month's book is).
+  return render(<MemoryRouter initialEntries={['/member/learn?tab=clinic']}><MemberAuthProvider><Gate><MemberLearnPage /></Gate></MemberAuthProvider></MemoryRouter>);
 }
 
 beforeEach(() => { localStorage.clear(); online = true; EXAM_WORLD = DEFAULT_WORLD; i18n.changeLanguage('en'); });

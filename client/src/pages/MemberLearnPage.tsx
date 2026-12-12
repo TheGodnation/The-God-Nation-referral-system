@@ -1,11 +1,18 @@
-import { useEffect, useState } from 'react';
-import { useTokenRates } from '../lib/useTokenRates';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TokenText } from '../components/TokenText';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
-import { BookLadder, MyLeaderCard, StudyNowCard, StudyPictures } from '../components/learn/MyStudy';
-import { type SchoolSummary, programmeTotal } from '../components/learn/schoolBits';
+import { MyLeaderCard, StudyNowCard } from '../components/learn/MyStudy';
+import { type SchoolBook, type SchoolSummary, programmeTotal, useTr } from '../components/learn/schoolBits';
+import { BookCover } from '../components/learn/BookCover';
+import { DiplomaArticle } from '../components/learn/DiplomaArticle';
+import { CertificateInfo, MemberCertificateCard } from '../components/certificate/MemberCertificateCard';
+import { prepareIntro } from '../lib/curriculumText';
+import { usePublicSettings } from '../lib/usePublicSettings';
+import { useOpenLeadershipChat } from '../components/contact/ContactLeadership';
+import { Avatar } from '../components/Avatar';
+import { ClayIcon } from '../components/avatar3d';
 import { NotificationBell } from '../components/NotificationBell';
 import { MemberNav } from '../components/member/MemberNav';
 import { api } from '../lib/api';
@@ -66,23 +73,445 @@ function OfferingBox({ instructions }: { instructions: string | null }) {
   );
 }
 
-// "Learn" for members (redesigned 12 December 2026): "My study", one card that always says what to do now (start, read, exam,
-// next book, waiting), the conditions agreed on the same page, the leader who walks with the person, every book in a short list,
-// and the Dominion Clinic (the monthly book and weekly exams) below.
+// "Learn" (redesigned with the founder, 12 December 2026): two tabs, the Leadership Academy and the Dominion Clinic. The Academy is all
+// on one page, so a newcomer understands everything without looking for another page: the founder's welcome with "Start Book 1" and
+// "Talk to …", chips that jump to each part, the diploma at a glance (and the full introduction), how it works, the books level by
+// level (each opens in place), the certificate, the cost (never in the Play Store app), what comes after, and common questions.
+type Tab = 'academy' | 'clinic';
+
+interface Founder {
+  personId: string;
+  name: string;
+  photoUrl: string | null;
+}
+
+function useFounder(): Founder | null {
+  const { member } = useMemberAuth();
+  const [founder, setFounder] = useState<Founder | null>(null);
+  useEffect(() => {
+    cachedGet<{ founder: Founder | null }>('/api/member/contact/founder', `founder:${member?.personId ?? ''}`)
+      .then((r) => setFounder(r.data.founder))
+      .catch(() => setFounder(null));
+  }, [member?.personId]);
+  return founder;
+}
+
+/** Where someone stands with a book, in a few words (the same words as the book list always used). */
+function useBookLine() {
+  const { t } = useTranslation();
+  return (b: SchoolBook, nowId: string | undefined) => {
+    const done = Boolean(b.exam?.passed || b.credited);
+    if (done) return { text: b.credited ? t('learn.credited_whatsapp') : t('learn.passed_with', { score: Math.round(b.exam?.bestPercentage ?? 0) }), tone: 'done' as const };
+    if (b.id === nowId) return { text: b.unlocked ? t('study.ladder_now') : t('learn.badge_first'), tone: 'now' as const };
+    if (b.unlocked) return { text: t('school.open_for_you'), tone: 'open' as const };
+    if (b.lockedBecause === 'PAYMENT') return { text: t('learn.locked_payment', { number: b.trainingOrder - 1 }), tone: 'later' as const };
+    if (b.lockedBecause === 'PREVIOUS_EXAM') return { text: t('learn.locked_exam', { number: b.trainingOrder - 1 }), tone: 'later' as const };
+    return { text: t('study.ladder_later'), tone: 'later' as const };
+  };
+}
+
+const TONE: Record<'done' | 'now' | 'open' | 'later', string> = {
+  done: 'bg-emerald-100 text-emerald-800',
+  now: 'bg-amber-100 text-amber-900',
+  open: 'bg-brand-100 text-brand-800',
+  later: 'bg-slate-100 text-slate-600',
+};
+
+function Heading({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <h2 id={id} className="scroll-mt-16 pt-3 font-serif text-[19px] font-bold text-brand-900">
+      {children}
+    </h2>
+  );
+}
+
+function BookRow({ b, nowId, open, onToggle }: { b: SchoolBook; nowId: string | undefined; open: boolean; onToggle: () => void }) {
+  const { t } = useTranslation();
+  const tr = useTr();
+  const line = useBookLine()(b, nowId);
+  const title = tr(b.titleEn, b.titleFr);
+  const description = tr(b.descriptionEn ?? '', b.descriptionFr);
+  return (
+    <li>
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 py-2.5 text-left" data-testid={`learn-book-${b.trainingOrder}`}>
+        <span className="w-11 shrink-0" aria-hidden="true">
+          <BookCover compact number={b.trainingOrder} title={title} coverUrl={b.coverUrl ?? null} coverUrlFr={b.coverUrlFr ?? null} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <b className="block text-[14px] leading-snug text-brand-900">
+            {t('learn.book', { number: b.trainingOrder })} · {title}
+          </b>
+          {description && <span className="line-clamp-2 block text-[12.5px] leading-snug text-slate-600">{description}</span>}
+          <span className={`mt-1 inline-block rounded-full px-2 py-px text-[10.5px] font-extrabold ${TONE[line.tone]}`}>
+            {line.tone === 'later' ? '🔒 ' : line.tone === 'done' ? '✓ ' : ''}
+            {line.text}
+          </span>
+        </span>
+        <span className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true">
+          ⌄
+        </span>
+      </button>
+      {open && (
+        <div className="mb-2 ml-14 space-y-2 rounded-xl bg-slate-50 p-3 text-[13px] text-slate-700" data-testid={`learn-book-open-${b.trainingOrder}`}>
+          {(b.pageCount || b.chapterCount) && (
+            <p>
+              {[b.pageCount ? t('academy.pages', { n: b.pageCount }) : null, b.chapterCount ? t('academy.chapters', { n: b.chapterCount }) : null].filter(Boolean).join(' · ')}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {b.canRead && (
+              <Link to={`/member/read/${b.id}`} className="rounded-full bg-brand-700 px-4 py-1.5 text-[13px] font-extrabold text-white no-underline">
+                ▶ {t('academy.read')}
+              </Link>
+            )}
+            <Link to={`/member/school/${b.id}`} className="rounded-full bg-brand-50 px-4 py-1.5 text-[13px] font-extrabold text-brand-700 no-underline">
+              {t('academy.book_page')}
+            </Link>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function AcademyTab({ training, pending, waitingChat, onChanged }: { training: SchoolSummary; pending: boolean; waitingChat: string | null; onChanged: () => void }) {
+  const { t } = useTranslation();
+  const tr = useTr();
+  const store = useStoreApp();
+  const { member } = useMemberAuth();
+  const { content } = usePublicSettings();
+  const founder = useFounder();
+  const chat = useOpenLeadershipChat();
+  const [openBook, setOpenBook] = useState<string | null>(null);
+  const [cert, setCert] = useState<CertificateInfo | null>(null);
+  const nowRef = useRef<HTMLDivElement>(null);
+  const lang = tr('En', 'Fr');
+  const custom = (key: string) => (content?.[`${key}${lang}`] ?? '').trim();
+  // His title and name as members know him; the photo comes from his profile.
+  const founderName = t('academy.founder_default');
+
+  function loadCertificate() {
+    cachedGet<CertificateInfo>('/api/member/certificate', `certificate:${member?.personId ?? ''}`)
+      .then((r) => setCert(r.data))
+      .catch(() => setCert(null));
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(loadCertificate, []);
+
+  const books = [...training.books].sort((a, b) => a.trainingOrder - b.trainingOrder);
+  const total = programmeTotal(training) || books.length;
+  const levels = (training.levels ?? []).map((l) => ({ level: l, books: books.filter((b) => b.levelId === l.id) })).filter((g) => g.books.length > 0);
+  const known = new Set(levels.map((g) => g.level.id));
+  const loose = books.filter((b) => !b.levelId || !known.has(b.levelId));
+  const groups = [...levels.map((g) => ({ id: g.level.id, title: tr(g.level.titleEn, g.level.titleFr), books: g.books })), ...(loose.length ? [{ id: 'none', title: '', books: loose }] : [])];
+  const nowId = books.find((b) => b.unlocked && !b.exam?.passed && !b.credited)?.id ?? (training.enrollment !== 'ACTIVE' ? books[0]?.id : undefined);
+  const price = (training.price ?? 1200).toLocaleString(tr('en-GB', 'fr-FR'));
+  const introRaw = training.intro ? tr(training.intro.en, training.intro.fr) : '';
+  const introText = introRaw ? prepareIntro(introRaw, { store, books: total, levels: levels.length, price: training.price ?? 1200 }) : '';
+  const newcomer = training.enrollment !== 'ACTIVE';
+  const payment = tr(training.paymentInstructionsEn ?? '', training.paymentInstructionsFr);
+
+  const chips: { id: string; label: string }[] = [
+    { id: 'academy-overview', label: t('academy.chip_overview') },
+    { id: 'academy-how', label: t('academy.chip_how') },
+    { id: 'academy-books', label: t('academy.chip_books') },
+    { id: 'academy-certificate', label: t('academy.chip_certificate') },
+    ...(store ? [] : [{ id: 'academy-cost', label: t('academy.chip_cost') }]),
+    { id: 'academy-questions', label: t('academy.chip_questions') },
+  ];
+  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const fact = (icon: string, k: string, v: string) => (
+    <div className="rounded-2xl border border-slate-200/80 bg-white p-3">
+      <span className="text-xl" aria-hidden="true">
+        {icon}
+      </span>
+      <small className="mt-0.5 block text-[10.5px] font-black tracking-[0.08em] text-amber-700">{k}</small>
+      <b className="block text-[13px] leading-snug text-brand-900">{v}</b>
+    </div>
+  );
+  const faqs = [1, 2, 3, 4].map((i) => ({ q: custom(`academyFaq${i}Q`) || t(`academy.q${i}`), a: custom(`academyFaq${i}A`) || t(`academy.a${i}`) }));
+
+  return (
+    <div className="space-y-4 pt-4" data-testid="learn-school">
+      {/* 1. The founder's welcome (for someone who has not begun), then the one card that says what to do now. */}
+      {newcomer && (
+        <section className="rounded-3xl border border-slate-200/70 bg-white p-4 shadow-[0_8px_20px_rgba(15,34,96,0.07)]" data-testid="academy-welcome">
+          <div className="flex items-center gap-3">
+            <Avatar name={founderName} photoUrl={founder?.photoUrl} personId={founder?.personId} size={52} noLink />
+            <span>
+              <b className="block text-[15px] text-brand-900">{founderName}</b>
+              <small className="text-[11px] font-black tracking-[0.1em] text-amber-700">{t('academy.founder_role')}</small>
+            </span>
+          </div>
+          <p className="mt-3 border-l-[3px] border-gold-400 pl-3 font-serif text-[14px] italic leading-relaxed text-slate-700">“{custom('academyWelcome') || t('academy.welcome')}”</p>
+          <button type="button" onClick={() => void chat.open()} disabled={chat.busy} className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-brand-200 bg-white px-3 py-2.5 text-[14.5px] font-extrabold text-brand-700" data-testid="academy-talk">
+            <ClayIcon name="chats" size={24} />
+            {t('academy.talk', { name: founderName })}
+          </button>
+          {chat.error && <p role="alert" className="mt-1 text-sm text-red-700">{chat.error}</p>}
+        </section>
+      )}
+      <div ref={nowRef} className="scroll-mt-16">
+        <StudyNowCard summary={training} pending={pending} chatId={waitingChat} onChanged={onChanged} />
+      </div>
+      {training.enrollment === 'ACTIVE' && <MyLeaderCard />}
+
+      {/* 2. Chips that jump to each part of the page. */}
+      <nav className="sticky top-0 z-10 -mx-4 flex gap-1.5 overflow-x-auto bg-slate-50/95 px-4 py-2 backdrop-blur" aria-label={t('academy.title') ?? ''} data-testid="academy-chips">
+        {chips.map((c) => (
+          <button key={c.id} type="button" onClick={() => jump(c.id)} className="shrink-0 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[12.5px] font-extrabold text-slate-700">
+            {c.label}
+          </button>
+        ))}
+      </nav>
+
+      {/* 3. The diploma at a glance, and the founder's full introduction. */}
+      <section aria-labelledby="academy-overview" className="space-y-2">
+        <Heading id="academy-overview">{t('academy.glance')}</Heading>
+        <div className="grid grid-cols-2 gap-2" data-testid="academy-facts">
+          {fact('🎓', t('academy.f_award'), t('academy.f_award_v'))}
+          {fact('📚', t('academy.f_programme'), levels.length > 1 ? t('academy.f_programme_v', { books: total, levels: levels.length }) : t('academy.f_programme_flat', { books: total }))}
+          {fact('👥', t('academy.f_who'), t('academy.f_who_v'))}
+          {fact('⏱️', t('academy.f_pace'), t('academy.f_pace_v'))}
+          {fact('📝', t('academy.f_exams'), t('academy.f_exams_v'))}
+          {fact('📱', t('academy.f_where'), t('academy.f_where_v'))}
+        </div>
+        {introText && (
+          <details className="rounded-2xl border border-slate-200/80 bg-white px-3.5 py-2.5" data-testid="academy-intro-fold">
+            <summary className="cursor-pointer list-none font-extrabold text-brand-700">📜 {t('academy.read_intro')} ⌄</summary>
+            <div className="pt-3">
+              <DiplomaArticle text={introText} banner={false} />
+            </div>
+          </details>
+        )}
+      </section>
+
+      {/* 4. How it works. */}
+      <section aria-labelledby="academy-how" className="space-y-2">
+        <Heading id="academy-how">{t('academy.how')}</Heading>
+        <ol className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white px-3" data-testid="academy-steps">
+          {[
+            { icon: <ClayIcon name="chats" size={28} />, title: t('academy.s1'), text: t('academy.s1_v', { name: founderName }) },
+            { icon: <ClayIcon name="learn" size={28} />, title: t('academy.s2'), text: t('academy.s2_v') },
+            { icon: <span className="text-2xl">✍️</span>, title: t('academy.s3'), text: t('academy.s3_v') },
+            { icon: <span className="text-2xl">🔓</span>, title: t('academy.s4'), text: t('academy.s4_v') },
+          ].map((s, i) => (
+            <li key={i} className="flex items-center gap-3 py-2.5">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-900 text-[12px] font-black text-gold-400">{i + 1}</span>
+              <span className="flex w-8 shrink-0 justify-center" aria-hidden="true">
+                {s.icon}
+              </span>
+              <span>
+                <b className="block text-[14px] text-brand-900">{s.title}</b>
+                <span className="text-[12.5px] text-slate-600">{s.text}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {/* 5. The books: a shelf of covers, then level by level; each book opens in place. */}
+      <section aria-labelledby="academy-books" className="space-y-2" data-testid="academy-books">
+        <Heading id="academy-books">{t('academy.books')}</Heading>
+        <p className="text-[12.5px] text-slate-600">{t('academy.books_hint')}</p>
+        <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1" data-testid="academy-shelf">
+          {books.map((b) => (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => {
+                setOpenBook(b.id);
+                window.setTimeout(() => document.querySelector(`[data-testid="learn-book-${b.trainingOrder}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+              }}
+              className="w-24 shrink-0 snap-start text-left"
+            >
+              <BookCover number={b.trainingOrder} title={tr(b.titleEn, b.titleFr)} coverUrl={b.coverUrl ?? null} coverUrlFr={b.coverUrlFr ?? null} />
+              <b className="mt-1 block text-[12px] text-brand-900">{t('learn.book', { number: b.trainingOrder })}</b>
+            </button>
+          ))}
+        </div>
+        {groups.map((g) => (
+          <div key={g.id}>
+            {g.title && <p className="mb-1 mt-3 text-[11px] font-black uppercase tracking-[0.12em] text-slate-500">{g.title}</p>}
+            <ol className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white px-3">
+              {g.books.map((b) => (
+                <BookRow key={b.id} b={b} nowId={nowId} open={openBook === b.id} onToggle={() => setOpenBook((o) => (o === b.id ? null : b.id))} />
+              ))}
+            </ol>
+          </div>
+        ))}
+      </section>
+
+      {/* 6. The certificate. */}
+      <section aria-labelledby="academy-certificate" className="space-y-2">
+        <Heading id="academy-certificate">{t('academy.certificate')}</Heading>
+        {cert && <MemberCertificateCard info={cert} onChanged={loadCertificate} />}
+      </section>
+
+      {/* 7. The cost (never in the Play Store app). */}
+      {!store && (
+        <section aria-labelledby="academy-cost" className="space-y-2" data-testid="learn-price">
+          <Heading id="academy-cost">{t('academy.cost')}</Heading>
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 text-[13.5px] leading-relaxed text-slate-700">
+            <p>{t('academy.cost_v', { price })}</p>
+            {payment && <p className="mt-2 whitespace-pre-wrap text-[13px] text-slate-600">{payment}</p>}
+          </div>
+        </section>
+      )}
+
+      {/* 8. After the diploma. */}
+      <section aria-labelledby="academy-after" className="space-y-2">
+        <Heading id="academy-after">{t('academy.after')}</Heading>
+        <p className="rounded-2xl border border-slate-200/80 bg-white p-3.5 text-[13.5px] leading-relaxed text-slate-700">{t('academy.after_v')}</p>
+      </section>
+
+      {/* 9. Questions. */}
+      <section aria-labelledby="academy-questions" className="space-y-2" data-testid="academy-faq">
+        <Heading id="academy-questions">{t('academy.questions')}</Heading>
+        <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
+          {faqs.map((f, i) => (
+            <details key={i} className="group px-3.5 py-3">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[13.5px] font-bold text-brand-900">
+                {f.q}
+                <span className="text-slate-400 transition-transform group-open:rotate-180">⌄</span>
+              </summary>
+              <p className="mt-2 whitespace-pre-wrap text-[13px] leading-relaxed text-slate-600">{f.a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      {/* 10. Ready? (for someone who has not begun). */}
+      {newcomer && (
+        <section className="rounded-3xl bg-[radial-gradient(120%_120%_at_100%_0%,#2f54d8_0%,#0f2260_60%)] p-4 text-center text-white" data-testid="academy-ready">
+          <b className="font-serif text-[18px]">{t('academy.ready')}</b>
+          <p className="mb-3 mt-1 text-[12.5px] text-indigo-200">{t('academy.ready_v', { name: founderName })}</p>
+          <button type="button" onClick={() => nowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="w-full rounded-2xl bg-white py-2.5 text-[15px] font-extrabold text-brand-900">
+            ▶ {t('academy.ready_btn')}
+          </button>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function ClinicTab({ data, instructions }: { data: ExamWorld; instructions: string | null }) {
+  const { t, i18n } = useTranslation();
+  const isFr = i18n.language.startsWith('fr');
+  const tr = (en: string, fr: string | null) => (isFr ? fr || en : en);
+  const [clinicOpen, setClinicOpen] = useState(false);
+  const current = data.devotionals[0];
+  const exams = current?.exams ?? [];
+  const done = exams.filter((e) => e.firstScore !== null);
+  const avg = done.length ? Math.round(done.reduce((n, e) => n + (e.firstScore ?? 0), 0) / done.length) : null;
+  return (
+    <div className="space-y-4 pt-4">
+      <section className="space-y-3 rounded-3xl border-2 border-gold-400/70 bg-amber-50/60 p-4" data-testid="learn-clinic">
+        <h2 className="font-serif text-[21px] font-bold text-brand-900">📖 {t('learn.devotional_heading')}</h2>
+        <p className="text-slate-700"><TokenText text={t('learn.clinic_intro')} /></p>
+        {current && <p className="text-sm font-medium text-slate-600">{tr(current.titleEn, current.titleFr)}</p>}
+        <div className="grid grid-cols-2 gap-2">
+          <Link to="/member/daily" className="btn-primary px-3 py-2 text-center no-underline" data-testid="learn-clinic-today">{t('learn.clinic_today')}</Link>
+          {current?.bookId && current.bookSent !== false ? (
+            <Link to={`/member/read/${current.bookId}`} className="btn-secondary px-3 py-2 text-center no-underline">{t('learn.clinic_book')}</Link>
+          ) : (
+            <span className="rounded-lg bg-white/70 px-3 py-2 text-center text-xs text-slate-500">{current?.bookId ? t('clinic.not_sent_yet') : t('learn.no_devotional')}</span>
+          )}
+        </div>
+      </section>
+
+      {exams.length > 0 && (
+        <section className="space-y-2" data-testid="clinic-month">
+          <Heading>{t('academy.clinic_month')}</Heading>
+          <p className="rounded-2xl border border-slate-200/80 bg-white p-3.5 text-[13.5px] font-semibold text-slate-700">
+            ✅ {avg === null ? t('academy.clinic_month_none', { done: done.length, total: exams.length }) : t('academy.clinic_month_v', { done: done.length, total: exams.length, avg })}
+          </p>
+        </section>
+      )}
+
+      <section className="space-y-2">
+        <Heading>{t('academy.clinic_how')}</Heading>
+        <ol className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white px-3">
+          {[1, 2, 3].map((i) => (
+            <li key={i} className="flex items-center gap-3 py-2.5">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-900 text-[12px] font-black text-gold-400">{i}</span>
+              <span>
+                <b className="block text-[14px] text-brand-900">{t(`academy.c${i}`)}</b>
+                <span className="text-[12.5px] text-slate-600">{t(`academy.c${i}_v`)}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {data.devotionals.length > 0 && (
+        <button type="button" className="text-sm font-medium text-brand-700 underline" onClick={() => setClinicOpen((o) => !o)} aria-expanded={clinicOpen} data-testid="learn-clinic-toggle">
+          {clinicOpen ? t('learn.clinic_less') : t('learn.clinic_more')}
+        </button>
+      )}
+      {clinicOpen &&
+        data.devotionals.map((d, index) => (
+          <article key={d.id} className="card space-y-3" aria-label={tr(d.titleEn, d.titleFr)}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="font-semibold text-slate-800">{tr(d.titleEn, d.titleFr)}</h3>
+                {(isFr ? d.descriptionFr || d.descriptionEn : d.descriptionEn) && <p className="text-sm text-slate-600">{tr(d.descriptionEn ?? '', d.descriptionFr)}</p>}
+              </div>
+              {d.bookId && d.bookSent !== false && (
+                <Link to={`/member/read/${d.bookId}`} className="btn-primary px-3 py-1.5 text-sm">
+                  {t('learn.read')}
+                </Link>
+              )}
+              {d.bookId && d.bookSent === false && <p className="max-w-[16rem] text-sm text-amber-800">{t('clinic.not_sent_yet')}</p>}
+            </div>
+            {index === 0 && <OfferingBox instructions={instructions} />}
+            <div>
+              <h4 className="mb-2 text-sm font-semibold text-slate-700">{t('learn.weekly_exams')}</h4>
+              {d.exams.length === 0 ? (
+                <p className="text-sm text-slate-500">{t('learn.no_exams_yet')}</p>
+              ) : (
+                <ul className="divide-y divide-slate-100">
+                  {d.exams.map((e) => (
+                    <li key={e.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                      <span>{t('learn.week', { number: e.weekNumber })}</span>
+                      <span className="flex items-center gap-3">
+                        {e.firstScore !== null ? (
+                          <span className={e.firstPassed ? 'font-semibold text-green-700' : 'font-semibold text-red-700'}>{Math.round(e.firstScore)}%</span>
+                        ) : !e.open ? (
+                          <span className="text-slate-400">
+                            {e.opensAt && new Date(e.opensAt).getTime() > Date.now()
+                              ? t('learn.opens_on', { date: new Date(e.opensAt).toLocaleDateString(isFr ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long' }) })
+                              : t('learn.closed')}
+                          </span>
+                        ) : null}
+                        <Link to={`/member/assessments/${e.id}`} className="text-brand-700 underline">
+                          {e.firstScore !== null ? t('learn.see_results') : e.open ? t('learn.take_exam') : t('learn.view')}
+                        </Link>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </article>
+        ))}
+    </div>
+  );
+}
+
 export function MemberLearnPage() {
   const { t, i18n } = useTranslation();
   const isFr = i18n.language.startsWith('fr');
   const { member } = useMemberAuth();
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = params.get('tab') === 'clinic' ? 'clinic' : 'academy';
   const [data, setData] = useState<ExamWorld | null>(null);
   const [error, setError] = useState<string | null>(null);
   // True when there is no internet and what is shown is the last copy kept on this phone.
   const [fromCache, setFromCache] = useState(false);
-  const [clinicOpen, setClinicOpen] = useState(false);
   // Someone who began and has not yet answered the conditions: the chat to go back to.
   const [waitingChat, setWaitingChat] = useState<string | null>(null);
   const [pendingAgreement, setPendingAgreement] = useState(false);
-  const store = useStoreApp();
-  const bookReward = useTokenRates().book.toLocaleString();
 
   function load() {
     cachedGet<ExamWorld>('/api/member/exam-world', `exam-world:${member?.personId ?? ''}`)
@@ -105,132 +534,44 @@ export function MemberLearnPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(load, []);
 
-  const tr = (en: string, fr: string | null) => (isFr ? fr || en : en);
-  // A saved or older answer may have no "offering" part: the page must still open.
   const offering = data?.offering;
   const instructions = offering ? (isFr ? offering.instructionsFr || offering.instructionsEn : offering.instructionsEn) : null;
   const training = data?.training;
-  const total = training ? programmeTotal(training) || training.books.length : 0;
-  const price = (training?.price ?? 1200).toLocaleString(isFr ? 'fr-FR' : 'en-GB');
+  const setTab = (next: Tab) => setParams(next === 'clinic' ? { tab: 'clinic' } : {}, { replace: true });
 
   return (
     <PageShell minimal>
       <section className="mx-auto max-w-2xl pb-8">
-        {/* The academy's banner, short: the card below is what matters. */}
-        <header className="relative overflow-hidden rounded-b-[28px] bg-gradient-to-br from-brand-900 via-brand-800 to-brand-600 px-5 pb-4 pt-3 text-white" data-testid="learn-hero">
+        <header className="relative overflow-hidden rounded-b-[28px] bg-[radial-gradient(120%_120%_at_100%_0%,#2f54d8_0%,#0f2260_55%,#0a1745_100%)] px-5 pb-4 pt-3 text-white" data-testid="learn-hero">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-[0.18em] text-gold-400">{t('study.academy')}</span>
+            <span className="text-[11px] font-black uppercase tracking-[0.18em] text-gold-400">The God Nation</span>
             <NotificationBell />
           </div>
-          <h1 className="font-serif text-[24px] font-bold leading-tight">{t('study.title')}</h1>
+          <h1 className="font-serif text-[25px] font-bold leading-tight">{tab === 'clinic' ? t('academy.tab_clinic') : t('academy.title')}</h1>
+          <p className="mt-1 text-[13px] text-indigo-200">{tab === 'clinic' ? t('academy.clinic_sub') : t('academy.subtitle')}</p>
+          <div className="mt-3 grid grid-cols-2 gap-1 rounded-2xl bg-white/15 p-1" role="tablist" data-testid="learn-tabs">
+            {(['academy', 'clinic'] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={tab === k}
+                onClick={() => setTab(k)}
+                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-[13.5px] font-extrabold ${tab === k ? 'bg-white text-brand-900' : 'text-indigo-100'}`}
+              >
+                {k === 'academy' ? <ClayIcon name="learn" size={20} /> : <span aria-hidden="true">📖</span>}
+                {t(k === 'academy' ? 'academy.tab_academy' : 'academy.tab_clinic')}
+              </button>
+            ))}
+          </div>
         </header>
 
         <div className="px-4">
           {fromCache && <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">📶 {t('school.offline_saved')}</p>}
           {error && <p className="mt-4 text-sm text-red-700">{error}</p>}
           {!data && !error && <p className="mt-6 text-center text-slate-400">{t('learn.loading')}</p>}
-
-          {data && training && (
-            <div className="space-y-5 pt-4">
-              <div data-testid="learn-school" className="space-y-3">
-                {/* 1. What to do now: one card, one button. */}
-                <StudyNowCard summary={training} pending={pendingAgreement} chatId={waitingChat} onChanged={load} />
-                {(training.enrollment === 'NONE' || pendingAgreement) && <StudyPictures />}
-                {training.enrollment === 'ACTIVE' && <MyLeaderCard />}
-
-                {/* 2. Every book in a short list. */}
-                <section aria-labelledby="learn-books-h" className="space-y-2 pt-2">
-                  <h2 id="learn-books-h" className="font-serif text-[19px] font-bold text-brand-900">{t('study.my_books', { total })}</h2>
-                  {!store && (
-                    <p className="text-[12.5px] text-slate-600" data-testid="learn-price">
-                      {t('study.price_line', { price })}
-                    </p>
-                  )}
-                  <BookLadder summary={training} />
-                  {/* Each book paid for and finished earns King's Tokens (the founder, 6 December 2026). Not in the Play Store app. */}
-                  {!store && (
-                    <p className="rounded-lg bg-amber-50 px-3 py-1.5 text-[12.5px] font-semibold text-amber-900" data-testid="learn-book-reward">
-                      👑 <TokenText text={t('learn.book_reward', { n: bookReward })} />
-                    </p>
-                  )}
-                  <Link to="/member/school" className="block text-center text-[14px] font-semibold text-brand-700 underline" data-testid="learn-details">
-                    {t('learn.details_link')}
-                  </Link>
-                </section>
-              </div>
-
-              {/* 5. The Dominion Clinic: its own heading, a few words, and two buttons; the monthly exams a tap away. */}
-              <section className="space-y-3 rounded-3xl border-2 border-gold-400/70 bg-amber-50/60 p-4" data-testid="learn-clinic">
-                <h2 className="font-serif text-[21px] font-bold text-brand-900">📖 {t('learn.devotional_heading')}</h2>
-                <p className="text-slate-700"><TokenText text={t('learn.clinic_intro')} /></p>
-                {data.devotionals[0] && <p className="text-sm font-medium text-slate-600">{tr(data.devotionals[0].titleEn, data.devotionals[0].titleFr)}</p>}
-                <div className="grid grid-cols-2 gap-2">
-                  <Link to="/member/daily" className="btn-primary px-3 py-2 text-center no-underline" data-testid="learn-clinic-today">{t('learn.clinic_today')}</Link>
-                  {data.devotionals[0]?.bookId && data.devotionals[0].bookSent !== false ? (
-                    <Link to={`/member/read/${data.devotionals[0].bookId}`} className="btn-secondary px-3 py-2 text-center no-underline">{t('learn.clinic_book')}</Link>
-                  ) : (
-                    <span className="rounded-lg bg-white/70 px-3 py-2 text-center text-xs text-slate-500">{data.devotionals[0]?.bookId ? t('clinic.not_sent_yet') : t('learn.no_devotional')}</span>
-                  )}
-                </div>
-                {data.devotionals.length > 0 && (
-                  <button type="button" className="text-sm font-medium text-brand-700 underline" onClick={() => setClinicOpen((o) => !o)} aria-expanded={clinicOpen} data-testid="learn-clinic-toggle">
-                    {clinicOpen ? t('learn.clinic_less') : t('learn.clinic_more')}
-                  </button>
-                )}
-              </section>
-            {clinicOpen && data.devotionals.map((d, index) => (
-                <article key={d.id} className="card space-y-3" aria-label={tr(d.titleEn, d.titleFr)}>
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h3 className="font-semibold text-slate-800">{tr(d.titleEn, d.titleFr)}</h3>
-                      {(isFr ? d.descriptionFr || d.descriptionEn : d.descriptionEn) && (
-                        <p className="text-sm text-slate-600">{tr(d.descriptionEn ?? '', d.descriptionFr)}</p>
-                      )}
-                    </div>
-                    {d.bookId && d.bookSent !== false && (
-                      <Link to={`/member/read/${d.bookId}`} className="btn-primary px-3 py-1.5 text-sm">
-                        {t('learn.read')}
-                      </Link>
-                    )}
-                    {d.bookId && d.bookSent === false && <p className="max-w-[16rem] text-sm text-amber-800">{t('clinic.not_sent_yet')}</p>}
-                  </div>
-
-                  {index === 0 && <OfferingBox instructions={instructions} />}
-
-                  <div>
-                    <h4 className="mb-2 text-sm font-semibold text-slate-700">{t('learn.weekly_exams')}</h4>
-                    {d.exams.length === 0 ? (
-                      <p className="text-sm text-slate-500">{t('learn.no_exams_yet')}</p>
-                    ) : (
-                      <ul className="divide-y divide-slate-100">
-                        {d.exams.map((e) => (
-                          <li key={e.id} className="flex items-center justify-between gap-2 py-2 text-sm">
-                            <span>{t('learn.week', { number: e.weekNumber })}</span>
-                            <span className="flex items-center gap-3">
-                              {e.firstScore !== null ? (
-                                <span className={e.firstPassed ? 'font-semibold text-green-700' : 'font-semibold text-red-700'}>
-                                  {Math.round(e.firstScore)}%
-                                </span>
-                              ) : !e.open ? (
-                                <span className="text-slate-400">
-                                  {e.opensAt && new Date(e.opensAt).getTime() > Date.now()
-                                    ? t('learn.opens_on', { date: new Date(e.opensAt).toLocaleDateString(isFr ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long' }) })
-                                    : t('learn.closed')}
-                                </span>
-                              ) : null}
-                              <Link to={`/member/assessments/${e.id}`} className="text-brand-700 underline">
-                                {e.firstScore !== null ? t('learn.see_results') : e.open ? t('learn.take_exam') : t('learn.view')}
-                              </Link>
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
+          {data && training && tab === 'academy' && <AcademyTab training={training} pending={pendingAgreement} waitingChat={waitingChat} onChanged={load} />}
+          {data && tab === 'clinic' && <ClinicTab data={data} instructions={instructions} />}
         </div>
         <MemberNav />
       </section>
