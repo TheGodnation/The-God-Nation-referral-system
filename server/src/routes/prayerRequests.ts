@@ -7,6 +7,7 @@ import { prisma } from '../lib/prisma';
 import { requireCsrf } from '../lib/csrf';
 import { asyncHandler } from '../lib/asyncHandler';
 import { recordAudit } from '../lib/audit';
+import { authorizeVoiceUpload, checkedVoice, redirectToVoice, voiceRefSchema, voiceView } from '../lib/voiceAttachment';
 import { profilePhotoPath } from '../lib/profilePhoto';
 import { prayerRequestLimiter, prayerRequestCommentLimiter } from '../lib/rateLimit';
 import { notifyPrayerRequestComment, notifyPrayerRequestSubmittedPrivately } from '../lib/notifications';
@@ -112,6 +113,7 @@ router.get('/', requireViewer, asyncHandler(async (req, res) => {
       id: r.id,
       author: { personId: r.author.id, name: r.author.name, photoUrl: profilePhotoPath(r.author), badge: badgeOf(coordinators, r.author.id) },
       body: r.body,
+      voice: voiceView(r, `/api/prayer-requests/${r.id}/voice`),
       visibility: r.visibility,
       community: r.community ? { id: r.community.id, name: communityNameFor(r.community, wantsFrench(req)) } : null,
       createdAt: r.createdAt,
@@ -122,11 +124,19 @@ router.get('/', requireViewer, asyncHandler(async (req, res) => {
   });
 }));
 
-const createSchema = z.object({
-  body: z.string().trim().min(1).max(MAX_PRAYER_REQUEST_BODY),
-  visibility: z.enum(['PUBLIC', 'PRIVATE']),
-  communityId: z.string().uuid().optional(),
-});
+const createSchema = z
+  .object({
+    body: z.string().trim().max(MAX_PRAYER_REQUEST_BODY).default(''),
+    // Said by voice (decided by the central admin on 12 December 2026): the text may then stay empty.
+    voice: voiceRefSchema.optional(),
+    visibility: z.enum(['PUBLIC', 'PRIVATE']),
+    communityId: z.string().uuid().optional(),
+  })
+  .refine((d) => d.body.length > 0 || d.voice, { message: 'Write your prayer request, or record it.' });
+
+router.post('/voice/authorize', prayerRequestLimiter, requireCsrf, requireViewer, requirePerson, asyncHandler(async (req, res) => {
+  await authorizeVoiceUpload(req, res, req.prayerRequestViewer!.personId!);
+}));
 
 router.post('/', prayerRequestLimiter, requireCsrf, requireViewer, requirePerson, asyncHandler(async (req, res) => {
   const personId = req.prayerRequestViewer!.personId!;
@@ -159,8 +169,10 @@ router.post('/', prayerRequestLimiter, requireCsrf, requireViewer, requirePerson
     }
   }
 
+  const voice = await checkedVoice(d.voice, personId);
+  if ('error' in voice) return res.status(400).json({ error: voice.error });
   const request = await prisma.prayerRequest.create({
-    data: { authorPersonId: personId, body: d.body, visibility: d.visibility, communityId },
+    data: { authorPersonId: personId, body: d.body, visibility: d.visibility, communityId, ...voice.data },
     select: { id: true, authorPersonId: true },
   });
 
@@ -199,6 +211,13 @@ async function loadVisibleRequest(id: string, viewer: PrayerRequestViewer) {
   if (!request || request.deletedAt) return null;
   return (await canViewPrayerRequest(viewer, request)) ? request : null;
 }
+
+// GET /api/prayer-requests/:id/voice: the recording of a request the viewer may see.
+router.get('/:id/voice', requireViewer, asyncHandler(async (req, res) => {
+  const request = await loadVisibleRequest(req.params.id, req.prayerRequestViewer!);
+  if (!request) return res.status(404).json({ error: 'Not found.' });
+  await redirectToVoice(res, request.voiceStorageKey);
+}));
 
 router.get('/:id/comments', requireViewer, asyncHandler(async (req, res) => {
   const viewer = req.prayerRequestViewer!;

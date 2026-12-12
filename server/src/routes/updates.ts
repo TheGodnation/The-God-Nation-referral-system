@@ -55,6 +55,7 @@ async function audienceWhere(viewer: UpdatesViewer): Promise<Prisma.UpdatePostWh
   return { OR: [{ audience: 'EVERYONE' }, { authorPersonId: viewer.personId }, { authorPersonId: { in: friends } }] };
 }
 
+import { authorizeVoiceUpload, checkedVoice, redirectToVoice, voiceRefSchema, voiceView } from '../lib/voiceAttachment';
 const router = Router();
 
 declare global {
@@ -170,6 +171,18 @@ router.post('/photos/authorize', attachmentUploadAuthorizeLimiter, requireCsrf, 
   const storageKey = generateUpdatePhotoStorageKey(req.updatesViewer!.personId!);
   const { url, expiresAt } = await createUploadUrl({ storageKey, mimeType });
   res.json({ storageKey, uploadUrl: url, expiresAt, maxBytes });
+}));
+
+// A voice recording with a post or a comment: the upload link (see lib/voiceAttachment).
+router.post('/voice/authorize', attachmentUploadAuthorizeLimiter, requireCsrf, requireViewer, requirePerson, asyncHandler(async (req, res) => {
+  await authorizeVoiceUpload(req, res, req.updatesViewer!.personId!);
+}));
+
+// GET /api/updates/comments/:commentId/voice: the recording of a comment on a post the viewer can see.
+router.get('/comments/:commentId/voice', requireViewer, asyncHandler(async (req, res) => {
+  const c = await prisma.updateComment.findUnique({ where: { id: req.params.commentId }, select: { postId: true, deletedAt: true, voiceStorageKey: true } });
+  if (!c || c.deletedAt || !(await visiblePost(c.postId, req.updatesViewer!))) return res.status(404).json({ error: 'Not found.' });
+  await redirectToVoice(res, c.voiceStorageKey);
 }));
 
 // GET /api/updates/photos/:photoId — short-lived signed link to a photo of
@@ -388,11 +401,11 @@ router.get('/', requireViewer, asyncHandler(async (req, res) => {
         where: { postId: { in: ids }, deletedAt: null, parentCommentId: null, ...(blockedForComments.length ? { authorPersonId: { notIn: blockedForComments } } : {}) },
         orderBy: { createdAt: 'desc' },
         distinct: ['postId'],
-        select: { postId: true, id: true, body: true, createdAt: true, author: { select: { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } } },
+        select: { postId: true, id: true, body: true, voiceStorageKey: true, createdAt: true, author: { select: { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } } },
       })
     : [];
   const latestByPost = new Map(
-    latestRows.map((c) => [c.postId, { id: c.id, body: c.body, createdAt: c.createdAt, author: { personId: c.author.id, name: c.author.name, photoUrl: profilePhotoPath(c.author) } }]),
+    latestRows.map((c) => [c.postId, { id: c.id, body: c.body, hasVoice: Boolean(c.voiceStorageKey), createdAt: c.createdAt, author: { personId: c.author.id, name: c.author.name, photoUrl: profilePhotoPath(c.author) } }]),
   );
 
   res.json({
@@ -414,6 +427,7 @@ router.get('/', requireViewer, asyncHandler(async (req, res) => {
       createdAt: p.createdAt,
       editedAt: p.editedAt,
       photos: p.photos.map((ph) => ({ id: ph.id, url: `/api/updates/photos/${ph.id}` })),
+      voice: voiceView(p, `/api/updates/${p.id}/voice`),
       reactionCounts: countsByPost.get(p.id) ?? {},
       myReaction: mine.get(p.id) ?? null,
       commentCount: p._count.comments,
@@ -438,6 +452,7 @@ const createPostSchema = z.object({
   body: z.string().trim().max(MAX_UPDATE_BODY).default(''),
   youtubeUrl: z.string().trim().max(500).optional(),
   photos: z.array(photoRefSchema).max(MAX_PHOTOS_PER_UPDATE).default([]),
+  voice: voiceRefSchema.optional(),
   audience: z.enum(['EVERYONE', 'FRIENDS']).default('EVERYONE'),
 });
 
@@ -455,9 +470,11 @@ router.post('/', updatePostLimiter, requireCsrf, requireViewer, requirePerson, a
     youtubeVideoId = parseYoutubeVideoId(d.youtubeUrl);
     if (!youtubeVideoId) return res.status(400).json({ error: 'That does not look like a YouTube link.', code: 'INVALID_YOUTUBE' });
   }
-  if (!d.body && d.photos.length === 0 && !youtubeVideoId) {
+  if (!d.body && d.photos.length === 0 && !youtubeVideoId && !d.voice) {
     return res.status(400).json({ error: 'Write something, or add a photo or video.', code: 'EMPTY_POST' });
   }
+  const voice = await checkedVoice(d.voice, personId);
+  if ('error' in voice) return res.status(400).json({ error: voice.error });
 
   // Every photo must be one this person uploaded, and must really be in storage.
   if (d.photos.length > 0) {
@@ -482,6 +499,7 @@ router.post('/', updatePostLimiter, requireCsrf, requireViewer, requirePerson, a
       body: d.body,
       audience: d.audience,
       youtubeVideoId,
+      ...voice.data,
       photos: {
         create: d.photos.map((ph, position) => ({
           storageKey: ph.storageKey,
@@ -614,6 +632,13 @@ router.get('/:id/reactions', requireViewer, asyncHandler(async (req, res) => {
   res.json(list);
 }));
 
+// GET /api/updates/:id/voice: the recording of a post the viewer can see.
+router.get('/:id/voice', requireViewer, asyncHandler(async (req, res) => {
+  if (!(await visiblePost(req.params.id, req.updatesViewer!))) return res.status(404).json({ error: 'Not found.' });
+  const p = await prisma.updatePost.findUnique({ where: { id: req.params.id }, select: { voiceStorageKey: true } });
+  await redirectToVoice(res, p?.voiceStorageKey ?? null);
+}));
+
 // ----------------------------- Comments (by post) --------------------------
 
 router.get('/:id/comments', requireViewer, asyncHandler(async (req, res) => {
@@ -639,6 +664,7 @@ router.get('/:id/comments', requireViewer, asyncHandler(async (req, res) => {
         parentCommentId: c.parentCommentId,
         author: { personId: c.author.id, name: c.author.name, photoUrl: profilePhotoPath(c.author), badge: badgeOf(coordinators, c.author.id) },
         body: c.body,
+        voice: voiceView(c, `/api/updates/comments/${c.id}/voice`),
         createdAt: c.createdAt,
         reactionCounts,
         myReaction: viewer.personId ? c.reactions.find((r) => r.personId === viewer.personId)?.type ?? null : null,
@@ -648,10 +674,13 @@ router.get('/:id/comments', requireViewer, asyncHandler(async (req, res) => {
   });
 }));
 
-const commentSchema = z.object({
-  body: z.string().trim().min(1).max(MAX_COMMENT_BODY),
-  parentCommentId: z.string().uuid().optional(),
-});
+const commentSchema = z
+  .object({
+    body: z.string().trim().max(MAX_COMMENT_BODY).default(''),
+    voice: voiceRefSchema.optional(),
+    parentCommentId: z.string().uuid().optional(),
+  })
+  .refine((d) => d.body.length > 0 || d.voice, { message: 'Write a comment first.' });
 
 router.post('/:id/comments', updateCommentLimiter, requireCsrf, requireViewer, requirePerson, asyncHandler(async (req, res) => {
   const parsed = commentSchema.safeParse(req.body);
@@ -674,8 +703,10 @@ router.post('/:id/comments', updateCommentLimiter, requireCsrf, requireViewer, r
     parentAuthorPersonId = parent.authorPersonId;
   }
 
+  const voice = await checkedVoice(parsed.data.voice, req.updatesViewer!.personId!);
+  if ('error' in voice) return res.status(400).json({ error: voice.error });
   const comment = await prisma.updateComment.create({
-    data: { postId: req.params.id, authorPersonId: req.updatesViewer!.personId!, body: parsed.data.body, parentCommentId },
+    data: { postId: req.params.id, authorPersonId: req.updatesViewer!.personId!, body: parsed.data.body, parentCommentId, ...voice.data },
     select: { id: true },
   });
   // Tell the post's author about a comment, and whoever was replied to about the reply
@@ -687,7 +718,7 @@ router.post('/:id/comments', updateCommentLimiter, requireCsrf, requireViewer, r
       prisma.person.findUnique({ where: { id: commenterId }, select: { id: true, name: true } }),
     ]);
     if (!post || !actor) return;
-    const common = { actor, targetType: 'UpdateComment', targetId: comment.id, url: '/member/updates', text: parsed.data.body } as const;
+    const common = { actor, targetType: 'UpdateComment', targetId: comment.id, url: '/member/updates', text: parsed.data.body || '🎤' } as const;
     if (parentAuthorPersonId) await notifyPostReplied({ ...common, recipientPersonId: parentAuthorPersonId, kind: 'COMMENT_REPLY' });
     if (post.authorPersonId !== parentAuthorPersonId) await notifyPostReplied({ ...common, recipientPersonId: post.authorPersonId, kind: 'POST_COMMENT' });
   })().catch(() => {});

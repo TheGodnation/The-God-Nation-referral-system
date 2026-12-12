@@ -7851,5 +7851,16 @@
     "none": "Personne ici.",
     "load_failed": "Impossible de charger la liste. Réessayez.",
     "save_failed": "Non enregistré. Réessayez."
+  },
+  "voiceAttach": {
+    "button": "Voix",
+    "record": "Enregistrer votre voix",
+    "cancel": "Annuler l’enregistrement",
+    "done": "Terminé",
+    "remove": "Retirer l’enregistrement",
+    "play": "Lire",
+    "pause": "Pause",
+    "speed": "Vitesse",
+    "voice_message": "Message vocal"
   }
 }

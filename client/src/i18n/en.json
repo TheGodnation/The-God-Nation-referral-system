@@ -7851,5 +7851,16 @@
     "none": "Nobody here.",
     "load_failed": "Could not load the list. Try again.",
     "save_failed": "Not saved. Try again."
+  },
+  "voiceAttach": {
+    "button": "Voice",
+    "record": "Record your voice",
+    "cancel": "Cancel the recording",
+    "done": "Done",
+    "remove": "Remove the recording",
+    "play": "Play",
+    "pause": "Pause",
+    "speed": "Speed",
+    "voice_message": "Voice message"
   }
 }

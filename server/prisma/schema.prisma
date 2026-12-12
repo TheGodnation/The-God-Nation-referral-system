@@ -2857,6 +2857,11 @@ model PrayerRequest {
   id                String                  @id @default(uuid())
   authorPersonId    String
   body              String
+  // A voice recording with it (decided by the central admin on 12 December 2026); all empty when there is none.
+  voiceStorageKey   String?
+  voiceMimeType     String?
+  voiceByteSize     Int?
+  voiceDurationMs   Int?
   visibility        PrayerRequestVisibility @default(PUBLIC)
   // Required for PRIVATE (the Community whose Leaders/Admin may see it);
   // always null for PUBLIC.
@@ -2916,6 +2921,11 @@ model UpdatePost {
   id                String         @id @default(uuid())
   authorPersonId    String
   body              String
+  // A voice recording with it (decided by the central admin on 12 December 2026); all empty when there is none.
+  voiceStorageKey   String?
+  voiceMimeType     String?
+  voiceByteSize     Int?
+  voiceDurationMs   Int?
   audience          UpdateAudience @default(EVERYONE)
   // YouTube video id (never a raw URL) when the author attached a video.
   youtubeVideoId    String?
@@ -2968,6 +2978,11 @@ model UpdateComment {
   postId            String
   authorPersonId    String
   body              String
+  // A voice recording with it (decided by the central admin on 12 December 2026); all empty when there is none.
+  voiceStorageKey   String?
+  voiceMimeType     String?
+  voiceByteSize     Int?
+  voiceDurationMs   Int?
   createdAt         DateTime  @default(now())
   deletedAt         DateTime?
   deletedByPersonId String?
