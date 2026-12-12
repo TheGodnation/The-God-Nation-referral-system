@@ -2,6 +2,7 @@ import { CoordinatorBadge } from './CoordinatorBadge';
 import { LengthNote } from './LengthNote';
 import { MAX_COMMENT_CHARS, MAX_POST_CHARS, isTooLong } from '../lib/textLimits';
 import { useEffect, useRef, useState } from 'react';
+import { VoiceAttach, VoiceClip, uploadVoice, type Recorded } from './VoiceAttach';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../lib/api';
 import { Avatar } from './Avatar';
@@ -28,6 +29,8 @@ interface PrayerRequestItem {
   id: string;
   author: Author;
   body: string;
+  /** Said by voice. */
+  voice?: { url: string; byteSize: number; durationMs: number } | null;
   visibility: 'PUBLIC' | 'PRIVATE';
   community: { id: string; name: string } | null;
   createdAt: string;
@@ -62,17 +65,20 @@ function Composer({ onPosted }: { onPosted: () => void }) {
   const { t } = useTranslation();
   const [body, setBody] = useState('');
   const [visibility, setVisibility] = useState<'PUBLIC' | 'PRIVATE'>('PUBLIC');
+  const [voiceRec, setVoiceRec] = useState<Recorded | null>(null);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!body.trim()) return;
+    if (!body.trim() && !voiceRec) return;
     setPosting(true);
     setError(null);
     try {
-      await api.post('/api/prayer-requests', { body: body.trim(), visibility });
+      const voice = voiceRec ? await uploadVoice('/api/prayer-requests/voice/authorize', voiceRec) : undefined;
+      await api.post('/api/prayer-requests', { body: body.trim(), visibility, ...(voice ? { voice } : {}) });
       setBody('');
+      setVoiceRec(null);
       setVisibility('PUBLIC');
       onPosted();
     } catch (err) {
@@ -97,6 +103,10 @@ function Composer({ onPosted }: { onPosted: () => void }) {
         onValueChange={setBody}
       />
       <LengthNote value={body} max={MAX_POST_CHARS} />
+      {/* Or say it: a voice recording with (or instead of) the words. */}
+      <div className="flex">
+        <VoiceAttach value={voiceRec} onChange={setVoiceRec} disabled={posting} />
+      </div>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm">
           <label className="flex items-center gap-1">
@@ -108,7 +118,7 @@ function Composer({ onPosted }: { onPosted: () => void }) {
             {t('prayerRequests.visibility_private')}
           </label>
         </div>
-        <button type="submit" className="btn-primary px-5 py-1.5" disabled={posting || !body.trim() || isTooLong(body, MAX_POST_CHARS)}>
+        <button type="submit" className="btn-primary px-5 py-1.5" disabled={posting || (!body.trim() && !voiceRec) || isTooLong(body, MAX_POST_CHARS)}>
           {posting ? t('prayerRequests.posting') : t('prayerRequests.post')}
         </button>
       </div>
@@ -256,7 +266,12 @@ function RequestCard({ item, canComment, onDeleted }: { item: PrayerRequestItem;
           </button>
         )}
       </header>
-      <RichText className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-slate-900" text={item.body} headings />
+      {item.body && <RichText className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-slate-900" text={item.body} headings />}
+      {item.voice && (
+        <div className="mt-2">
+          <VoiceClip url={item.voice.url} durationMs={item.voice.durationMs} />
+        </div>
+      )}
       <button type="button" className="text-sm font-semibold text-slate-500 hover:underline" onClick={() => setShowComments((v) => !v)}>
         🙏 {t('prayerRequests.comment_count', { count: commentCount })}
       </button>

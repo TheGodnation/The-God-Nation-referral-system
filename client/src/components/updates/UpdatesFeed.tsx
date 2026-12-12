@@ -16,6 +16,7 @@ import { useDataSaver } from '../../lib/dataSaver';
 import { RichText } from '../../lib/richText';
 import { FormattedTextarea } from '../FormattedTextarea';
 import { PostMenu } from '../PostMenu';
+import { VoiceAttach, VoiceClip, uploadVoice, type Recorded } from '../VoiceAttach';
 import { ShareByLinkSheet, SHARE_BASE_MEMBER } from '../ShareByLinkSheet';
 import { MemberShareButton } from '../MemberShareSheet';
 
@@ -69,6 +70,8 @@ export interface UpdateItem {
   /** Set when the author changed the text after posting. */
   editedAt?: string | null;
   photos: { id: string; url: string }[];
+  /** A voice recording with the post. */
+  voice?: { url: string; byteSize: number; durationMs: number } | null;
   reactionCounts: Partial<Record<ReactionType, number>>;
   myReaction: ReactionType | null;
   commentCount: number;
@@ -76,7 +79,7 @@ export interface UpdateItem {
   /** Only the author may change the text. */
   canEdit?: boolean;
   /** The newest comment, shown under the post. */
-  latestComment?: { id: string; body: string; createdAt: string; author: Author } | null;
+  latestComment?: { id: string; body: string; hasVoice?: boolean; createdAt: string; author: Author } | null;
 }
 
 interface FeedResponse {
@@ -91,6 +94,7 @@ interface CommentItem {
   parentCommentId?: string | null;
   author: Author;
   body: string;
+  voice?: { url: string; byteSize: number; durationMs: number } | null;
   createdAt: string;
   reactionCounts?: Partial<Record<ReactionType, number>>;
   myReaction?: ReactionType | null;
@@ -154,6 +158,8 @@ function Composer({ onPosted, wall, onClose }: { onPosted: () => void; wall: boo
   const [noCardFor, setNoCardFor] = useState<string | null>(null);
   const [audience, setAudience] = useState<'EVERYONE' | 'FRIENDS'>('EVERYONE');
   const [files, setFiles] = useState<PickedPhoto[]>([]);
+  // A voice recording to post with the words and photos.
+  const [voiceRec, setVoiceRec] = useState<Recorded | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -200,7 +206,7 @@ function Composer({ onPosted, wall, onClose }: { onPosted: () => void; wall: boo
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!body.trim() && files.length === 0) {
+    if (!body.trim() && files.length === 0 && !voiceRec) {
       setError(t('updates.empty_post'));
       return;
     }
@@ -218,9 +224,11 @@ function Composer({ onPosted, wall, onClose }: { onPosted: () => void; wall: boo
         if (!put.ok) throw new Error('upload failed');
         photos.push({ storageKey: auth.storageKey, mimeType, byteSize: file.blob.size });
       }
-      // Members share words and photos only (no YouTube links).
+      const voice = voiceRec ? await uploadVoice('/api/updates/voice/authorize', voiceRec) : undefined;
+      // Members share words, photos and their voice (no YouTube links).
       const text = body.trim();
-      await api.post('/api/updates', { body: noCardFor && firstUrl(text) === noCardFor ? withoutPreview(text) : text, photos, audience });
+      await api.post('/api/updates', { body: noCardFor && firstUrl(text) === noCardFor ? withoutPreview(text) : text, photos, audience, ...(voice ? { voice } : {}) });
+      setVoiceRec(null);
       setNoCardFor(null);
       setBody('');
       files.forEach((f) => revokeUrl(f.preview));
@@ -319,8 +327,9 @@ function Composer({ onPosted, wall, onClose }: { onPosted: () => void; wall: boo
           </button>
         ))}
       </div>
-      <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
-        <div className="flex gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+          <VoiceAttach value={voiceRec} onChange={setVoiceRec} disabled={posting} />
           <button
             type="button"
             className="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
@@ -402,6 +411,8 @@ export interface CommentEndpoints {
   reaction: (commentId: string) => string;
   reactors: (commentId: string) => string;
   remove: (commentId: string) => string;
+  /** Where to ask for an upload link for a voice comment (none: text only). */
+  voice?: string;
 }
 
 const UPDATE_COMMENT_ENDPOINTS: CommentEndpoints = {
@@ -410,6 +421,7 @@ const UPDATE_COMMENT_ENDPOINTS: CommentEndpoints = {
   reaction: (commentId) => `/api/updates/comments/${commentId}/reaction`,
   reactors: (commentId) => `/api/updates/comments/${commentId}/reactions`,
   remove: (commentId) => `/api/updates/comments/${commentId}`,
+  voice: '/api/updates/voice/authorize',
 };
 
 export const HEADQUARTERS_COMMENT_ENDPOINTS: CommentEndpoints = {
@@ -487,7 +499,12 @@ function CommentBubble({
             {c.author.name}
             <CoordinatorBadge badge={c.author.badge} />
           </span>
-          <RichText className="whitespace-pre-wrap break-words text-sm text-slate-800" text={c.body} />
+          {c.body && <RichText className="whitespace-pre-wrap break-words text-sm text-slate-800" text={c.body} />}
+          {c.voice && (
+            <div className="mt-1 w-56 max-w-full">
+              <VoiceClip url={c.voice.url} durationMs={c.voice.durationMs} />
+            </div>
+          )}
           <LinkPreviewCard text={c.body} />
           {total > 0 && (
             <button
@@ -554,17 +571,21 @@ function CommentForm({
 }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState('');
+  const [voiceRec, setVoiceRec] = useState<Recorded | null>(null);
+  const [voiceBusy, setVoiceBusy] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    if (!draft.trim() || isTooLong(draft, MAX_COMMENT_CHARS)) return;
+    if ((!draft.trim() && !voiceRec) || isTooLong(draft, MAX_COMMENT_CHARS)) return;
     setSending(true);
     setError(null);
     try {
-      await api.post(endpoints.create(postId), { body: draft.trim(), ...(parent ? { parentCommentId: parent.id } : {}) });
+      const voice = voiceRec && endpoints.voice ? await uploadVoice(endpoints.voice, voiceRec) : undefined;
+      await api.post(endpoints.create(postId), { body: draft.trim(), ...(voice ? { voice } : {}), ...(parent ? { parentCommentId: parent.id } : {}) });
       setDraft('');
+      setVoiceRec(null);
       onSent();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('updates.comment_failed'));
@@ -583,7 +604,7 @@ function CommentForm({
           </button>
         </p>
       )}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <input
           className="flex-1 rounded-full border-0 bg-slate-100 px-4 py-2 text-[15px] outline-none focus:ring-2 focus:ring-brand-200"
           aria-label={(parent ? t('updates.reply_label', { name: parent.name }) : t('updates.comment_label')) ?? ''}
@@ -592,7 +613,13 @@ function CommentForm({
           autoFocus={autoFocus}
           onChange={(e) => setDraft(e.target.value)}
         />
-        <button type="submit" className="btn-primary rounded-full px-4" disabled={sending || !draft.trim() || isTooLong(draft, MAX_COMMENT_CHARS)}>
+        {endpoints.voice && (
+          // Idle: a small mic beside the box; recording or recorded: its own full line above.
+          <div className={voiceBusy || voiceRec ? 'order-first w-full' : 'flex items-center'}>
+            <VoiceAttach value={voiceRec} onChange={setVoiceRec} compact disabled={sending} onBusy={setVoiceBusy} />
+          </div>
+        )}
+        <button type="submit" className="btn-primary rounded-full px-4" disabled={sending || (!draft.trim() && !voiceRec) || isTooLong(draft, MAX_COMMENT_CHARS)}>
           {t('updates.send')}
         </button>
       </div>
@@ -1120,6 +1147,12 @@ function PostCard({
         </div>
       )}
 
+      {item.voice && !editing && (
+        <div className="px-3.5 pt-2">
+          <VoiceClip url={item.voice.url} durationMs={item.voice.durationMs} />
+        </div>
+      )}
+
       {item.photos.length > 0 && !photosFirst && (
         <div className="mt-3">
           <PhotoLayout photos={item.photos} onOpen={setViewerAt} />
@@ -1220,7 +1253,7 @@ function PostCard({
             <Avatar name={item.latestComment.author.name} photoUrl={item.latestComment.author.photoUrl} size={30} personId={item.latestComment.author.personId} />
             <button type="button" onClick={() => setShowComments(true)} className="min-w-0 rounded-2xl bg-slate-100 px-3 py-1.5 text-left">
               <span className="block truncate text-[12.5px] font-bold text-slate-900">{item.latestComment.author.name}</span>
-              <span className="line-clamp-2 block break-words text-[13.5px] text-slate-800">{item.latestComment.body}</span>
+              <span className="line-clamp-2 block break-words text-[13.5px] text-slate-800">{item.latestComment.body || (item.latestComment.hasVoice ? `🎤 ${t('voiceAttach.voice_message')}` : '')}</span>
             </button>
           </div>
           {commentCount > 1 && (
