@@ -1,5 +1,4 @@
 import { ClayIcon } from '../avatar3d';
-import { LineIcon } from './icons';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '../Avatar';
@@ -58,15 +57,13 @@ export function MessageLine({ name, own, children, showName = true, dashed = fal
 
 /** The "Open chat" button. */
 export function OpenPill({ label, tone = 'blue', small = false }: { label: string; tone?: 'blue' | 'green'; small?: boolean }) {
+  // The 3D chat bubble and the word "Open" (asked by the central admin on 12 December 2026): a light pill so the 3D shows.
   return (
     <span
-      className={`shrink-0 rounded-full font-extrabold text-white shadow-md ${small ? 'px-3 py-1 text-[12.5px]' : 'px-3.5 py-1.5 text-[13.5px]'} ${tone === 'green' ? 'bg-gradient-to-b from-emerald-500 to-emerald-600' : 'bg-gradient-to-b from-brand-500 to-brand-600'}`}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full border bg-white font-extrabold shadow-md ${small ? 'py-0.5 pl-1 pr-3 text-[12.5px]' : 'py-1 pl-1.5 pr-3.5 text-[13.5px]'} ${tone === 'green' ? 'border-emerald-200 text-emerald-700' : 'border-brand-200 text-brand-700'}`}
     >
-      {/* A chat bubble before the words (asked by the central admin on 12 December 2026). */}
-      <span className="inline-flex items-center gap-1">
-        <LineIcon name="chat" className={small ? 'h-3.5 w-3.5' : 'h-4 w-4'} strokeWidth={2.2} />
-        {label}
-      </span>
+      <ClayIcon name="chats" size={small ? 22 : 26} />
+      {label}
     </span>
   );
 }
