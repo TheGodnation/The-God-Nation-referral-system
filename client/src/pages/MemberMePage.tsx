@@ -1,5 +1,6 @@
 import { GiftDeskMeLink } from './MemberGiftOrderPage';
 import { MeHome } from '../components/me/MeHome';
+import { CentralAdminHub, needsTotal, useCentralNeeds } from '../components/admin/CentralAdminHub';
 import { ProfileNumbers } from '../components/me/ProfileNumbers';
 import { useAuth } from '../lib/AuthContext';
 import { ContactMessagesMeLink } from './MemberContactMessagesPage';
@@ -10,10 +11,6 @@ import { PageShell } from '../components/PageShell';
 import { NotificationBell } from '../components/NotificationBell';
 import { MemberNav } from '../components/member/MemberNav';
 import { EnableNotificationsBanner } from '../components/member/EnableNotificationsBanner';
-import { GrowthPanel } from '../components/admin/GrowthPanel';
-import { DailyRecordsPanel } from '../components/admin/DailyRecordsPanel';
-import { KnowledgePanel } from '../components/admin/KnowledgePanel';
-import { HeadquartersPostsTab } from '../components/admin/HeadquartersPostsTab';
 import { PageNote } from '../components/PageNote';
 import { WallHeader } from '../components/wall/WallHeader';
 import { PhotoGrid, WallTabs } from '../components/wall/PhotoGrid';
@@ -23,25 +20,7 @@ import { api } from '../lib/api';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { ProfileImageError, uploadProfileImage } from '../lib/profileImages';
 import { ImageCropper } from '../components/ImageCropper';
-import { CellsPanel } from '../components/admin/CellsPanel';
-import { GivingPanel } from '../components/admin/GivingPanel';
-import { GroupLeadersPanel } from '../components/admin/GroupLeadersPanel';
-import { ManageCommunitiesPanel } from '../components/admin/ManageCommunitiesPanel';
-import { FaithJourneysPanel } from '../components/faith/FaithJourneysPanel';
-import { BroadcastLogPanel } from '../components/admin/BroadcastLogPanel';
-import { LeadersReportPanel } from '../components/admin/LeadersReportPanel';
-import { TeachingRotaPanel } from '../components/admin/TeachingRotaPanel';
 import { ScheduledTeachingsPanel } from '../components/admin/ScheduledTeachingsPanel';
-import { GroupTeachersPanel } from '../components/admin/GroupTeachersPanel';
-import { CelebrationPanel } from '../components/admin/CelebrationPanel';
-import { RepresentativesPanel } from '../components/admin/RepresentativesPanel';
-import { SanctionsPanel } from '../components/admin/SanctionsPanel';
-import { BulkMembersPanel } from '../components/admin/BulkMembersPanel';
-import { InstructionsPanel } from '../components/admin/InstructionsPanel';
-import { NeedsMePanel } from '../components/admin/NeedsMePanel';
-import { LeaderRoomsPanel } from '../components/admin/LeaderRoomsPanel';
-import { TeachingCompletionPanel } from '../components/admin/TeachingCompletionPanel';
-import { LeaderReferralReportPanel } from '../components/admin/LeaderReferralReportPanel';
 
 interface ExamWorld {
   devotionals: {
@@ -63,10 +42,8 @@ interface MembershipRow {
   generation?: number | null;
 }
 
-type Tab = 'posts' | 'photos' | 'progress' | 'needsMe' | 'instructions' | 'bulk' | 'sanctions' | 'representatives' | 'myLeaders' | 'teachingRota' | 'celebration' | 'broadcastLog' | 'groups' | 'rooms' | 'teachingDone' | 'refReport' | 'cells' | 'faith' | 'giving' | 'growth' | 'dailyRecords' | 'knowledge' | 'hqPosts' | 'scheduled' | 'groupTeachers';
-// Two layers: everyone has "My space"; the central admin also has "Admin tools" (each with its own tabs).
-const ME_TABS: Tab[] = ['posts', 'photos', 'progress'];
-const ADMIN_TABS: Tab[] = ['hqPosts', 'scheduled', 'groupTeachers', 'instructions', 'bulk', 'sanctions', 'representatives', 'myLeaders', 'teachingRota', 'celebration', 'broadcastLog', 'groups', 'rooms', 'teachingDone', 'refReport', 'cells', 'faith', 'giving', 'growth', 'dailyRecords', 'knowledge'];
+type Tab = 'posts' | 'photos' | 'progress' | 'scheduled';
+// Two layers: everyone has "My space"; the central admin also has "Admin", his tools behind six doors (components/admin/CentralAdminHub).
 
 // "My progress" tab: this month's devotional exam scores, leadership
 // training books passed, and the member's group(s).
@@ -183,12 +160,9 @@ export function MemberMePage() {
   const { member, refresh, logout } = useMemberAuth();
   // A link can open a tab straight away (?tab=scheduled).
   const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.search).get('tab') === 'scheduled' ? 'scheduled' : 'posts'));
-  // A teacher who is not the central admin keeps the scheduled teachings in their own space.
-  const section: 'me' | 'admin' = ADMIN_TABS.includes(tab) && !(tab === 'scheduled' && !member?.isCentralAdmin) ? 'admin' : 'me';
-  // Each layer remembers the tab you were on, so switching back lands where you left.
-  const lastTab = useRef<{ me: Tab; admin: Tab }>({ me: 'posts', admin: 'cells' });
-  useEffect(() => { lastTab.current[section] = tab; }, [tab, section]);
-  const goSection = (to: 'me' | 'admin') => { if (to !== section) setTab(lastTab.current[to]); };
+  // A link can also open the admin side on a tool (?tab=scheduled, for the central admin).
+  const [section, setSection] = useState<'me' | 'admin'>(() => (new URLSearchParams(window.location.search).get('tab') === 'scheduled' ? 'admin' : 'me'));
+  const needs = useCentralNeeds(Boolean(member?.isCentralAdmin));
   const [groups, setGroups] = useState<MembershipRow[]>([]);
   const [referredCount, setReferredCount] = useState<number | null>(null);
   const [communityCount, setCommunityCount] = useState<number | null>(null);
@@ -238,6 +212,8 @@ export function MemberMePage() {
   }
 
   if (!member) return null;
+  // The central admin's scheduled teachings live on the admin side.
+  const meTab: Tab = tab === 'scheduled' && (member.isCentralAdmin || !member.canTeach) ? 'posts' : tab;
 
   const activeGroup = groups.find((g) => g.status === 'ACTIVE');
   // Under the name: the role and generation in small gold capitals, when they have been with us, the assembly as a button, and then the
@@ -320,86 +296,60 @@ export function MemberMePage() {
         {member.isCentralAdmin && (
           <div role="group" aria-label={t('wall.sections') ?? ''} className="mt-3 grid grid-cols-2 gap-2 px-4 sm:px-0" data-testid="profile-sections">
             {([['me', t('wall.section_me'), '🙋'], ['admin', t('wall.section_admin'), '🛠️']] as const).map(([id, label, icon]) => (
-              <button key={id} type="button" aria-pressed={section === id} onClick={() => goSection(id)}
+              <button key={id} type="button" aria-pressed={section === id} onClick={() => setSection(id)}
                 className={`rounded-xl border px-3 py-2.5 text-sm font-semibold ${section === id ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>
                 {icon} {label}
+                {id === 'admin' && needsTotal(needs) > 0 && <span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-red-500 align-middle" data-testid="admin-waiting-dot" />}
               </button>
             ))}
           </div>
         )}
 
-        {section === 'me' && (
+        {section === 'admin' && member.isCentralAdmin ? (
+          <div className="mt-4 px-4 sm:px-0">
+            <CentralAdminHub name={member.name} needs={needs} initialTool={new URLSearchParams(window.location.search).get('tab') === 'scheduled' ? 'scheduled' : null} />
+          </div>
+        ) : (
           <div className="mt-4">
             <MeHome
               onLogout={() => logout()}
               extra={
-                <div className="space-y-3 empty:hidden">
-                  <GiftDeskMeLink />
-                  <ContactMessagesMeLink />
-                </div>
+                // The central admin finds these behind his admin doors.
+                member.isCentralAdmin ? undefined : (
+                  <div className="space-y-3 empty:hidden">
+                    <GiftDeskMeLink />
+                    <ContactMessagesMeLink />
+                  </div>
+                )
               }
             />
-            <h2 className="mt-5 px-4 font-serif text-[21px] font-bold text-brand-900 sm:px-0">{t('meHome.my_posts')}</h2>
+            <h2 id="my-wall" className="mt-5 scroll-mt-4 px-4 font-serif text-[21px] font-bold text-brand-900 sm:px-0">{t('meHome.my_posts')}</h2>
           </div>
         )}
 
-        <div className="mt-3">
-          {section === 'me' ? (
-            <WallTabs<Tab>
-              value={tab}
-              onChange={setTab}
-              tabs={[
-                { id: 'posts', label: t('wall.tab_posts') },
-                { id: 'photos', label: t('wall.tab_photos') },
-                { id: 'progress', label: t('wall.tab_progress') },
-                ...(member.canTeach && !member.isCentralAdmin ? [{ id: 'scheduled' as Tab, label: t('scheduledTeachings.title') }] : []),
-              ]}
-            />
-          ) : (
-            // The administrator's tools: four pills in a tidy block (two by two on a phone), each name fully readable.
-            <div role="tablist" aria-label={t('wall.section_admin') ?? ''} className="grid grid-cols-2 gap-2 border-b border-slate-200 bg-white px-4 pb-3 sm:grid-cols-4 sm:px-2" data-testid="admin-tabs">
-              {([['needsMe', t('needsMe.tab')], ['hqPosts', t('admin.headquartersPosts.title')], ['scheduled', t('scheduledTeachings.title')], ['groupTeachers', t('groupTeachers.title')], ['instructions', t('instructions.tab')], ['bulk', t('bulkMembers.tab')], ['sanctions', t('sanctions.tab')], ['representatives', t('repAdmin.tab')], ['myLeaders', t('myLeaders.tab')], ['teachingRota', t('teachingRota.tab')], ['celebration', t('celebration.tab')], ['broadcastLog', t('broadcast.tab')], ['groups', t('manageGroups.tab')], ['rooms', t('leaderRooms.tab')], ['teachingDone', t('teachingDone.tab')], ['refReport', t('refReport.tab')], ['cells', t('cells.tab')], ['faith', t('faith.tab')], ['giving', t('givingAdmin.tab')], ['growth', t('growth.tab')], ['dailyRecords', t('dailyRecords.tab')], ['knowledge', t('knowledgeAdmin.tab')]] as [Tab, string][]).map(([id, label]) => (
-                <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-                  className={`rounded-full border px-3 py-2.5 text-center text-sm font-semibold ${tab === id ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>
-                  {label}
-                </button>
-              ))}
+        {!(section === 'admin' && member.isCentralAdmin) && (
+          <>
+            <div className="mt-3">
+              <WallTabs<Tab>
+                value={meTab}
+                onChange={setTab}
+                tabs={[
+                  { id: 'posts', label: t('wall.tab_posts') },
+                  { id: 'photos', label: t('wall.tab_photos') },
+                  { id: 'progress', label: t('wall.tab_progress') },
+                  ...(member.canTeach && !member.isCentralAdmin ? [{ id: 'scheduled' as Tab, label: t('scheduledTeachings.title') }] : []),
+                ]}
+              />
             </div>
-          )}
-        </div>
 
-        <div className="mt-4 px-4 sm:px-0">
-          {tab === 'posts' && member.personId && <UpdatesFeed authorPersonId={member.personId} linkAuthors composer="launcher" />}
-          {tab === 'photos' && member.personId && <PhotoGrid personId={member.personId} />}
-          {tab === 'progress' && <Progress />}
-          {tab === 'needsMe' && member.isCentralAdmin && <NeedsMePanel base="/api/member/central-needs-me" />}
-          {tab === 'instructions' && member.isCentralAdmin && <InstructionsPanel base="/api/member/central-instructions" />}
-          {tab === 'bulk' && member.isCentralAdmin && <BulkMembersPanel base="/api/member/central-bulk-members" />}
-          {tab === 'sanctions' && member.isCentralAdmin && <SanctionsPanel base="/api/member/sanctions" />}
-          {tab === 'representatives' && member.isCentralAdmin && <RepresentativesPanel base="/api/member/central-representatives" />}
-          {tab === 'myLeaders' && member.isCentralAdmin && <LeadersReportPanel base="/api/member/central-weekly-reports" mode="admin" />}
-          {tab === 'scheduled' && (member.isCentralAdmin || member.canTeach) && <ScheduledTeachingsPanel />}
-          {tab === 'groupTeachers' && member.isCentralAdmin && <GroupTeachersPanel />}
-          {tab === 'teachingRota' && member.isCentralAdmin && <TeachingRotaPanel base="/api/member/central-teaching-rota" />}
-          {tab === 'celebration' && member.isCentralAdmin && <CelebrationPanel base="/api/member/central-celebration" />}
-          {tab === 'broadcastLog' && member.isCentralAdmin && <BroadcastLogPanel base="/api/member/central-broadcast-log" />}
-          {tab === 'groups' && member.isCentralAdmin && (
-            <div className="space-y-8">
-              <GroupLeadersPanel base="/api/member/central-groups" />
-              <ManageCommunitiesPanel base="/api/member/central-communities" />
+            <div className="mt-4 px-4 sm:px-0">
+              {meTab === 'posts' && member.personId && <UpdatesFeed authorPersonId={member.personId} linkAuthors composer="launcher" />}
+              {meTab === 'photos' && member.personId && <PhotoGrid personId={member.personId} />}
+              {meTab === 'progress' && <Progress />}
+              {meTab === 'scheduled' && <ScheduledTeachingsPanel />}
             </div>
-          )}
-          {tab === 'refReport' && member.isCentralAdmin && <LeaderReferralReportPanel base="/api/member/central-leader-referral-report" />}
-          {tab === 'teachingDone' && member.isCentralAdmin && <TeachingCompletionPanel base="/api/member/central-teaching-completion" />}
-          {tab === 'rooms' && member.isCentralAdmin && <LeaderRoomsPanel base="/api/member/central-leader-rooms" />}
-          {tab === 'cells' && member.isCentralAdmin && <CellsPanel base="/api/member/central-cells" />}
-          {tab === 'dailyRecords' && member.isCentralAdmin && <DailyRecordsPanel base="/api/member/central-daily-records" />}
-          {tab === 'faith' && member.isCentralAdmin && <FaithJourneysPanel base="/api/member/faith" />}
-          {tab === 'giving' && member.isCentralAdmin && <GivingPanel base="/api/member/central-giving" />}
-          {tab === 'growth' && member.isCentralAdmin && <GrowthPanel base="/api/member/central-growth" />}
-          {tab === 'knowledge' && member.isCentralAdmin && <KnowledgePanel base="/api/member/central-knowledge" />}
-          {tab === 'hqPosts' && member.isCentralAdmin && <HeadquartersPostsTab base="/api/member/central-headquarters-posts" />}
-        </div>
+          </>
+        )}
         <MemberNav />
       </section>
     </PageShell>

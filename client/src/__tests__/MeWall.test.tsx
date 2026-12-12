@@ -129,27 +129,54 @@ describe('Me wall', () => {
     expect(await screen.findByTestId('scheduled-panel')).toBeInTheDocument();
   });
 
-  it('the central admin gets a second layer: My space and Admin tools, each remembering its tab', async () => {
-    mockFetch(baseRoutes({ 'GET /api/member/auth/me': () => ({ body: { member: { ...ME.member, isCentralAdmin: true } } }) }));
+  it('the central admin gets a second layer: My space and Admin, where his tools sit behind six doors', async () => {
+    mockFetch(
+      baseRoutes({
+        'GET /api/member/auth/me': () => ({ body: { member: { ...ME.member, isCentralAdmin: true } } }),
+        'GET /api/member/central-needs-me': () => ({ body: { counts: { today: 4 } } }),
+        'GET /api/member/central-weekly-reports/overview': () => ({ body: { counts: { RED: 2 } } }),
+        'GET /api/member/contact/messages': () => ({ body: { waiting: [{}], answered: [] } }),
+      }),
+    );
     renderAt('/member/me');
     await screen.findByRole('heading', { name: 'Grace Ngwa' });
     const switcher = await screen.findByTestId('profile-sections');
     expect(within(switcher).getByRole('button', { name: /My space/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Posts', 'Photos', 'My progress']);
+    // Something waits: a red dot on the Admin button.
+    expect(await screen.findByTestId('admin-waiting-dot')).toBeInTheDocument();
 
-    fireEvent.click(within(switcher).getByRole('button', { name: /Admin tools/ }));
-    const names = ['People who need me', 'Headquarters Posts', 'Scheduled teachings', 'Teachers', 'Instructions', 'Add many people', 'Sanctions', 'Representatives', 'My leaders', 'Weekly teaching', 'Congratulations page', 'Group messages', 'Groups', "Leaders' rooms", 'Who did the teachings', "Leaders' referral report", 'Assemblies', 'Faith journeys', 'Giving', 'Growth', 'Daily teaching records', 'Knowledge Centre'];
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(names);
-    expect(screen.getByRole('tab', { name: 'Knowledge Centre' })).toBeInTheDocument();
+    fireEvent.click(within(switcher).getByRole('button', { name: /Admin/ }));
+    const hub = await screen.findByTestId('admin-hub');
     expect(screen.queryByRole('tab', { name: 'Posts' })).not.toBeInTheDocument();
-    expect(names.length).toBe(22);
-    fireEvent.click(screen.getByRole('tab', { name: 'Growth' }));
+    // What needs him now, with the numbers.
+    expect(within(hub).getByTestId('hub-need-needsMe')).toHaveTextContent('4');
+    expect(within(hub).getByTestId('hub-need-reports')).toHaveTextContent('2');
+    expect(within(hub).getByTestId('hub-need-visitors')).toHaveTextContent('1');
+    // Six doors; every one of the old 22 tools is behind one of them.
+    const doors = within(hub).getByTestId('hub-doors');
+    expect(within(doors).getAllByRole('button').map((b) => b.querySelector('b')?.textContent)).toEqual(['People', 'Leaders', 'Teaching', 'Messages & posts', 'Assemblies', 'Giving & growth']);
+    const names = ['People who need me', 'Headquarters Posts', 'Scheduled teachings', 'Teachers', 'Instructions', 'Add many people', 'Sanctions', 'Representatives', 'My leaders', 'Weekly teaching', 'Congratulations page', 'Group messages', 'Groups', "Leaders' rooms", 'Who did the teachings', "Leaders' referral report", 'Assemblies', 'Faith journeys', 'Giving', 'Growth', 'Daily teaching records', 'Knowledge Centre'];
+    let behindDoors = '';
+    for (const door of ['people', 'leaders', 'teaching', 'messages', 'assemblies', 'giving']) {
+      fireEvent.click(screen.getByTestId(`hub-door-${door}`));
+      behindDoors += screen.getByTestId('admin-hub').textContent;
+      fireEvent.click(screen.getByTestId('hub-back'));
+    }
+    for (const name of names) expect(behindDoors).toContain(name);
 
-    // Back to My space: the Photos tab you left is not forgotten, and the admin layer remembers Growth.
-    fireEvent.click(within(switcher).getByRole('button', { name: /My space/ }));
-    expect(screen.getByRole('tab', { name: 'Posts' })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.click(within(switcher).getByRole('button', { name: /Admin tools/ }));
-    expect(screen.getByRole('tab', { name: 'Growth' })).toHaveAttribute('aria-selected', 'true');
+    // A door opens its short list; a tool opens inside, with a way back.
+    fireEvent.click(within(hub).getByTestId('hub-door-giving'));
+    fireEvent.click(screen.getByTestId('hub-tool-growth'));
+    expect(screen.getByTestId('admin-hub')).toHaveAttribute('data-view', 'tool');
+    expect(screen.getByTestId('hub-back')).toHaveTextContent('Giving & growth');
+    fireEvent.click(screen.getByTestId('hub-back'));
+    fireEvent.click(screen.getByTestId('hub-back'));
+    // Used lately keeps it at hand, and the search finds any tool.
+    expect(screen.getByTestId('hub-recent')).toHaveTextContent('Growth');
+    fireEvent.change(screen.getByTestId('hub-search'), { target: { value: 'teach' } });
+    expect(screen.getByTestId('hub-tool-teachingRota')).toBeInTheDocument();
+    expect(screen.queryByTestId('hub-doors')).not.toBeInTheDocument();
   });
 
   it('shows the worship photo with the blue shade behind someone who has no cover picture of their own', async () => {

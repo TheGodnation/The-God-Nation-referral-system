@@ -80,6 +80,40 @@ function Tile({ to, icon, title, hint, badge, testId }: { to: string; icon: stri
   );
 }
 
+/** One of the four big buttons at the top ("Most used"). */
+function Quick({ to, icon, title, testId }: { to: string; icon: string; title: string; testId: string }) {
+  return (
+    <Link to={to} className="block rounded-2xl border border-slate-200 bg-white px-1 py-2.5 text-center no-underline shadow-[0_4px_12px_rgba(15,34,96,0.06)]" data-testid={testId}>
+      <span className="block text-[24px]" aria-hidden="true">{icon}</span>
+      <b className="mt-0.5 block text-[11.5px] leading-tight text-brand-900">{title}</b>
+    </Link>
+  );
+}
+
+/** A line of the "More of mine" list. */
+function Row({ to, icon, title, hint, testId, onClick }: { to?: string; icon: string; title: string; hint?: string; testId?: string; onClick?: () => void }) {
+  const inner = (
+    <>
+      <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-brand-50 text-[19px]" aria-hidden="true">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <b className="block text-[14.5px] text-brand-900">{title}</b>
+        {hint && <small className="block text-[12px] text-slate-500">{hint}</small>}
+      </span>
+      <span className="text-lg text-slate-400" aria-hidden="true">›</span>
+    </>
+  );
+  const cls = 'flex w-full items-center gap-3 border-b border-slate-100 px-3.5 py-3 text-left no-underline last:border-b-0';
+  return to ? (
+    <Link to={to} className={cls} data-testid={testId}>
+      {inner}
+    </Link>
+  ) : (
+    <button type="button" className={cls} onClick={onClick} data-testid={testId}>
+      {inner}
+    </button>
+  );
+}
+
 /** Payment orders waiting, for payment representatives only (null for everyone else). */
 function usePaymentDesk() {
   const [state, setState] = useState<{ isAgent: boolean; waiting: number } | null>(null);
@@ -176,18 +210,12 @@ export function MeHome({ onLogout, extra }: { onLogout: () => void; extra?: Reac
     <div className="space-y-5 px-4 sm:px-0" data-testid="me-home">
       <ContinueCard world={world} />
 
-      <Section title={t('meHome.space_title')} sub={t('meHome.space_sub')}>
-        <div className="grid grid-cols-2 gap-2.5">
-          <Tile to="/member/school" icon="🎓" title={t('meHome.t_academy')} hint={t('meHome.t_academy_hint')} testId="tile-academy" />
-          <Tile to="/member/tokens" icon={store ? '⭐' : '👑'} title={t(store ? 'storePoints.title' : 'tokens.title')} hint={t('meHome.t_tokens_hint')} testId="tile-tokens" />
-          <Tile to="/member/referrals" icon="👥" title={t('meHome.t_people')} hint={t('meHome.t_people_hint')} testId="tile-people" />
-          <Tile to="/member/clinic" icon="🩺" title={t('clinicPage.title')} hint={t('meHome.t_clinic_hint')} testId="tile-clinic" />
-          {!store && <Tile to="/member/give" icon="🙏" title={t('meHome.t_giving')} hint={t('meHome.t_giving_hint')} testId="tile-giving" />}
-          {!store && <Tile to="/member/earnings" icon="💰" title={t('meHome.t_earnings')} hint={t('meHome.t_earnings_hint')} testId="tile-earnings" />}
-          <Tile to="/member/chats" icon="🏛️" title={t('meHome.t_groups')} hint={t('meHome.t_groups_hint')} testId="tile-groups" />
-          <Tile to="/member/events" icon="📅" title={t('meHome.t_events')} hint={t('meHome.t_events_hint')} testId="tile-events" />
-          <Tile to="/member/downloads" icon="📥" title={t('downloads.title')} hint={t('meHome.t_downloads_hint')} testId="tile-downloads" />
-          <Tile to="/member/prayer" icon="🙏" title={t('prayerRequests.title')} hint={t('meHome.t_prayer_hint')} testId="tile-prayer" />
+      <Section title={t('meHome.most_used')}>
+        <div className="grid grid-cols-4 gap-2" data-testid="me-quick">
+          <Quick to="/member/school" icon="🎓" title={t('meHome.t_academy')} testId="tile-academy" />
+          <Quick to="/member/tokens" icon={store ? '⭐' : '👑'} title={t(store ? 'storePoints.title' : 'tokens.title')} testId="tile-tokens" />
+          <Quick to="/member/referrals" icon="👥" title={t('meHome.t_people')} testId="tile-people" />
+          <Quick to="/member/events" icon="📅" title={t('meHome.t_events')} testId="tile-events" />
         </div>
       </Section>
 
@@ -213,8 +241,29 @@ export function MeHome({ onLogout, extra }: { onLogout: () => void; extra?: Reac
 
       {extra}
 
-      <Section title={t('meHome.settings_title')}>
-        <SettingsList onLogout={onLogout} />
+      <Section title={t('meHome.more_mine')}>
+        <div className="overflow-hidden rounded-[18px] border border-slate-200 bg-white shadow-[0_5px_14px_rgba(15,34,96,0.07)]" data-testid="me-more">
+          <Row to="/member/chats" icon="🏛️" title={t('meHome.t_groups')} testId="tile-groups" />
+          <Row to="/member/prayer" icon="🙏" title={t('prayerRequests.title')} testId="tile-prayer" />
+          <Row to="/member/clinic" icon="🩺" title={t('clinicPage.title')} testId="tile-clinic" />
+          <Row to="/member/downloads" icon="📥" title={t('downloads.title')} testId="tile-downloads" />
+          {!store && <Row to="/member/give" icon="💝" title={t('meHome.t_giving')} testId="tile-giving" />}
+          {!store && <Row to="/member/earnings" icon="💰" title={t('meHome.t_earnings')} testId="tile-earnings" />}
+          <Row icon="📰" title={t('meHome.my_posts')} testId="tile-posts" onClick={() => document.getElementById('my-wall')?.scrollIntoView({ behavior: 'smooth' })} />
+          <details className="group" data-testid="settings-fold">
+            <summary className="flex cursor-pointer list-none items-center gap-3 px-3.5 py-3">
+              <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-brand-50 text-[19px]" aria-hidden="true">⚙️</span>
+              <span className="min-w-0 flex-1">
+                <b className="block text-[14.5px] text-brand-900">{t('meHome.settings_help')}</b>
+                <small className="block text-[12px] text-slate-500">{t('meHome.settings_help_hint')}</small>
+              </span>
+              <span className="text-lg text-slate-400 transition-transform group-open:rotate-90" aria-hidden="true">›</span>
+            </summary>
+            <div className="px-2 pb-2">
+              <SettingsList onLogout={onLogout} />
+            </div>
+          </details>
+        </div>
       </Section>
     </div>
   );

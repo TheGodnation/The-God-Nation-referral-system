@@ -121,6 +121,9 @@ function item(e: EventRow, mine: { going: boolean; presence: 'LIVE' | 'REPLAY' |
     cancelled: Boolean(e.cancelledAt),
     repeat: repeatOf(e),
     hasReplay: Boolean(e.replayTeachingId),
+    // The card in the chat, so lists can name it (the admin's "Today").
+    gatheringKind: e.gatheringKind,
+    topicsOn: e.topicsOn,
     going: mine.going,
     goingCount,
     presence: mine.presence,
