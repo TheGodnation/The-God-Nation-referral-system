@@ -1,6 +1,7 @@
 import type { VoiceTranslation } from './RoomTranslation';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { gatheringKicker } from '../../lib/gatheringName';
 import { api } from '../../lib/api';
 import { Avatar } from '../Avatar';
 import { TokenText } from '../TokenText';
@@ -260,7 +261,7 @@ export function GatheringCard({ eventId, canRemoveAll = false }: { eventId: stri
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" /> {t('room.live_count', { count: Math.max(info.room.listening, info.present.count) })}
             </span>
           )}
-          <p className="text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-gold-400">{t(prayer ? 'gathering.kicker_prayer' : 'gathering.kicker_meditation')}</p>
+          <p className="text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-gold-400">{t(gatheringKicker(info.kind, info.room.topicsOn))}</p>
         </div>
         <h3 className="mt-1 font-display text-[19px] font-bold leading-snug">{info.scriptureRef || info.title}</h3>
         <p className="text-[12.5px] text-indigo-200 first-letter:uppercase">

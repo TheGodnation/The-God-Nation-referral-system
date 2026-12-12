@@ -240,7 +240,8 @@ export function EventForm({
         <select className={field} value={gatheringKind} onChange={(e) => { const k = e.target.value as 'NONE' | 'MEDITATION' | 'PRAYER'; setGatheringKind(k); if (!editing) setTopicsOn(k === 'PRAYER'); }} data-testid="event-card">
           <option value="NONE">{t('events.card_off')}</option>
           <option value="MEDITATION">{t('events.card_meditation')}</option>
-          <option value="PRAYER">{t('events.card_prayer')}</option>
+          {/* "Group prayer" is no longer offered: a corporate meditation with prayer switched on replaces it. Older events made with it keep it. */}
+          {initial?.gatheringKind === 'PRAYER' && <option value="PRAYER">{t('events.card_prayer')}</option>}
         </select>
         <span className="mt-1 block text-xs font-normal text-slate-500">{t('events.f_card_help')}</span>
       </label>

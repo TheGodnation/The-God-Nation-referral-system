@@ -461,6 +461,12 @@ describe('The shared card\'s link preview', () => {
     expect(preview?.title).toBe('🙏 Group prayer · Psalm 1:1–3');
     expect(preview?.text).toContain('Follow it live on The God Nation.');
     expect((await gatheringPreview(e.id, 'fr'))?.title).toContain('Prière collective');
+    // One corporate meditation card: its name says "and prayer" when prayer is switched on.
+    const plain = await gathering(c.id, new Date(Date.now() + 90 * MIN), { topicsOn: false });
+    expect((await gatheringPreview(plain.id, 'en'))?.title).toBe('🙏 Corporate meditation · Psalm 1:1–3');
+    const withPrayer = await gathering(c.id, new Date(Date.now() + 120 * MIN), { topicsOn: true });
+    expect((await gatheringPreview(withPrayer.id, 'en'))?.title).toBe('🙏 Corporate meditation and prayer · Psalm 1:1–3');
+    expect((await gatheringPreview(withPrayer.id, 'fr'))?.title).toContain('Méditation et prière collectives');
   });
 });
 
