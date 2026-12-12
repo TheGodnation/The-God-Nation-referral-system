@@ -7834,7 +7834,27 @@
       "contentPages": "Pages publiques",
       "resources": "Fichiers pour les membres",
       "account": "Votre e-mail et mot de passe",
-      "audit": "Qui a changé quoi"
+      "audit": "Qui a changé quoi",
+      "peopleSex": "Indiquer qui est frère ou sœur"
     }
+  },
+  "sexChoice": {
+    "label": "Êtes-vous un frère ou une sœur ?",
+    "brother": "Frère",
+    "sister": "Sœur",
+    "why": "Cela vous donne votre avatar jusqu’à ce que vous ajoutiez une photo.",
+    "required": "Veuillez choisir frère ou sœur."
+  },
+  "peopleSex": {
+    "title": "Frère ou sœur",
+    "intro": "Les nouveaux membres le choisissent eux-mêmes. Pour les personnes d’avant, touchez Frère ou Sœur : celles sans photo reçoivent alors leur avatar.",
+    "unset_one": "{{count}} personne pas encore indiquée",
+    "unset_other": "{{count}} personnes pas encore indiquées",
+    "filter_unset": "Pas encore indiqué",
+    "filter_all": "Tout le monde",
+    "search": "Chercher un nom",
+    "none": "Personne ici.",
+    "load_failed": "Impossible de charger la liste. Réessayez.",
+    "save_failed": "Non enregistré. Réessayez."
   }
 }

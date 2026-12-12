@@ -5,9 +5,12 @@ import { PageShell } from '../components/PageShell';
 import { api, ApiError } from '../lib/api';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { getAdsChoice, getFbp, newAdEventId, trackAd } from '../lib/adsTracking';
+import { SexChoice } from '../components/member/SexChoice';
+import type { Sex } from '../components/avatar3d';
+import { rememberSex } from '../lib/personSex';
 import { EMPTY_LOCATION, LocationFields, locationCountry, locationPayload, validateLocation, type LocationValue } from '../components/member/LocationFields';
 
-type Field = 'name' | 'country' | 'region' | 'division' | 'subdivision' | 'quarter';
+type Field = 'name' | 'sex' | 'country' | 'region' | 'division' | 'subdivision' | 'quarter';
 
 // Step 2 of joining: shown right after the member clicks their emailed
 // link. They give their name and where they live; the server then places
@@ -21,6 +24,8 @@ export function MemberCompleteProfilePage() {
   const initialName = member && member.name !== member.email ? member.name : '';
   const [name, setName] = useState(initialName);
   const [place, setPlace] = useState<LocationValue>(EMPTY_LOCATION);
+  // Brother or sister: asked of every new member (for their avatar until they add a photo).
+  const [sex, setSex] = useState<Sex | null>(member?.sex ?? null);
 
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -32,6 +37,7 @@ export function MemberCompleteProfilePage() {
     const e: Partial<Record<Field, string>> = {};
     const required = t('memberCompleteProfile.required');
     if (!name.trim()) e.name = required;
+    if (!sex) e.sex = t('sexChoice.required');
     Object.assign(e, validateLocation(place, required));
     return e;
   }
@@ -49,11 +55,13 @@ export function MemberCompleteProfilePage() {
       await api.post('/api/member/auth/complete-profile', {
         name: name.trim(),
         preferredLanguage: language,
+        sex,
         ...locationPayload(place),
         // Only when this browser's pixel is running: the same id lets the platform count the sign-up once.
         ...(getAdsChoice() === 'yes' ? { adEventId, fbp: getFbp() } : {}),
       });
       trackAd('CompleteRegistration', adEventId);
+      if (member?.personId && sex) rememberSex(member.personId, sex);
       await refresh();
       // Straight into the app: the founder's welcome is already waiting in their private messages (it carries the way back,
       // why to install and turn on notifications, and the community links); the steps page stays one tap away.
@@ -103,7 +111,9 @@ export function MemberCompleteProfilePage() {
         <form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate>
           {textField('name', t('memberCompleteProfile.name_label'), name, setName)}
 
-          <LocationFields value={place} onChange={(next) => { setPlace(next); setErrors({ name: errors.name }); }} idPrefix="profile" errors={errors} />
+          <SexChoice value={sex} onChange={(s) => { setSex(s); if (errors.sex) setErrors({ ...errors, sex: undefined }); }} seed={member?.personId ?? name ?? 'me'} error={errors.sex} />
+
+          <LocationFields value={place} onChange={(next) => { setPlace(next); setErrors({ name: errors.name, sex: errors.sex }); }} idPrefix="profile" errors={errors} />
 
           {formError && (
             <div role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-700">

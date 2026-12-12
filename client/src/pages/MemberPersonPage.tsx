@@ -159,6 +159,7 @@ export function MemberPersonPage() {
         {profile && (
           <div className="space-y-4">
             <WallHeader
+              personId={personId}
               name={profile.name}
               photoUrl={profile.photoUrl}
               coverUrl={profile.coverUrl}

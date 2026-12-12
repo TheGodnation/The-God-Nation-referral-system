@@ -7834,7 +7834,27 @@
       "contentPages": "Public pages",
       "resources": "Files for members",
       "account": "Your email and password",
-      "audit": "Who changed what"
+      "audit": "Who changed what",
+      "peopleSex": "Set who is a brother or a sister"
     }
+  },
+  "sexChoice": {
+    "label": "Are you a brother or a sister?",
+    "brother": "Brother",
+    "sister": "Sister",
+    "why": "It gives you your avatar until you add a photo.",
+    "required": "Please choose brother or sister."
+  },
+  "peopleSex": {
+    "title": "Brother or sister",
+    "intro": "New members choose it themselves. For the people from before, tap Brother or Sister: those without a photo then get their avatar.",
+    "unset_one": "{{count}} person not set yet",
+    "unset_other": "{{count}} people not set yet",
+    "filter_unset": "Not set yet",
+    "filter_all": "Everyone",
+    "search": "Search a name",
+    "none": "Nobody here.",
+    "load_failed": "Could not load the list. Try again.",
+    "save_failed": "Not saved. Try again."
   }
 }

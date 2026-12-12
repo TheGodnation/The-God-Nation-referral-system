@@ -898,6 +898,11 @@ model ContactMessage {
 // requirement for local leader offline contact), profile photo, date of
 // birth, address fields, care fields, payment fields, leadership fields,
 // follow-up fields.
+enum Sex {
+  MALE
+  FEMALE
+}
+
 model Person {
   id                       String                       @id @default(uuid())
   name                     String
@@ -934,6 +939,9 @@ model Person {
   whatsappNumber           String                       @unique
   email                    String?
   preferredLanguage        Language                     @default(en)
+  // Brother or sister: chosen at sign-up (or set by the central admin for people from before), so someone without a photo
+  // gets a male or female 3D avatar. Empty: today's initials circle.
+  sex                      Sex?
   // Mirrors the originating Registration's isTestData flag (when a Person
   // is created via the registration flow) so the Admin People list can use
   // the same "include test data" filter as every other list in the app.

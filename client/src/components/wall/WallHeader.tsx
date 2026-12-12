@@ -9,6 +9,7 @@ import { PhotoLightbox } from '../PhotoLightbox';
 // cover and the profile picture.
 export function WallHeader({
   name,
+  personId,
   photoUrl,
   coverUrl,
   bio,
@@ -24,6 +25,8 @@ export function WallHeader({
   children,
 }: {
   name: string;
+  /** Whose wall: without a photo, their brother / sister avatar shows. */
+  personId?: string | null;
   photoUrl?: string | null;
   coverUrl?: string | null;
   bio?: string | null;
@@ -108,7 +111,7 @@ export function WallHeader({
               </button>
             ) : (
               <span className="block rounded-full bg-white p-1 shadow">
-                <Avatar name={name} photoUrl={photoUrl} size={112} />
+                <Avatar name={name} photoUrl={photoUrl} size={112} personId={personId} noLink />
               </span>
             )}
             {editable && (

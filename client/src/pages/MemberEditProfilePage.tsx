@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { SexChoice } from '../components/member/SexChoice';
+import type { Sex } from '../components/avatar3d';
+import { rememberSex } from '../lib/personSex';
 import { EMPTY_LOCATION, LocationFields, locationCountry, locationFrom, type LocationValue } from '../components/member/LocationFields';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -22,6 +25,7 @@ export function MemberEditProfilePage() {
   const [name, setName] = useState('');
   const [bio, setBio] = useState('');
   const [preferredLanguage, setPreferredLanguage] = useState<'en' | 'fr'>('en');
+  const [sex, setSex] = useState<Sex | null>(null);
   const [place, setPlace] = useState<LocationValue>(EMPTY_LOCATION);
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -36,6 +40,7 @@ export function MemberEditProfilePage() {
     setName(member.name);
     setBio(member.bio ?? '');
     setPreferredLanguage(member.preferredLanguage);
+    setSex(member.sex ?? null);
     setPlace(
       locationFrom({
         country: member.locationCountry,
@@ -103,6 +108,7 @@ export function MemberEditProfilePage() {
         name: name.trim(),
         bio: bio.trim(),
         preferredLanguage,
+        ...(sex ? { sex } : {}),
         // Country, region, division, subdivision, quarter (empty clears). The older
         // city / area columns follow the division and the quarter.
         locationCountry: locationCountry(place),
@@ -113,6 +119,7 @@ export function MemberEditProfilePage() {
         locationCity: place.division.trim() || place.region.trim(),
         locationArea: place.quarter.trim(),
       });
+      if (sex && member?.personId) rememberSex(member.personId, sex);
       await refresh();
       if (i18n.language.startsWith('fr') !== (preferredLanguage === 'fr')) i18n.changeLanguage(preferredLanguage);
       navigate('/member/me');
@@ -147,7 +154,7 @@ export function MemberEditProfilePage() {
 
         <div className="card mb-4 space-y-4">
           <div className="flex items-center gap-4">
-            <Avatar name={member.name} photoUrl={member.photoUrl} size={64} />
+            <Avatar name={member.name} photoUrl={member.photoUrl} size={64} personId={member.personId} noLink />
             <div className="flex flex-wrap gap-2">
               <label className="btn-secondary cursor-pointer px-3 py-1.5 text-sm">
                 {busy === 'photo' ? t('wall.uploading') : member.photoUrl ? t('wall.change_photo') : t('wall.add_photo')}
@@ -201,6 +208,7 @@ export function MemberEditProfilePage() {
               {bio.length}/{BIO_MAX}
             </p>
           </div>
+          <SexChoice value={sex} onChange={setSex} seed={member?.personId ?? 'me'} />
           <div>
             <label className="label" htmlFor="edit-language">{t('memberDashboard.profile_language_label')}</label>
             <select id="edit-language" className="input" value={preferredLanguage} onChange={(e) => setPreferredLanguage(e.target.value as 'en' | 'fr')}>
