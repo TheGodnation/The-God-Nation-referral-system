@@ -156,3 +156,29 @@ describe('The 3-day reminder', () => {
     }
   });
 });
+
+describe('Withdrawn (the founder, 12 December 2026)', () => {
+  it('the 3-day message is switched off for everyone', async () => {
+    const mod = await import('../lib/trainingReminders');
+    expect(mod.TRAINING_REMINDERS_ENABLED).toBe(false);
+  });
+
+  it('removes every "how your studies are going" message already sent from the founder, in English and French, and nothing else', async () => {
+    const f = await founder();
+    const a = await student('Anna');
+    const b = await student('Bruno', { lang: 'fr' });
+    await book(1);
+    await processTrainingReminders(new Date(NOON.getTime() + 5 * DAY));
+    const { sendPrivateNotice } = await import('../lib/privateNotice');
+    await sendPrivateNotice(f.id, a.id, 'Welcome to the Leadership Academy 🙏 keep this one');
+    expect((await textsTo(a.id)).some((t) => t.includes('Here is how your studies are going.'))).toBe(true);
+    expect((await textsTo(b.id)).some((t) => t.includes('Voici où en sont vos études.'))).toBe(true);
+    // The withdrawal migration, run again here (it is idempotent).
+    const fs = await import('fs');
+    const path = await import('path');
+    const sql = fs.readFileSync(path.join(__dirname, '../../prisma/migrations/20270318090000_withdraw_study_reminders/migration.sql'), 'utf8');
+    await prisma.$executeRawUnsafe(sql.split('\n').filter((l) => !l.startsWith('--')).join('\n'));
+    expect(await textsTo(a.id)).toEqual(['Welcome to the Leadership Academy 🙏 keep this one']);
+    expect(await textsTo(b.id)).toEqual([]);
+  });
+});

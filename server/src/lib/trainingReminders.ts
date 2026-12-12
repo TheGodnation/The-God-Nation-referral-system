@@ -94,6 +94,14 @@ export async function processTrainingReminders(now = new Date()): Promise<number
   return sent;
 }
 
+/**
+ * Switched OFF by the founder on 12 December 2026: the message also reached students who finished their books on WhatsApp, which
+ * confused them. Every one already sent was removed (migration 20270318090000_withdraw_study_reminders). It stays off for everyone
+ * until he decides how it should work.
+ */
+export const TRAINING_REMINDERS_ENABLED = false;
+
 export function startTrainingReminderLoop(): void {
+  if (!TRAINING_REMINDERS_ENABLED) return;
   startAdaptiveLoop(() => processTrainingReminders(), (err) => console.error('[training] reminder tick failed', { error: err instanceof Error ? err.message : String(err) }));
 }
