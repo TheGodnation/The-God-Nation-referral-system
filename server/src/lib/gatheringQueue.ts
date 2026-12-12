@@ -1,3 +1,4 @@
+import { translationView } from './gatheringTranslation';
 import { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 import { profilePhotoPath } from './profilePhoto';
@@ -45,6 +46,8 @@ export interface QItem {
   playedEn: boolean;
   playedFr: boolean;
   position: number;
+  /** The room translation (see gatheringTranslation.ts). */
+  tr: { enKey: string | null; frKey: string | null; spokenLang: string | null; transcript: string | null; translated: string | null; transcribedAt: Date | null; createdAt: Date };
 }
 
 const personSelect = { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } as const;
@@ -60,14 +63,14 @@ export async function loadQueue(eventId: string): Promise<QItem[]> {
   const items: (QItem & { sub: number; sortPos: number })[] = [
     ...sharings.map((s) => ({
       type: 'SHARING' as const, id: s.id, kind: 'SHARING' as const, targetId: null, personId: s.personId, person: s.person, createdAt: s.createdAt, bumpedAt: s.bumpedAt, mutedAt: s.mutedAt, note: s.note,
-      en: clip(s.enKey, s.enDurationMs), fr: clip(s.frKey, s.frDurationMs), playedEn: Boolean(s.enPlayedAt), playedFr: Boolean(s.frPlayedAt), position: s.position, sub: 0, sortPos: s.position,
+      en: clip(s.enKey, s.enDurationMs), fr: clip(s.frKey, s.frDurationMs), playedEn: Boolean(s.enPlayedAt), playedFr: Boolean(s.frPlayedAt), position: s.position, sub: 0, sortPos: s.position, tr: s,
     })),
     ...words.map((w) => {
       const target = w.targetSharingId ? posOf.get(w.targetSharingId) : undefined;
       const isAnswer = w.kind === 'LIGHT' || w.kind === 'CORRECTION';
       return {
         type: 'WORD' as const, id: w.id, kind: w.kind as Kind, targetId: w.targetSharingId, personId: w.personId, person: w.person, createdAt: w.createdAt, bumpedAt: w.bumpedAt, mutedAt: w.mutedAt, note: w.note,
-        en: clip(w.enKey, w.enDurationMs), fr: clip(w.frKey, w.frDurationMs), playedEn: Boolean(w.enPlayedAt), playedFr: Boolean(w.frPlayedAt),
+        en: clip(w.enKey, w.enDurationMs), fr: clip(w.frKey, w.frDurationMs), playedEn: Boolean(w.enPlayedAt), playedFr: Boolean(w.frPlayedAt), tr: w,
         position: target ?? 0, sub: isAnswer ? 1 : 0, sortPos: isAnswer ? (target ?? Number.MAX_SAFE_INTEGER) : -1,
       };
     }),
@@ -342,6 +345,8 @@ export async function queueView(eventId: string, viewerId: string, canLead: bool
       en: i.en,
       fr: i.fr,
       note: i.note,
+      // Recorded in one language only: its words, and the same words in the other language.
+      translation: translationView(i.tr, now.getTime()),
       // What was given to this voice.
       reactions: tallies.counts(i.id),
       myReactions: tallies.mine(i.id),

@@ -8,6 +8,7 @@ import { GatheringBody } from './GatheringBody';
 import { GatheringRecorder } from './GatheringRecorder';
 import { REACTION_EMOJI, type GatheringInfo, type ReactionKind, type RoomWord } from './GatheringCard';
 import { ReactionPanel } from './ReactionPanel';
+import { RoomTranslation } from './RoomTranslation';
 import type { ReactionAim, ReactionTarget } from './RoomQueue';
 
 // The Meditation and Prayer Room (decided by the central admin on 10 December 2026): a full-screen room, simple enough for anyone.
@@ -274,6 +275,9 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
           </button>
         </div>
         {w.note && <p className="mt-2 whitespace-pre-line text-[14px] leading-relaxed text-indigo-50">{w.note}</p>}
+        <div className="-ml-[44px]">
+          <RoomTranslation translation={w.translation} follow={lang} progress={null} testId={`${testid}-tr`} dark />
+        </div>
       </div>
     ) : null;
 

@@ -7736,5 +7736,15 @@
     "remind_other": "Remind the {{count}} leaders behind",
     "reminded": "Reminder sent.",
     "reports_link": "See the weekly reports"
+  },
+  "roomTr": {
+    "translating": "Translating…",
+    "subtitles": "SUBTITLES",
+    "full_text": "Full text",
+    "badge": "translated",
+    "translation": "Translation",
+    "original": "Original",
+    "note": "Translated by the app. Small mistakes can happen.",
+    "close": "Close"
   }
 }

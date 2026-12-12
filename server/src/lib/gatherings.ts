@@ -1,3 +1,4 @@
+import { translateGatheringVoice } from './gatheringTranslation';
 import { Prisma, type AssemblyEvent } from '@prisma/client';
 import { prisma } from './prisma';
 import { getOrCreateConversation } from './communityConversation';
@@ -301,6 +302,8 @@ export async function saveSharing(personId: string, eventId: string, input: { en
     data: { eventId, personId, position, createdAt: now, note, ...clipData(input.en, 'en'), ...clipData(input.fr, 'fr') } as Prisma.GatheringSharingUncheckedCreateInput,
   });
   await awardPresenceFor(eventId, personId, now);
+  // Recorded in one language only: written down and translated for those who follow in the other (in the background).
+  translateGatheringVoice('SHARING', saved.id);
   return saved.id;
 }
 

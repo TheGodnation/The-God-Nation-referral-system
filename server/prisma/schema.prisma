@@ -2795,6 +2795,8 @@ enum TranslationRetryKind {
   ANNOUNCEMENT
   INSTRUCTION
   LEADERSHIP_ROOM_MESSAGE
+  GATHERING_SHARING
+  GATHERING_WORD
 }
 
 // A translation (or voice-note transcription) whose first attempt failed,
@@ -3864,6 +3866,12 @@ model GatheringWord {
   enPlayedAt      DateTime?
   frPlayedAt      DateTime?
   bumpedAt        DateTime?
+  // Room translation (the founder, 12 December 2026): a voice recorded in one language only is written down and translated into the
+  // other, so everyone can read it in their language (lib/gatheringTranslation.ts). Null until done.
+  spokenLang    Language?
+  transcript    String?
+  translated    String?
+  transcribedAt DateTime?
 
   event  AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
   person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
@@ -4058,6 +4066,12 @@ model GatheringSharing {
   frPlayedAt   DateTime?
   // A leader's "play next": the one bumped first plays first.
   bumpedAt     DateTime?
+  // Room translation (the founder, 12 December 2026): a voice recorded in one language only is written down and translated into the
+  // other, so everyone can read it in their language (lib/gatheringTranslation.ts). Null until done.
+  spokenLang    Language?
+  transcript    String?
+  translated    String?
+  transcribedAt DateTime?
 
   event  AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
   person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
