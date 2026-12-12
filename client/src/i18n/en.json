@@ -2803,10 +2803,6 @@
     "voice_only_note": "Only voice notes for now",
     "who_writes_change": "change in group info"
   },
-  "voiceInput": {
-    "start": "Speak to type",
-    "stop": "Stop listening"
-  },
   "wall": {
     "cover_alt": "{{name}}'s cover picture",
     "profile_photo_alt": "{{name}}'s profile photo",

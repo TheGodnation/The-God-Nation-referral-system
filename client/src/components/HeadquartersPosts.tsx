@@ -6,7 +6,6 @@ import { api, ApiError } from '../lib/api';
 import { formatBytes } from '../lib/attachmentLimits';
 import { HeadquartersFeedCard } from './HeadquartersFeedCard';
 import { SocialEmbed } from './updates/SocialEmbed';
-import { VoiceInputButton } from './VoiceInputButton';
 import { Avatar } from './Avatar';
 import { RichText } from '../lib/richText';
 
@@ -403,7 +402,6 @@ export function HeadquartersPosts({ variant = 'list', openId }: { variant?: 'lis
                   value={commentDraft}
                   onChange={(e) => setCommentDraft(e.target.value)}
                 />
-                <VoiceInputButton onResult={(transcript) => setCommentDraft((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript))} />
                 <button
                   type="button"
                   className="btn-primary sm:w-40"

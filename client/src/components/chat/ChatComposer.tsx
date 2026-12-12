@@ -18,8 +18,7 @@ import { chatBitrate, enhanceMic, explainMicProblem, micProblemKey, openMic, rep
 import { VideoRecorder } from './VideoRecorder';
 import { MediaPreview } from './MediaPreview';
 import { ReplyQuote } from './MessageBubble';
-import { VoiceInputButton } from '../VoiceInputButton';
-import { ChatIcon } from './icons';
+import { ChatIcon, GlossyTile, LineIcon } from './icons';
 import type { ChatMessage } from './types';
 import { loadDraft, saveDraft } from '../../lib/drafts';
 import { cameroonLabel, fromLocalInput, toLocalInput } from '../../lib/scheduleTime';
@@ -243,17 +242,6 @@ export function ChatComposer({
   function resizeText(el: HTMLTextAreaElement) {
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
-  }
-
-  // Dictation (Web Speech API) — distinct from the 🎤 voice-NOTE recorder
-  // below, which records and sends audio instead of typing it. The
-  // textarea is controlled, so resizing happens in the effect below once
-  // the new value actually reaches the DOM (unlike typing's onChange,
-  // which can resize synchronously off the browser's own DOM update).
-  function onVoiceInputResult(transcript: string) {
-    const next = text.trim() ? `${text.trim()} ${transcript}` : transcript;
-    setText(next);
-    signalTyping(next);
   }
 
   useEffect(() => {
@@ -675,13 +663,14 @@ export function ChatComposer({
       )}
 
       {menuOpen && (
-        <div className="mb-2 grid grid-cols-4 gap-2 rounded-xl bg-white p-3 text-center text-xs text-slate-700 shadow">
-          <button type="button" onClick={() => galleryRef.current?.click()} className="flex flex-col items-center gap-1">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-violet-500 text-2xl">🖼️</span>
+        // The + menu: glossy 3D tiles, one tap each.
+        <div className="mb-2 grid grid-cols-4 gap-y-3 rounded-2xl bg-white p-3 pb-2 text-center text-[12px] font-semibold text-slate-700 shadow-[0_8px_24px_rgba(11,21,48,0.12)]" data-testid="attach-menu">
+          <button type="button" onClick={() => galleryRef.current?.click()} className="flex flex-col items-center gap-1.5">
+            <GlossyTile name="image" from="#38bdf8" to="#0369a1" />
             {t('groupChat.gallery')}
           </button>
-          <button type="button" onClick={() => cameraRef.current?.click()} className="flex flex-col items-center gap-1">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-500 text-2xl">📷</span>
+          <button type="button" onClick={() => cameraRef.current?.click()} className="flex flex-col items-center gap-1.5">
+            <GlossyTile name="camera" from="#fb7185" to="#be123c" />
             {t('groupChat.camera')}
           </button>
           <button
@@ -690,18 +679,18 @@ export function ChatComposer({
               setMenuOpen(false);
               setVideoOpen(true);
             }}
-            className="flex flex-col items-center gap-1"
+            className="flex flex-col items-center gap-1.5"
           >
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-sky-500 text-2xl">🎥</span>
+            <GlossyTile name="video" from="#a78bfa" to="#6d28d9" />
             {t('groupChat.record_video')}
           </button>
-          <button type="button" onClick={() => docRef.current?.click()} className="flex flex-col items-center gap-1">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-indigo-500 text-2xl">📄</span>
+          <button type="button" onClick={() => docRef.current?.click()} className="flex flex-col items-center gap-1.5">
+            <GlossyTile name="file" from="#818cf8" to="#4338ca" />
             {t('groupChat.document')}
           </button>
           {onNewTeaching && (
-            <button type="button" onClick={onNewTeaching} className="flex flex-col items-center gap-1" data-testid="chat-new-teaching">
-              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-2xl">📖</span>
+            <button type="button" onClick={onNewTeaching} className="flex flex-col items-center gap-1.5" data-testid="chat-new-teaching">
+              <GlossyTile name="book" from="#34d399" to="#047857" />
               {t('teaching.menu')}
             </button>
           )}
@@ -713,86 +702,67 @@ export function ChatComposer({
       <input ref={docRef} type="file" accept="application/pdf" className="hidden" data-testid="chat-document-input" onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
 
       {recording ? (
-        <div className="rounded-2xl bg-white px-4 pb-3 pt-3 shadow-sm">
-          <div className="flex items-center gap-3">
-            <span className="w-14 shrink-0 font-mono text-xl text-slate-800" aria-live="polite">
-              {formatDuration(elapsed)}
-            </span>
-            <div className="flex h-8 min-w-0 flex-1 items-center justify-end gap-[3px] overflow-hidden" aria-hidden>
-              {Array.from({ length: LIVE_BARS }, (_, i) => {
-                const level = levels[levels.length - LIVE_BARS + i];
-                return (
-                  <span
-                    key={i}
-                    className={`w-[3px] shrink-0 rounded-full ${level === undefined ? 'bg-slate-200' : recording.paused ? 'bg-slate-400' : 'bg-slate-600'}`}
-                    style={{ height: `${Math.round((level ?? 0.12) * 100)}%` }}
-                  />
-                );
-              })}
-            </div>
-          </div>
+        // Recording: one clean row: the bin, the live red wave with the time, pause / resume, and send.
+        <div className="rounded-3xl bg-white px-2 pb-2 pt-2 shadow-[0_6px_18px_rgba(11,21,48,0.1)]" data-testid="recording-bar">
           {dualTargetRef.current && (
-            <p className="mt-1 text-sm font-semibold text-slate-800">
+            <p className="mb-1 px-2 text-sm font-semibold text-slate-800">
               {dualTargetRef.current === 'en' ? '🇬🇧' : '🇫🇷'} {t('bilingual.recording_for', { language: t(dualTargetRef.current === 'en' ? 'bilingual.english' : 'bilingual.french') })}
               {dual?.live ? ' · 🔴' : ''}
             </p>
           )}
-          <p className="mt-1 text-xs text-slate-500">
-            {recording.paused ? t('groupChat.recording_paused') : (
-              <>
-                <span className="mr-1 inline-block h-2 w-2 animate-pulse rounded-full bg-red-500 align-middle" aria-hidden />
-                {t('groupChat.recording')}
-              </>
-            )}
-          </p>
-          <div className="mt-2 flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => finishVoice(false)}
               aria-label={t('groupChat.cancel') ?? ''}
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-600"
             >
-              <ChatIcon name="trash" />
+              <LineIcon name="trash" />
             </button>
-            {typeof recorderRef.current?.pause === 'function' ? (
-              <button
-                type="button"
-                onClick={togglePause}
-                className="flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-slate-100 font-medium text-slate-800"
-              >
-                {recording.paused ? (
-                  <>
-                    <ChatIcon name="mic" className="h-6 w-6 text-red-600" />
-                    {t('groupChat.recording_resume')}
-                  </>
-                ) : (
-                  <>
-                    <ChatIcon name="pause" />
-                    {t('groupChat.recording_pause')}
-                  </>
-                )}
-              </button>
-            ) : (
-              <span className="flex-1" />
-            )}
-            {recording.paused && (
-              <button
-                type="button"
-                onClick={() => void listenSoFar()}
-                aria-pressed={listening}
-                className="flex h-12 shrink-0 items-center justify-center gap-1 rounded-full bg-sky-50 px-4 font-medium text-sky-800"
-              >
-                {listening ? '⏹' : '▶'} {t(listening ? 'groupChat.recording_stop_listen' : 'groupChat.recording_listen')}
-              </button>
-            )}
+            <div className="flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-slate-100 pl-3 pr-1.5">
+              <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${recording.paused ? 'bg-slate-400' : 'animate-pulse bg-red-500 shadow-[0_0_0_4px_rgba(239,68,68,0.2)]'}`} aria-hidden />
+              <span className="shrink-0 font-semibold tabular-nums text-slate-900" aria-live="polite">
+                {formatDuration(elapsed)}
+              </span>
+              <div className="flex h-7 min-w-0 flex-1 items-center justify-end gap-[2.5px] overflow-hidden" aria-hidden>
+                {Array.from({ length: LIVE_BARS }, (_, i) => {
+                  const level = levels[levels.length - LIVE_BARS + i];
+                  return (
+                    <span
+                      key={i}
+                      className={`w-[3px] shrink-0 rounded-full ${level === undefined ? 'bg-slate-300' : recording.paused ? 'bg-slate-400' : 'bg-rose-500'}`}
+                      style={{ height: `${Math.round((level ?? 0.12) * 100)}%` }}
+                    />
+                  );
+                })}
+              </div>
+              {typeof recorderRef.current?.pause === 'function' && (
+                <button
+                  type="button"
+                  onClick={togglePause}
+                  aria-label={t(recording.paused ? 'groupChat.recording_resume' : 'groupChat.recording_pause') ?? ''}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-slate-800 shadow-sm"
+                >
+                  {recording.paused ? <LineIcon name="mic" className="h-5 w-5 text-red-600" /> : <ChatIcon name="pause" className="h-5 w-5" />}
+                </button>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => finishVoice(true)}
               aria-label={t('groupChat.send_voice') ?? ''}
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-700 text-white shadow-[0_6px_14px_rgba(29,63,184,0.3)]"
             >
-              <ChatIcon name="send" />
+              <LineIcon name="arrowUp" strokeWidth={2.4} />
             </button>
+          </div>
+          <div className="mt-1 flex items-center justify-between px-3">
+            <p className="text-xs text-slate-500">{recording.paused ? t('groupChat.recording_paused') : t('groupChat.recording')}</p>
+            {recording.paused && (
+              <button type="button" onClick={() => void listenSoFar()} aria-pressed={listening} className="text-xs font-semibold text-brand-700">
+                {listening ? '⏹' : '▶'} {t(listening ? 'groupChat.recording_stop_listen' : 'groupChat.recording_listen')}
+              </button>
+            )}
           </div>
         </div>
       ) : dual ? (
@@ -892,6 +862,21 @@ export function ChatComposer({
         {/* On a narrow phone the box keeps room for "Message": tighter icons, and a little smaller round buttons when
             the two-language voice button (🌐) sits beside the microphone. */}
         <div className={`flex items-end ${bilingual ? 'gap-1.5' : 'gap-2'}`}>
+          {!voiceOnly && (
+            // The + opens the glossy menu: photos, camera, video, document (and a teaching for teachers).
+            <button
+              type="button"
+              onClick={() => {
+                setEmojiOpen(false);
+                setMenuOpen((v) => !v);
+              }}
+              aria-label={t('groupChat.attach') ?? ''}
+              aria-expanded={menuOpen}
+              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-brand-900 shadow-sm transition-transform ${menuOpen ? 'rotate-45' : ''}`}
+            >
+              <LineIcon name="plus" strokeWidth={2.2} />
+            </button>
+          )}
           {voiceOnly ? (
           <div className="flex min-h-[48px] min-w-0 flex-1 items-center rounded-3xl bg-white px-4 text-sm text-slate-500" data-testid="voice-only-note">
             🎙️ {t('groupChat.voice_only_note')}
@@ -905,7 +890,7 @@ export function ChatComposer({
               aria-expanded={emojiOpen}
               className="shrink-0 p-2 text-slate-500"
             >
-              <ChatIcon name={emojiOpen ? 'keyboard' : 'smiley'} />
+              {emojiOpen ? <ChatIcon name="keyboard" /> : <LineIcon name="smile" />}
             </button>
             <LiveFormatTextarea
               ref={textRef}
@@ -956,18 +941,6 @@ export function ChatComposer({
               }}
               className={`block w-full max-h-[120px] resize-none border-0 bg-transparent px-1 py-3 text-[16px] leading-6 outline-none focus:ring-0 ${text ? '' : 'overflow-hidden whitespace-nowrap'}`}
             />
-            <button
-              type="button"
-              onClick={() => {
-                setEmojiOpen(false);
-                setMenuOpen((v) => !v);
-              }}
-              aria-label={t('groupChat.attach') ?? ''}
-              aria-expanded={menuOpen}
-              className="shrink-0 -rotate-45 p-2 text-slate-500"
-            >
-              <ChatIcon name="paperclip" />
-            </button>
             {!text.trim() && (
               <button
                 type="button"
@@ -975,10 +948,9 @@ export function ChatComposer({
                 aria-label={t('groupChat.take_photo') ?? ''}
                 className="shrink-0 p-2 text-slate-500"
               >
-                <ChatIcon name="camera" />
+                <LineIcon name="camera" />
               </button>
             )}
-            <VoiceInputButton onResult={onVoiceInputResult} className="shrink-0 p-2 text-lg" />
           </div>
           )}
 
@@ -988,9 +960,9 @@ export function ChatComposer({
               onClick={() => void send()}
               disabled={busy || isTooLong(text, MAX_MESSAGE_CHARS)}
               aria-label={t('groupChat.send') ?? ''}
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white disabled:bg-emerald-300"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-700 text-white shadow-[0_6px_14px_rgba(29,63,184,0.3)] disabled:bg-brand-300"
             >
-              <ChatIcon name="send" />
+              <LineIcon name="arrowUp" strokeWidth={2.4} />
             </button>
           ) : (
             <>
@@ -1012,9 +984,9 @@ export function ChatComposer({
               disabled={busy}
               aria-label={t('groupChat.record_voice') ?? ''}
               title={t('groupChat.record_voice') ?? ''}
-              className={`flex ${bilingual ? 'h-11 w-11' : 'h-12 w-12'} shrink-0 select-none items-center justify-center rounded-full bg-emerald-600 text-white disabled:bg-emerald-300`}
+              className={`flex ${bilingual ? 'h-11 w-11' : 'h-12 w-12'} shrink-0 select-none items-center justify-center rounded-full bg-brand-700 text-white shadow-[0_6px_14px_rgba(29,63,184,0.3)] disabled:bg-brand-300`}
             >
-              <ChatIcon name="mic" />
+              <LineIcon name="mic" strokeWidth={2.1} />
             </button>
             </>
           )}

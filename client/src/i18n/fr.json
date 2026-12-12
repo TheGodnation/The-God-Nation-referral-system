@@ -2803,10 +2803,6 @@
     "voice_only_note": "Messages vocaux seulement pour le moment",
     "who_writes_change": "modifier dans les infos du groupe"
   },
-  "voiceInput": {
-    "start": "Parler pour écrire",
-    "stop": "Arrêter l'écoute"
-  },
   "wall": {
     "cover_alt": "Photo de couverture de {{name}}",
     "profile_photo_alt": "Photo de profil de {{name}}",
