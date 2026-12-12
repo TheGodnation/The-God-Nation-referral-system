@@ -14,7 +14,7 @@ export interface GroupPerson {
   name: string;
   photoUrl: string | null;
   isLeader: boolean;
-  /** The central admin: "★ Founder". */
+  /** The central admin: "★ National Coordinator". */
   isFounder?: boolean;
   isYou: boolean;
   online: boolean;
@@ -45,12 +45,12 @@ export function GoldRing({ children, className = '' }: { children: React.ReactNo
   return <span className={`inline-block shrink-0 rounded-full bg-gradient-to-br from-amber-200 to-amber-500 p-[2px] ${className}`}><span className="block rounded-full ring-2 ring-white">{children}</span></span>;
 }
 
-/** "★ Founder" / "★ Leader" in gold. */
+/** "★ National Coordinator" (the central admin, as beside their name in the chat) / "★ Leader" in gold. */
 export function LeaderBadge({ founder = false, className = '' }: { founder?: boolean; className?: string }) {
   const { t } = useTranslation();
   return (
-    <span className={`inline-block whitespace-nowrap rounded-full bg-gradient-to-br from-amber-200 to-amber-400 px-2 py-px align-middle text-[10px] font-extrabold text-amber-900 ${className}`} data-testid="leader-badge">
-      ★ {founder ? t('groupInfo.founder') : t('groupInfo.leader')}
+    <span className={`inline-block ${founder ? "leading-tight" : "whitespace-nowrap"} rounded-full bg-gradient-to-br from-amber-200 to-amber-400 px-2 py-px align-middle text-[10px] font-extrabold text-amber-900 ${className}`} data-testid="leader-badge">
+      ★ {founder ? t('badges.national_coordinator') : t('groupInfo.leader')}
     </span>
   );
 }

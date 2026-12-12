@@ -72,7 +72,7 @@ describe('Group info page', () => {
     expect(screen.getByTestId('back-to-chat')).toHaveAttribute('href', '/member/chats/group/g1');
   });
 
-  it('puts the founder first with ★ Founder, and finds a member by name', async () => {
+  it('puts the national coordinator first with ★ National Coordinator, and finds a member by name', async () => {
     const many = Array.from({ length: 12 }, (_, i) => ({ personId: `m${i}`, name: i === 5 ? 'Éloïse Mbah' : `Member ${i}`, photoUrl: null, isLeader: false, isYou: false, online: false }));
     mockFetch({
       'GET /api/communities/g1/conversation': () => ({ body: { name: 'HQ', photoUrl: null, unreadCount: 0 } }),
@@ -94,7 +94,7 @@ describe('Group info page', () => {
       </MemoryRouter>,
     );
     const cards = await screen.findAllByTestId('leader-card');
-    expect(within(cards[0]).getByText('★ Founder')).toBeInTheDocument();
+    expect(within(cards[0]).getByText('★ National Coordinator')).toBeInTheDocument();
     expect(within(cards[1]).getByText('★ Leader')).toBeInTheDocument();
     fireEvent.change(screen.getByTestId('members-search'), { target: { value: 'eloise' } });
     expect(screen.getAllByTestId('member-face')).toHaveLength(1);

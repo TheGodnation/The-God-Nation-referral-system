@@ -26,7 +26,7 @@ const FIRST_SHOWN = 40;
 /** Accent- and case-blind, so "eloise" finds "Éloïse". */
 const fold = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-/** A leader as a card: the face in a gold ring, the name, "★ Founder" / "★ Leader", and "● Online". */
+/** A leader as a card: the face in a gold ring, the name, "★ National Coordinator" / "★ Leader", and "● Online". */
 function LeaderCard({ p }: { p: GroupPerson }) {
   const { t } = useTranslation();
   const inner = (
