@@ -75,6 +75,8 @@ describe('The new Me page', () => {
     expect(cont).toHaveTextContent('Page 45 of 90');
     expect(cont).toHaveTextContent('2 of 16 books passed');
     expect(cont).toHaveAttribute('href', '/member/read/b3');
+    // Four big buttons first, then the rest in a short list.
+    expect(screen.getByTestId('me-quick').querySelectorAll('a')).toHaveLength(4);
     for (const [id, href] of [
       ['academy', '/member/school'],
       ['tokens', '/member/tokens'],

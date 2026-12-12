@@ -51,55 +51,7 @@ import { SignInHelpPanel } from '../components/admin/SignInHelpCard';
 import { suggestEmailFix } from '../lib/emailTypo';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/AuthContext';
-
-type Tab =
-  | 'growth'
-  | 'dailyRecords'
-  | 'knowledge'
-  | 'overview'
-  | 'leaders'
-  | 'registrations'
-  | 'settings'
-  | 'content'
-  | 'contentPages'
-  | 'messages'
-  | 'people'
-  | 'signInTrouble'
-  | 'communities'
-  | 'devotionals'
-  | 'assessments'
-  | 'results'
-  | 'roleAssignments'
-  | 'giving'
-  | 'instructions'
-  | 'needsMe'
-  | 'bulkMembers'
-  | 'sanctions'
-  | 'representatives'
-  | 'myLeaders'
-  | 'teachingRota'
-  | 'celebration'
-  | 'broadcastLog'
-  | 'faith'
-  | 'leaderRooms'
-  | 'teachingDone'
-  | 'refReport'
-  | 'geographicAreas'
-  | 'areaRepresentationRequests'
-  | 'followUps'
-  | 'announcements'
-  | 'headquartersPosts'
-  | 'prayerRequests'
-  | 'updates'
-  | 'memberReports'
-  | 'accountDeletions'
-  | 'library'
-  | 'privateMessages'
-  | 'resources'
-  | 'locations'
-  | 'memberMap'
-  | 'account'
-  | 'audit';
+import { AdminHub, type HubDoor, type HubTool } from '../components/admin/AdminHub';
 
 interface Overview {
   totalVisits: number;
@@ -135,19 +87,6 @@ interface RegistrationRow {
   leader: { id: string; name: string } | null;
   createdAt: string;
   isTestData: boolean;
-}
-
-function TabButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-        active ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-      }`}
-    >
-      {children}
-    </button>
-  );
 }
 
 function OverviewTab({ includeTestData }: { includeTestData: boolean }) {
@@ -1759,11 +1698,88 @@ function AuditTab() {
   );
 }
 
+/** What waits for the administrator on the website: the people who need him today, and the leaders late with their report. */
+function useWebsiteNeeds() {
+  const [needs, setNeeds] = useState({ needsMe: 0, lateReports: 0 });
+  useEffect(() => {
+    let alive = true;
+    void Promise.all([
+      api.get<{ counts?: { today?: number } }>('/api/admin/needs-me').catch(() => null),
+      api.get<{ counts?: { RED?: number } }>('/api/admin/weekly-reports/overview').catch(() => null),
+    ]).then(([desk, reports]) => {
+      if (alive) setNeeds({ needsMe: desk?.counts?.today ?? 0, lateReports: reports?.counts?.RED ?? 0 });
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return needs;
+}
+
 export function AdminDashboardPage() {
   const { t } = useTranslation();
   const { user, logout } = useAuth();
-  const [tab, setTab] = useState<Tab>('overview');
   const [includeTestData, setIncludeTestData] = useState(false);
+  const needs = useWebsiteNeeds();
+  // Every tool behind seven doors (decided by the central admin on 12 December 2026), the same doors as in the app.
+  const doors: HubDoor[] = [
+    { id: 'people', icon: '👥', label: t('hub.door_people') },
+    { id: 'leaders', icon: '🧭', label: t('hub.door_leaders') },
+    { id: 'teaching', icon: '📖', label: t('hub.door_teaching') },
+    { id: 'messages', icon: '📣', label: t('hub.door_messages') },
+    { id: 'assemblies', icon: '🏛️', label: t('hub.door_assemblies') },
+    { id: 'giving', icon: '💰', label: t('hub.door_giving') },
+    { id: 'website', icon: '⚙️', label: t('hub.door_website') },
+  ];
+  const tools: HubTool[] = [
+    { id: 'needsMe', door: 'people', icon: '🙋', label: t('needsMe.tab'), hint: t('hub.hint.needsMe') },
+    { id: 'people', door: 'people', icon: '🔎', label: t('admin.tabs.people'), hint: t('hub.hint.people') },
+    { id: 'registrations', door: 'people', icon: '🆕', label: t('admin.tabs.registrations'), hint: t('hub.hint.registrations') },
+    { id: 'bulkMembers', door: 'people', icon: '📋', label: t('bulkMembers.tab'), hint: t('hub.hint.bulk') },
+    { id: 'signInTrouble', door: 'people', icon: '🔑', label: t('admin.tabs.signInTrouble'), hint: t('hub.hint.signInTrouble') },
+    { id: 'sanctions', door: 'people', icon: '⚖️', label: t('sanctions.tab'), hint: t('hub.hint.sanctions') },
+    { id: 'faith', door: 'people', icon: '🕊️', label: t('faith.tab'), hint: t('hub.hint.faith') },
+    { id: 'memberReports', door: 'people', icon: '🚩', label: t('admin.tabs.memberReports'), hint: t('hub.hint.memberReports') },
+    { id: 'accountDeletions', door: 'people', icon: '🗑️', label: t('admin.tabs.accountDeletions'), hint: t('hub.hint.accountDeletions') },
+    { id: 'memberMap', door: 'people', icon: '🗺️', label: t('admin.tabs.memberMap'), hint: t('hub.hint.memberMap') },
+    { id: 'locations', door: 'people', icon: '📍', label: t('admin.tabs.locations'), hint: t('hub.hint.locations') },
+    { id: 'roleAssignments', door: 'people', icon: '🏷️', label: t('admin.tabs.roleAssignments'), hint: t('hub.hint.roleAssignments') },
+    { id: 'myLeaders', door: 'leaders', icon: '📝', label: t('myLeaders.tab'), hint: t('hub.hint.myLeaders') },
+    { id: 'leaders', door: 'leaders', icon: '🧭', label: t('admin.tabs.leaders'), hint: t('hub.hint.leaders') },
+    { id: 'representatives', door: 'leaders', icon: '🎖️', label: t('repAdmin.tab'), hint: t('hub.hint.representatives') },
+    { id: 'instructions', door: 'leaders', icon: '📌', label: t('admin.tabs.instructions'), hint: t('hub.hint.instructions') },
+    { id: 'followUps', door: 'leaders', icon: '🤝', label: t('admin.tabs.followUps'), hint: t('hub.hint.followUps') },
+    { id: 'leaderRooms', door: 'leaders', icon: '🚪', label: t('admin.tabs.leaderRooms'), hint: t('hub.hint.rooms') },
+    { id: 'refReport', door: 'leaders', icon: '📈', label: t('admin.tabs.refReport'), hint: t('hub.hint.refReport') },
+    { id: 'areaRepresentationRequests', door: 'leaders', icon: '🙋‍♂️', label: t('admin.tabs.areaRepresentationRequests'), hint: t('hub.hint.areaRequests') },
+    { id: 'teachingRota', door: 'teaching', icon: '🗓️', label: t('teachingRota.tab'), hint: t('hub.hint.teachingRota') },
+    { id: 'teachingDone', door: 'teaching', icon: '✅', label: t('admin.tabs.teachingDone'), hint: t('hub.hint.teachingDone') },
+    { id: 'dailyRecords', door: 'teaching', icon: '📅', label: t('dailyRecords.tab'), hint: t('hub.hint.dailyRecords') },
+    { id: 'library', door: 'teaching', icon: '📚', label: t('admin.tabs.library'), hint: t('hub.hint.library') },
+    { id: 'assessments', door: 'teaching', icon: '📝', label: t('admin.tabs.assessments'), hint: t('hub.hint.assessments') },
+    { id: 'results', door: 'teaching', icon: '🏅', label: t('admin.tabs.results'), hint: t('hub.hint.results') },
+    { id: 'devotionals', door: 'teaching', icon: '📖', label: t('admin.tabs.devotionals'), hint: t('hub.hint.devotionals') },
+    { id: 'knowledge', door: 'teaching', icon: '💡', label: t('admin.tabs.knowledge'), hint: t('hub.hint.knowledge') },
+    { id: 'headquartersPosts', door: 'messages', icon: '📰', label: t('admin.tabs.headquartersPosts'), hint: t('hub.hint.hqPosts') },
+    { id: 'announcements', door: 'messages', icon: '📢', label: t('admin.tabs.announcements'), hint: t('hub.hint.announcements') },
+    { id: 'updates', door: 'messages', icon: '🏠', label: t('admin.tabs.updates'), hint: t('hub.hint.updates') },
+    { id: 'broadcastLog', door: 'messages', icon: '📣', label: t('broadcast.tab'), hint: t('hub.hint.broadcastLog') },
+    { id: 'celebration', door: 'messages', icon: '🎉', label: t('celebration.tab'), hint: t('hub.hint.celebration') },
+    { id: 'prayerRequests', door: 'messages', icon: '🙏', label: t('admin.tabs.prayerRequests'), hint: t('hub.hint.prayerRequests') },
+    { id: 'messages', door: 'messages', icon: '✉️', label: t('admin.tabs.messages'), hint: t('hub.hint.messages') },
+    { id: 'privateMessages', door: 'messages', icon: '🔒', label: t('admin.tabs.privateMessages'), hint: t('hub.hint.privateMessages') },
+    { id: 'communities', door: 'assemblies', icon: '🏛️', label: t('admin.tabs.communities'), hint: t('hub.hint.communities') },
+    { id: 'geographicAreas', door: 'assemblies', icon: '🌍', label: t('admin.tabs.geographicAreas'), hint: t('hub.hint.geographicAreas') },
+    { id: 'overview', door: 'giving', icon: '📊', label: t('admin.tabs.overview'), hint: t('hub.hint.overview') },
+    { id: 'giving', door: 'giving', icon: '💝', label: t('admin.tabs.giving'), hint: t('hub.hint.giving') },
+    { id: 'growth', door: 'giving', icon: '📈', label: t('admin.tabs.growth'), hint: t('hub.hint.growth') },
+    { id: 'settings', door: 'website', icon: '⚙️', label: t('admin.tabs.settings'), hint: t('hub.hint.settings') },
+    { id: 'content', door: 'website', icon: '✏️', label: t('admin.tabs.content'), hint: t('hub.hint.content') },
+    { id: 'contentPages', door: 'website', icon: '📄', label: t('admin.tabs.contentPages'), hint: t('hub.hint.contentPages') },
+    { id: 'resources', door: 'website', icon: '📁', label: t('admin.tabs.resources'), hint: t('hub.hint.resources') },
+    { id: 'account', door: 'website', icon: '👤', label: t('admin.tabs.account'), hint: t('hub.hint.account') },
+    { id: 'audit', door: 'website', icon: '🧾', label: t('admin.tabs.audit'), hint: t('hub.hint.audit') },
+  ];
 
   return (
     <PageShell minimal>
@@ -1781,219 +1797,85 @@ export function AdminDashboardPage() {
           </div>
         </div>
 
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-2">
-            <TabButton active={tab === 'overview'} onClick={() => setTab('overview')}>
-              {t('admin.tabs.overview')}
-            </TabButton>
-            <TabButton active={tab === 'leaders'} onClick={() => setTab('leaders')}>
-              {t('admin.tabs.leaders')}
-            </TabButton>
-            <TabButton active={tab === 'registrations'} onClick={() => setTab('registrations')}>
-              {t('admin.tabs.registrations')}
-            </TabButton>
-            <TabButton active={tab === 'settings'} onClick={() => setTab('settings')}>
-              {t('admin.tabs.settings')}
-            </TabButton>
-            <TabButton active={tab === 'content'} onClick={() => setTab('content')}>
-              {t('admin.tabs.content')}
-            </TabButton>
-            <TabButton active={tab === 'contentPages'} onClick={() => setTab('contentPages')}>
-              {t('admin.tabs.contentPages')}
-            </TabButton>
-            <TabButton active={tab === 'messages'} onClick={() => setTab('messages')}>
-              {t('admin.tabs.messages')}
-            </TabButton>
-            <TabButton active={tab === 'people'} onClick={() => setTab('people')}>
-              {t('admin.tabs.people')}
-            </TabButton>
-            <TabButton active={tab === 'signInTrouble'} onClick={() => setTab('signInTrouble')}>
-              {t('admin.tabs.signInTrouble')}
-            </TabButton>
-            <TabButton active={tab === 'communities'} onClick={() => setTab('communities')}>
-              {t('admin.tabs.communities')}
-            </TabButton>
-            <TabButton active={tab === 'devotionals'} onClick={() => setTab('devotionals')}>
-              {t('admin.tabs.devotionals')}
-            </TabButton>
-            <TabButton active={tab === 'library'} onClick={() => setTab('library')}>
-              {t('admin.tabs.library')}
-            </TabButton>
-            <TabButton active={tab === 'assessments'} onClick={() => setTab('assessments')}>
-              {t('admin.tabs.assessments')}
-            </TabButton>
-            <TabButton active={tab === 'results'} onClick={() => setTab('results')}>
-              {t('admin.tabs.results')}
-            </TabButton>
-            <TabButton active={tab === 'roleAssignments'} onClick={() => setTab('roleAssignments')}>
-              {t('admin.tabs.roleAssignments')}
-            </TabButton>
-            <TabButton active={tab === 'geographicAreas'} onClick={() => setTab('geographicAreas')}>
-              {t('admin.tabs.geographicAreas')}
-            </TabButton>
-            <TabButton active={tab === 'areaRepresentationRequests'} onClick={() => setTab('areaRepresentationRequests')}>
-              {t('admin.tabs.areaRepresentationRequests')}
-            </TabButton>
-            <TabButton active={tab === 'needsMe'} onClick={() => setTab('needsMe')}>
-              {t('needsMe.tab')}
-            </TabButton>
-            <TabButton active={tab === 'instructions'} onClick={() => setTab('instructions')}>
-              {t('admin.tabs.instructions')}
-            </TabButton>
-            <TabButton active={tab === 'bulkMembers'} onClick={() => setTab('bulkMembers')}>
-              {t('bulkMembers.tab')}
-            </TabButton>
-            <TabButton active={tab === 'sanctions'} onClick={() => setTab('sanctions')}>
-              {t('sanctions.tab')}
-            </TabButton>
-            <TabButton active={tab === 'representatives'} onClick={() => setTab('representatives')}>
-              {t('repAdmin.tab')}
-            </TabButton>
-            <TabButton active={tab === 'myLeaders'} onClick={() => setTab('myLeaders')}>
-              {t('myLeaders.tab')}
-            </TabButton>
-            <TabButton active={tab === 'teachingRota'} onClick={() => setTab('teachingRota')}>
-              {t('teachingRota.tab')}
-            </TabButton>
-            <TabButton active={tab === 'celebration'} onClick={() => setTab('celebration')}>
-              {t('celebration.tab')}
-            </TabButton>
-            <TabButton active={tab === 'broadcastLog'} onClick={() => setTab('broadcastLog')}>
-              {t('broadcast.tab')}
-            </TabButton>
-            <TabButton active={tab === 'faith'} onClick={() => setTab('faith')}>
-              {t('faith.tab')}
-            </TabButton>
-            <TabButton active={tab === 'leaderRooms'} onClick={() => setTab('leaderRooms')}>
-              {t('admin.tabs.leaderRooms')}
-            </TabButton>
-            <TabButton active={tab === 'teachingDone'} onClick={() => setTab('teachingDone')}>
-              {t('admin.tabs.teachingDone')}
-            </TabButton>
-            <TabButton active={tab === 'refReport'} onClick={() => setTab('refReport')}>
-              {t('admin.tabs.refReport')}
-            </TabButton>
-            <TabButton active={tab === 'giving'} onClick={() => setTab('giving')}>
-              {t('admin.tabs.giving')}
-            </TabButton>
-            <TabButton active={tab === 'growth'} onClick={() => setTab('growth')}>
-              {t('admin.tabs.growth')}
-            </TabButton>
-            <TabButton active={tab === 'dailyRecords'} onClick={() => setTab('dailyRecords')}>
-              {t('dailyRecords.tab')}
-            </TabButton>
-            <TabButton active={tab === 'knowledge'} onClick={() => setTab('knowledge')}>
-              {t('admin.tabs.knowledge')}
-            </TabButton>
-            <TabButton active={tab === 'followUps'} onClick={() => setTab('followUps')}>
-              {t('admin.tabs.followUps')}
-            </TabButton>
-            <TabButton active={tab === 'headquartersPosts'} onClick={() => setTab('headquartersPosts')}>
-              {t('admin.tabs.headquartersPosts')}
-            </TabButton>
-            <TabButton active={tab === 'prayerRequests'} onClick={() => setTab('prayerRequests')}>
-              {t('admin.tabs.prayerRequests')}
-            </TabButton>
-            <TabButton active={tab === 'updates'} onClick={() => setTab('updates')}>
-              {t('admin.tabs.updates')}
-            </TabButton>
-            <TabButton active={tab === 'memberReports'} onClick={() => setTab('memberReports')}>
-              {t('admin.tabs.memberReports')}
-            </TabButton>
-            <TabButton active={tab === 'accountDeletions'} onClick={() => setTab('accountDeletions')}>
-              {t('admin.tabs.accountDeletions')}
-            </TabButton>
-            <TabButton active={tab === 'privateMessages'} onClick={() => setTab('privateMessages')}>
-              {t('admin.tabs.privateMessages')}
-            </TabButton>
-            <TabButton active={tab === 'resources'} onClick={() => setTab('resources')}>
-              {t('admin.tabs.resources')}
-            </TabButton>
-            <TabButton active={tab === 'announcements'} onClick={() => setTab('announcements')}>
-              {t('admin.tabs.announcements')}
-            </TabButton>
-            <TabButton active={tab === 'memberMap'} onClick={() => setTab('memberMap')}>
-              {t('admin.tabs.memberMap')}
-            </TabButton>
-            <TabButton active={tab === 'locations'} onClick={() => setTab('locations')}>
-              {t('admin.tabs.locations')}
-            </TabButton>
-            <TabButton active={tab === 'account'} onClick={() => setTab('account')}>
-              {t('admin.tabs.account')}
-            </TabButton>
-            <TabButton active={tab === 'audit'} onClick={() => setTab('audit')}>
-              {t('admin.tabs.audit')}
-            </TabButton>
-          </div>
-          <label className="flex items-center gap-2 text-sm text-slate-600">
-            <input
-              type="checkbox"
-              checked={includeTestData}
-              onChange={(e) => setIncludeTestData(e.target.checked)}
-            />
-            {t('admin.include_test_data')}
-          </label>
-        </div>
-
-        {tab === 'overview' && <AdminOnlineNow />}
-        {tab === 'overview' && <OverviewTab includeTestData={includeTestData} />}
-        {tab === 'leaders' && <LeadersTab includeTestData={includeTestData} />}
-        {tab === 'registrations' && <RegistrationsTab includeTestData={includeTestData} />}
-        {tab === 'settings' && <SettingsTab />}
-        {tab === 'content' && <ContentTab />}
-        {tab === 'contentPages' && <ContentPagesTab />}
-        {tab === 'messages' && <MessagesTab />}
-        {tab === 'people' && <PeopleTab includeTestData={includeTestData} />}
-        {tab === 'communities' && <CommunitiesTab />}
-        {tab === 'devotionals' && <DevotionalsTab />}
-        {tab === 'assessments' && <AssessmentsTab />}
-        {tab === 'results' && (
-          <div className="space-y-3">
-            <h2 className="text-lg font-semibold text-brand-900">{t('admin.results.title')}</h2>
-            <p className="text-sm text-slate-600">{t('admin.results.intro')}</p>
-            <ExamResults />
-          </div>
-        )}
-        {tab === 'library' && <LibraryTab />}
-        {tab === 'roleAssignments' && <RoleAssignmentsTab />}
-        {tab === 'giving' && <GivingPanel base="/api/admin/giving" />}
-        {tab === 'needsMe' && <NeedsMePanel base="/api/admin/needs-me" />}
-        {tab === 'instructions' && <InstructionsPanel base="/api/admin/instructions" />}
-        {tab === 'bulkMembers' && <BulkMembersPanel base="/api/admin/bulk-members" />}
-        {tab === 'sanctions' && <SanctionsPanel base="/api/admin/sanctions" />}
-        {tab === 'representatives' && <RepresentativesPanel base="/api/admin/representatives" />}
-        {tab === 'myLeaders' && <LeadersReportPanel base="/api/admin/weekly-reports" mode="admin" />}
-        {tab === 'teachingRota' && <TeachingRotaPanel base="/api/admin/teaching-rota" />}
-        {tab === 'celebration' && <CelebrationPanel base="/api/admin/celebration" />}
-        {tab === 'broadcastLog' && <BroadcastLogPanel base="/api/admin/broadcast-log" />}
-        {tab === 'faith' && <FaithJourneysPanel base="/api/admin/faith" />}
-        {tab === 'leaderRooms' && <LeaderRoomsPanel base="/api/admin/leader-rooms" />}
-        {tab === 'teachingDone' && <TeachingCompletionPanel base="/api/admin/teaching-completion" />}
-        {tab === 'refReport' && <LeaderReferralReportPanel base="/api/admin/leader-referral-report" />}
-        {tab === 'growth' && <GrowthPanel base="/api/admin/growth" />}
-        {tab === 'dailyRecords' && <DailyRecordsPanel base="/api/admin/daily-records" />}
-        {tab === 'knowledge' && <KnowledgePanel base="/api/admin/knowledge" />}
-        {tab === 'geographicAreas' && <GeographicAreasTab />}
-        {tab === 'areaRepresentationRequests' && <AreaRepresentationRequestsTab />}
-        {tab === 'followUps' && <FollowUpsTab />}
-        {tab === 'announcements' && <AnnouncementsTab />}
-        {tab === 'headquartersPosts' && <HeadquartersPostsTab />}
-        {tab === 'prayerRequests' && <PrayerRequests />}
-        {tab === 'updates' && (
-          <div className="space-y-6">
-            <AdminLiveControl />
-            <UpdatesFeed showComposer={false} />
-          </div>
-        )}
-        {tab === 'privateMessages' && <PrivateMessagesTab />}
-        {tab === 'memberReports' && <ReportsList basePath="/api/admin/member-reports" />}
-        {tab === 'accountDeletions' && <AccountDeletionsTab />}
-        {tab === 'signInTrouble' && <SignInTroubleTab />}
-        {tab === 'resources' && <ResourcesTab />}
-        {tab === 'locations' && <LocationsTab includeTestData={includeTestData} />}
-        {tab === 'memberMap' && <MemberMapTab includeTestData={includeTestData} />}
-        {tab === 'account' && <AccountTab />}
-        {tab === 'audit' && <AuditTab />}
+        <AdminHub
+          name={user?.name}
+          doors={doors}
+          tools={tools.map((x) => (x.id === 'needsMe' ? { ...x, badge: needs.needsMe || undefined } : x.id === 'myLeaders' ? { ...x, badge: needs.lateReports || undefined } : x))}
+          needs={[
+            { key: 'needsMe', tool: 'needsMe', count: needs.needsMe, label: t('hub.need_needsMe') },
+            { key: 'reports', tool: 'myLeaders', count: needs.lateReports, label: t('hub.need_reports') },
+          ]}
+          storageKey="website"
+          topRight={
+            <label className="flex items-center gap-2 whitespace-nowrap text-xs text-slate-600">
+              <input type="checkbox" checked={includeTestData} onChange={(e) => setIncludeTestData(e.target.checked)} />
+              {t('admin.include_test_data')}
+            </label>
+          }
+          renderTool={(id) => (
+            <>
+            {id === 'overview' && <AdminOnlineNow />}
+            {id === 'overview' && <OverviewTab includeTestData={includeTestData} />}
+            {id === 'leaders' && <LeadersTab includeTestData={includeTestData} />}
+            {id === 'registrations' && <RegistrationsTab includeTestData={includeTestData} />}
+            {id === 'settings' && <SettingsTab />}
+            {id === 'content' && <ContentTab />}
+            {id === 'contentPages' && <ContentPagesTab />}
+            {id === 'messages' && <MessagesTab />}
+            {id === 'people' && <PeopleTab includeTestData={includeTestData} />}
+            {id === 'communities' && <CommunitiesTab />}
+            {id === 'devotionals' && <DevotionalsTab />}
+            {id === 'assessments' && <AssessmentsTab />}
+            {id === 'results' && (
+              <div className="space-y-3">
+                <h2 className="text-lg font-semibold text-brand-900">{t('admin.results.title')}</h2>
+                <p className="text-sm text-slate-600">{t('admin.results.intro')}</p>
+                <ExamResults />
+              </div>
+            )}
+            {id === 'library' && <LibraryTab />}
+            {id === 'roleAssignments' && <RoleAssignmentsTab />}
+            {id === 'giving' && <GivingPanel base="/api/admin/giving" />}
+            {id === 'needsMe' && <NeedsMePanel base="/api/admin/needs-me" />}
+            {id === 'instructions' && <InstructionsPanel base="/api/admin/instructions" />}
+            {id === 'bulkMembers' && <BulkMembersPanel base="/api/admin/bulk-members" />}
+            {id === 'sanctions' && <SanctionsPanel base="/api/admin/sanctions" />}
+            {id === 'representatives' && <RepresentativesPanel base="/api/admin/representatives" />}
+            {id === 'myLeaders' && <LeadersReportPanel base="/api/admin/weekly-reports" mode="admin" />}
+            {id === 'teachingRota' && <TeachingRotaPanel base="/api/admin/teaching-rota" />}
+            {id === 'celebration' && <CelebrationPanel base="/api/admin/celebration" />}
+            {id === 'broadcastLog' && <BroadcastLogPanel base="/api/admin/broadcast-log" />}
+            {id === 'faith' && <FaithJourneysPanel base="/api/admin/faith" />}
+            {id === 'leaderRooms' && <LeaderRoomsPanel base="/api/admin/leader-rooms" />}
+            {id === 'teachingDone' && <TeachingCompletionPanel base="/api/admin/teaching-completion" />}
+            {id === 'refReport' && <LeaderReferralReportPanel base="/api/admin/leader-referral-report" />}
+            {id === 'growth' && <GrowthPanel base="/api/admin/growth" />}
+            {id === 'dailyRecords' && <DailyRecordsPanel base="/api/admin/daily-records" />}
+            {id === 'knowledge' && <KnowledgePanel base="/api/admin/knowledge" />}
+            {id === 'geographicAreas' && <GeographicAreasTab />}
+            {id === 'areaRepresentationRequests' && <AreaRepresentationRequestsTab />}
+            {id === 'followUps' && <FollowUpsTab />}
+            {id === 'announcements' && <AnnouncementsTab />}
+            {id === 'headquartersPosts' && <HeadquartersPostsTab />}
+            {id === 'prayerRequests' && <PrayerRequests />}
+            {id === 'updates' && (
+              <div className="space-y-6">
+                <AdminLiveControl />
+                <UpdatesFeed showComposer={false} />
+              </div>
+            )}
+            {id === 'privateMessages' && <PrivateMessagesTab />}
+            {id === 'memberReports' && <ReportsList basePath="/api/admin/member-reports" />}
+            {id === 'accountDeletions' && <AccountDeletionsTab />}
+            {id === 'signInTrouble' && <SignInTroubleTab />}
+            {id === 'resources' && <ResourcesTab />}
+            {id === 'locations' && <LocationsTab includeTestData={includeTestData} />}
+            {id === 'memberMap' && <MemberMapTab includeTestData={includeTestData} />}
+            {id === 'account' && <AccountTab />}
+            {id === 'audit' && <AuditTab />}
+            </>
+          )}
+        />
       </section>
     </PageShell>
   );
