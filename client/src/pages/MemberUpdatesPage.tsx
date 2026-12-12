@@ -10,6 +10,7 @@ import { EventsCard } from '../components/member/EventsCard';
 import { HeadquartersPosts } from '../components/HeadquartersPosts';
 import { LiveBanner } from '../components/updates/LiveBanner';
 import { UpdatesFeed } from '../components/updates/UpdatesFeed';
+import { ContinueStudy } from '../components/learn/MyStudy';
 import { resolveWallpaperStyle } from '../lib/wallpaper';
 import { usePublicSettings } from '../lib/usePublicSettings';
 
@@ -30,6 +31,7 @@ export function MemberUpdatesPage() {
           <h1 className="sr-only">{t('memberHome.title')}</h1>
           <div className="space-y-2 sm:mt-4 sm:space-y-4">
             <HomeAboutTabs active="home" trailing={<NotificationBell />} />
+            <ContinueStudy />
             <div className="px-4 empty:hidden sm:px-0">
               <EnableNotificationsBanner className="" />
             </div>

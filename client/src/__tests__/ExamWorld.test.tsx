@@ -76,30 +76,26 @@ function renderLearn() {
 }
 
 describe('The Learn page', () => {
-  it('shows the Academy first (books, how it works in four steps, progress), then the Dominion Clinic with its exams a tap away', async () => {
+  it('"My study" comes first: one card saying what to do now, the books in a short list, then the Dominion Clinic', async () => {
     mockFetch({ 'GET /api/member/auth/me': () => ({ body: ME }), 'GET /api/member/exam-world': () => ({ body: WORLD }) });
     renderLearn();
     const schoolCard = await screen.findByTestId('learn-school');
     const clinic = screen.getByTestId('learn-clinic');
     expect(schoolCard.compareDocumentPosition(clinic) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 1, name: 'The God Nation Leadership Academy' })).toBeInTheDocument();
-    expect(screen.queryByText(/Exam World/)).toBeNull();
-    // The books are visible, open ones marked.
-    const books = within(screen.getByTestId('learn-books')).getAllByRole('listitem');
-    expect(books).toHaveLength(3);
-    expect(books[0]).toHaveTextContent('Open');
-    expect(books[2]).toHaveTextContent('🔒');
-    // Each book opens its own page, to read what it teaches.
-    expect(within(books[1]).getByRole('link')).toHaveAttribute('href', '/member/school/b2');
-    const steps = within(screen.getByTestId('learn-steps')).getAllByRole('listitem');
-    expect(steps).toHaveLength(4);
-    expect(steps[0]).toHaveTextContent('Tap “Begin your training” below.');
-    expect(steps[1]).toHaveTextContent('your first book opens at once');
-    expect(steps[2]).toHaveTextContent('Pass mark 70%, and your leader follows your progress.');
-    expect(screen.getByTestId('learn-steps')).not.toHaveTextContent('Stanley');
-    expect(within(schoolCard).getByTestId('learn-progress')).toHaveTextContent('1 of 3 books passed');
-    expect(within(schoolCard).getByRole('link', { name: 'Open the Academy' })).toHaveAttribute('href', '/member/school');
-    expect(screen.queryByTestId('learn-begin')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'My study' })).toBeInTheDocument();
+    // Book 1 passed, Book 2 open: the card says to read Book 2, with one button into the book.
+    const now = screen.getByTestId('study-now');
+    expect(now).toHaveAttribute('data-step', 'read');
+    expect(now).toHaveTextContent('Read Book 2');
+    expect(within(now).getByTestId('study-go')).toHaveAttribute('href', '/member/read/b2');
+    // Every book in a short list: ✓, now, locked; each opens its own page.
+    const ladder = screen.getByTestId('study-ladder');
+    expect(within(ladder).getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getByTestId('learn-book-1')).toHaveTextContent('Passed with 90%');
+    expect(screen.getByTestId('learn-book-2')).toHaveTextContent('Now');
+    expect(screen.getByTestId('learn-book-2')).toHaveAttribute('href', '/member/school/b2');
+    expect(screen.getByTestId('learn-book-3')).toHaveTextContent('🔒');
+    expect(screen.queryByTestId('study-start')).toBeNull();
     expect(clinic).toHaveTextContent('One short teaching every day of the month, with 5 questions.');
     expect(within(clinic).getByRole('link', { name: "This month's book" })).toHaveAttribute('href', '/member/read/book-d1');
     expect(clinic).toHaveTextContent('Walking in faith');
@@ -112,19 +108,74 @@ describe('The Learn page', () => {
     expect(within(devotional).getByRole('link', { name: 'Take exam' })).toHaveAttribute('href', '/member/assessments/w2');
   });
 
-  it('shows the free-will offering numbers in the details, with the way to write to a representative after giving', async () => {
-    mockFetch({ 'GET /api/member/auth/me': () => ({ body: ME }), 'GET /api/member/exam-world': () => ({ body: WORLD }) });
+  it('the card follows the person: the exam once the last page is read, the next book after a pass, the payment being checked', async () => {
+    const world = (books: unknown[]) => ({ ...WORLD, training: { ...WORLD.training, price: 1200, books } });
+    const b1 = WORLD.training.books[0];
+    const b2read = { ...WORLD.training.books[1], pageCount: 120, lastPage: 120 };
+    mockFetch({ 'GET /api/member/auth/me': () => ({ body: ME }), 'GET /api/member/exam-world': () => ({ body: world([b1, b2read, WORLD.training.books[2]]) }) });
+    const first = renderLearn();
+    expect(await screen.findByTestId('study-now')).toHaveAttribute('data-step', 'exam');
+    expect(screen.getByTestId('study-go')).toHaveAttribute('href', '/member/assessments/e2');
+    first.unmount();
+    localStorage.clear();
+
+    const passed2 = { ...b2read, exam: { id: 'e2', passMark: 70, bestPercentage: 85, passed: true } };
+    const b3 = { ...WORLD.training.books[2], lockedBecause: 'PAYMENT' };
+    mockFetch({ 'GET /api/member/auth/me': () => ({ body: ME }), 'GET /api/member/exam-world': () => ({ body: world([b1, passed2, b3]) }) });
+    const second = renderLearn();
+    const next = await screen.findByTestId('study-now');
+    expect(next).toHaveAttribute('data-step', 'next');
+    expect(next).toHaveTextContent('Well done! You passed Book 2');
+    expect(next).toHaveTextContent('Book 3 is waiting for you.');
+    expect(screen.getByTestId('pay-now-continue')).toHaveTextContent('Pay and open Book 3');
+    expect(screen.getByTestId('pay-now-continue')).toHaveTextContent('Books 1 and 2');
+    second.unmount();
+    localStorage.clear();
+
+    mockFetch({ 'GET /api/member/auth/me': () => ({ body: ME }), 'GET /api/member/exam-world': () => ({ body: world([b1, { ...passed2, payment: 'CLAIMED' }, b3]) }) });
     renderLearn();
-    fireEvent.click(await screen.findByTestId('learn-clinic-toggle'));
-    expect(await screen.findByText('Give by MoMo to 6XX')).toBeInTheDocument();
-    expect(screen.getByTestId('learn-offering-support')).toHaveAttribute('href', '/member/give');
+    const checking = await screen.findByTestId('study-now');
+    expect(checking).toHaveAttribute('data-step', 'checking');
+    expect(checking).toHaveTextContent('We are checking your payment');
   });
 
-  it('for someone not yet in: the price is in the open, and "Begin your training" opens a private chat with the founder', async () => {
+  it('for someone not yet in: "Start Book 1", then the conditions on the same page; "Yes, I agree" sends the conditions and the yes to the founder and opens Book 1', async () => {
     mockFetch({
       'GET /api/member/auth/me': () => ({ body: ME }),
-      'GET /api/member/exam-world': () => ({ body: { ...WORLD, training: { ...WORLD.training, enrollment: 'NONE', price: 1100, books: WORLD.training.books.map((b) => ({ ...b, unlocked: false, canRead: false })) } } }),
+      'GET /api/member/exam-world': () => ({ body: { ...WORLD, training: { ...WORLD.training, enrollment: 'NONE', price: 1100, books: WORLD.training.books.map((b) => ({ ...b, unlocked: false, canRead: false, exam: null })) } } }),
       'POST /api/member/training/begin': () => ({ body: { enrollment: 'REQUESTED', conversationId: 'chat-1', agreed: false } }),
+      'POST /api/member/training/agree': () => ({ body: { enrollment: 'ACTIVE', opened: true } }),
+    });
+    render(
+      <MemoryRouter initialEntries={['/member/learn']}>
+        <MemberAuthProvider>
+          <Routes>
+            <Route path="/member/learn" element={<MemberLearnPage />} />
+            <Route path="/member/read/:id" element={<p>THE BOOK</p>} />
+          </Routes>
+        </MemberAuthProvider>
+      </MemoryRouter>,
+    );
+    const price = await screen.findByTestId('learn-price');
+    expect(price).toHaveTextContent('1,100 FCFA per book');
+    expect(screen.getByTestId('study-pictures')).toHaveTextContent('Take the exam');
+    expect(screen.getByTestId('learn-details')).toHaveAttribute('href', '/member/school');
+    fireEvent.click(screen.getByTestId('study-start'));
+    const sheet = screen.getByTestId('study-before');
+    expect(sheet).toHaveTextContent('Pass with 70%');
+    expect(sheet).toHaveTextContent('1,100 FCFA');
+    fireEvent.click(within(sheet).getByTestId('study-agree'));
+    expect(await screen.findByText('THE BOOK')).toBeInTheDocument();
+    const urls = calls.filter((c) => c.method === 'POST').map((c) => c.url);
+    expect(urls).toEqual(['/api/member/training/begin', '/api/member/training/agree']);
+  });
+
+  it('someone who began and has not answered can still agree on the page, or go to the chat with a question', async () => {
+    mockFetch({
+      'GET /api/member/auth/me': () => ({ body: ME }),
+      'GET /api/member/exam-world': () => ({ body: { ...WORLD, training: { ...WORLD.training, enrollment: 'REQUESTED' } } }),
+      'GET /api/member/training/agreement': () => ({ body: { pending: true, conversationId: 'chat-9' } }),
+      'POST /api/member/training/begin': () => ({ body: { enrollment: 'REQUESTED', conversationId: 'chat-9', agreed: false } }),
     });
     render(
       <MemoryRouter initialEntries={['/member/learn']}>
@@ -136,55 +187,42 @@ describe('The Learn page', () => {
         </MemberAuthProvider>
       </MemoryRouter>,
     );
-    const price = await screen.findByTestId('learn-price');
-    expect(price).toHaveTextContent('1,100');
-    expect(price).toHaveTextContent('FCFA');
-    expect(price).toHaveTextContent('per book.');
-    expect(price).not.toHaveTextContent(/agree|private chat|leader/i);
-    // The chat line sits under the four steps, with the details link below the button.
-    expect(screen.getByTestId('learn-chat-line')).toHaveTextContent('A private chat begins with a member of The God Nation leadership team.');
-    expect(screen.getByTestId('learn-details')).toHaveTextContent('Click for details about the Academy');
-    expect(screen.getByTestId('learn-details')).toHaveAttribute('href', '/member/school');
-    // Book 1 says it opens first.
-    expect(screen.getByTestId('learn-book-1')).toHaveTextContent('Opens first');
-    expect(screen.queryByTestId('learn-progress')).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Open the Academy' })).toBeNull();
-    fireEvent.click(screen.getByTestId('learn-begin'));
+    await waitFor(() => expect(screen.getByTestId('study-now')).toHaveAttribute('data-step', 'start'));
+    fireEvent.click(screen.getByTestId('study-start'));
+    fireEvent.click(screen.getByTestId('study-question'));
     expect(await screen.findByText('THE CHAT')).toBeInTheDocument();
-    expect(calls.find((c) => c.url.startsWith('/api/member/training/begin'))?.body).toEqual({});
   });
 
-  it('someone who began and has not answered is taken back to the chat; the Play Store app shows no price', async () => {
-    mockFetch({
-      'GET /api/member/auth/me': () => ({ body: ME }),
-      'GET /api/member/exam-world': () => ({ body: { ...WORLD, training: { ...WORLD.training, enrollment: 'REQUESTED' } } }),
-      'GET /api/member/training/agreement': () => ({ body: { pending: true, conversationId: 'chat-9' } }),
-    });
-    renderLearn();
-    const link = await screen.findByTestId('learn-continue-chat');
-    expect(link).toHaveAttribute('href', '/member/chats/private/chat-9');
-    expect(screen.queryByTestId('learn-begin')).toBeNull();
-  });
-
-  it('shows no price and sends the approval request in the Play Store app', async () => {
+  it('shows no price in the Play Store app; "Yes, I agree" asks for approval and the card then says it is waiting', async () => {
     window.history.pushState({}, '', '/?app=play');
     try {
       mockFetch({
         'GET /api/member/auth/me': () => ({ body: ME }),
         'GET /api/member/exam-world': () => ({ body: { ...WORLD, training: { ...WORLD.training, enrollment: 'NONE', price: 1100 } } }),
         'POST /api/member/training/begin': () => ({ body: { enrollment: 'REQUESTED', conversationId: null, agreed: false } }),
+        'POST /api/member/training/agree': () => ({ body: { enrollment: 'REQUESTED', opened: false } }),
       });
       renderLearn();
-      await screen.findByTestId('learn-begin');
+      fireEvent.click(await screen.findByTestId('study-start'));
       expect(screen.queryByTestId('learn-price')).toBeNull();
-      expect(screen.getByTestId('learn-steps')).toHaveTextContent('When it is approved, your first book opens');
-      fireEvent.click(screen.getByTestId('learn-begin'));
-      await waitFor(() => expect(calls.find((c) => c.url.startsWith('/api/member/training/begin'))?.body).toEqual({ approval: true }));
+      expect(screen.getByTestId('study-before')).not.toHaveTextContent('FCFA');
+      fireEvent.click(screen.getByTestId('study-agree'));
+      await waitFor(() => expect(calls.find((c) => c.url.startsWith('/api/member/training/agree'))?.body).toEqual({ approval: true }));
+      expect(calls.find((c) => c.url.startsWith('/api/member/training/begin'))?.body).toEqual({ approval: true });
     } finally {
       window.history.pushState({}, '', '/?app=web');
       sessionStorage.clear();
     }
   });
+
+  it('shows the free-will offering numbers in the details, with the way to write to a representative after giving', async () => {
+    mockFetch({ 'GET /api/member/auth/me': () => ({ body: ME }), 'GET /api/member/exam-world': () => ({ body: WORLD }) });
+    renderLearn();
+    fireEvent.click(await screen.findByTestId('learn-clinic-toggle'));
+    expect(await screen.findByText('Give by MoMo to 6XX')).toBeInTheDocument();
+    expect(screen.getByTestId('learn-offering-support')).toHaveAttribute('href', '/member/give');
+  });
+
 });
 
 describe('Exam page: thank you, score and right answers', () => {
