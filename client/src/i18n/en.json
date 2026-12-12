@@ -5409,7 +5409,10 @@
     "faith_title": "Faith journeys",
     "faith_tile": "Where the people you look after stand with Christ.",
     "rooms_waiting": "{{count}} new message(s) in the leaders’ rooms",
-    "rooms_tap": "Tap to read them."
+    "rooms_tap": "Tap to read them.",
+    "repLeaders_title": "My leaders",
+    "repLeaders_tile": "A ring around each leader: report and instruction.",
+    "repLeaders_help": "Green: done · Orange: half · Red: behind."
   },
   "instructions": {
     "tab": "Instructions",
@@ -5758,7 +5761,20 @@
     "history": "My earlier reports",
     "week_of": "Week of {{date}}",
     "numbers": "{{contacted}} contacted · {{needHelp}} need help",
-    "was_late": "sent late"
+    "was_late": "sent late",
+    "q_mood": "How was your week?",
+    "mood_GREAT": "Very good",
+    "mood_GOOD": "Good",
+    "mood_OK": "So-so",
+    "mood_HARD": "Hard",
+    "q_contacted": "How many people did you reach?",
+    "q_need_help": "How many of them need help?",
+    "q_note": "Anything to tell? (optional)",
+    "note_ph": "Prayer needs, good news, a problem… or tap the microphone on your keyboard to speak.",
+    "prefilled_one": "Filled in for you: the app saw {{count}} person you were in touch with.",
+    "prefilled_other": "Filled in for you: the app saw {{count}} people you were in touch with.",
+    "send_report": "Send my report",
+    "choose_face": "Choose a face first."
   },
   "myLeaders": {
     "tab": "My leaders",
@@ -7692,7 +7708,11 @@
     "sending": "Sending…",
     "later": "Later",
     "on_whatsapp": "Send it on WhatsApp instead",
-    "send_failed": "Could not send. Please try again."
+    "send_failed": "Could not send. Please try again.",
+    "report_title": "Your weekly report",
+    "report_sub": "Three taps, about 30 seconds.",
+    "write_report": "Write my report",
+    "door_my_leaders": "My leaders"
   },
   "leaderMsg": {
     "welcome": "Welcome to the family, {{name}}! 🙏 I am {{leader}}, your leader at The God Nation. I am here to walk with you. Any question, write to me here.",
@@ -7700,5 +7720,21 @@
     "hello": "Hello {{name}} 🙏 Just greeting you and praying for you this week. How is everything?",
     "noreply": "Hello {{name}}, I hope you are well 🙏 Just checking in. Write to me whenever you can.",
     "study": "Hello {{name}} 🙏 How is your reading going? Keep going, one page at a time: I am proud of you."
+  },
+  "leaderMessages": {
+    "from_leadership": "From leadership",
+    "private": "Private"
+  },
+  "repRings": {
+    "latest": "Latest instruction: “{{title}}” · {{done}} of {{total}} done",
+    "none": "No leaders in your generation yet.",
+    "new": "new",
+    "legend": "Green: report sent and instruction done · Orange: one of the two · Red: neither. Tap a face to see the leader.",
+    "new_instruction": "New instruction to all my leaders",
+    "new_instruction_sub": "They tap “Done”; the rings fill",
+    "remind_one": "Remind the {{count}} leader behind",
+    "remind_other": "Remind the {{count}} leaders behind",
+    "reminded": "Reminder sent.",
+    "reports_link": "See the weekly reports"
   }
 }

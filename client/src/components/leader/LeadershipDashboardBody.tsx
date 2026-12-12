@@ -8,9 +8,7 @@ import { LeaderUpdates } from '../updates/LeaderUpdates';
 import { ReportsList } from '../ReportsList';
 import { ExamResults } from './ExamResults';
 import { ExamResults as QuizAndExamMarks } from '../admin/ExamResults';
-import { PrivateMessages } from '../PrivateMessages';
 import { MyResources } from '../MyResources';
-import { StartPrivateMessage } from './StartPrivateMessage';
 import { MyFollowUp } from './MyFollowUp';
 import { MyPeople } from './MyPeople';
 import { Escalations } from './Escalations';
@@ -31,6 +29,8 @@ import { InstructionsPanel } from '../admin/InstructionsPanel';
 import { SanctionsPanel } from '../admin/SanctionsPanel';
 import { LeaderInstructions, type MyInstruction } from './LeaderInstructions';
 import { LeaderToday } from './LeaderToday';
+import { LeaderMessages } from './LeaderMessages';
+import { RepRings } from './RepRings';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { usePublicSettings } from '../../lib/usePublicSettings';
@@ -199,7 +199,7 @@ function LeaderEscalations() {
   );
 }
 
-type SectionKey = 'instructions' | 'people' | 'messages' | 'assembly' | 'news' | 'prayer' | 'results' | 'invite' | 'together' | 'reports' | 'resources' | 'sanctions' | 'repInstructions' | 'weeklyReport' | 'repReports' | 'broadcast' | 'repBroadcastLog' | 'repAssign' | 'repGroups' | 'faith';
+type SectionKey = 'repLeaders' | 'instructions' | 'people' | 'messages' | 'assembly' | 'news' | 'prayer' | 'results' | 'invite' | 'together' | 'reports' | 'resources' | 'sanctions' | 'repInstructions' | 'weeklyReport' | 'repReports' | 'broadcast' | 'repBroadcastLog' | 'repAssign' | 'repGroups' | 'faith';
 
 interface MyPeopleSummary {
   total: number;
@@ -309,6 +309,7 @@ export function LeadershipDashboardBody() {
     { key: 'weeklyReport', icon: '📝', render: () => <WeeklyReportForm /> },
     ...(repGeneration !== null
       ? [
+          { key: 'repLeaders' as SectionKey, icon: '⭕', render: () => <RepRings onOpenSection={(key: string) => setParams({ section: key })} /> },
           { key: 'repInstructions' as SectionKey, icon: '🧭', render: () => <InstructionsPanel base="/api/member/rep-instructions" representative /> },
           { key: 'repReports' as SectionKey, icon: '📊', render: () => <LeadersReportPanel base="/api/member/rep-weekly-reports" mode="rep" /> },
           { key: 'repGroups' as SectionKey, icon: '🏷️', render: () => <GroupLeadersPanel base="/api/member/rep-groups" /> },
@@ -332,16 +333,7 @@ export function LeadershipDashboardBody() {
         </>
       ),
     },
-    {
-      key: 'messages',
-      icon: '💬',
-      render: () => (
-        <>
-          <StartPrivateMessage />
-          <PrivateMessages />
-        </>
-      ),
-    },
+    { key: 'messages', icon: '💬', render: () => <LeaderMessages onInstructionsChanged={() => void loadPendingInstructions()} /> },
     {
       key: 'assembly',
       icon: '🏛️',
@@ -508,7 +500,7 @@ export function LeadershipDashboardBody() {
       </section>
 
       {/* The ring, "N things to do today", Start (one person at a time, the message ready), and the three main doors. */}
-      <LeaderToday leaderName={user?.name ?? ''} pendingInstructions={pendingInstructions} onOpenSection={(key) => setParams({ section: key })} />
+      <LeaderToday leaderName={user?.name ?? ''} pendingInstructions={pendingInstructions} representative={repGeneration !== null} onOpenSection={(key) => setParams({ section: key })} />
 
       {roomUnread > 0 && (
         <button

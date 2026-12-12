@@ -25,10 +25,10 @@ interface PersonCard {
   photoUrl?: string | null;
 }
 
-export type TodayTask = { type: 'person'; kind: Kind; person: PersonCard } | { type: 'instructions'; count: number };
+export type TodayTask = { type: 'person'; kind: Kind; person: PersonCard } | { type: 'instructions'; count: number } | { type: 'report' };
 
 /** Most needing first (the server already orders people that way), five at most a day, plus the instructions waiting. */
-export function buildTasks(people: PersonCard[], pendingInstructions: number, max = 5): TodayTask[] {
+export function buildTasks(people: PersonCard[], pendingInstructions: number, max = 5, reportDue = false): TodayTask[] {
   const kindOf = (flags: string[]): Kind | null => {
     if (flags.some((f) => f === 'EMERGENCY' || f === 'NEEDS_ATTENTION' || f === 'UNABLE_TO_REACH' || f === 'OVERDUE')) return 'check';
     if (flags.includes('NOT_YET_CONTACTED')) return 'welcome';
@@ -43,6 +43,8 @@ export function buildTasks(people: PersonCard[], pendingInstructions: number, ma
     const kind = kindOf(p.flags);
     if (kind && tasks.filter((t) => t.type === 'person').length < max) tasks.push({ type: 'person', kind, person: p });
   }
+  // The weekly report, when this week's is still to be sent: the last card.
+  if (reportDue) tasks.push({ type: 'report' });
   return tasks;
 }
 
@@ -74,7 +76,7 @@ function Ring({ done, total }: { done: number; total: number }) {
 }
 
 /** One card at a time: the person, why, the message ready, Send / Later. */
-function TaskRunner({ tasks, leaderName, onOpenInstructions, onClose }: { tasks: TodayTask[]; leaderName: string; onOpenInstructions: () => void; onClose: (sent: number) => void }) {
+function TaskRunner({ tasks, leaderName, onOpenInstructions, onOpenReport, onClose }: { tasks: TodayTask[]; leaderName: string; onOpenInstructions: () => void; onOpenReport: () => void; onClose: (sent: number) => void }) {
   const { t } = useTranslation();
   const { content } = usePublicSettings();
   const [index, setIndex] = useState(0);
@@ -141,6 +143,18 @@ function TaskRunner({ tasks, leaderName, onOpenInstructions, onClose }: { tasks:
               {t('leaderToday.back_home')}
             </button>
           </div>
+        ) : task.type === 'report' ? (
+          <div className="mt-4 space-y-3 rounded-[24px] bg-white p-5 text-center shadow-[0_12px_30px_rgba(15,34,96,0.12)]" data-testid="runner-card" data-kind="report">
+            <p className="text-[46px] leading-none">📝</p>
+            <h3 className="text-[20px] font-black text-brand-900">{t('leaderToday.report_title')}</h3>
+            <p className="text-[13.5px] text-slate-600">{t('leaderToday.report_sub')}</p>
+            <button type="button" onClick={onOpenReport} className="w-full rounded-2xl bg-brand-700 py-3.5 text-[17px] font-black text-white" data-testid="runner-report">
+              {t('leaderToday.write_report')}
+            </button>
+            <button type="button" onClick={next} className="w-full py-2 text-[14px] font-bold text-slate-500" data-testid="runner-later">
+              {t('leaderToday.later')}
+            </button>
+          </div>
         ) : task.type === 'instructions' ? (
           <div className="mt-4 space-y-3 rounded-[24px] bg-white p-5 text-center shadow-[0_12px_30px_rgba(15,34,96,0.12)]" data-testid="runner-card">
             <p className="text-[46px] leading-none">📌</p>
@@ -194,7 +208,7 @@ function TaskRunner({ tasks, leaderName, onOpenInstructions, onClose }: { tasks:
 }
 
 /** The ring, "N things to do today", Start, and the three main doors. */
-export function LeaderToday({ leaderName, pendingInstructions, onOpenSection }: { leaderName: string; pendingInstructions: number; onOpenSection: (key: string) => void }) {
+export function LeaderToday({ leaderName, pendingInstructions, representative = false, onOpenSection }: { leaderName: string; pendingInstructions: number; representative?: boolean; onOpenSection: (key: string) => void }) {
   const { t } = useTranslation();
   const [people, setPeople] = useState<PersonCard[] | null>(null);
   // The cards are fixed when Start is tapped, so nothing moves under the leader's finger while they work through them.
@@ -206,9 +220,17 @@ export function LeaderToday({ leaderName, pendingInstructions, onOpenSection }: 
       .catch(() => setPeople([]));
   }, []);
   useEffect(load, [load]);
+  // This week's report still to send (shown as the last card of Start).
+  const [reportDue, setReportDue] = useState(false);
+  useEffect(() => {
+    api
+      .get<{ report: unknown; canEdit: boolean }>('/api/member/weekly-report/current')
+      .then((r) => setReportDue(!r.report && r.canEdit))
+      .catch(() => setReportDue(false));
+  }, []);
 
   const list = people ?? [];
-  const tasks = buildTasks(list, pendingInstructions);
+  const tasks = buildTasks(list, pendingInstructions, 5, reportDue);
   const reached = list.filter((p) => p.contactDaysThisWeek > 0).length;
   const minutes = Math.max(1, tasks.length * 2);
 
@@ -227,11 +249,12 @@ export function LeaderToday({ leaderName, pendingInstructions, onOpenSection }: 
           <small className="block text-[12px] font-bold opacity-80">{t('leaderToday.one_at_a_time')}</small>
         </button>
       )}
-      <div className="grid grid-cols-3 gap-2">
+      <div className={`grid gap-2 ${representative ? 'grid-cols-2' : 'grid-cols-3'}`}>
         {(
           [
             ['👥', 'people', t('leaderToday.door_people')],
             ['✉️', 'messages', t('leaderToday.door_messages')],
+            ...(representative ? ([['⭕', 'repLeaders', t('leaderToday.door_my_leaders')]] as const) : []),
             ['🆘', 'together', t('leaderToday.door_help')],
           ] as const
         ).map(([icon, key, label]) => (
@@ -248,6 +271,10 @@ export function LeaderToday({ leaderName, pendingInstructions, onOpenSection }: 
           onOpenInstructions={() => {
             setRunning(null);
             onOpenSection('instructions');
+          }}
+          onOpenReport={() => {
+            setRunning(null);
+            onOpenSection('weeklyReport');
           }}
           onClose={() => {
             setRunning(null);

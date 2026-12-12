@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { MOOD_FACE } from '../leader/WeeklyReportForm';
 import { api, ApiError } from '../../lib/api';
 
 type Colour = 'GREEN' | 'YELLOW' | 'RED' | 'NEW';
 interface LeaderRow { personId: string; name: string; generations: number[]; assemblies: string[]; colour: Colour; missedOfLast4: number; lastReportWeek: string | null; lastReportLate: boolean }
 interface Overview { dueWeek: string; deadline: string; counts: Record<Colour, number>; leaders: LeaderRow[] }
-interface Report { weekStart: string; contacted: number; needHelp: number; prayerNeeds: string | null; note: string | null; late: boolean }
+interface Report { weekStart: string; contacted: number; needHelp: number; mood?: 'GREAT' | 'GOOD' | 'OK' | 'HARD' | null; prayerNeeds: string | null; note: string | null; late: boolean }
 interface History { name: string; assemblies: string[]; reports: Report[] }
 interface Summary { generation: number; weekStart: string; summary: string; representativeName: string }
 interface MySummary { generation: number; weekStart: string; weekEnd: string; summary: string; sent: boolean }
@@ -145,7 +146,7 @@ export function LeadersReportPanel({ base, mode }: { base: string; mode: 'admin'
                 {history && history.reports.length === 0 && <p className="text-slate-500">{t('myLeaders.no_reports')}</p>}
                 {history?.reports.map((r) => (
                   <div key={r.weekStart} className="rounded-lg bg-slate-50 p-2" data-testid="report-entry">
-                    <p className="font-medium">{t('myLeaders.week_of', { date: fmt(r.weekStart) })}{r.late ? ` · ${t('myLeaders.was_late')}` : ''}</p>
+                    <p className="font-medium">{r.mood && <span className="mr-1" aria-label={t(`weeklyReportForm.mood_${r.mood}`) ?? ''}>{MOOD_FACE[r.mood]}</span>}{t('myLeaders.week_of', { date: fmt(r.weekStart) })}{r.late ? ` · ${t('myLeaders.was_late')}` : ''}</p>
                     <p>{t('myLeaders.numbers', { contacted: r.contacted, needHelp: r.needHelp })}</p>
                     {r.prayerNeeds && <p>🙏 {r.prayerNeeds}</p>}
                     {r.note && <p className="text-slate-600">“{r.note}”</p>}

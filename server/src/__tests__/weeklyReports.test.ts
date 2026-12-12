@@ -181,8 +181,11 @@ describe('The three doors', () => {
     const saved = await send(leader, 'put', '/api/member/weekly-report', { contacted: 12, needHelp: 3, prayerNeeds: 'Healing for Ada', note: 'A good week' });
     expect(saved.status).toBe(200);
     expect(saved.body).toMatchObject({ contacted: 12, needHelp: 3, prayerNeeds: 'Healing for Ada', weekStart: cur.body.weekStart });
-    const edited = await send(leader, 'put', '/api/member/weekly-report', { contacted: 15, needHelp: 3, weekStart: cur.body.weekStart });
+    const edited = await send(leader, 'put', '/api/member/weekly-report', { contacted: 15, needHelp: 3, mood: 'GOOD', weekStart: cur.body.weekStart });
     expect(edited.body.contacted).toBe(15);
+    // "How was your week?": one of four faces.
+    expect(edited.body.mood).toBe('GOOD');
+    expect((await send(leader, 'put', '/api/member/weekly-report', { contacted: 15, needHelp: 3, mood: 'AMAZING', weekStart: cur.body.weekStart })).status).toBe(400);
     expect(await prisma.leaderWeeklyReport.count({ where: { personId: leader.person.id } })).toBe(1);
     const history = await leader.agent.get('/api/member/weekly-report/history');
     expect(history.body.items).toHaveLength(1);
