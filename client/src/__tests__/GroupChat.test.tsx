@@ -95,6 +95,41 @@ function renderChat() {
 }
 
 describe('WhatsApp-style group chat', () => {
+  it('shows the leaders and members as a line of faces under the name, and a leader speaks with a gold "★ Leader"', async () => {
+    mockFetch(
+      baseRoutes({
+        [`GET /api/communities/${G}/conversation/messages`]: () => ({
+          body: { items: [{ ...messages[0], senderLeader: true }, messages[1]], hasMore: false, unreadCount: 0, isAdministrator: false, canPost: true },
+        }),
+        [`GET /api/communities/${G}/conversation/members`]: () => ({
+          body: {
+            members: [
+              { personId: 'p-ada', name: 'Ada Nkem', photoUrl: null, isLeader: true, isYou: false, online: true },
+              { personId: 'p2', name: 'Ben Tabe', photoUrl: null, isLeader: false, isYou: false, online: true },
+              { personId: 'p3', name: 'Carl Eko', photoUrl: null, isLeader: false, isYou: false, online: false },
+              { personId: 'p4', name: 'Dora Ayuk', photoUrl: null, isLeader: false, isYou: false, online: false },
+              { personId: 'p5', name: 'Eve Mbah', photoUrl: null, isLeader: false, isYou: false, online: false },
+              { personId: 'me', name: 'Me Myself', photoUrl: null, isLeader: false, isYou: true, online: true },
+            ],
+          },
+        }),
+      }),
+    );
+    renderChat();
+    const strip = await screen.findByTestId('group-people-strip');
+    expect(strip).toHaveAttribute('href', `/member/chats/group/${G}/info`);
+    expect(within(within(strip).getByTestId('strip-leaders')).getByLabelText('Ada Nkem')).toBeInTheDocument();
+    // 1 leader + 3 member faces shown, so "+2" for the rest (6 people in all), and "Everyone ›".
+    expect(within(strip).getByText('+2')).toBeInTheDocument();
+    expect(within(strip).getByText('Everyone ›')).toBeInTheDocument();
+    await screen.findAllByText('Who is coming on Sunday?');
+    const bubble = screen.getAllByText('Who is coming on Sunday?').map((el) => el.closest('[data-leader]')).find(Boolean);
+    expect(bubble).toHaveAttribute('data-leader', 'true');
+    expect(within(bubble as HTMLElement).getByText('★ Leader')).toBeInTheDocument();
+    // My own message never carries it.
+    expect(screen.getByText('I am coming').closest('[data-leader]')).toBeNull();
+  });
+
   it('shows bubbles with names, a reply quote, reactions and a voice note', async () => {
     mockFetch(baseRoutes());
     renderChat();

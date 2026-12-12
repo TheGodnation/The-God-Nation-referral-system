@@ -2948,7 +2948,14 @@
     "about": "Purpose & vision",
     "leaders": "Leaders",
     "members": "Members ({{count}})",
-    "show_all": "Show all {{count}} members"
+    "show_all": "Show all {{count}} members",
+    "our_leaders": "Our leaders",
+    "members_title": "Members",
+    "search": "Search a name",
+    "no_match": "No one by that name.",
+    "online_now": "Online",
+    "everyone": "Everyone",
+    "everyone_label": "See everyone in this assembly ({{count}} people)"
   },
   "chatActions": {
     "select": "Select messages",

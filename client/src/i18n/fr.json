@@ -2948,7 +2948,14 @@
     "about": "But et vision",
     "leaders": "Responsables",
     "members": "Membres ({{count}})",
-    "show_all": "Voir les {{count}} membres"
+    "show_all": "Voir les {{count}} membres",
+    "our_leaders": "Nos responsables",
+    "members_title": "Membres",
+    "search": "Rechercher un nom",
+    "no_match": "Personne avec ce nom.",
+    "online_now": "En ligne",
+    "everyone": "Tout le monde",
+    "everyone_label": "Voir tout le monde dans cette assemblée ({{count}} personnes)"
   },
   "chatActions": {
     "select": "Sélectionner des messages",

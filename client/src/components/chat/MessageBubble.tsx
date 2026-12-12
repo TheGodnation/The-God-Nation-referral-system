@@ -1,6 +1,7 @@
 import { LinkPreviewCard, firstUrl } from '../LinkPreviewCard';
 import { SharedPostChatCard, sharedPostLink } from './SharedPostChatCard';
 import { CoordinatorBadge } from '../CoordinatorBadge';
+import { LeaderBadge } from '../assembly/GroupPeople';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -291,6 +292,8 @@ const LONG_PRESS_MS = 450;
 // for reactions and options — the same gestures as WhatsApp.
 export function MessageBubble({ m, mediaBase, showSender: showSenderProp, highlighted, onReply, onMenu, onCancelPending, onReact, onJumpTo, onOpenPhoto, onShowReactions, privateChat = false, selecting = false, selected = false, onToggleSelect, onTranslate }: BubbleProps) {
   const showSender = showSenderProp && !privateChat;
+  // An assembly leader's message (not your own; the central admin keeps their own look).
+  const leaderMsg = Boolean(m.senderLeader && !m.senderBadge && !m.isOwn && !m.deleted && !privateChat);
   const { t, i18n } = useTranslation();
   const [dx, setDx] = useState(0);
   // WhatsApp-style long-message truncation — same threshold/pattern as
@@ -435,9 +438,16 @@ export function MessageBubble({ m, mediaBase, showSender: showSenderProp, highli
       >
         <div
           className={`relative rounded-lg px-2 pb-1 pt-1.5 text-[15px] shadow-sm ${privateChat ? '' : 'font-medium'} ${
-            m.senderBadge && !m.deleted ? `${m.isOwn ? 'rounded-br-sm' : 'rounded-bl-sm'} border border-sky-200 bg-sky-50 font-medium` : m.isOwn ? 'rounded-br-sm bg-[#d9fdd3]' : 'rounded-bl-sm bg-white'
+            m.senderBadge && !m.deleted
+              ? `${m.isOwn ? 'rounded-br-sm' : 'rounded-bl-sm'} border border-sky-200 bg-sky-50 font-medium`
+              : m.isOwn
+                ? 'rounded-br-sm bg-[#d9fdd3]'
+                : leaderMsg
+                  ? 'rounded-bl-sm border-[1.5px] border-amber-300 bg-[#fffdf5]'
+                  : 'rounded-bl-sm bg-white'
           } ${highlighted ? 'ring-2 ring-amber-400' : ''} ${m.pending ? 'opacity-70' : ''}`}
           data-central={m.senderBadge && !m.deleted ? 'true' : undefined}
+          data-leader={leaderMsg ? 'true' : undefined}
         >
           {m.senderBadge && !m.deleted && (
             <p className="mb-0.5 text-[11px] font-semibold uppercase tracking-wide text-sky-800">
@@ -458,6 +468,7 @@ export function MessageBubble({ m, mediaBase, showSender: showSenderProp, highli
                 m.senderName
               )}
               <CoordinatorBadge badge={m.senderBadge} />
+              {leaderMsg && <LeaderBadge className="ml-1" />}
             </p>
           )}
 

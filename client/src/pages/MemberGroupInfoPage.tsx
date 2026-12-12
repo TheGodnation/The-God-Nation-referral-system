@@ -7,6 +7,8 @@ import { ManageAssembly } from '../components/assembly/ManageAssembly';
 import { GroupNotifications } from '../components/assembly/GroupNotifications';
 import { RichText } from '../lib/richText';
 import { WritingPolicy } from '../components/assembly/WritingPolicy';
+import { GoldRing, LeaderBadge, useGroupPeople, type GroupPerson } from '../components/assembly/GroupPeople';
+import { ClayIcon } from '../components/avatar3d';
 
 interface GroupMeta {
   name?: string | null;
@@ -19,47 +21,48 @@ interface GroupMeta {
   postingPolicy?: string;
 }
 
-interface MemberRow {
-  personId: string;
-  name: string;
-  photoUrl: string | null;
-  isLeader: boolean;
-  isYou: boolean;
-  online: boolean;
-}
-
 const FIRST_SHOWN = 40;
 
-function PersonLine({ p }: { p: MemberRow }) {
+/** Accent- and case-blind, so "eloise" finds "Éloïse". */
+const fold = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** A leader as a card: the face in a gold ring, the name, "★ National Coordinator" / "★ Leader", and "● Online". */
+function LeaderCard({ p }: { p: GroupPerson }) {
   const { t } = useTranslation();
   const inner = (
     <>
-      <span className="relative">
-        <Avatar name={p.name} photoUrl={p.photoUrl} size={40} />
-        {p.online && (
-          <span
-            className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-500"
-            role="img"
-            aria-label={t('groupInfo.online') ?? ''}
-          />
-        )}
+      <GoldRing className="!p-[3px]">
+        <Avatar name={p.name} photoUrl={p.photoUrl} size={60} personId={p.personId} noLink />
+      </GoldRing>
+      <b className="mt-1.5 block text-[13px] leading-tight text-slate-900">{p.isYou ? t('groupChat.you') : p.name}</b>
+      <LeaderBadge founder={p.isFounder} className="mt-1" />
+      <span className={`mt-1 block text-[11px] font-bold ${p.online ? 'text-emerald-600' : 'invisible'}`}>● {t('groupInfo.online_now')}</span>
+    </>
+  );
+  const cls = 'flex w-[106px] shrink-0 flex-col items-center rounded-3xl border-[1.5px] border-amber-200 bg-white px-2 pb-2.5 pt-3 text-center shadow-[0_6px_14px_rgba(146,64,14,0.08)]';
+  return (
+    <li data-testid="leader-card">
+      {p.isYou ? <div className={cls}>{inner}</div> : <Link to={`/member/people/${p.personId}`} className={`${cls} hover:bg-amber-50/50`}>{inner}</Link>}
+    </li>
+  );
+}
+
+/** A member in the grid: the face (green dot when online) and the first name. */
+function MemberFace({ p }: { p: GroupPerson }) {
+  const { t } = useTranslation();
+  const first = p.isYou ? t('groupChat.you') : p.name.split(' ')[0];
+  const inner = (
+    <>
+      <span className="relative inline-block">
+        <Avatar name={p.name} photoUrl={p.photoUrl} size={52} personId={p.personId} noLink />
+        {p.online && <span className="absolute right-0.5 top-0.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" role="img" aria-label={t('groupInfo.online') ?? ''} />}
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium text-slate-900">{p.isYou ? t('groupChat.you') : p.name}</span>
-        {p.online && <span className="block text-xs font-medium text-emerald-600">{t('groupInfo.online')}</span>}
-      </span>
-      {p.isLeader && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{t('groupInfo.leader')}</span>}
+      <span className="mt-1 block w-full truncate text-[11.5px] font-bold text-slate-800">{first}</span>
     </>
   );
   return (
-    <li>
-      {p.isYou ? (
-        <div className="flex items-center gap-3 px-4 py-2">{inner}</div>
-      ) : (
-        <Link to={`/member/people/${p.personId}`} className="flex items-center gap-3 px-4 py-2 hover:bg-slate-50">
-          {inner}
-        </Link>
-      )}
+    <li className="min-w-0 text-center" data-testid="member-face">
+      {p.isYou ? <div className="flex flex-col items-center">{inner}</div> : <Link to={`/member/people/${p.personId}`} aria-label={p.name} className="flex flex-col items-center rounded-2xl hover:bg-slate-50">{inner}</Link>}
     </li>
   );
 }
@@ -71,65 +74,75 @@ export function MemberGroupInfoPage() {
   const { t, i18n } = useTranslation();
   const { communityId = '' } = useParams();
   const [meta, setMeta] = useState<GroupMeta | null>(null);
-  const [members, setMembers] = useState<MemberRow[] | null>(null);
+  const { people: members, reload: loadMembers } = useGroupPeople(communityId);
   const [failed, setFailed] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
-
-  function loadMembers() {
-    api
-      .get<{ members: MemberRow[] }>(`/api/communities/${communityId}/conversation/members`)
-      .then((r) => setMembers(r.members))
-      .catch(() => setMembers([]));
-  }
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
     api
       .get<GroupMeta>(`/api/communities/${communityId}/conversation`)
       .then(setMeta)
       .catch(() => setFailed(true));
-    loadMembers();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [communityId]);
 
   const isFr = i18n.language.startsWith('fr');
   const about = ((isFr ? meta?.aboutFr || meta?.aboutEn : meta?.aboutEn || meta?.aboutFr) ?? '').trim();
   const leaders = (members ?? []).filter((m) => m.isLeader);
   const others = (members ?? []).filter((m) => !m.isLeader);
-  const shown = showAll ? others : others.slice(0, FIRST_SHOWN);
+  const q = fold(query.trim());
+  const matching = q ? others.filter((m) => fold(m.name).includes(q)) : others;
+  const shown = showAll || q ? matching : matching.slice(0, FIRST_SHOWN);
   const online = (members ?? []).filter((m) => m.online).length;
   const name = meta?.name || t('groupChat.group');
 
+  const chatLink = `/member/chats/group/${communityId}`;
+
   return (
-    <div className="min-h-screen bg-slate-100 pb-8">
-      <header className="sticky top-0 z-10 flex items-center gap-3 bg-brand-800 px-2 py-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] text-white shadow">
-        <Link to={`/member/chats/group/${communityId}`} aria-label={t('groupInfo.back') ?? ''} className="px-2 text-2xl leading-none">
-          ←
-        </Link>
-        <h1 className="font-semibold">{t('groupChat.group_info')}</h1>
+    <div className="min-h-screen bg-slate-100 pb-10">
+      {/* The assembly's cover: its picture, name, how many people, its purpose, and the way back to the chat. */}
+      <header className="rounded-b-[28px] bg-[radial-gradient(120%_120%_at_100%_0%,#2f54d8_0%,#0f2260_60%)] px-4 pb-5 pt-[calc(env(safe-area-inset-top)+0.5rem)] text-center text-white shadow">
+        <div className="flex items-center">
+          <Link to={chatLink} aria-label={t('groupInfo.back') ?? ''} className="px-2 py-1 text-2xl leading-none">
+            ←
+          </Link>
+        </div>
+        {!failed && (
+          <>
+            <div className="flex justify-center">
+              <span className="rounded-full bg-white/90 p-1 shadow-lg">
+                <Avatar name={name} photoUrl={meta?.photoUrl} size={92} />
+              </span>
+            </div>
+            <h1 className="mt-2 font-serif text-[23px] font-bold leading-tight">{name}</h1>
+            {members && (
+              <p className="mt-0.5 text-[13px] text-indigo-200">
+                {t('groupChat.members_online', { members: members.length, online })}
+              </p>
+            )}
+            {about && (
+              <div className="mx-auto mt-2 max-w-md">
+                <RichText className={`whitespace-pre-wrap text-[13.5px] leading-relaxed text-indigo-50 ${about.length > 160 && !aboutOpen ? 'line-clamp-3' : ''}`} text={about} />
+                {about.length > 160 && (
+                  <button type="button" onClick={() => setAboutOpen((v) => !v)} className="mt-0.5 text-[13px] font-bold text-amber-300">
+                    {aboutOpen ? t('updates.see_less') : t('updates.see_more')}
+                  </button>
+                )}
+              </div>
+            )}
+            <Link to={chatLink} className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white py-1 pl-1.5 pr-4 text-[14px] font-extrabold text-brand-700 shadow-md" data-testid="back-to-chat">
+              <ClayIcon name="chats" size={26} />
+              {t('groupInfo.back')}
+            </Link>
+          </>
+        )}
       </header>
 
       {failed ? (
         <p className="mx-auto mt-10 max-w-xs rounded-lg bg-white p-4 text-center text-sm text-slate-600">{t('groupChat.not_allowed')}</p>
       ) : (
-        <div className="mx-auto max-w-2xl space-y-3 sm:px-4 sm:pt-4">
-          <section className="bg-white px-4 py-6 text-center shadow-sm sm:rounded-xl">
-            <div className="flex justify-center">
-              <span className="rounded-full bg-white p-1 shadow">
-                <Avatar name={name} photoUrl={meta?.photoUrl} size={112} />
-              </span>
-            </div>
-            <h2 className="mt-3 text-2xl font-bold text-slate-900">{name}</h2>
-            {members && (
-              <p className="mt-1 text-sm text-slate-500">
-                {t('groupChat.members_online', { members: members.length, online })}
-              </p>
-            )}
-            <Link to={`/member/chats/group/${communityId}`} className="btn-primary mt-4 inline-block px-5 py-2 text-sm">
-              💬 {t('groupInfo.open_chat')}
-            </Link>
-          </section>
-
+        <div className="mx-auto max-w-2xl space-y-3 pt-3 sm:px-4">
           {/* The central admin's switch: who can write in this group. */}
           {meta?.canManage && <WritingPolicy communityId={communityId} policy={meta.postingPolicy ?? 'EVERYONE'} onChanged={(p) => setMeta((m) => (m ? { ...m, postingPolicy: p } : m))} />}
 
@@ -138,44 +151,53 @@ export function MemberGroupInfoPage() {
           {/* For the group's administrator only (it stays hidden for everyone else). */}
           <GroupNotifications communityId={communityId} />
 
-          {about && (
-            <section className="bg-white px-4 py-4 shadow-sm sm:rounded-xl">
-              <h3 className="mb-1 text-sm font-semibold uppercase tracking-wide text-brand-700">🎯 {t('groupInfo.about')}</h3>
-              <RichText className={`whitespace-pre-wrap text-[15px] leading-relaxed text-slate-800 ${about.length > 280 && !aboutOpen ? 'line-clamp-6' : ''}`} text={about} />
-              {about.length > 280 && (
-                <button type="button" onClick={() => setAboutOpen((v) => !v)} className="mt-1 text-sm font-semibold text-brand-700">
-                  {aboutOpen ? t('updates.see_less') : t('updates.see_more')}
-                </button>
-              )}
-            </section>
-          )}
-
           {members === null && <p className="py-6 text-center text-sm text-slate-400">{t('groupChat.loading')}</p>}
 
           {leaders.length > 0 && (
-            <section className="bg-white py-2 shadow-sm sm:rounded-xl">
-              <h3 className="px-4 pt-2 text-sm font-semibold uppercase tracking-wide text-slate-500">{t('groupInfo.leaders')}</h3>
-              <ul>
+            <section data-testid="our-leaders">
+              <h2 className="flex items-baseline gap-2 px-4 font-serif text-[18px] font-bold text-brand-900">
+                ★ {t('groupInfo.our_leaders')} <span className="font-sans text-xs font-extrabold text-slate-500">{leaders.length}</span>
+              </h2>
+              <ul className="mt-2 flex gap-2 overflow-x-auto px-4 pb-2">
                 {leaders.map((p) => (
-                  <PersonLine key={p.personId} p={p} />
+                  <LeaderCard key={p.personId} p={p} />
                 ))}
               </ul>
             </section>
           )}
 
           {others.length > 0 && (
-            <section className="bg-white py-2 shadow-sm sm:rounded-xl">
-              <h3 className="px-4 pt-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-                {t('groupInfo.members', { count: others.length })}
-              </h3>
-              <ul>
-                {shown.map((p) => (
-                  <PersonLine key={p.personId} p={p} />
-                ))}
-              </ul>
-              {others.length > shown.length && (
-                <button type="button" onClick={() => setShowAll(true)} className="w-full px-4 py-3 text-left text-sm font-semibold text-brand-700">
-                  {t('groupInfo.show_all', { count: others.length })}
+            <section data-testid="members-section">
+              <h2 className="flex items-baseline gap-2 px-4 font-serif text-[18px] font-bold text-brand-900">
+                {t('groupInfo.members_title')} <span className="font-sans text-xs font-extrabold text-slate-500">{others.length}</span>
+              </h2>
+              {others.length > 8 && (
+                <div className="mx-3 mt-2">
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={t('groupInfo.search') ?? ''}
+                    aria-label={t('groupInfo.search') ?? ''}
+                    className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-[14.5px] outline-none focus:border-brand-400"
+                    data-testid="members-search"
+                  />
+                </div>
+              )}
+              <div className="mx-3 mt-2 rounded-3xl border border-slate-200/70 bg-white px-2 py-3.5">
+                {shown.length > 0 ? (
+                  <ul className="grid grid-cols-4 gap-x-1.5 gap-y-3 min-[460px]:grid-cols-5">
+                    {shown.map((p) => (
+                      <MemberFace key={p.personId} p={p} />
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="py-3 text-center text-sm text-slate-500">{t('groupInfo.no_match')}</p>
+                )}
+              </div>
+              {!q && matching.length > shown.length && (
+                <button type="button" onClick={() => setShowAll(true)} className="mx-3 mt-2 block w-[calc(100%-1.5rem)] rounded-2xl border border-brand-200 bg-white py-2.5 text-center text-[13.5px] font-extrabold text-brand-700">
+                  {t('groupInfo.show_all', { count: others.length })} ›
                 </button>
               )}
             </section>

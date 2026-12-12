@@ -144,4 +144,23 @@ describe('Group info page members', () => {
     const outsider = await member('Dee');
     expect((await outsider.agent.get(`/api/communities/${g.id}/conversation/members`)).status).toBe(403);
   });
+
+  it('a leader\'s messages are marked senderLeader, a member\'s are not; nobody is the founder here', async () => {
+    const g = await prisma.community.create({ data: { name: 'Leader Mark Group' } });
+    const ada = await member('Ada', g.id);
+    const cy = await member('Cy', g.id);
+    const a = await createAdmin('roles-admin2@test.local', 'AdminPass123!');
+    await prisma.roleAssignment.create({ data: { personId: cy.person.id, roleType: 'SCOPED_LEADER', assignedByUserId: a.id, communityId: g.id } });
+    for (const [who, body] of [[cy, 'From the leader'], [ada, 'From a member']] as const) {
+      const sent = await who.agent.post(`/api/communities/${g.id}/conversation/messages`).set('X-CSRF-Token', who.csrf).send({ body });
+      expect(sent.status).toBe(201);
+    }
+    const list = await ada.agent.get(`/api/communities/${g.id}/conversation/messages`);
+    expect(list.status).toBe(200);
+    const byBody = (b: string) => list.body.items.find((m: any) => m.body === b);
+    expect(byBody('From the leader').senderLeader).toBe(true);
+    expect(byBody('From a member').senderLeader).toBe(false);
+    const people = await ada.agent.get(`/api/communities/${g.id}/conversation/members`);
+    expect(people.body.members.every((m: any) => m.isFounder === false)).toBe(true);
+  });
 });
