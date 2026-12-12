@@ -5409,7 +5409,10 @@
     "faith_title": "Parcours de foi",
     "faith_tile": "Où en sont avec Christ les personnes dont vous prenez soin.",
     "rooms_waiting": "{{count}} nouveau(x) message(s) dans les salles des leaders",
-    "rooms_tap": "Touchez pour les lire."
+    "rooms_tap": "Touchez pour les lire.",
+    "repLeaders_title": "Mes responsables",
+    "repLeaders_tile": "Un anneau autour de chaque responsable : rapport et instruction.",
+    "repLeaders_help": "Vert : fait · Orange : à moitié · Rouge : en retard."
   },
   "instructions": {
     "tab": "Instructions",
@@ -5758,7 +5761,20 @@
     "history": "Mes rapports précédents",
     "week_of": "Semaine du {{date}}",
     "numbers": "{{contacted}} contactées · {{needHelp}} ont besoin d'aide",
-    "was_late": "envoyé en retard"
+    "was_late": "envoyé en retard",
+    "q_mood": "Comment s’est passée votre semaine ?",
+    "mood_GREAT": "Très bien",
+    "mood_GOOD": "Bien",
+    "mood_OK": "Moyen",
+    "mood_HARD": "Difficile",
+    "q_contacted": "Combien de personnes avez-vous contactées ?",
+    "q_need_help": "Combien d’entre elles ont besoin d’aide ?",
+    "q_note": "Quelque chose à dire ? (facultatif)",
+    "note_ph": "Besoins de prière, bonnes nouvelles, un problème… ou touchez le micro de votre clavier pour parler.",
+    "prefilled_one": "Rempli pour vous : l’application a vu {{count}} personne avec qui vous avez été en contact.",
+    "prefilled_other": "Rempli pour vous : l’application a vu {{count}} personnes avec qui vous avez été en contact.",
+    "send_report": "Envoyer mon rapport",
+    "choose_face": "Choisissez d’abord un visage."
   },
   "myLeaders": {
     "tab": "Mes leaders",
@@ -7692,7 +7708,11 @@
     "sending": "Envoi…",
     "later": "Plus tard",
     "on_whatsapp": "L’envoyer plutôt sur WhatsApp",
-    "send_failed": "Envoi impossible. Réessayez."
+    "send_failed": "Envoi impossible. Réessayez.",
+    "report_title": "Votre rapport de la semaine",
+    "report_sub": "Trois touches, environ 30 secondes.",
+    "write_report": "Écrire mon rapport",
+    "door_my_leaders": "Mes responsables"
   },
   "leaderMsg": {
     "welcome": "Bienvenue dans la famille, {{name}} ! 🙏 Je suis {{leader}}, votre responsable à The God Nation. Je suis là pour marcher avec vous. Une question ? Écrivez-moi ici.",
@@ -7700,5 +7720,21 @@
     "hello": "Bonjour {{name}} 🙏 Je vous salue et je prie pour vous cette semaine. Comment ça va ?",
     "noreply": "Bonjour {{name}}, j’espère que vous allez bien 🙏 Je prends simplement de vos nouvelles. Écrivez-moi quand vous pouvez.",
     "study": "Bonjour {{name}} 🙏 Comment avance votre lecture ? Continuez, une page à la fois : je suis fier de vous."
+  },
+  "leaderMessages": {
+    "from_leadership": "Des responsables",
+    "private": "Privés"
+  },
+  "repRings": {
+    "latest": "Dernière instruction : « {{title}} » · {{done}} sur {{total}} faites",
+    "none": "Aucun responsable dans votre génération pour l’instant.",
+    "new": "nouveau",
+    "legend": "Vert : rapport envoyé et instruction faite · Orange : l’un des deux · Rouge : aucun. Touchez un visage pour voir le responsable.",
+    "new_instruction": "Nouvelle instruction à tous mes responsables",
+    "new_instruction_sub": "Ils touchent « Fait » ; les anneaux se remplissent",
+    "remind_one": "Relancer le {{count}} responsable en retard",
+    "remind_other": "Relancer les {{count}} responsables en retard",
+    "reminded": "Rappel envoyé.",
+    "reports_link": "Voir les rapports de la semaine"
   }
 }

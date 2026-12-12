@@ -30,7 +30,7 @@ const future = new Date(Date.now() + 3 * 86400000).toISOString();
 const current = (over: Record<string, unknown> = {}) => ({ weekStart: '2026-11-09', weekEnd: '2026-11-15', deadline: future, isLate: false, canEdit: true, report: null, hint: { followedUp: 0 }, colour: 'YELLOW', ...over });
 
 describe('WeeklyReportForm (a leader)', () => {
-  it('sends the report for the week with the numbers, prayer needs and a note', async () => {
+  it('three taps: a face, two counters, a few words if wished; then the report is sent', async () => {
     mockFetch({
       'GET /api/member/weekly-report/current': () => ({ body: current() }),
       'GET /api/member/weekly-report/history': () => ({ body: { items: [] } }),
@@ -38,28 +38,30 @@ describe('WeeklyReportForm (a leader)', () => {
     });
     render(<WeeklyReportForm />);
     expect(await screen.findByText(/Week of 9 Nov to 15 Nov/)).toBeInTheDocument();
-    const send = screen.getByRole('button', { name: 'Send my report' });
+    const send = screen.getByTestId('report-send');
+    // A face first.
     expect(send).toBeDisabled();
-    fireEvent.change(screen.getByLabelText(/How many people did you contact/), { target: { value: '12' } });
-    fireEvent.change(screen.getByLabelText(/How many people need help/), { target: { value: '3' } });
-    fireEvent.change(screen.getByLabelText(/Prayer needs/), { target: { value: 'Healing for Ada' } });
-    fireEvent.change(screen.getByLabelText(/A note for the central team/), { target: { value: 'Good week' } });
-    await waitFor(() => expect(send).toBeEnabled());
+    fireEvent.click(screen.getByTestId('mood-GOOD'));
+    expect(send).toBeEnabled();
+    for (let i = 0; i < 12; i += 1) fireEvent.click(screen.getByTestId('report-contacted-plus'));
+    for (let i = 0; i < 3; i += 1) fireEvent.click(screen.getByTestId('report-need-help-plus'));
+    fireEvent.click(screen.getByTestId('report-need-help-minus'));
+    fireEvent.change(screen.getByTestId('report-note'), { target: { value: 'Good week' } });
     fireEvent.click(send);
     expect(await screen.findByRole('status')).toHaveTextContent('Report saved. Thank you!');
-    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ weekStart: '2026-11-09', contacted: 12, needHelp: 3, prayerNeeds: 'Healing for Ada', note: 'Good week' });
+    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ weekStart: '2026-11-09', mood: 'GOOD', contacted: 12, needHelp: 2, prayerNeeds: null, note: 'Good week' });
   });
 
-  it('offers the in-app number as a hint, and shows what was already sent', async () => {
+  it('starts from the number the app saw, and shows what was already sent (with its face)', async () => {
     mockFetch({
       'GET /api/member/weekly-report/current': () => ({ body: current({ hint: { followedUp: 7 } }) }),
-      'GET /api/member/weekly-report/history': () => ({ body: { items: [{ weekStart: '2026-11-02', contacted: 5, needHelp: 1, prayerNeeds: null, note: null, late: true, submittedAt: '2026-11-10T10:00:00Z' }] } }),
+      'GET /api/member/weekly-report/history': () => ({ body: { items: [{ weekStart: '2026-11-02', contacted: 5, needHelp: 1, mood: 'HARD', prayerNeeds: null, note: null, late: true, submittedAt: '2026-11-10T10:00:00Z' }] } }),
     });
     render(<WeeklyReportForm />);
-    expect(await screen.findByText(/you followed up 7 people this week/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Use this number' }));
-    expect(screen.getByLabelText(/How many people did you contact/)).toHaveValue(7);
+    expect(await screen.findByTestId('report-contacted')).toHaveTextContent('7');
+    expect(screen.getByText(/the app saw 7 people you were in touch with/)).toBeInTheDocument();
     expect(await screen.findByText(/5 contacted · 1 need help/)).toBeInTheDocument();
+    expect(screen.getAllByText('😟')).toHaveLength(2); // the face to choose, and the one in last week's report
     expect(screen.getByText(/sent late/)).toBeInTheDocument();
   });
 

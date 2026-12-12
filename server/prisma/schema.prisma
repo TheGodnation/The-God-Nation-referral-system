@@ -4875,6 +4875,8 @@ model LeaderWeeklyReport {
   weekStart   DateTime @db.Date
   contacted   Int
   needHelp    Int
+  // "How was your week?" — the face the leader tapped: GREAT, GOOD, OK or HARD (null on older reports).
+  mood        String?
   prayerNeeds String?
   note        String?
   late        Boolean  @default(false)

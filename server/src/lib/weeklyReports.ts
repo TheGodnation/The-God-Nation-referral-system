@@ -83,7 +83,7 @@ async function requireLeader(personId: string) {
 
 // ---- The leader's own report ----------------------------------------------------------------------
 
-export interface ReportInput { contacted: number; needHelp: number; prayerNeeds: string | null; note: string | null }
+export interface ReportInput { contacted: number; needHelp: number; prayerNeeds: string | null; note: string | null; mood?: string | null }
 
 async function followedUpThisWeek(personId: string, weekStart: Date): Promise<number> {
   const rows = await prisma.followUpContact.findMany({
@@ -93,8 +93,8 @@ async function followedUpThisWeek(personId: string, weekStart: Date): Promise<nu
   return new Set(rows.map((r) => r.followUpAssignment.followedPersonId)).size;
 }
 
-const shape = (r: { weekStart: Date; contacted: number; needHelp: number; prayerNeeds: string | null; note: string | null; late: boolean; submittedAt: Date }) => ({
-  weekStart: dayKey(r.weekStart), contacted: r.contacted, needHelp: r.needHelp, prayerNeeds: r.prayerNeeds, note: r.note, late: r.late, submittedAt: r.submittedAt,
+const shape = (r: { weekStart: Date; contacted: number; needHelp: number; mood?: string | null; prayerNeeds: string | null; note: string | null; late: boolean; submittedAt: Date }) => ({
+  weekStart: dayKey(r.weekStart), contacted: r.contacted, needHelp: r.needHelp, mood: r.mood ?? null, prayerNeeds: r.prayerNeeds, note: r.note, late: r.late, submittedAt: r.submittedAt,
 });
 
 /** What the leader sees: the week being reported, its deadline, what they already sent, and a hint from the app. */
@@ -135,7 +135,7 @@ export async function submitReport(personId: string, input: ReportInput, weekSta
   const deadline = deadlineOf(target);
   const existing = await prisma.leaderWeeklyReport.findUnique({ where: { personId_weekStart: { personId, weekStart: target } } });
   if (existing && now.getTime() > deadline.getTime()) throw new ReportError('This report can no longer be changed.', 403);
-  const data = { contacted: input.contacted, needHelp: input.needHelp, prayerNeeds: input.prayerNeeds, note: input.note };
+  const data = { contacted: input.contacted, needHelp: input.needHelp, prayerNeeds: input.prayerNeeds, note: input.note, ...(input.mood !== undefined ? { mood: input.mood } : {}) };
   const saved = existing
     ? await prisma.leaderWeeklyReport.update({ where: { id: existing.id }, data })
     : await prisma.leaderWeeklyReport.create({ data: { personId, weekStart: target, late: now.getTime() > deadline.getTime(), ...data } });

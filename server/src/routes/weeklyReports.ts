@@ -30,6 +30,7 @@ const reportSchema = z.object({
   contacted: z.number().int().min(0).max(100000),
   needHelp: z.number().int().min(0).max(100000),
   prayerNeeds: z.string().trim().max(2000).optional().nullable(),
+  mood: z.enum(['GREAT', 'GOOD', 'OK', 'HARD']).optional().nullable(),
   note: z.string().trim().max(2000).optional().nullable(),
 });
 const remindSchema = z.object({ allLate: z.boolean().optional(), personIds: z.array(z.string().min(1)).max(2000).optional() });
@@ -54,7 +55,7 @@ export const memberWeeklyReportRoutes = (() => {
     const parsed = reportSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Enter how many people you contacted and how many need help (whole numbers).' });
     const d = parsed.data;
-    res.json(await submitReport(req.member!.personId, { contacted: d.contacted, needHelp: d.needHelp, prayerNeeds: d.prayerNeeds || null, note: d.note || null }, d.weekStart));
+    res.json(await submitReport(req.member!.personId, { contacted: d.contacted, needHelp: d.needHelp, prayerNeeds: d.prayerNeeds || null, note: d.note || null, ...(d.mood !== undefined ? { mood: d.mood } : {}) }, d.weekStart));
   }));
   router.use(onError);
   return router;
