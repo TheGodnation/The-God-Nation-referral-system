@@ -1,3 +1,4 @@
+import { translateGatheringVoice, translationView } from './gatheringTranslation';
 import { Prisma, type RoomStep } from '@prisma/client';
 import { prisma } from './prisma';
 import { profilePhotoPath } from './profilePhoto';
@@ -228,6 +229,8 @@ export async function addWord(personId: string, eventId: string, input: WordIn, 
       ...clipData(input.en, 'en'), ...clipData(input.fr, 'fr'),
     } as Prisma.GatheringWordUncheckedCreateInput,
   });
+  // The leader's words too are read in the other language (in the background).
+  translateGatheringVoice('WORD', word.id);
   if (input.kind === 'CLOSING') await closeRoom(eventId, now, { personId });
   // The welcome and the meditation instruction are heard in their own small player, never in the line of voices.
   else if (input.kind === 'WELCOME' || input.kind === 'GUIDE') return word.id;
@@ -380,6 +383,7 @@ export async function roomInfo(event: Event, viewerId: string, canLead: boolean,
     en: clip(w.enKey, w.enDurationMs),
     fr: clip(w.frKey, w.frDurationMs),
     note: w.note,
+    translation: translationView(w, t),
   });
   const required = requiredMinutes(event);
   const myMinutes = mine?.minutes ?? 0;

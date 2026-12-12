@@ -1,3 +1,4 @@
+import type { VoiceTranslation } from './RoomTranslation';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
@@ -77,6 +78,7 @@ export interface RoomWord {
   en: { durationMs: number } | null;
   fr: { durationMs: number } | null;
   note: string | null;
+  translation?: VoiceTranslation | null;
 }
 
 export type QueueKind = 'SHARING' | 'WORD' | 'LIGHT' | 'CORRECTION';
@@ -118,6 +120,8 @@ export interface QueueItem {
   /** Leaders only: the voice is muted / the person is paused. */
   muted: boolean;
   paused: boolean;
+  /** Recorded in one language only: its words, translated (see RoomTranslation). */
+  translation?: VoiceTranslation | null;
 }
 
 export interface RoomQueue {

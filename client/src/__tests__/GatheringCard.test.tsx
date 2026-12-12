@@ -899,3 +899,40 @@ describe('A room that explains itself', () => {
     expect(screen.getByTestId('gathering-recorder')).toHaveTextContent('Welcome and instructions for tonight');
   });
 });
+
+describe('Translation in the room', () => {
+  it('a voice only in the other language shows one translated line; a tap opens the whole text and the original', async () => {
+    const tr = { spoken: 'fr' as const, original: 'Ce verset m’a montré que la joie vient de la Parole.', translated: 'This verse showed me that joy comes from the Word.', pending: false };
+    const items = [qitem('2', 'Paul Tchinda', { en: null, fr: { durationMs: 178_000 }, translation: tr }), qitem('3', 'Marie Nkeng')];
+    await enter({}, info({ room: roomOf({ queue: queueOf(items) }) }));
+    const line = screen.getByTestId('tr-2-line');
+    expect(line).toHaveTextContent('translated');
+    expect(line).toHaveTextContent('This verse showed me that joy comes from the Word.');
+    // A voice already in my language shows nothing extra.
+    expect(screen.queryByTestId('tr-3')).toBeNull();
+    fireEvent.click(line);
+    const sheet = screen.getByTestId('tr-2-sheet');
+    expect(within(sheet).getByTestId('tr-2-full')).toHaveTextContent('This verse showed me');
+    fireEvent.click(within(sheet).getByRole('button', { name: /Original/ }));
+    expect(within(sheet).getByTestId('tr-2-full')).toHaveTextContent('Ce verset m’a montré');
+  });
+
+  it('says "Translating…" while the app is working on it', async () => {
+    const items = [qitem('2', 'Paul Tchinda', { en: null, fr: { durationMs: 178_000 }, translation: { spoken: 'fr', original: '', translated: '', pending: true } })];
+    await enter({}, info({ room: roomOf({ queue: queueOf(items) }) }));
+    expect(screen.getByTestId('tr-2-pending')).toHaveTextContent('Translating…');
+  });
+});
+
+describe('Subtitles', () => {
+  it('show a little already said, what is being said now, and a little to come', async () => {
+    const { subtitleWindow } = await import('../components/chat/RoomTranslation');
+    const text = Array.from({ length: 40 }, (_, i) => `w${i}`).join(' ');
+    const mid = subtitleWindow(text, 0.5);
+    expect(mid.now.split(' ')[0]).toBe('w20');
+    expect(mid.before.startsWith('…')).toBe(true);
+    expect(mid.after.endsWith('…')).toBe(true);
+    expect(subtitleWindow(text, 0).before).toBe('');
+    expect(subtitleWindow('', 0.3)).toEqual({ before: '', now: '', after: '' });
+  });
+});

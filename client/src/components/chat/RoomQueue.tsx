@@ -4,6 +4,7 @@ import { api, ApiError } from '../../lib/api';
 import { formatDuration } from '../../lib/chatMedia';
 import { Avatar } from '../Avatar';
 import { PlayerCard } from './PlayerCard';
+import { RoomTranslation } from './RoomTranslation';
 import { ReactionChips } from './ReactionChips';
 import { ReactionPanel } from './ReactionPanel';
 import { usePlayer } from './usePlayer';
@@ -367,6 +368,14 @@ export function RoomQueue({
                   </span>
                 </div>
                 {voicePlayer(i, here ? listLang : listLang === 'en' ? 'fr' : 'en')}
+                {(() => {
+                  // Read in my language: one line, or subtitles while this voice plays here.
+                  const which: Lang = here ? listLang : listLang === 'en' ? 'fr' : 'en';
+                  const c = i[which];
+                  const v = c ? player.view(`${i.id}-${which}`, c.durationMs) : null;
+                  const progress = v && v.status === 'playing' && v.duration > 0 ? v.time / v.duration : null;
+                  return <RoomTranslation translation={i.translation} follow={listLang} progress={progress} testId={`tr-${i.id}`} />;
+                })()}
                 {!i.muted && (
                   <div className="pl-[44px]">
                     <ReactionChips testId={`react-voice-${i.id}`} counts={i.reactions} mine={i.myReactions} onReact={(k) => onReact(k, { type: i.type, id: i.id })} />

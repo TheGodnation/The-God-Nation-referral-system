@@ -7736,5 +7736,15 @@
     "remind_other": "Relancer les {{count}} responsables en retard",
     "reminded": "Rappel envoyé.",
     "reports_link": "Voir les rapports de la semaine"
+  },
+  "roomTr": {
+    "translating": "Traduction en cours…",
+    "subtitles": "SOUS-TITRES",
+    "full_text": "Texte complet",
+    "badge": "traduit",
+    "translation": "Traduction",
+    "original": "Original",
+    "note": "Traduit par l’application. De petites erreurs sont possibles.",
+    "close": "Fermer"
   }
 }
