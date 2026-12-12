@@ -5586,7 +5586,7 @@
     "jump_private": "Messages privés",
     "jump_assemblies": "Mes assemblées",
     "no_new": "Aucun nouveau message",
-    "open_chat": "Ouvrir la discussion ›",
+    "open_chat": "Ouvrir",
     "members_count": "{{n}} membres dans cette assemblée",
     "not_in_tag": "⚠️ PAS ENCORE DANS UNE ASSEMBLÉE",
     "not_in_text": "Une assemblée est votre famille dans la communauté : vous lisez, priez et parlez ensemble. Écrivez à l'équipe de direction et elle vous placera.",
@@ -5601,7 +5601,7 @@
     "online_now": "{{count}} en ligne maintenant",
     "find_slim": "🔍 Trouver des personnes à qui écrire ›",
     "tag_group_for": "Échanges, prière, communion",
-    "open_short": "Ouvrir ›"
+    "open_short": "Ouvrir"
   },
   "chatsTabs": {
     "access": "Touchez ici pour accéder au lieu où toute la communauté se réunit.",

@@ -101,7 +101,8 @@ describe('Group cards', () => {
     expect(within(card).getByLabelText('3 new messages')).toBeInTheDocument();
     // No "Latest message" caption: the message and the button share one line.
     expect(card).not.toHaveTextContent(/latest message/i);
-    expect(card).toHaveTextContent('Open chat');
+    // The button says just Open (with the chat bubble).
+    expect(within(card).getByText('Open')).toBeInTheDocument();
   });
 
   it('shows no new-messages pill when there are none, and invites the first hello when the group is empty', async () => {
@@ -119,7 +120,7 @@ describe('Group cards', () => {
     await waitFor(() => expect(card).toHaveTextContent('YOU ARE A MEMBER'));
     expect(card).toHaveTextContent('People are on the other side, ready to meet you.');
     expect(card).toHaveTextContent('Tap to say hi to the community');
-    expect(card).not.toHaveTextContent('Open chat');
+    expect(within(card).queryByText('Open')).toBeNull();
   });
 
   it('a card opens its group chat', async () => {
@@ -175,8 +176,9 @@ describe('Private messages', () => {
     expect(cards[0]).not.toHaveTextContent('only you two');
     expect(cards[0]).toHaveTextContent('Thank you for the prayer');
     // The last message sits under the name, with the button at its end, and the new-messages count stays.
-    expect(cards[0]).toHaveTextContent('Open ›');
-    expect(cards[0]).not.toHaveTextContent('Open chat');
+    // Only the 3D chat bubble at the end, no words.
+    expect(within(cards[0]).getByTestId('open-icon')).toHaveAccessibleName('Open');
+    expect(cards[0]).not.toHaveTextContent('Open');
     // The message keeps its green line (bubble).
     expect(cards[0].querySelector('[data-testid="chat-bubble"]')).not.toBeNull();
     expect(cards[0].querySelector('[data-testid="card-unread"]')).not.toBeNull();

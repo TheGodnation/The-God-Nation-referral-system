@@ -5586,7 +5586,7 @@
     "jump_private": "Private messages",
     "jump_assemblies": "My assemblies",
     "no_new": "No new messages",
-    "open_chat": "Open chat ›",
+    "open_chat": "Open",
     "members_count": "{{n}} members in this assembly",
     "not_in_tag": "⚠️ NOT IN AN ASSEMBLY YET",
     "not_in_text": "An assembly is your family inside the community: you read, pray and talk together. Message the leadership team and they will place you.",
@@ -5601,7 +5601,7 @@
     "online_now": "{{count}} online now",
     "find_slim": "🔍 Find people to message ›",
     "tag_group_for": "Discussion, prayer, fellowship",
-    "open_short": "Open ›"
+    "open_short": "Open"
   },
   "chatsTabs": {
     "access": "Tap here to access where the whole community gathers.",

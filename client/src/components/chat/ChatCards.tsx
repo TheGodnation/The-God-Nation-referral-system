@@ -1,3 +1,4 @@
+import { ClayIcon } from '../avatar3d';
 import { LineIcon } from './icons';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -71,11 +72,17 @@ export function OpenPill({ label, tone = 'blue', small = false }: { label: strin
 }
 
 /** The latest message and the "Open chat" button on the same line. */
-export function MessageRow({ line, label, className = 'mt-3', small = false }: { line: ReactNode; label: string; className?: string; small?: boolean }) {
+export function MessageRow({ line, label, className = 'mt-3', small = false, iconOnly = false }: { line: ReactNode; label: string; className?: string; small?: boolean; /** Only the 3D chat bubble, no words (private chats). */ iconOnly?: boolean }) {
   return (
     <div className={`${className} flex items-center gap-2`}>
       {line}
-      <OpenPill label={label} small={small} />
+      {iconOnly ? (
+        <span role="img" aria-label={label} className="shrink-0" data-testid="open-icon">
+          <ClayIcon name="chats" size={34} />
+        </span>
+      ) : (
+        <OpenPill label={label} small={small} />
+      )}
     </div>
   );
 }
