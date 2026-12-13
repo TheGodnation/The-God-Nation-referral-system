@@ -57,7 +57,7 @@ describe('joining from inside Facebook’s browser', () => {
     expect(screen.queryByTestId('open-in-chrome')).toBeNull();
     expect(screen.queryByTestId('google-signin')).toBeNull();
     // The one screen says why the WhatsApp number is asked.
-    expect(screen.getByTestId('whatsapp-why')).toHaveTextContent('confirms that you are a real person, and lets us reach you');
+    expect(screen.getByTestId('whatsapp-why')).toHaveTextContent('Fill the box below with your WhatsApp number to receive a code that confirms you are a real person.');
   });
 
   it('the same on an iPhone', async () => {

@@ -87,10 +87,9 @@
     "in_app_google": "« Continuer avec Google » ne fonctionne pas dans Facebook ou WhatsApp. Utilisez le formulaire ci-dessus : il fonctionne ici.",
     "open_in_chrome": "Ouvrir cette page dans Chrome pour utiliser Google",
     "open_in_browser_ios": "Pour utiliser Google, touchez ⋯ (en haut à droite) et choisissez « Ouvrir dans le navigateur ».",
-    "whatsapp_why": "Il confirme que vous êtes une vraie personne, et nous permet de vous joindre.",
+    "whatsapp_why": "Remplissez la case ci-dessous avec votre numéro WhatsApp pour recevoir un code qui confirme que vous êtes une vraie personne.",
     "email_placeholder": "vous@exemple.com",
-    "password_placeholder": "Mot de passe (au moins 8 caractères)",
-    "whatsapp_title": "Votre numéro WhatsApp est nécessaire"
+    "password_placeholder": "Mot de passe (au moins 8 caractères)"
   },
   "memberCompleteProfile": {
     "title": "Parlez-nous de vous",
