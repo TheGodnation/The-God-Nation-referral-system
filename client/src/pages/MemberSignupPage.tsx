@@ -8,6 +8,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { ContinueIfSignedIn } from '../components/ContinueIfSignedIn';
 import { PasswordInput } from '../components/PasswordInput';
+import { WhatsAppNeeded } from '../components/WhatsAppNeeded';
 import { PhoneInput } from '../components/PhoneInput';
 import { api, ApiError } from '../lib/api';
 import { CodeEntry } from '../components/member/CodeEntry';
@@ -118,11 +119,11 @@ function MemberSignupPageInner() {
         {emailTypo.hint}
       </div>
       <div>
+        <WhatsAppNeeded />
         <label className="sr-only" htmlFor="signup-phone">
           {t('memberSignup.phone_label')}
         </label>
         <PhoneInput id="signup-phone" onChange={setWhatsapp} required />
-        <p className="mt-1 text-[11.5px] leading-4 text-slate-500" data-testid="whatsapp-why">{t('memberSignup.whatsapp_why')}</p>
       </div>
       <div>
         <label className="sr-only" htmlFor="signup-password">
