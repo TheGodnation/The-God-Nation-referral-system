@@ -95,6 +95,23 @@ describe('Private chat screen (WhatsApp style)', () => {
     );
   });
 
+  it('🗑️ in the selection bar deletes my own message for everyone or only for me', async () => {
+    mockFetch({
+      [`GET ${BASE}/messages`]: () => ({ body: MESSAGES }),
+      [`POST ${BASE}/messages/m2/hide`]: () => ({ body: { id: 'm2', hidden: true } }),
+    });
+    renderChat();
+    const mine = await screen.findByText('Yes, I will');
+    fireEvent.contextMenu(mine);
+    fireEvent.click(await screen.findByRole('button', { name: /Select messages/ }));
+    fireEvent.click(screen.getByTestId('delete-selected'));
+    expect(screen.getByTestId('delete-sheet')).toHaveTextContent('Delete 1 message?');
+    expect(screen.getByTestId('delete-everyone')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('delete-me'));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === `${BASE}/messages/m2/hide`)).toBe(true));
+    await waitFor(() => expect(screen.queryByText('Yes, I will')).not.toBeInTheDocument());
+  });
+
   it('react from the options sheet', async () => {
     mockFetch({
       [`GET ${BASE}/messages`]: () => ({ body: MESSAGES }),

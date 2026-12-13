@@ -16,7 +16,7 @@ import { GiftDeskCard } from './MemberGiftOrderPage';
 import { TeachingStrip } from '../components/teaching/TeachingStrip';
 import { useIsNewMember } from '../components/PageNote';
 import { PrivateChatList, chatListTime, type ConversationRow } from '../components/chat/PrivateChatList';
-import { WelcomeFromFounder } from '../components/chat/WelcomeFromFounder';
+import { pickFounderMessage } from '../lib/founderMessage';
 import { mediaKind } from '../components/chat/types';
 import { Announcements } from '../components/Announcements';
 import { api } from '../lib/api';
@@ -237,8 +237,8 @@ export function MemberChatsPage() {
   const onPrivateRows = useCallback((rows: ConversationRow[]) => setPrivateRows(rows), []);
   const assembliesUnread = Object.values(groupUnread).reduce((a, b) => a + b, 0);
   const isNewMember = useIsNewMember();
-  // A new member's welcome from Headquarters (the founder): the private chat from Headquarters that still has unread messages.
-  const welcomeChat = isNewMember ? privateRows.find((r) => r.otherPartyType === 'CENTRAL_AUTHORITY' && r.unreadCount > 0) : undefined;
+  // An unread private message from the National Coordinator (or Headquarters): a moving sign in the banner, until it is read.
+  const founderMsg = useMemo(() => pickFounderMessage(privateRows), [privateRows]);
   const jump = (id: string) => {
     const el = document.getElementById(id);
     if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -283,8 +283,7 @@ export function MemberChatsPage() {
   return (
     <PageShell minimal>
       <section className="mx-auto max-w-2xl px-4 pb-16 pt-0">
-        <ChatsHero firstName={(member?.name ?? '').split(' ')[0] || ''} familyCount={familyCount} isNew={isNewMember} faces={family.faces} onlineCount={family.online} />
-        {welcomeChat && <WelcomeFromFounder conversationId={welcomeChat.id} preview={welcomeChat.lastMessage?.body ?? null} />}
+        <ChatsHero firstName={(member?.name ?? '').split(' ')[0] || ''} familyCount={familyCount} isNew={isNewMember} faces={family.faces} onlineCount={family.online} message={founderMsg} />
         {/* A full screen asking to turn on notifications: on arrival (right after registering), then at most once a week until on. */}
         <NotificationsAskScreen />
         <AfterInstallPushAsk />

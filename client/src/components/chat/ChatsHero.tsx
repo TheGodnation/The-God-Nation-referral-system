@@ -2,6 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { NotificationBell } from '../NotificationBell';
 import { Avatar } from '../Avatar';
 import type { Face } from './ChatCards';
+import type { FounderMessage } from '../../lib/founderMessage';
+import { FounderMessageSign } from './FounderMessageSign';
 
 // The welcome banner at the top of the Chats page: the founder's worship photograph under a deep blue shade, the logo, a
 // greeting by name, and one line saying the member belongs to a family. Compact on purpose, so the assemblies stay in view.
@@ -11,12 +13,15 @@ export function ChatsHero({
   isNew,
   faces = [],
   onlineCount = null,
+  message = null,
 }: {
   firstName: string;
   familyCount: number | null;
   isNew: boolean;
   faces?: Face[];
   onlineCount?: number | null;
+  /** An unread private message from the National Coordinator: shown as a moving sign in the faces row (no extra height). */
+  message?: FounderMessage | null;
 }) {
   const { t } = useTranslation();
   const hour = new Date().getHours();
@@ -44,10 +49,10 @@ export function ChatsHero({
           {greeting}
         </h1>
         <p className="mt-1 text-[13px] leading-snug text-brand-100">{line}</p>
-        {(faces.length > 0 || onlineCount !== null) && (
+        {(faces.length > 0 || onlineCount !== null || message) && (
           <div className="mt-2 flex items-center" data-testid="hero-people">
             <span className="flex items-center">
-              {faces.slice(0, 5).map((f, i) => (
+              {faces.slice(0, message ? 4 : 5).map((f, i) => (
                 <span key={f.personId} className={`rounded-full ring-[2.5px] ring-brand-800 ${i > 0 ? '-ml-2.5' : ''}`}>
                   <Avatar name={f.name} photoUrl={f.photoUrl} size={28} />
                 </span>
@@ -59,6 +64,7 @@ export function ChatsHero({
                 {t('chatsPage.online_now', { count: onlineCount })}
               </span>
             )}
+            {message && <FounderMessageSign message={message} />}
           </div>
         )}
       </div>

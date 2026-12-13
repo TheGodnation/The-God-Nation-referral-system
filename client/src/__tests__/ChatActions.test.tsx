@@ -184,6 +184,49 @@ describe('Selecting several messages (like WhatsApp)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Select messages/ }));
   }
 
+  it('🗑️ in the bar deletes my own messages for everyone, or for me; a message that is not mine offers no delete', async () => {
+    mockFetch(
+      routes({
+        [`POST /api/communities/${G}/conversation/messages/m2/unsend`]: () => ({ body: { id: 'm2', deleted: true } }),
+        [`POST /api/communities/${G}/conversation/messages/m4/unsend`]: () => ({ body: { id: 'm4', deleted: true } }),
+        [`POST /api/communities/${G}/conversation/messages/m4/hide`]: () => ({ body: { id: 'm4', hidden: true } }),
+      }),
+    );
+    await startSelecting();
+    // Only someone else's message is selected: the sheet says so and offers no delete.
+    fireEvent.click(screen.getByTestId('delete-selected'));
+    expect(screen.getByTestId('delete-sheet')).toHaveTextContent('You can delete only your own messages.');
+    expect(screen.queryByTestId('delete-everyone')).toBeNull();
+    expect(screen.queryByTestId('delete-me')).toBeNull();
+    fireEvent.click(screen.getByText('Cancel'));
+    // Untick it, tick my two messages: both choices are offered.
+    fireEvent.click(screen.getByText('Meeting at 6'));
+    fireEvent.click(screen.getByText('Typo herre'));
+    fireEvent.click(screen.getByText('See the flyer'));
+    fireEvent.click(screen.getByTestId('delete-selected'));
+    expect(screen.getByTestId('delete-sheet')).toHaveTextContent('Delete 2 messages?');
+    fireEvent.click(screen.getByTestId('delete-everyone'));
+    await waitFor(() => expect(calls.filter((c) => c.method === 'POST' && c.url.endsWith('/unsend')).map((c) => c.url.split('/messages/')[1])).toEqual(['m2/unsend', 'm4/unsend']));
+    await waitFor(() => expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument());
+    expect(screen.queryByText('Typo herre')).not.toBeInTheDocument();
+  });
+
+  it('delete for me hides my own messages for me only', async () => {
+    mockFetch(
+      routes({
+        [`POST /api/communities/${G}/conversation/messages/m4/hide`]: () => ({ body: { id: 'm4', hidden: true } }),
+      }),
+    );
+    renderChat();
+    await screen.findByText('Typo herre');
+    openMenu('Typo herre');
+    fireEvent.click(screen.getByRole('button', { name: /Select messages/ }));
+    fireEvent.click(screen.getByTestId('delete-selected'));
+    fireEvent.click(screen.getByTestId('delete-me'));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/messages/m4/hide'))).toBe(true));
+    await waitFor(() => expect(screen.queryByText('Typo herre')).not.toBeInTheDocument());
+  });
+
   it('shows each selected message ticked, with a count, and lets you tick more by tapping', async () => {
     mockFetch(routes());
     await startSelecting();

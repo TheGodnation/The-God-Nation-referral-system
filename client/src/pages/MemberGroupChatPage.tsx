@@ -3,6 +3,8 @@ import { ReactionsSheet, type ReactorList } from '../components/ReactionsSheet';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { GroupPeopleStrip, useGroupPeople } from '../components/assembly/GroupPeople';
+import { FounderMessageBar } from '../components/chat/FounderMessageSign';
+import { useFounderMessage } from '../lib/founderMessage';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError, NetworkError, RequestCancelled } from '../lib/api';
 import { AUTO_OLDER_RETRY_MS, nearTop, notFilled } from '../lib/autoOlder';
@@ -21,7 +23,7 @@ import { REACTIONS, canEditMessage, canUnsendMessage, type ChatMessage, type Cha
 import { PinnedMessages, type ChatPin } from '../components/chat/PinnedMessages';
 import { TeachingTodayStrip } from '../components/chat/TeachingTodayStrip';
 import { TeachingLiveBanner } from '../components/chat/TeachingLiveBanner';
-import { ChatSearch, EditSheet, ForwardSheet, SelectionBar, copyableText, findAndJump } from '../components/chat/ChatActions';
+import { ChatSearch, DeleteSelectedSheet, EditSheet, ForwardSheet, SelectionBar, copyableText, findAndJump } from '../components/chat/ChatActions';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { draftKeyFor } from '../lib/drafts';
 import { AssemblyAgreementCard } from '../components/chat/AssemblyAgreementCard';
@@ -124,6 +126,8 @@ export function MemberGroupChatPage() {
   const { communityId = '' } = useParams();
   // The assembly's people for the line of faces under the name (kept on the phone, so it shows without internet).
   const { people: groupPeople } = useGroupPeople(communityId);
+  // An unread private message from the National Coordinator: a thin gold line at the top of the chat, until it is read.
+  const founderMessage = useFounderMessage();
   const { member } = useMemberAuth();
   const draftKey = draftKeyFor(member?.personId, `group:${communityId}`);
   const [groupName, setGroupName] = useState<string>('');
@@ -737,6 +741,34 @@ export function MemberGroupChatPage() {
     }
   }
 
+  // 🗑️ in the selection bar: delete for everyone (own messages soon after sending, or any message for the central admin) / for me (own).
+  const [deleting, setDeleting] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  async function deleteSelected(mode: 'everyone' | 'me') {
+    setDeleteBusy(true);
+    let failed = 0;
+    for (const m of selectedMessages) {
+      try {
+        if (mode === 'me') {
+          await api.post(`/api/communities/${communityId}/conversation/messages/${m.id}/hide`);
+          setMessages((prev) => prev.filter((x) => x.id !== m.id));
+        } else if (canUnsendMessage(m)) {
+          await api.post(`/api/communities/${communityId}/conversation/messages/${m.id}/unsend`);
+          setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, deleted: true, deletedBySender: true, body: null, attachments: [], reactions: [], replyTo: null, edited: false, forwarded: false } : x)));
+        } else {
+          await api.delete(`/api/communities/${communityId}/conversation/messages/${m.id}`);
+          setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, deleted: true, deletedBySender: false, body: null, attachments: [], reactions: [], replyTo: null } : x)));
+        }
+      } catch {
+        failed += 1;
+      }
+    }
+    setDeleteBusy(false);
+    setDeleting(false);
+    setSelected([]);
+    if (failed) showToast(t('groupChat.action_failed'));
+  }
+
   function toggleSelect(m: ChatMessage) {
     setSelected((cur) => (cur.includes(m.id) ? cur.filter((x) => x !== m.id) : [...cur, m.id]));
   }
@@ -810,6 +842,8 @@ export function MemberGroupChatPage() {
         </button>
       </header>
 
+      {founderMessage && <FounderMessageBar message={founderMessage} />}
+
       {/* Who is in the assembly: the leaders in gold rings, some members, "+N" and "Everyone ›" (opens the assembly's page). */}
       <GroupPeopleStrip communityId={communityId} people={groupPeople} />
 
@@ -835,6 +869,7 @@ export function MemberGroupChatPage() {
           onForward={() => selectedMessages.length > 0 && setForwarding(selectedMessages)}
           onPin={canPin ? () => void pinSelected('PIN') : undefined}
           onUnpin={canPin ? () => void pinSelected('UNPIN') : undefined}
+          onDelete={selectedMessages.length > 0 ? () => setDeleting(true) : undefined}
         />
       )}
 
@@ -1143,6 +1178,18 @@ export function MemberGroupChatPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {deleting && (
+        <DeleteSelectedSheet
+          count={selectedMessages.length}
+          canEveryone={selectedMessages.length > 0 && selectedMessages.every((m) => canUnsendMessage(m) || isAdministrator)}
+          canMe={selectedMessages.length > 0 && selectedMessages.every((m) => m.isOwn)}
+          busy={deleteBusy}
+          onEveryone={() => void deleteSelected('everyone')}
+          onMe={() => void deleteSelected('me')}
+          onClose={() => setDeleting(false)}
+        />
       )}
 
       {editing && <EditSheet message={editing} onCancel={() => setEditing(null)} onSave={(body) => saveEdit(editing, body)} />}
