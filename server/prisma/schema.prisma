@@ -2608,9 +2608,24 @@ model PrivateMessage {
   replyTo      PrivateMessage?            @relation("PrivateMessageReply", fields: [replyToMessageId], references: [id], onDelete: SetNull)
   replies      PrivateMessage[]           @relation("PrivateMessageReply")
   attachments  PrivateMessageAttachment[]
+  hiddenFor    PrivateMessageHidden[]
   reactions    PrivateMessageReaction[]
 
   @@index([conversationId, createdAt])
+}
+
+// "Delete for me" in a private chat: the person (or the central admin's user account) stops seeing this message; the other side
+// still sees it. Never touches deletedAt. One row per (message, viewer); actorKey is "p:<personId>" or "u:<userId>".
+model PrivateMessageHidden {
+  id        String   @id @default(uuid())
+  messageId String
+  actorKey  String
+  createdAt DateTime @default(now())
+
+  message PrivateMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, actorKey])
+  @@index([actorKey])
 }
 
 // A participant's last-read position in one PrivateConversation — the same

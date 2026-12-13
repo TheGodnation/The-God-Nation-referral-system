@@ -217,7 +217,7 @@ router.get('/conversations', asyncHandler(async (req, res) => {
         resolveOtherParty(role, c),
         getPrivateConversationUnreadCount(actor, c),
         prisma.privateMessage.findFirst({
-          where: { conversationId: c.id },
+          where: { conversationId: c.id, NOT: { hiddenFor: { some: { actorKey: actorKeyOf(actor) } } } },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           include: { attachments: { select: { mimeType: true }, take: 1 } },
         }),
@@ -306,6 +306,7 @@ router.get('/conversations/:id/messages', asyncHandler(async (req, res) => {
   const rows = await prisma.privateMessage.findMany({
     where: {
       conversationId: conversation.id,
+      NOT: { hiddenFor: { some: { actorKey: actorKeyOf(actor) } } },
       ...(cursor
         ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] }
         : {}),
@@ -721,6 +722,9 @@ router.post(
 
 // ── WhatsApp actions: delete for everyone, edit, search ────────────────
 
+/** Who is looking, as one string, for "delete for me" ("p:<personId>" or "u:<userId>"). */
+const actorKeyOf = (actor: { type: string; personId?: string; userId?: string }): string => (actor.type === 'PERSON' ? `p:${actor.personId}` : `u:${actor.userId}`);
+
 async function loadOwnPrivateMessage(req: Request, res: Response) {
   const loaded = await loadAuthorizedConversation(req, res);
   if (!loaded) return null;
@@ -756,6 +760,25 @@ router.post(
       await prisma.privateMessageReaction.deleteMany({ where: { messageId: message.id } });
     }
     res.json({ id: message.id, deleted: true, deletedBySender: true });
+  }),
+);
+
+// POST .../conversations/:id/messages/:messageId/hide — "Delete for me" on your own message: you stop seeing it, the other side still
+// does. Like the groups, only your own messages; nothing is deleted. Safe to repeat.
+router.post(
+  '/conversations/:id/messages/:messageId/hide',
+  messageHideLimiter,
+  requireCsrf,
+  asyncHandler(async (req, res) => {
+    const target = await loadOwnPrivateMessage(req, res);
+    if (!target) return;
+    const actorKey = actorKeyOf(target.actor);
+    await prisma.privateMessageHidden.upsert({
+      where: { messageId_actorKey: { messageId: target.message.id, actorKey } },
+      create: { messageId: target.message.id, actorKey },
+      update: {},
+    });
+    res.json({ id: target.message.id, hidden: true });
   }),
 );
 
@@ -800,7 +823,7 @@ router.get('/conversations/:id/search', chatSearchLimiter, asyncHandler(async (r
   const parsed = searchQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: 'Type at least 2 letters.' });
   const rows = await prisma.privateMessage.findMany({
-    where: { conversationId: loaded.conversation.id, deletedAt: null, body: { contains: parsed.data.q, mode: 'insensitive' } },
+    where: { conversationId: loaded.conversation.id, deletedAt: null, body: { contains: parsed.data.q, mode: 'insensitive' }, NOT: { hiddenFor: { some: { actorKey: actorKeyOf(actor) } } } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: 30,
     select: { id: true, body: true, createdAt: true, senderPersonId: true, senderUserId: true },

@@ -130,6 +130,34 @@ describe('WhatsApp-style group chat', () => {
     expect(screen.getByText('I am coming').closest('[data-leader]')).toBeNull();
   });
 
+  it('shows a thin gold line for an unread private message from the National Coordinator, linking to it', async () => {
+    mockFetch(
+      baseRoutes({
+        'GET /api/private-messages/conversations': () => ({
+          body: { items: [{ id: 'pc1', otherPartyType: 'MEMBER', otherPartyName: 'Evangelist Stanley', otherPartyBadge: 'NATIONAL_COORDINATOR', otherPartyPhotoUrl: null, unreadCount: 1, lastMessage: null }] },
+        }),
+      }),
+    );
+    renderChat();
+    const bar = await screen.findByTestId('founder-bar');
+    expect(bar).toHaveAttribute('href', '/member/chats/private/pc1');
+    expect(bar).toHaveTextContent('Message from Evangelist Stanley');
+    expect(bar).toHaveTextContent('1 new private message');
+  });
+
+  it('shows no gold line when the message has been read', async () => {
+    mockFetch(
+      baseRoutes({
+        'GET /api/private-messages/conversations': () => ({
+          body: { items: [{ id: 'pc1', otherPartyType: 'MEMBER', otherPartyName: 'Evangelist Stanley', otherPartyBadge: 'NATIONAL_COORDINATOR', unreadCount: 0, lastMessage: null }] },
+        }),
+      }),
+    );
+    renderChat();
+    await screen.findAllByText('Who is coming on Sunday?');
+    expect(screen.queryByTestId('founder-bar')).toBeNull();
+  });
+
   it('shows bubbles with names, a reply quote, reactions and a voice note', async () => {
     mockFetch(baseRoutes());
     renderChat();

@@ -2992,7 +2992,14 @@
     "search": "Search in this chat",
     "search_placeholder": "Search messages…",
     "close_search": "Close search",
-    "no_results": "No messages found."
+    "no_results": "No messages found.",
+    "delete_selected": "Delete",
+    "delete_title_one": "Delete {{count}} message?",
+    "delete_title_other": "Delete {{count}} messages?",
+    "delete_everyone_help": "They disappear for everyone in the chat.",
+    "delete_me_help": "Only you stop seeing them.",
+    "delete_not_allowed": "You can delete only your own messages.",
+    "delete_cancel": "Cancel"
   },
   "payments": {
     "pay_book": "Pay {{price}}",
@@ -5599,9 +5606,7 @@
     "new_short_other": "{{count}} new",
     "more_assemblies": "Show my other assemblies ({{count}}) ›",
     "all_private": "Show all my private messages ({{count}}) ›",
-    "welcome_card_title": "⭐ A message from Evangelist Stanley, just for you",
-    "welcome_card_button": "Read it ›",
-    "jump_private": "Private messages",
+    "jump_private": "Private",
     "jump_assemblies": "My assemblies",
     "no_new": "No new messages",
     "open_chat": "Open",
@@ -7974,5 +7979,13 @@
     "step3": "Tap Allow",
     "turn_on_now": "Turn on now",
     "nothing_appears": "If nothing appears, we show you where to tap"
+  },
+  "founderMessage": {
+    "tap_to_read": "Tap to read",
+    "read": "Read",
+    "aria": "You have {{count}} new message from {{name}}. Open it",
+    "bar_title": "Message from {{name}}",
+    "bar_sub_one": "{{count}} new private message",
+    "bar_sub_other": "{{count}} new private messages"
   }
 }

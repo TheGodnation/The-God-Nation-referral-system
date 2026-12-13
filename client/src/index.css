@@ -74,3 +74,31 @@ body {
 .lf-quote {
   color: #475569;
 }
+
+/* The founder's message sign on the Chats banner (components/chat/FounderMessageSign). */
+@keyframes fm-ring {
+  0% { box-shadow: 0 0 0 0 rgba(245, 196, 81, 0.85), 0 4px 12px rgba(0, 0, 0, 0.25); }
+  100% { box-shadow: 0 0 0 16px rgba(245, 196, 81, 0), 0 4px 12px rgba(0, 0, 0, 0.25); }
+}
+@keyframes fm-wiggle {
+  0%, 62%, 100% { transform: rotate(0); }
+  68% { transform: rotate(-7deg); }
+  74% { transform: rotate(7deg); }
+  80% { transform: rotate(-5deg); }
+  86% { transform: rotate(5deg); }
+  92% { transform: rotate(0); }
+}
+@keyframes fm-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(5px); }
+}
+@keyframes fm-nudge {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(4px); }
+}
+.fm-pill { animation: fm-ring 1.4s ease-out infinite, fm-wiggle 2.4s ease-in-out infinite; }
+.fm-tip { animation: fm-bob 0.9s ease-in-out infinite; }
+.fm-nudge { animation: fm-nudge 0.7s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .fm-pill, .fm-tip, .fm-nudge { animation: none; }
+}

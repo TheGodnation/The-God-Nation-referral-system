@@ -624,3 +624,36 @@ describe('Notifications for posts, likes and replies', () => {
     expect(await ofType(zed, 'POST_REPLIED')).toHaveLength(0);
   });
 });
+
+describe('Private chat: delete for me', () => {
+  it('hides my own message from me only, in the chat, the search and the chat list; the other side still sees it', async () => {
+    const ada = await member('Ada');
+    const ben = await member('Ben');
+    const conv = await privateChat(ada, ben);
+    const sent = await ada.agent.post(`${p(conv)}/messages`).set('X-CSRF-Token', ada.csrf).send({ body: 'Keep this one' });
+    const mine = sent.body.id as string;
+    const sent2 = await ada.agent.post(`${p(conv)}/messages`).set('X-CSRF-Token', ada.csrf).send({ body: 'Hide this other one' });
+    const hidden = sent2.body.id as string;
+
+    // Only the sender can hide it (for themselves).
+    expect((await ben.agent.post(`${p(conv)}/messages/${hidden}/hide`).set('X-CSRF-Token', ben.csrf)).status).toBe(403);
+    expect((await ada.agent.post(`${p(conv)}/messages/${hidden}/hide`).set('X-CSRF-Token', ada.csrf)).status).toBe(200);
+    // Safe to repeat.
+    expect((await ada.agent.post(`${p(conv)}/messages/${hidden}/hide`).set('X-CSRF-Token', ada.csrf)).status).toBe(200);
+
+    const adaSees = (await ada.agent.get(`${p(conv)}/messages`)).body.items.map((m: any) => m.id);
+    expect(adaSees).toContain(mine);
+    expect(adaSees).not.toContain(hidden);
+    const benSees = (await ben.agent.get(`${p(conv)}/messages`)).body.items.map((m: any) => m.id);
+    expect(benSees).toContain(hidden);
+    expect((await ada.agent.get(`${p(conv)}/search?q=other`)).body.items).toHaveLength(0);
+    expect((await ben.agent.get(`${p(conv)}/search?q=other`)).body.items).toHaveLength(1);
+    // The chat list preview falls back to the newest message still visible to me.
+    const adaList = await ada.agent.get('/api/private-messages/conversations');
+    expect(adaList.body.items.find((c: any) => c.id === conv).lastMessage.body).toBe('Keep this one');
+    const benList = await ben.agent.get('/api/private-messages/conversations');
+    expect(benList.body.items.find((c: any) => c.id === conv).lastMessage.body).toBe('Hide this other one');
+    // Nothing was deleted for anyone.
+    expect(await prisma.privateMessage.findUnique({ where: { id: hidden } })).toMatchObject({ deletedAt: null });
+  });
+});

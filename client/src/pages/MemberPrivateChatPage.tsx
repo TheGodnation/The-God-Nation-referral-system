@@ -21,7 +21,7 @@ import { UploadingBubble } from '../components/chat/UploadingBubble';
 import { TrainingAgreeBar } from '../components/chat/TrainingAgreeBar';
 import { useMediaUploads } from '../lib/useMediaUploads';
 import { REACTIONS, canEditMessage, canUnsendMessage, type ChatAttachment, type ChatMessage, type ChatReaction } from '../components/chat/types';
-import { ChatSearch, EditSheet, ForwardSheet, SelectionBar, copyableText, findAndJump } from '../components/chat/ChatActions';
+import { ChatSearch, DeleteSelectedSheet, EditSheet, ForwardSheet, SelectionBar, copyableText, findAndJump } from '../components/chat/ChatActions';
 import { draftKeyFor } from '../lib/drafts';
 
 interface PrivateRow {
@@ -496,6 +496,31 @@ export function MemberPrivateChatPage() {
     }
   }
 
+  // 🗑️ in the selection bar: delete for everyone (your own messages, within 2 days) / delete for me (your own messages).
+  const [deleting, setDeleting] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  async function deleteSelected(mode: 'everyone' | 'me') {
+    setDeleteBusy(true);
+    let failed = 0;
+    for (const m of selectedMessages) {
+      try {
+        if (mode === 'me') {
+          await api.post(`${base}/messages/${m.id}/hide`);
+          setMessages((prev) => prev.filter((x) => x.id !== m.id));
+        } else {
+          await api.post(`${base}/messages/${m.id}/unsend`);
+          setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, deleted: true, deletedBySender: true, body: null, attachments: [], reactions: [], replyTo: null, edited: false, forwarded: false } : x)));
+        }
+      } catch {
+        failed += 1;
+      }
+    }
+    setDeleteBusy(false);
+    setDeleting(false);
+    setSelected([]);
+    if (failed) showToast(t('groupChat.action_failed'));
+  }
+
   function toggleSelect(m: ChatMessage) {
     setSelected((cur) => (cur.includes(m.id) ? cur.filter((x) => x !== m.id) : [...cur, m.id]));
   }
@@ -607,6 +632,7 @@ export function MemberPrivateChatPage() {
           onClose={() => setSelected([])}
           onCopy={() => void copySelected()}
           onForward={() => selectedMessages.length > 0 && setForwarding(selectedMessages)}
+          onDelete={selectedMessages.length > 0 ? () => setDeleting(true) : undefined}
         />
       )}
 
@@ -799,6 +825,18 @@ export function MemberPrivateChatPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {deleting && (
+        <DeleteSelectedSheet
+          count={selectedMessages.length}
+          canEveryone={selectedMessages.length > 0 && selectedMessages.every((m) => canUnsendMessage(m))}
+          canMe={selectedMessages.length > 0 && selectedMessages.every((m) => m.isOwn)}
+          busy={deleteBusy}
+          onEveryone={() => void deleteSelected('everyone')}
+          onMe={() => void deleteSelected('me')}
+          onClose={() => setDeleting(false)}
+        />
       )}
 
       {editing && <EditSheet message={editing} onCancel={() => setEditing(null)} onSave={(body) => saveEdit(editing, body)} />}

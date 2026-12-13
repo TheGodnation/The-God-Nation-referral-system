@@ -92,6 +92,7 @@ export function SelectionBar({
   onForward,
   onPin,
   onUnpin,
+  onDelete,
 }: {
   count: number;
   canCopy: boolean;
@@ -101,6 +102,8 @@ export function SelectionBar({
   /** The central admin only: pin or unpin everything selected. */
   onPin?: () => void;
   onUnpin?: () => void;
+  /** Opens the delete choices (see DeleteSelectedSheet). */
+  onDelete?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -132,6 +135,11 @@ export function SelectionBar({
       <button type="button" onClick={onForward} aria-label={t('chatActions.forward') ?? ''} title={t('chatActions.forward') ?? ''} className="shrink-0 px-2 py-1 text-xl">
         ↪️
       </button>
+      {onDelete && (
+        <button type="button" onClick={onDelete} aria-label={t('chatActions.delete_selected') ?? ''} title={t('chatActions.delete_selected') ?? ''} className="shrink-0 rounded-lg bg-white/15 px-2 py-1 text-xl" data-testid="delete-selected">
+          🗑️
+        </button>
+      )}
     </div>
   );
 }
@@ -415,4 +423,54 @@ export async function findAndJump(id: string, loadOlderPage: () => Promise<boole
   }
   if (document.getElementById(`msg-${id}`)) jump(id);
   else notFound();
+}
+
+
+/**
+ * The choices after tapping 🗑️ in the selection bar: "Delete for everyone" (your own messages soon after sending; for the central admin,
+ * any message) and "Delete for me" (your own messages). A choice that does not apply to everything selected is left out.
+ */
+export function DeleteSelectedSheet({
+  count,
+  canEveryone,
+  canMe,
+  busy,
+  onEveryone,
+  onMe,
+  onClose,
+}: {
+  count: number;
+  canEveryone: boolean;
+  canMe: boolean;
+  busy: boolean;
+  onEveryone: () => void;
+  onMe: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40" onClick={busy ? undefined : onClose} data-testid="delete-sheet">
+      <div role="dialog" aria-label={t('chatActions.delete_title', { count }) ?? ''} className="w-full max-w-md rounded-t-3xl bg-white p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]" onClick={(e) => e.stopPropagation()}>
+        <h2 className="font-serif text-[18px] font-bold text-brand-900">{t('chatActions.delete_title', { count })}</h2>
+        <div className="mt-2 divide-y divide-slate-100">
+          {canEveryone && (
+            <button type="button" disabled={busy} onClick={onEveryone} className="block w-full py-3 text-left disabled:opacity-50" data-testid="delete-everyone">
+              <span className="block text-[15.5px] font-bold text-red-700">🗑️ {t('chatActions.delete_for_everyone')}</span>
+              <span className="block text-[12.5px] text-slate-500">{t('chatActions.delete_everyone_help')}</span>
+            </button>
+          )}
+          {canMe && (
+            <button type="button" disabled={busy} onClick={onMe} className="block w-full py-3 text-left disabled:opacity-50" data-testid="delete-me">
+              <span className="block text-[15.5px] font-bold text-slate-900">🗑️ {t('groupChat.delete_for_me')}</span>
+              <span className="block text-[12.5px] text-slate-500">{t('chatActions.delete_me_help')}</span>
+            </button>
+          )}
+          {!canEveryone && !canMe && <p className="py-3 text-[14px] text-slate-600">{t('chatActions.delete_not_allowed')}</p>}
+          <button type="button" disabled={busy} onClick={onClose} className="block w-full py-3 text-left text-[15px] font-semibold text-slate-500">
+            {t('chatActions.delete_cancel')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
