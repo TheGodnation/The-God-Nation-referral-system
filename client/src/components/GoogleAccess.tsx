@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Trans, useTranslation } from 'react-i18next';
 import { api, ApiError } from '../lib/api';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import { WhatsAppNeeded } from './WhatsAppNeeded';
 import { PhoneInput } from './PhoneInput';
 import { usePublicSettings } from '../lib/usePublicSettings';
 import { adsConfigured, getFbp, newAdEventId, trackAd } from '../lib/adsTracking';
@@ -111,9 +112,9 @@ export function GoogleAccess({ onSignedIn, onCodeRequired, onError, children }: 
             <p className="mt-1 text-sm text-slate-600">{t('memberLogin.google_join_intro', { email: joinEmail || '' })}</p>
           </div>
           <div>
+            <WhatsAppNeeded />
             <label className="sr-only" htmlFor="google-join-phone">{t('memberSignup.phone_label')}</label>
             <PhoneInput id="google-join-phone" onChange={setWhatsapp} required />
-            <p className="mt-1 text-[11.5px] leading-4 text-slate-500" data-testid="whatsapp-why">{t('memberSignup.whatsapp_why')}</p>
           </div>
           <label className="flex items-start gap-2 rounded-lg border border-brand-100 bg-brand-50 px-3 py-3 text-sm text-slate-800" data-testid="google-join-terms">
             <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} required aria-required="true" />
