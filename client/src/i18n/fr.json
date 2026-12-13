@@ -7955,5 +7955,23 @@
     "c3_v": "Un nouvel enseignement chaque jour.",
     "month_book": "Le livre du mois",
     "founder_default": "Évangéliste Stanley A. Ndoh"
+  },
+  "myNotifications": {
+    "kicker": "Votre téléphone",
+    "off_title": "Les notifications ne sont pas encore activées",
+    "on_title": "Les notifications sont activées",
+    "lets_turn_on": "Activons-les",
+    "turn_on": "Activez les notifications",
+    "why": "et votre téléphone vous préviendra quand quelque chose se passe dans la communauté.",
+    "if_off_pre": "Si elles sont désactivées, vous",
+    "not_know": "ne saurez pas",
+    "if_off_post": "ce qui se passe.",
+    "check": "Vérifier mes notifications",
+    "takes_a_second": "Cela prend une seconde",
+    "step1": "Appuyez sur le bouton ci-dessous",
+    "step2": "Votre téléphone demande : « Autoriser les notifications ? »",
+    "step3": "Appuyez sur Autoriser",
+    "turn_on_now": "Activer maintenant",
+    "nothing_appears": "Si rien n'apparaît, nous vous montrons où appuyer"
   }
 }

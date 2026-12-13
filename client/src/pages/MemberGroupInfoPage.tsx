@@ -9,6 +9,7 @@ import { RichText } from '../lib/richText';
 import { WritingPolicy } from '../components/assembly/WritingPolicy';
 import { GoldRing, LeaderBadge, useGroupPeople, type GroupPerson } from '../components/assembly/GroupPeople';
 import { ClayIcon } from '../components/avatar3d';
+import { MyNotificationsBox } from '../components/assembly/MyNotificationsBox';
 
 interface GroupMeta {
   name?: string | null;
@@ -143,6 +144,9 @@ export function MemberGroupInfoPage() {
         <p className="mx-auto mt-10 max-w-xs rounded-lg bg-white p-4 text-center text-sm text-slate-600">{t('groupChat.not_allowed')}</p>
       ) : (
         <div className="mx-auto max-w-2xl space-y-3 pt-3 sm:px-4">
+          {/* For every member: are notifications on on this phone, and how to turn them on. */}
+          <MyNotificationsBox />
+
           {/* The central admin's switch: who can write in this group. */}
           {meta?.canManage && <WritingPolicy communityId={communityId} policy={meta.postingPolicy ?? 'EVERYONE'} onChanged={(p) => setMeta((m) => (m ? { ...m, postingPolicy: p } : m))} />}
 
