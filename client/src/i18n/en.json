@@ -7955,5 +7955,23 @@
     "c3_v": "A new teaching every day.",
     "month_book": "This month’s book",
     "founder_default": "Evangelist Stanley A. Ndoh"
+  },
+  "myNotifications": {
+    "kicker": "Your phone",
+    "off_title": "Notifications are not on yet",
+    "on_title": "Notifications are on",
+    "lets_turn_on": "Let's turn them on",
+    "turn_on": "Turn on notifications",
+    "why": "and your phone will tell you when something happens in the community.",
+    "if_off_pre": "If they are off, you will",
+    "not_know": "not know",
+    "if_off_post": "what is happening.",
+    "check": "Check my notifications",
+    "takes_a_second": "It takes a second",
+    "step1": "Tap the button below",
+    "step2": "Your phone asks: \"Allow notifications?\"",
+    "step3": "Tap Allow",
+    "turn_on_now": "Turn on now",
+    "nothing_appears": "If nothing appears, we show you where to tap"
   }
 }
