@@ -120,7 +120,7 @@ export function DailySharePage() {
                   <a href="#daily-share" className="inline-block pt-1 text-sm font-semibold text-brand-700 underline" data-testid="daily-share-jump">📤 {t('dailyShare.jump')}</a>
                 )}
               </header>
-              {wantsShare && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} words={words} onShared={onShared} visitor={!member} />}
+              {wantsShare && <ShareDay readingId={day.id} dayNumber={day.dayNumber} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} words={words} onShared={onShared} visitor={!member} />}
               <ReadingText body={teaching} />
               {/* Reaching this line means the visitor read the whole teaching. */}
               <div ref={endRef} aria-hidden="true" data-testid="daily-public-end" />
@@ -202,7 +202,7 @@ export function DailySharePage() {
                 <p className="mt-1 text-[15px] leading-relaxed text-slate-800">{t('dailyShare.about')}</p>
               </section>
               {/* Then sharing, for everyone (visitors too): the day's own words, and the buttons. */}
-              {!wantsShare && <ShareDay readingId={day.id} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} words={words} onShared={onShared} visitor={!member} />}
+              {!wantsShare && <ShareDay readingId={day.id} dayNumber={day.dayNumber} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} words={words} onShared={onShared} visitor={!member} />}
             </>
           )}
         </article>

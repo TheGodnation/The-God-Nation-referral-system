@@ -17,13 +17,32 @@ export function dailyShareLink(origin: string, readingId: string, referralCode: 
   return `${origin}/daily/${encodeURIComponent(readingId)}${s ? `?${s}` : ''}`;
 }
 
+/** The heading that opens a shared day's message: "THE GOD NATION DOMINION CLINIC · DAY 13" (the day is left out when not known). */
+export function dailyShareHeading(lang: 'en' | 'fr', dayNumber?: number): string {
+  return `THE GOD NATION DOMINION CLINIC${dayNumber ? ` · ${lang === 'fr' ? 'JOUR' : 'DAY'} ${dayNumber}` : ''}`;
+}
+
+const RULE = '━━━━━━━━━━━━━━';
+
+/** What the heading, the two lines and the title look like at the start of the message (bold only where the app understands *bold*: WhatsApp). */
+function shareHead(lang: 'en' | 'fr', hookTitle: string, dayNumber: number | undefined, bold: boolean) {
+  const b = (x: string) => (bold ? `*${x}*` : x);
+  return { heading: b(dailyShareHeading(lang, dayNumber)), title: b(hookTitle.toUpperCase()), rule: RULE, b };
+}
+
+/** The opening of the teaching as the start of the text: it ends with "…" (the full teaching is one tap away). */
+const teaser = (excerpt: string) => (excerpt.trimEnd().endsWith('…') ? excerpt.trimEnd() : `${excerpt.trimEnd()} …`);
+
 /**
- * The invitation that goes with a shared day (the wording agreed with the founder on 3 December 2026): the day's title, the
- * opening of the teaching, "Read more" with the member's own link right under it, and last, who The God Nation is
- * (moved to the end, and the invitation shortened to "Read more", on 4 December 2026).
+ * The invitation that goes with a shared day (the wording agreed with the founder on 3 and 13 December 2026): the heading
+ * "THE GOD NATION DOMINION CLINIC · DAY 13", the day's title in bold capitals between two lines, the opening of the teaching as the
+ * start of the text, "Continue reading" with the member's own link right under it, and last, who The God Nation is.
  */
-export function dailyShareText(t: (k: string, o?: Record<string, unknown>) => string, hookTitle: string, link: string, excerpt?: string): string {
-  return excerpt ? t('dailyShare.text_excerpt', { title: hookTitle, excerpt, link }) : t('dailyShare.text', { title: hookTitle, link });
+export function dailyShareText(t: (k: string, o?: Record<string, unknown>) => string, hookTitle: string, link: string, excerpt?: string, opts: { lang?: 'en' | 'fr'; dayNumber?: number; bold?: boolean } = {}): string {
+  const h = shareHead(opts.lang ?? 'en', hookTitle, opts.dayNumber, Boolean(opts.bold));
+  return excerpt
+    ? t('dailyShare.text_excerpt', { heading: h.heading, title: h.title, rule: h.rule, excerpt: teaser(excerpt), continue: h.b(t('dailyShare.continue_reading')), link })
+    : t('dailyShare.text', { heading: h.heading, title: h.title, rule: h.rule, link });
 }
 
 /**
@@ -34,15 +53,17 @@ export function dailyShareText(t: (k: string, o?: Record<string, unknown>) => st
 export function dailyGroupLinks(lang: 'en' | 'fr', en: string, fr: string): { en: string; fr: string; first: string; second: string } {
   return { en, fr, first: lang === 'fr' ? fr : en, second: lang === 'fr' ? en : fr };
 }
-export function dailyShareGroupText(t: (k: string, o?: Record<string, unknown>) => string, hookTitle: string, links: { en: string; fr: string }, lang: 'en' | 'fr', excerpt?: string): string {
+export function dailyShareGroupText(t: (k: string, o?: Record<string, unknown>) => string, hookTitle: string, links: { en: string; fr: string }, lang: 'en' | 'fr', excerpt?: string, opts: { dayNumber?: number; bold?: boolean } = {}): string {
   const lines = { en: t('dailyShare.group_en_line', { link: links.en }), fr: t('dailyShare.group_fr_line', { link: links.fr }) };
   const groups = lang === 'fr' ? `${lines.fr}\n\n${lines.en}` : `${lines.en}\n\n${lines.fr}`;
-  return excerpt ? t('dailyShare.text_group_excerpt', { title: hookTitle, excerpt, groups }) : t('dailyShare.text_group', { title: hookTitle, groups });
+  const h = shareHead(lang, hookTitle, opts.dayNumber, Boolean(opts.bold));
+  const head = { heading: h.heading, title: h.title, rule: h.rule };
+  return excerpt ? t('dailyShare.text_group_excerpt', { ...head, excerpt: teaser(excerpt), groups }) : t('dailyShare.text_group', { ...head, groups });
 }
 
 // "Share today's teaching": the day's picture, the invitation with the member's own link, and a button for each app.
 // Facebook reads the picture and title from the link itself; Instagram has no share link, so the picture is saved and the text copied.
-export function ShareDay({ readingId, hookTitle, images, excerpt, words, onShared, visitor }: { readingId: string; hookTitle: string; images: ShareImages; excerpt?: string; words?: string; onShared?: () => void; visitor?: boolean }) {
+export function ShareDay({ readingId, hookTitle, images, excerpt, words, onShared, visitor, dayNumber }: { readingId: string; hookTitle: string; images: ShareImages; excerpt?: string; words?: string; onShared?: () => void; visitor?: boolean; dayNumber?: number }) {
   const { t, i18n } = useTranslation();
   const lang: 'en' | 'fr' = i18n.language.startsWith('fr') ? 'fr' : 'en';
   const [code, setCode] = useState<string | null>(null);
@@ -64,11 +85,12 @@ export function ShareDay({ readingId, hookTitle, images, excerpt, words, onShare
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const enc = encodeURIComponent;
-  const short = t('dailyShare.short', { title: hookTitle });
+  const short = t('dailyShare.short', { heading: dailyShareHeading(lang, dayNumber), title: hookTitle.toUpperCase() });
   const site = (source?: string) => dailyShareLink(origin, readingId, code, lang, source);
   // A visitor shares the WhatsApp community links; a member shares their own website link with their code.
   const groups = dailyGroupLinks(lang, settings.whatsappGroupEnUrl || site('whatsapp-en'), settings.whatsappGroupFrUrl || site('whatsapp-fr'));
-  const textFor = (source?: string) => (visitor ? dailyShareGroupText(t, hookTitle, groups, lang, excerpt) : dailyShareText(t, hookTitle, site(source), excerpt));
+  // *bold* is understood by WhatsApp only; elsewhere the capitals carry the emphasis.
+  const textFor = (source?: string) => (visitor ? dailyShareGroupText(t, hookTitle, groups, lang, excerpt, { dayNumber, bold: source === 'whatsapp' }) : dailyShareText(t, hookTitle, site(source), excerpt, { lang, dayNumber, bold: source === 'whatsapp' }));
   const text = textFor();
   // For apps that take one link (Facebook, X, Telegram): the visitor's language group, or the member's own link.
   const linkFor = (source: string) => (visitor ? groups.first : site(source));
