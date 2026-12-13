@@ -25,19 +25,21 @@ afterEach(() => vi.unstubAllGlobals());
 describe('ShareDay', () => {
   it('puts the opening of the teaching first, then the invitation with the link, and last who The God Nation is', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => (String(url).endsWith('/api/member/referrals/links') ? json({ referralCode: 'GRACE7', links: {} }) : json({}, 404))));
-    render(<ShareDay readingId="d1" hookTitle="You Were Made to Rule" images={DAY.images} excerpt="In a village, there lived a family of farmers…" />);
+    render(<ShareDay readingId="d1" dayNumber={13} hookTitle="You Were Made to Rule" images={DAY.images} excerpt="In a village, there lived a family of farmers…" />);
     const link = `${window.location.origin}/daily/d1?ref=GRACE7`;
     await waitFor(() => expect(screen.getByTestId('daily-share-text')).toHaveTextContent(link));
     const text = screen.getByTestId('daily-share-text').textContent ?? '';
-    const title = text.indexOf('"You Were Made to Rule"');
+    // The heading, then the title in capitals between two lines, then the opening of the teaching as the start of the text.
+    expect(text.startsWith('📖 THE GOD NATION DOMINION CLINIC · DAY 13\n━━━━━━━━━━━━━━\nYOU WERE MADE TO RULE\n━━━━━━━━━━━━━━\n\nIn a village')).toBe(true);
+    const title = text.indexOf('YOU WERE MADE TO RULE');
     const opening = text.indexOf('In a village, there lived a family of farmers…');
     const about = text.indexOf('The God Nation brings born-again Christians across Cameroon together as one family');
-    const invite = text.indexOf('👉 Read more:');
+    const invite = text.indexOf('👉 Continue reading:');
     expect(title).toBeGreaterThanOrEqual(0);
     expect(opening).toBeGreaterThan(title);
     expect(invite).toBeGreaterThan(opening);
     // "Read more" with the link right under it, nothing else between them.
-    expect(text).toContain(`👉 Read more:\n${link}\n`);
+    expect(text).toContain(`👉 Continue reading:\n${link}\n`);
     expect(text.indexOf(link)).toBeGreaterThan(invite);
     // Who The God Nation is closes the message (moved to the end on 4 December 2026).
     expect(about).toBeGreaterThan(text.indexOf(link));
@@ -50,18 +52,43 @@ describe('ShareDay', () => {
     const link = `${window.location.origin}/daily/d1?ref=GRACE7`;
     await waitFor(() => expect(screen.getByTestId('daily-share-text')).toHaveTextContent(link));
     const text = screen.getByTestId('daily-share-text').textContent ?? '';
-    expect(text).toContain('📖 Today\'s teaching from The God Nation: "You Were Made to Rule"');
+    expect(text).toContain('📖 THE GOD NATION DOMINION CLINIC\n━━━━━━━━━━━━━━\nYOU WERE MADE TO RULE\n━━━━━━━━━━━━━━');
     expect(text).toContain('The God Nation brings born-again Christians across Cameroon together as one family');
     expect(text).toContain('Read today\'s teaching, then join us. 👉');
     expect(text).not.toMatch(/King's Token|Share:/);
     // Each app's button marks its own link, so the central admin sees which app brought the visitor.
-    expect(screen.getByTestId('daily-share-whatsapp').getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(text.replace(link, `${link}&utm_source=whatsapp`))}`);
+    // WhatsApp (and only WhatsApp) gets the heading, the title and "Continue reading" in *bold*.
+    const waText = text
+      .replace(link, `${link}&utm_source=whatsapp`)
+      .replace('THE GOD NATION DOMINION CLINIC', '*THE GOD NATION DOMINION CLINIC*')
+      .replace('YOU WERE MADE TO RULE', '*YOU WERE MADE TO RULE*');
+    expect(screen.getByTestId('daily-share-whatsapp').getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(waText)}`);
+    expect(text).not.toContain('*');
     expect(screen.getByTestId('daily-share-facebook').getAttribute('href')).toBe(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(`${link}&utm_source=facebook`)}`);
     expect(screen.getByTestId('daily-share-x').getAttribute('href')).toContain(`url=${encodeURIComponent(link)}`);
     expect(screen.getByTestId('daily-share-telegram').getAttribute('href')).toContain('https://t.me/share/url?url=');
     expect(screen.getByTestId('daily-share-threads').getAttribute('href')).toContain('https://www.threads.net/intent/post?text=');
     expect(screen.getByTestId('daily-share-instagram')).toBeInTheDocument();
     expect(screen.getByTestId('daily-share-picture').getAttribute('src')).toBe('/daily-images/day-1-square.jpg');
+  });
+
+  it('the message starts with THE GOD NATION DOMINION CLINIC and the day, the title in capitals; bold for WhatsApp; French says JOUR', async () => {
+    const { dailyShareText, dailyShareHeading } = await import('../components/daily/ShareDay');
+    const i18n = (await import('../i18n')).default;
+    const en = i18n.getFixedT('en');
+    const fr = i18n.getFixedT('fr');
+    const link = 'https://x.org/daily/d1?ref=C1';
+    const opening = 'After Adam disobeyed, he hid.';
+    const wa = dailyShareText(en, 'Who Told You That You Are Nobody?', link, opening, { lang: 'en', dayNumber: 13, bold: true });
+    expect(wa).toBe(
+      `📖 *THE GOD NATION DOMINION CLINIC · DAY 13*\n━━━━━━━━━━━━━━\n*WHO TOLD YOU THAT YOU ARE NOBODY?*\n━━━━━━━━━━━━━━\n\n${opening} …\n\n👉 *Continue reading:*\n${link}\n\n🙏 The God Nation brings born-again Christians across Cameroon together as one family: we pray, study the Word and grow together, support one another, and train leaders to carry the Gospel through modern media.`,
+    );
+    // An opening already cut with "…" is not given a second one.
+    expect(dailyShareText(en, 'T', link, 'Cut here…', { dayNumber: 2 })).toContain('\n\nCut here…\n\n');
+    expect(dailyShareHeading('fr', 13)).toBe('THE GOD NATION DOMINION CLINIC · JOUR 13');
+    expect(dailyShareText(fr, 'Qui t’a dit que tu n’es rien ?', link, 'Après la chute…', { lang: 'fr', dayNumber: 13 })).toContain('👉 Lire la suite :\n' + link);
+    // Without a day number the heading is just the name.
+    expect(dailyShareHeading('en')).toBe('THE GOD NATION DOMINION CLINIC');
   });
 
   it('copies the text', async () => {

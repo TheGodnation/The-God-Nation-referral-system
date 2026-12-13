@@ -213,7 +213,7 @@ export function MemberDailyReadingPage() {
                 <p className="text-slate-700">{t('daily.closed_long')}</p>
               )}
             </section>
-            {reading.images && <ShareDay readingId={reading.id} hookTitle={reading.hookTitle} images={reading.images} excerpt={reading.excerpt} words={splitShareWords(reading.body).words} />}
+            {reading.images && <ShareDay readingId={reading.id} dayNumber={reading.dayNumber} hookTitle={reading.hookTitle} images={reading.images} excerpt={reading.excerpt} words={splitShareWords(reading.body).words} />}
           </>
         )}
       </article>
