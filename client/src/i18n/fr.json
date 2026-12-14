@@ -7998,8 +7998,8 @@
     "title": "Enseignement en parties",
     "intro": "Enregistrez un enseignement en parties à l'avance, en anglais et en français. Les parties sortent l'une après l'autre, toutes seules ou quand vous envoyez chacune.",
     "new": "Nouvel enseignement en parties",
-    "title_label": "Titre de l'enseignement",
-    "title_ph": "par exemple : Les fondements",
+    "title_label": "Sujet (vous pouvez laisser vide)",
+    "title_ph": "par exemple : Les fondements — ou laissez vide",
     "create": "Créer",
     "back": "Mes enseignements",
     "parts": "Parties",
@@ -8035,6 +8035,7 @@
     "status_DRAFT": "En préparation",
     "status_SCHEDULED": "Prêt",
     "status_RUNNING": "En cours",
-    "status_DONE": "Terminé"
+    "status_DONE": "Terminé",
+    "untitled": "Enseignement sans sujet"
   }
 }

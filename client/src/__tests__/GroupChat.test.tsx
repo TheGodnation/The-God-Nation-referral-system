@@ -177,6 +177,27 @@ describe('WhatsApp-style group chat', () => {
     expect(screen.queryByText(/scheduled|recorded|next part in/i)).toBeNull();
   });
 
+  it('a teaching with no topic shows no title line, only the teaching and the part', async () => {
+    const part = (n: number) => ({
+      ...messages[0],
+      id: `np${n}`,
+      senderName: 'Evangelist Stanley',
+      senderPersonId: 'p-stan',
+      body: null,
+      attachments: [{ id: `n${n}en`, originalFilename: 'e.webm', mimeType: 'audio/webm', byteSize: 4000, language: 'en' }],
+      series: { id: 's2', title: '', part: n, running: false },
+    });
+    mockFetch(
+      baseRoutes({
+        [`GET /api/communities/${G}/conversation/messages`]: () => ({ body: { items: [part(1), part(2)], hasMore: false, unreadCount: 0, isAdministrator: false, canPost: true } }),
+      }),
+    );
+    renderChat();
+    const headers = await screen.findAllByTestId('series-header');
+    expect(headers[0]).toHaveTextContent(/^TEACHING$/);
+    expect(headers[1]).toHaveTextContent(/^CONTINUATION · PART 2$/);
+  });
+
   it('shows no gold line when the message has been read', async () => {
     mockFetch(
       baseRoutes({

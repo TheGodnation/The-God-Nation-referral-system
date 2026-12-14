@@ -7998,8 +7998,8 @@
     "title": "Teaching in parts",
     "intro": "Record a teaching in parts ahead of time, in English and in French. The parts go out one after another, by themselves or when you send each one.",
     "new": "New teaching in parts",
-    "title_label": "Title of the teaching",
-    "title_ph": "for example: The foundation",
+    "title_label": "Topic (you can leave this empty)",
+    "title_ph": "for example: The foundation — or leave empty",
     "create": "Create",
     "back": "My teachings",
     "parts": "Parts",
@@ -8035,6 +8035,7 @@
     "status_DRAFT": "Being prepared",
     "status_SCHEDULED": "Ready",
     "status_RUNNING": "Going out",
-    "status_DONE": "Finished"
+    "status_DONE": "Finished",
+    "untitled": "Teaching without a topic"
   }
 }

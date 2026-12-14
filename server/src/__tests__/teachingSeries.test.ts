@@ -54,15 +54,18 @@ beforeEach(async () => {
 });
 
 describe('a teaching in parts', () => {
-  it('is for those who may teach, with a title, and asks for at least one group when not "all groups"', async () => {
+  it('is for those who may teach, the topic is optional, and asks for at least one group when not "all groups"', async () => {
     const { person, home } = await setUp();
     const stranger = await prisma.person.create({ data: { name: 'Stranger', whatsappNumber: `+2377901${String(n).padStart(5, '0')}`, profileCompletedAt: new Date() } });
     await expect(createSeries(stranger.id, { title: 'X' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    await expect(createSeries(person.id, { title: '  ' })).rejects.toMatchObject({ code: 'BAD_TITLE' });
+    await expect(createSeries(person.id, { title: 'x'.repeat(121) })).rejects.toMatchObject({ code: 'BAD_TITLE' });
     await expect(createSeries(person.id, { title: 'T', gapMinutes: 0 })).rejects.toMatchObject({ code: 'BAD_GAP' });
     await expect(createSeries(person.id, { title: 'T', allGroups: false, communityIds: [] })).rejects.toMatchObject({ code: 'NO_GROUP' });
     const s = await createSeries(person.id, { title: 'The foundation', allGroups: false, communityIds: [home.id] });
     expect(s).toMatchObject({ title: 'The foundation', mode: 'AUTOMATIC', gapMinutes: 5, status: 'DRAFT', parts: [] });
+    // No topic is needed.
+    const bare = await createSeries(person.id, { allGroups: false, communityIds: [home.id] });
+    expect(bare.title).toBe('');
   });
 
   it('numbers the parts, keeps them in order, and renumbers when one is removed', async () => {
