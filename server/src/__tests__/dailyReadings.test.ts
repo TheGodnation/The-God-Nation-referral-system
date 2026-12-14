@@ -608,7 +608,7 @@ describe('the French edition', () => {
     const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
     expect(day1.hookTitleFr).toBe('Vous avez été créé pour régner, et la porte est ouverte');
     const fr = await readingForMember(reader.person.id, day1.id, 'fr');
-    expect(fr).toMatchObject({ hookTitle: day1.hookTitleFr, dateLine: 'Jour 1 | Mardi 1er décembre 2026', bookTitle: 'Dominion Clinic, décembre 2026' });
+    expect(fr).toMatchObject({ hookTitle: day1.hookTitleFr, dateLine: 'Jour 1 | Mardi 1er décembre 2026', bookTitle: 'Clinique de la Domination, décembre 2026' });
     expect(fr.questions[0].text).toMatch(/tracteur/);
     const en = await readingForMember(reader.person.id, day1.id, 'en');
     expect(en).toMatchObject({ hookTitle: day1.hookTitle, dateLine: day1.dateLine });
