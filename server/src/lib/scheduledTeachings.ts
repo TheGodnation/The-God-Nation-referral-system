@@ -396,8 +396,9 @@ export async function postPlain(t: Teaching, communityId: string, now: Date, opt
   const conversation = await getOrCreateConversation(communityId);
   const clips: PostClip[] = opts.clips ?? t.clips;
   const pair = clips.length === 2;
-  const en = t.textEn?.trim() || null;
-  const fr = t.textFr?.trim() || null;
+  // A part of a teaching in parts carries no written words at all (decided on 14 December 2026): the two recordings are the two languages.
+  const en = opts.series ? null : t.textEn?.trim() || null;
+  const fr = opts.series ? null : t.textFr?.trim() || null;
   const spoken = clips[0]!.language;
   const data: Prisma.MessageUncheckedCreateInput = {
     conversationId: conversation.id,
@@ -443,7 +444,7 @@ export async function postPlain(t: Teaching, communityId: string, now: Date, opt
   // A rating card the author already has in this group stays after their teaching.
   await keepCardAfterTeaching(t.authorPersonId, community.id, message.createdAt).catch(() => false);
   // With no words of the author's own, the usual automatic writer does it, as for any voice note.
-  if (!pair && !(spoken === 'fr' ? fr : en)) void transcribeAndStoreMessageAudio(message.id, clips[0]!.storageKey, clips[0]!.mimeType).catch(() => {});
+  if (!pair && !opts.series && !(spoken === 'fr' ? fr : en)) void transcribeAndStoreMessageAudio(message.id, clips[0]!.storageKey, clips[0]!.mimeType).catch(() => {});
   if (needsBodyTranslation && data.body) void translateAndStoreMessage(message.id, data.body).catch(() => {});
   void pushToGroup(community, t.authorPersonId, t.liveTeaching, pair, opts.series).catch(() => {});
   return message.id;
