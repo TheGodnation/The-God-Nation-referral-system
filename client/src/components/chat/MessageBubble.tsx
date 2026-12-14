@@ -272,7 +272,7 @@ function SeriesHeader({ series, name }: { series: NonNullable<ChatMessage['serie
     return (
       <div className="-mx-2 -mt-1.5 mb-1.5 bg-gradient-to-br from-brand-950 to-brand-600 px-3 py-2 text-white" data-testid="series-header">
         <span className="block text-[10px] font-black uppercase tracking-[0.16em] text-gold-400">{t('teachingSeries.kicker_first')}</span>
-        <b className="block font-serif text-[16px] leading-tight">{series.title}</b>
+        {series.title && <b className="block font-serif text-[16px] leading-tight">{series.title}</b>}
         {series.running && (
           <span className="mt-1 flex items-center gap-1.5 text-[12px] font-bold text-rose-200" data-testid="series-running">
             <span className="h-2 w-2 rounded-full bg-rose-500 ring-4 ring-rose-500/25" aria-hidden="true" />
@@ -285,7 +285,7 @@ function SeriesHeader({ series, name }: { series: NonNullable<ChatMessage['serie
   return (
     <div className="-mx-2 -mt-1.5 mb-1.5 border-l-4 border-gold-400 bg-amber-50 px-3 py-1" data-testid="series-header">
       <span className="block text-[10.5px] font-black uppercase tracking-[0.12em] text-amber-800">{t('teachingSeries.kicker_next', { n: series.part })}</span>
-      <span className="block truncate text-[12.5px] font-semibold text-slate-700">{series.title}</span>
+      {series.title && <span className="block truncate text-[12.5px] font-semibold text-slate-700">{series.title}</span>}
       {series.running && (
         <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] font-bold text-rose-700">
           <span className="h-2 w-2 rounded-full bg-rose-500 ring-4 ring-rose-500/25" aria-hidden="true" />

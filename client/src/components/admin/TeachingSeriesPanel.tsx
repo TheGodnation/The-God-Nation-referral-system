@@ -179,7 +179,7 @@ function SeriesEditor({ initial, onChanged, onClose }: { initial: Series; onChan
         <button type="button" onClick={onClose} className="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-700">← {t('teachingSeries.back')}</button>
         <StatusChip s={s.status} />
       </div>
-      <h3 className="font-serif text-xl font-bold text-brand-900">{s.title}</h3>
+      <h3 className="font-serif text-xl font-bold text-brand-900">{s.title || t('teachingSeries.untitled')}</h3>
 
       <section className="card space-y-1" data-testid="series-parts">
         <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">{t('teachingSeries.parts')}</h4>
@@ -293,7 +293,6 @@ export function TeachingSeriesPanel() {
     else void load();
   };
   async function create() {
-    if (!title.trim()) return;
     setError(null);
     try {
       const made = await api.post<Series>(BASE, { title: title.trim(), allGroups: true });
@@ -313,7 +312,7 @@ export function TeachingSeriesPanel() {
       {(items ?? []).map((i) => (
         <button key={i.id} type="button" onClick={() => setOpenId(i.id)} className="card flex w-full items-center gap-3 text-left" data-testid="series-row">
           <span className="min-w-0 flex-1">
-            <b className="block truncate text-slate-900">{i.title}</b>
+            <b className="block truncate text-slate-900">{i.title || t('teachingSeries.untitled')}</b>
             <span className="text-xs text-slate-500">{t('teachingSeries.progress', { sent: i.releasedCount, total: i.parts.length })}</span>
           </span>
           <StatusChip s={i.status} />
@@ -325,7 +324,7 @@ export function TeachingSeriesPanel() {
           <input id="series-title" className="input" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder={t('teachingSeries.title_ph') ?? ''} data-testid="series-title" />
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
           <div className="flex gap-2">
-            <button type="button" className="btn-primary flex-1 disabled:opacity-50" disabled={!title.trim()} onClick={() => void create()} data-testid="series-create">{t('teachingSeries.create')}</button>
+            <button type="button" className="btn-primary flex-1" onClick={() => void create()} data-testid="series-create">{t('teachingSeries.create')}</button>
             <button type="button" className="btn-secondary" onClick={() => setAdding(false)}>{t('bilingual.cancel')}</button>
           </div>
         </div>

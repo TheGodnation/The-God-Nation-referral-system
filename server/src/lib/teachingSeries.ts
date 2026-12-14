@@ -111,7 +111,7 @@ export interface SeriesInput {
 }
 
 function checkSettings(input: SeriesInput): void {
-  if (input.title !== undefined && (!input.title.trim() || input.title.trim().length > 120)) throw new ScheduleError('Give the teaching a title (up to 120 letters).', 400, 'BAD_TITLE');
+  if (input.title !== undefined && input.title.trim().length > 120) throw new ScheduleError('The topic can have up to 120 letters.', 400, 'BAD_TITLE');
   if (input.gapMinutes !== undefined && !(Number.isInteger(input.gapMinutes) && input.gapMinutes >= 1 && input.gapMinutes <= 180)) throw new ScheduleError('The gap is from 1 to 180 minutes.', 400, 'BAD_GAP');
 }
 
@@ -132,7 +132,7 @@ async function pickHome(personId: string, chosen: string[]): Promise<string> {
   throw new ScheduleError('Choose a group first.', 400, 'NO_GROUP');
 }
 
-export async function createSeries(personId: string, input: SeriesInput & { title: string }): Promise<SeriesView> {
+export async function createSeries(personId: string, input: SeriesInput): Promise<SeriesView> {
   if (!(await canSchedule(personId))) throw new ScheduleError('You cannot do this.', 403, 'FORBIDDEN');
   checkSettings(input);
   const allGroups = input.allGroups ?? true;
@@ -142,7 +142,7 @@ export async function createSeries(personId: string, input: SeriesInput & { titl
   const created = await prisma.teachingSeries.create({
     data: {
       authorPersonId: personId,
-      title: input.title.trim(),
+      title: (input.title ?? '').trim(),
       homeCommunityId: home,
       mode: input.mode ?? 'AUTOMATIC',
       startsAt: input.startsAt ?? null,

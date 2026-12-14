@@ -49,8 +49,8 @@ export const memberTeachingSeriesRoutes = (() => {
   }));
   router.post('/', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
     const p = settingsSchema.safeParse(req.body);
-    if (!p.success || !p.data.title) return res.status(400).json({ error: 'Give the teaching a title.' });
-    const made = await createSeries(me(req), { ...toInput(p.data), title: p.data.title });
+    if (!p.success) return res.status(400).json({ error: 'Check the settings.' });
+    const made = await createSeries(me(req), toInput(p.data));
     await audit(req, 'TEACHING_SERIES_CREATED', made.id);
     res.status(201).json(made);
   }));

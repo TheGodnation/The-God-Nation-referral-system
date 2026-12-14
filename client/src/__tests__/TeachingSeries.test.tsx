@@ -63,6 +63,20 @@ describe('Teaching in parts (profile)', () => {
     expect(calls.find((c) => c.method === 'POST' && c.url === BASE)?.body).toEqual({ title: 'The foundation', allGroups: true });
   });
 
+  it('needs no topic: it can be created with the box left empty', async () => {
+    mockFetch({
+      [`GET ${BASE}`]: () => ({ body: { items: [] } }),
+      [`GET ${BASE}/groups`]: () => ({ body: { items: [{ id: 'g1', name: 'HQ Assembly' }] } }),
+      [`POST ${BASE}`]: (b) => ({ status: 201, body: { ...draft, title: b.title ?? '', parts: [] } }),
+    });
+    render(<TeachingSeriesPanel />);
+    fireEvent.click(await screen.findByTestId('series-new'));
+    expect(screen.getByTestId('series-create')).not.toBeDisabled();
+    fireEvent.click(screen.getByTestId('series-create'));
+    expect(await screen.findByTestId('series-editor')).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'POST' && c.url === BASE)?.body).toEqual({ title: '', allGroups: true });
+  });
+
   it('shows the parts with the languages recorded, the way it goes out, and where; scheduling is allowed once there is a part', async () => {
     mockFetch({
       [`GET ${BASE}`]: () => ({ body: { items: [draft] } }),

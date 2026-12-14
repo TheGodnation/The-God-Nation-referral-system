@@ -502,7 +502,7 @@ async function pushToGroup(community: { id: string; name: string }, authorPerson
   const suffix = pair ? ' (EN + FR)' : '';
   await pushToPersons(recipients.map((r) => r.personId), {
     title: `${author?.name ?? 'Someone'} • ${community.name}`,
-    body: series ? `🎙️ ${series.title} · Part ${series.partNumber} · Partie ${series.partNumber}` : live ? `🔴 Live teaching · Enseignement en direct${suffix}` : `🎙️ Teaching · Enseignement${suffix}`,
+    body: series ? `🎙️ ${series.title ? `${series.title} · ` : ''}Part ${series.partNumber} · Partie ${series.partNumber}` : live ? `🔴 Live teaching · Enseignement en direct${suffix}` : `🎙️ Teaching · Enseignement${suffix}`,
     url: `/member/chats/group/${community.id}`,
     tag: `group-${community.id}`,
   });
