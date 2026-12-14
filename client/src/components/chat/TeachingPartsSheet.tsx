@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../lib/api';
 import { SERIES, type SeriesLite } from '../../lib/teachingParts';
+import { cameroonLabel, fromLocalInput, toLocalInput } from '../../lib/scheduleTime';
 
 // The list of the parts of a teaching in parts, opened from the group chat: each part with a Send button (the next one in order),
 // where it goes (this group or all my groups), and Finish. Opened from the "📚" line above the message box.
@@ -10,7 +11,9 @@ const flag = (l: 'en' | 'fr') => (l === 'en' ? '🇬🇧' : '🇫🇷');
 const problem = (e: unknown, fallback: string) => (e instanceof ApiError && e.message ? e.message : fallback);
 
 export function TeachingPartsSheet({ communityId, items, startId, onChanged, onClose }: { communityId: string; items: SeriesLite[]; startId?: string | null; onChanged: (s: SeriesLite) => void; onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [when, setWhen] = useState('');
+  const [gap, setGap] = useState(5);
   const [id, setId] = useState(startId && items.some((s) => s.id === startId) ? startId : items[0]?.id ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +29,7 @@ export function TeachingPartsSheet({ communityId, items, startId, onChanged, onC
       setBusy(false);
     }
   }
+  const unstarted = Boolean(s && (s.status === 'DRAFT' || (s.status === 'SCHEDULED' && !s.startsAt)));
   const dest = s ? (s.allGroups ? 'all' : s.communityIds.length === 1 && s.communityIds[0] === communityId ? 'here' : 'custom') : 'here';
   const nextNumber = s ? s.releasedCount + 1 : 0;
   return (
@@ -83,7 +87,41 @@ export function TeachingPartsSheet({ communityId, items, startId, onChanged, onC
                   <button type="button" disabled={busy} aria-pressed={dest === 'all'} onClick={() => void run(() => api.patch<SeriesLite>(`${SERIES}/${s.id}`, { allGroups: true }))} className={`rounded-xl py-2.5 text-sm font-extrabold ${dest === 'all' ? 'bg-brand-900 text-white' : 'border-2 border-brand-200 bg-white text-brand-700'}`} data-testid="parts-dest-all">{t('teachingParts.all_groups')}</button>
                 </div>
                 {dest === 'custom' && <p className="mt-1.5 text-xs text-slate-600">{t('teachingParts.custom_groups')}</p>}
-                <p className="mt-2 text-xs text-slate-600">{t('teachingParts.nothing_auto')}</p>
+              </div>
+            )}
+            {s.status !== 'DONE' && (
+              <div className="mt-3 rounded-2xl bg-slate-50 p-3" data-testid="parts-how">
+                <p className="mb-1.5 text-sm font-extrabold text-slate-800">{t('teachingParts.how')}</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" disabled={busy} aria-pressed={s.mode === 'MANUAL'} onClick={() => s.mode !== 'MANUAL' && void run(() => api.patch<SeriesLite>(`${SERIES}/${s.id}`, { mode: 'MANUAL' }))} className={`rounded-xl py-2.5 text-sm font-extrabold ${s.mode === 'MANUAL' ? 'bg-brand-900 text-white' : 'border-2 border-brand-200 bg-white text-brand-700'}`} data-testid="parts-mode-manual">{t('teachingParts.by_hand')}</button>
+                  <button type="button" disabled={busy} aria-pressed={s.mode === 'AUTOMATIC'} onClick={() => s.mode !== 'AUTOMATIC' && void run(() => api.patch<SeriesLite>(`${SERIES}/${s.id}`, { mode: 'AUTOMATIC' }))} className={`rounded-xl py-2.5 text-sm font-extrabold ${s.mode === 'AUTOMATIC' ? 'bg-brand-900 text-white' : 'border-2 border-brand-200 bg-white text-brand-700'}`} data-testid="parts-mode-auto">{t('teachingParts.by_itself')}</button>
+                </div>
+                {s.mode === 'MANUAL' && <p className="mt-2 text-xs text-slate-600">{t('teachingParts.nothing_auto')}</p>}
+                {s.mode === 'AUTOMATIC' && (
+                  <div className="mt-2 space-y-2" data-testid="parts-auto">
+                    {s.releasedCount === 0 && s.status !== 'RUNNING' && (
+                      <>
+                        <label className="block text-xs font-semibold text-slate-700" htmlFor="parts-start">{t('teachingParts.starts_at')}</label>
+                        <input id="parts-start" type="datetime-local" className="input w-full" value={when || (s.startsAt ? toLocalInput(s.startsAt) : '')} min={toLocalInput(new Date())} onChange={(e) => setWhen(e.target.value)} data-testid="parts-start" />
+                        {fromLocalInput(when || (s.startsAt ? toLocalInput(s.startsAt) : '')) && <p className="text-xs text-slate-600">{t('bilingual.cameroon_time', { when: cameroonLabel(fromLocalInput(when || (s.startsAt ? toLocalInput(s.startsAt) : ''))!, i18n.language) })}</p>}
+                      </>
+                    )}
+                    <label className="block text-xs font-semibold text-slate-700" htmlFor="parts-gap">{t('teachingParts.gap')}</label>
+                    <select id="parts-gap" className="input w-full" value={unstarted ? gap : s.gapMinutes} onChange={(e) => { const g = Number(e.target.value); setGap(g); if (!unstarted) void run(() => api.patch<SeriesLite>(`${SERIES}/${s.id}`, { gapMinutes: g })); }} data-testid="parts-gap">
+                      {[2, 3, 5, 10, 15, 20, 30, 60].map((m) => <option key={m} value={m}>{t('teachingParts.every_minutes', { count: m })}</option>)}
+                    </select>
+                    {unstarted ? (
+                      <button type="button" disabled={busy || !fromLocalInput(when || (s.startsAt ? toLocalInput(s.startsAt) : ''))} onClick={() => void run(async () => { const patched = await api.patch<SeriesLite>(`${SERIES}/${s.id}`, { startsAt: fromLocalInput(when || toLocalInput(s.startsAt!)), gapMinutes: gap }); return patched.status === 'DRAFT' ? api.post<SeriesLite>(`${SERIES}/${s.id}/schedule`, {}) : patched; })} className="btn-primary w-full disabled:opacity-50" data-testid="parts-start-it">
+                        {t('teachingParts.start_it')}
+                      </button>
+                    ) : (
+                      <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800" data-testid="parts-auto-on">
+                        ✓ {s.status === 'SCHEDULED' && s.releasedCount === 0 && s.startsAt ? t('teachingParts.auto_waiting', { when: cameroonLabel(s.startsAt, i18n.language), count: s.gapMinutes }) : t('teachingParts.auto_running', { count: s.gapMinutes })}
+                      </p>
+                    )}
+                    <p className="text-xs text-slate-600">{t('teachingParts.also_by_hand')}</p>
+                  </div>
+                )}
               </div>
             )}
             {error && <p role="alert" className="mt-2 text-sm text-red-700" data-testid="parts-error">{error}</p>}

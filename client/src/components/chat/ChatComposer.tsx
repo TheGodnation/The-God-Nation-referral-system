@@ -805,7 +805,7 @@ export function ChatComposer({
           </div>
         </div>
       ) : dual ? (
-        <div className="flex max-h-[calc(100dvh-5rem)] flex-col rounded-2xl bg-white shadow-sm" data-testid="dual-panel">
+        <div className="flex max-h-[68vh] flex-col rounded-2xl bg-white shadow-sm" data-testid="dual-panel">
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-2 pt-3" data-testid="dual-scroll">
           <div>
             <p className="font-semibold text-slate-900">🌐 {t('bilingual.title')}</p>
