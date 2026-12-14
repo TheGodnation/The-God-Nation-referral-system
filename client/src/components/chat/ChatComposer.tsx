@@ -805,7 +805,8 @@ export function ChatComposer({
           </div>
         </div>
       ) : dual ? (
-        <div className="space-y-3 rounded-2xl bg-white px-4 pb-3 pt-3 shadow-sm" data-testid="dual-panel">
+        <div className="flex max-h-[calc(100dvh-5rem)] flex-col rounded-2xl bg-white shadow-sm" data-testid="dual-panel">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-2 pt-3" data-testid="dual-scroll">
           <div>
             <p className="font-semibold text-slate-900">🌐 {t('bilingual.title')}</p>
             <p className="text-xs text-slate-500">{t('bilingual.help')}</p>
@@ -844,9 +845,9 @@ export function ChatComposer({
           </label>
           {onSchedule && (
             <div className="space-y-2 rounded-xl bg-slate-50 p-2" data-testid="dual-when">
-              <div className="inline-flex flex-wrap overflow-hidden rounded-lg border border-slate-300" role="group" aria-label={t('bilingual.when') ?? ''}>
+              <div className={`grid overflow-hidden rounded-lg border border-slate-300 ${communityId ? 'grid-cols-3' : 'inline-flex'}`} role="group" aria-label={t('bilingual.when') ?? ''}>
                 {([false, true] as const).map((later) => (
-                  <button key={String(later)} type="button" aria-pressed={!dual.part && dual.later === later} onClick={() => setDual((d) => (d ? { ...d, later, part: false } : d))} className={`px-4 py-1.5 text-sm font-semibold ${!dual.part && dual.later === later ? 'bg-brand-700 text-white' : 'bg-white text-slate-700'}`} data-testid={later ? 'dual-later' : 'dual-now'}>
+                  <button key={String(later)} type="button" aria-pressed={!dual.part && dual.later === later} onClick={() => setDual((d) => (d ? { ...d, later, part: false } : d))} className={`px-2 py-2 text-sm font-semibold leading-tight ${!dual.part && dual.later === later ? 'bg-brand-700 text-white' : 'bg-white text-slate-700'}`} data-testid={later ? 'dual-later' : 'dual-now'}>
                     {later ? t('bilingual.send_later') : t('bilingual.send_now')}
                   </button>
                 ))}
@@ -855,7 +856,7 @@ export function ChatComposer({
                     type="button"
                     aria-pressed={dual.part}
                     onClick={() => setDual((d) => (d ? { ...d, part: true, later: false, seriesId: d.seriesId ?? activeSeries(mySeries ?? [])[0]?.id ?? 'new' } : d))}
-                    className={`px-4 py-1.5 text-sm font-semibold ${dual.part ? 'bg-brand-700 text-white' : 'bg-white text-slate-700'}`}
+                    className={`px-2 py-2 text-sm font-semibold leading-tight ${dual.part ? 'bg-brand-700 text-white' : 'bg-white text-slate-700'}`}
                     data-testid="dual-part"
                   >
                     📚 {t('teachingParts.keep_as_part')}
@@ -892,7 +893,8 @@ export function ChatComposer({
               )}
             </div>
           )}
-          <div className="flex items-center gap-3">
+          </div>
+          <div className="flex items-center gap-3 border-t border-slate-200 px-4 py-3">
             <button type="button" onClick={closeDual} disabled={busy} className="btn-secondary flex-1 py-2">
               {t('bilingual.cancel')}
             </button>
