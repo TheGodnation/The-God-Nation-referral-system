@@ -1040,6 +1040,7 @@ export function MemberGroupChatPage() {
             onTyping={(typing) => void api.post(`/api/communities/${communityId}/conversation/typing`, { typing }).catch(() => {})}
             onRecording={canPostTeaching ? (on, live) => void api.post(`/api/communities/${communityId}/conversation/typing`, on ? { recording: true, live } : { typing: false }).catch(() => {}) : undefined}
             bilingual={canPostTeaching}
+            communityId={communityId}
             onSchedule={canPostTeaching ? schedule : undefined}
             onNewTeaching={canPostTeaching ? () => navigate(`/member/chats/group/${communityId}/teaching/new`) : undefined}
           />

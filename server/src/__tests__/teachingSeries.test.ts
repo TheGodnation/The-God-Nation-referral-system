@@ -169,6 +169,23 @@ describe('a teaching in parts', () => {
     await expect(setPartWait(person.id, s.id, partId, true)).rejects.toMatchObject({ code: 'POSTED' });
   });
 
+  it('a manual teaching can be sent straight away, with no scheduling step', async () => {
+    const { person, home } = await setUp();
+    const s = await createSeries(person.id, { title: '', mode: 'MANUAL', allGroups: false, communityIds: [home.id] });
+    await addPart(person.id, s.id, await pair(s.homeCommunityId));
+    await addPart(person.id, s.id, await pair(s.homeCommunityId));
+    let v = await sendNextNow(person.id, s.id, min(1));
+    expect(v).toMatchObject({ status: 'RUNNING', releasedCount: 1 });
+    v = await sendNextNow(person.id, s.id, min(2));
+    expect(v).toMatchObject({ status: 'DONE', releasedCount: 2 });
+    expect((await messagesIn(home.id)).map((m) => m.teachingPartNumber)).toEqual([1, 2]);
+    // A part added later reopens it, and goes out as Part 3.
+    v = await addPart(person.id, s.id, await pair(s.homeCommunityId));
+    expect(v.status).toBe('RUNNING');
+    v = await sendNextNow(person.id, s.id, min(3));
+    expect((await messagesIn(home.id)).map((m) => m.teachingPartNumber)).toEqual([1, 2, 3]);
+  });
+
   it('"Add more at the end" joins the new recording after the old one, in the same language; with nothing yet it simply becomes the recording', async () => {
     const { person, home } = await setUp();
     const s = await createSeries(person.id, { title: 'More', mode: 'MANUAL', allGroups: false, communityIds: [home.id] });
@@ -195,7 +212,10 @@ describe('a teaching in parts', () => {
     const h = s.homeCommunityId;
     await addPart(person.id, s.id, await pair(h));
     await addPart(person.id, s.id, [await clip(h, 'fr')]);
-    await expect(sendNextNow(person.id, s.id, min(1))).rejects.toMatchObject({ code: 'DRAFT' });
+    // An automatic teaching must be scheduled first (a manual one starts with the first send, see below).
+    const auto = await createSeries(person.id, { title: 'Auto', allGroups: false, communityIds: [home.id] });
+    await addPart(person.id, auto.id, [await clip(auto.homeCommunityId, 'en')]);
+    await expect(sendNextNow(person.id, auto.id, min(1))).rejects.toMatchObject({ code: 'DRAFT' });
     await scheduleSeries(person.id, s.id, T0);
     expect(await releaseDueSeries(min(60))).toBe(0);
     let v = await sendNextNow(person.id, s.id, min(61));

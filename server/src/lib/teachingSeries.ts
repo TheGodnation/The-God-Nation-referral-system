@@ -415,8 +415,10 @@ export async function releaseNext(seriesId: string, now: Date, opts: { manual: b
 /** The author taps "Send next part". */
 export async function sendNextNow(personId: string, id: string, now = new Date()): Promise<SeriesView> {
   const s = await load(personId, id);
-  if (s.status === 'DRAFT') throw new ScheduleError('Schedule it first.', 409, 'DRAFT');
+  // A teaching the author sends by hand needs no "Schedule" step: the first "Send" starts it.
+  if (s.status === 'DRAFT' && s.mode === 'AUTOMATIC') throw new ScheduleError('Schedule it first.', 409, 'DRAFT');
   if (s.status === 'DONE') throw new ScheduleError('This teaching is finished.', 409, 'DONE');
+  if (s.status === 'DRAFT') await prisma.teachingSeries.update({ where: { id }, data: { status: 'SCHEDULED' } });
   const part = s.parts.find((p) => p.partNumber === s.releasedCount + 1);
   if (!part) throw new ScheduleError('There is no next part. Add one first.', 409, 'NO_NEXT');
   if (part.clips.length === 0) throw new ScheduleError('Record this part first.', 409, 'EMPTY');
