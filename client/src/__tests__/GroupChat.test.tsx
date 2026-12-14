@@ -145,6 +145,38 @@ describe('WhatsApp-style group chat', () => {
     expect(bar).toHaveTextContent('1 new private message');
   });
 
+  it('shows the parts of a teaching in order: the first with the title, the next as a continuation, the reader\'s language first and the other labelled', async () => {
+    const part = (n: number, running: boolean) => ({
+      ...messages[0],
+      id: `sp${n}`,
+      senderName: 'Evangelist Stanley',
+      senderPersonId: 'p-stan',
+      body: null,
+      attachments: [
+        { id: `a${n}en`, originalFilename: 'e.webm', mimeType: 'audio/webm', byteSize: 4000, language: 'en' },
+        { id: `a${n}fr`, originalFilename: 'f.webm', mimeType: 'audio/webm', byteSize: 4000, language: 'fr' },
+      ],
+      series: { id: 's1', title: 'The foundation', part: n, running },
+    });
+    mockFetch(
+      baseRoutes({
+        [`GET /api/communities/${G}/conversation/messages`]: () => ({ body: { items: [part(1, true), part(2, true)], hasMore: false, unreadCount: 0, isAdministrator: false, canPost: true } }),
+      }),
+    );
+    renderChat();
+    const headers = await screen.findAllByTestId('series-header');
+    expect(headers).toHaveLength(2);
+    expect(headers[0]).toHaveTextContent('TEACHING');
+    expect(headers[0]).toHaveTextContent('The foundation');
+    expect(headers[0]).toHaveTextContent('Evangelist Stanley is teaching');
+    expect(headers[1]).toHaveTextContent('CONTINUATION · PART 2');
+    // The English reader hears English first; the French one is labelled "French version".
+    expect(screen.getAllByText(/The teaching in English/).length).toBe(2);
+    expect(screen.getAllByText(/French version/).length).toBe(2);
+    // Nothing says it was recorded or scheduled, and no countdown.
+    expect(screen.queryByText(/scheduled|recorded|next part in/i)).toBeNull();
+  });
+
   it('shows no gold line when the message has been read', async () => {
     mockFetch(
       baseRoutes({

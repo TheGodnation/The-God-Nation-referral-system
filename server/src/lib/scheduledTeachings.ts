@@ -38,8 +38,8 @@ export async function canSchedule(personId: string, communityId?: string): Promi
   return communityId ? canTeachIn(personId, communityId) : teachesAnywhere(personId);
 }
 
-type Teaching = ScheduledTeaching & { clips: ScheduledTeachingClip[] };
-const withClips = { clips: { orderBy: { position: 'asc' as const } } };
+export type Teaching = ScheduledTeaching & { clips: ScheduledTeachingClip[] };
+export const withClips = { clips: { orderBy: { position: 'asc' as const } } };
 
 export interface ScheduledView {
   id: string;
@@ -117,7 +117,7 @@ const fresh = (id: string) => prisma.scheduledTeaching.findUniqueOrThrow({ where
 export async function listScheduled(personId: string, now = new Date()): Promise<ScheduledView[]> {
   if (!(await canSchedule(personId))) throw new ScheduleError('You cannot do this.', 403, 'FORBIDDEN');
   const rows = await prisma.scheduledTeaching.findMany({
-    where: { authorPersonId: personId, OR: [{ status: { not: 'POSTED' } }, { postedAt: { gte: new Date(now.getTime() - 7 * 24 * 60 * MIN) } }] },
+    where: { authorPersonId: personId, seriesId: null, OR: [{ status: { not: 'POSTED' } }, { postedAt: { gte: new Date(now.getTime() - 7 * 24 * 60 * MIN) } }] },
     include: withClips,
     orderBy: { postAt: 'asc' },
     take: 100,
@@ -369,6 +369,87 @@ export async function clearScheduledQuiz(personId: string, id: string, now = new
 
 const EXT: Record<string, string> = { 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/aac': 'aac', 'audio/wav': 'wav' };
 
+
+/** What is added to a message that is a part of a teaching series. */
+export interface SeriesMark {
+  seriesId: string;
+  title: string;
+  partNumber: number;
+}
+
+/** A recording as it goes into a group's message (in another group it is a copy of the original, kept in that group's storage). */
+interface PostClip {
+  language: Language;
+  storageKey: string;
+  mimeType: string;
+  byteSize: number;
+}
+
+/**
+ * Posts a (not counted) teaching as a voice message in one group, under the author's name: one recording, or an English and a French
+ * one in a single message. In a group other than the one the recordings were made for, pass copies of them (see copyClipsTo).
+ * Returns the id of the message. Also tells the group by a phone alert.
+ */
+export async function postPlain(t: Teaching, communityId: string, now: Date, opts: { clips?: PostClip[]; series?: SeriesMark } = {}): Promise<string> {
+  const community = await prisma.community.findUnique({ where: { id: communityId }, select: { id: true, name: true } });
+  if (!community) throw new Error('group is gone');
+  const conversation = await getOrCreateConversation(communityId);
+  const clips: PostClip[] = opts.clips ?? t.clips;
+  const pair = clips.length === 2;
+  const en = t.textEn?.trim() || null;
+  const fr = t.textFr?.trim() || null;
+  const spoken = clips[0]!.language;
+  const data: Prisma.MessageUncheckedCreateInput = {
+    conversationId: conversation.id,
+    senderPersonId: t.authorPersonId,
+    body: null,
+    liveTeaching: t.liveTeaching,
+    ...(opts.series ? { teachingSeriesId: opts.series.seriesId, teachingSeriesTitle: opts.series.title, teachingPartNumber: opts.series.partNumber } : {}),
+    attachments: {
+      create: clips.map((c) => ({
+        language: pair ? c.language : null,
+        storageKey: c.storageKey,
+        originalFilename: `teaching-${c.language}.${EXT[c.mimeType] ?? 'webm'}`,
+        mimeType: c.mimeType,
+        byteSize: c.byteSize,
+        uploadedByPersonId: t.authorPersonId,
+      })),
+    },
+  };
+  let needsBodyTranslation = false;
+  if (pair) {
+    // An English and a French recording: the words of each are shown to the readers of that language.
+    const first = en ?? fr;
+    if (first) {
+      data.body = first;
+      data.detectedLanguage = en ? 'en' : 'fr';
+      if (en && fr) {
+        data.translatedBody = fr;
+        data.translatedAt = now;
+      } else needsBodyTranslation = true;
+    }
+  } else {
+    const mine = spoken === 'fr' ? fr : en;
+    const other = spoken === 'fr' ? en : fr;
+    if (mine) {
+      data.transcribedBody = mine;
+      data.transcribedLanguage = spoken;
+      data.translatedTranscript = other && t.translatedInto ? other : null;
+      data.transcribedAt = now;
+    }
+  }
+  const message = await prisma.message.create({ data });
+  // A rating card the author already has in this group stays after their teaching.
+  await keepCardAfterTeaching(t.authorPersonId, community.id, message.createdAt).catch(() => false);
+  // With no words of the author's own, the usual automatic writer does it, as for any voice note.
+  if (!pair && !(spoken === 'fr' ? fr : en)) void transcribeAndStoreMessageAudio(message.id, clips[0]!.storageKey, clips[0]!.mimeType).catch(() => {});
+  if (needsBodyTranslation && data.body) void translateAndStoreMessage(message.id, data.body).catch(() => {});
+  void pushToGroup(community, t.authorPersonId, t.liveTeaching, pair, opts.series).catch(() => {});
+  return message.id;
+
+}
+
+
 /** Posts one teaching in its group. Returns false when it was already posted (or could not be). */
 async function postOne(id: string, now: Date): Promise<boolean> {
   const before = await prisma.scheduledTeaching.findUnique({ where: { id } });
@@ -382,9 +463,6 @@ async function postOne(id: string, now: Date): Promise<boolean> {
     // Single-recording words whose other language is missing get one more try now; whatever is not ready is posted as it is.
     await translateScheduled(id).catch(() => false);
     const t = await fresh(id);
-    const community = await prisma.community.findUnique({ where: { id: t.communityId }, select: { id: true, name: true } });
-    if (!community) throw new Error('group is gone');
-    const conversation = await getOrCreateConversation(t.communityId);
     const pair = t.clips.length === 2;
     // A counted teaching becomes a teaching with a quiz (the card, who read or listened, the results), not a plain voice message.
     const quiz = quizOf(t);
@@ -405,55 +483,8 @@ async function postOne(id: string, now: Date): Promise<boolean> {
       await prisma.scheduledTeaching.update({ where: { id }, data: { messageId: teaching.messageId } });
       return true;
     }
-    const en = t.textEn?.trim() || null;
-    const fr = t.textFr?.trim() || null;
-    const spoken = t.clips[0]!.language;
-    const data: Prisma.MessageUncheckedCreateInput = {
-      conversationId: conversation.id,
-      senderPersonId: t.authorPersonId,
-      body: null,
-      liveTeaching: t.liveTeaching,
-      attachments: {
-        create: t.clips.map((c) => ({
-          language: pair ? c.language : null,
-          storageKey: c.storageKey,
-          originalFilename: `teaching-${c.language}.${EXT[c.mimeType] ?? 'webm'}`,
-          mimeType: c.mimeType,
-          byteSize: c.byteSize,
-          uploadedByPersonId: t.authorPersonId,
-        })),
-      },
-    };
-    let needsBodyTranslation = false;
-    if (pair) {
-      // An English and a French recording: the words of each are shown to the readers of that language.
-      const first = en ?? fr;
-      if (first) {
-        data.body = first;
-        data.detectedLanguage = en ? 'en' : 'fr';
-        if (en && fr) {
-          data.translatedBody = fr;
-          data.translatedAt = now;
-        } else needsBodyTranslation = true;
-      }
-    } else {
-      const mine = spoken === 'fr' ? fr : en;
-      const other = spoken === 'fr' ? en : fr;
-      if (mine) {
-        data.transcribedBody = mine;
-        data.transcribedLanguage = spoken;
-        data.translatedTranscript = other && t.translatedInto ? other : null;
-        data.transcribedAt = now;
-      }
-    }
-    const message = await prisma.message.create({ data });
-    await prisma.scheduledTeaching.update({ where: { id }, data: { messageId: message.id } });
-    // A rating card the author already has in this group stays after their teaching.
-    await keepCardAfterTeaching(t.authorPersonId, community.id, message.createdAt).catch(() => false);
-    // With no words of the author's own, the usual automatic writer does it, as for any voice note.
-    if (!pair && !(spoken === 'fr' ? fr : en)) void transcribeAndStoreMessageAudio(message.id, t.clips[0]!.storageKey, t.clips[0]!.mimeType).catch(() => {});
-    if (needsBodyTranslation && data.body) void translateAndStoreMessage(message.id, data.body).catch(() => {});
-    void pushToGroup(community, t.authorPersonId, t.liveTeaching, pair).catch(() => {});
+    const messageId = await postPlain(t, t.communityId, now);
+    await prisma.scheduledTeaching.update({ where: { id }, data: { messageId } });
     return true;
   } catch (err) {
     // Could not post: back to what it was, so the next run (or "Post now") tries again.
@@ -463,7 +494,7 @@ async function postOne(id: string, now: Date): Promise<boolean> {
   }
 }
 
-async function pushToGroup(community: { id: string; name: string }, authorPersonId: string, live: boolean, pair: boolean): Promise<void> {
+async function pushToGroup(community: { id: string; name: string }, authorPersonId: string, live: boolean, pair: boolean, series?: SeriesMark): Promise<void> {
   const [author, recipients] = await Promise.all([
     prisma.person.findUnique({ where: { id: authorPersonId }, select: { name: true } }),
     prisma.communityMembership.findMany({ where: { communityId: community.id, status: 'ACTIVE', personId: { not: authorPersonId } }, select: { personId: true } }),
@@ -471,7 +502,7 @@ async function pushToGroup(community: { id: string; name: string }, authorPerson
   const suffix = pair ? ' (EN + FR)' : '';
   await pushToPersons(recipients.map((r) => r.personId), {
     title: `${author?.name ?? 'Someone'} • ${community.name}`,
-    body: live ? `🔴 Live teaching · Enseignement en direct${suffix}` : `🎙️ Teaching · Enseignement${suffix}`,
+    body: series ? `🎙️ ${series.title} · Part ${series.partNumber} · Partie ${series.partNumber}` : live ? `🔴 Live teaching · Enseignement en direct${suffix}` : `🎙️ Teaching · Enseignement${suffix}`,
     url: `/member/chats/group/${community.id}`,
     tag: `group-${community.id}`,
   });
@@ -480,7 +511,7 @@ async function pushToGroup(community: { id: string; name: string }, authorPerson
 /** Posts every teaching whose time has come. Run every minute. */
 export async function postDueScheduledTeachings(now = new Date()): Promise<number> {
   const due = await prisma.scheduledTeaching.findMany({
-    where: { status: { not: 'POSTED' }, postAt: { lte: now, gte: new Date(now.getTime() - POST_WINDOW_MS) } },
+    where: { seriesId: null, status: { not: 'POSTED' }, postAt: { lte: now, gte: new Date(now.getTime() - POST_WINDOW_MS) } },
     select: { id: true },
     take: 50,
   });
@@ -506,7 +537,7 @@ export async function retryPendingScheduled(now = new Date()): Promise<void> {
 }
 
 export function startScheduledTeachingLoop(): void {
-  const run = () => postDueScheduledTeachings().then(() => retryPendingScheduled()).catch((err) => console.error('[scheduled-teachings] loop failed', { error: err instanceof Error ? err.message : String(err) }));
+  const run = () => postDueScheduledTeachings().then(async () => (await import('./teachingSeries')).releaseDueSeries()).then(() => retryPendingScheduled()).catch((err) => console.error('[scheduled-teachings] loop failed', { error: err instanceof Error ? err.message : String(err) }));
   setTimeout(run, 60 * 1000).unref();
   setInterval(run, 60 * 1000).unref();
 }

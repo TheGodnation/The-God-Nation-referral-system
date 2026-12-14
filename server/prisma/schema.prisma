@@ -1953,6 +1953,10 @@ model Message {
   transcribedAt        DateTime?
   // Marked by the central admin as a live teaching (shown on the message, said in the notification).
   liveTeaching         Boolean   @default(false)
+  // A part of a teaching series: the series, its title (kept here so the card shows even if the series is removed) and the part number.
+  teachingSeriesId     String?
+  teachingSeriesTitle  String?
+  teachingPartNumber   Int?
 
   conversation Conversation             @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender       Person                   @relation(fields: [senderPersonId], references: [id], onDelete: Cascade)
@@ -5334,12 +5338,56 @@ model ScheduledTeaching {
   portionBookId  String?
   portionPage    Int?
   portionLabel   String?
+  // A part of a teaching series (recorded ahead, released one after another): which series and which part (1, 2, 3...).
+  // A part is never posted by the "send later" clock: its series releases it.
+  seriesId       String?
+  partNumber     Int?
   createdAt      DateTime                @default(now())
   updatedAt      DateTime                @updatedAt
 
-  clips ScheduledTeachingClip[]
+  clips  ScheduledTeachingClip[]
+  series TeachingSeries?         @relation(fields: [seriesId], references: [id], onDelete: Cascade)
 
+  @@unique([seriesId, partNumber])
   @@index([status, postAt])
+  @@index([authorPersonId])
+}
+
+enum TeachingSeriesMode {
+  AUTOMATIC
+  MANUAL
+}
+
+enum TeachingSeriesStatus {
+  DRAFT
+  SCHEDULED
+  RUNNING
+  DONE
+}
+
+// A teaching in parts (English and French recordings of each part), recorded ahead and released one part after another, in one
+// group, chosen groups or all groups (asked by the central admin on 14 December 2026). AUTOMATIC: from startsAt, one part every
+// gapMinutes. MANUAL: the author sends each part with "Send next part". The recordings live in homeCommunityId's storage and are
+// copied to the other groups when a part goes out.
+model TeachingSeries {
+  id              String               @id @default(uuid())
+  authorPersonId  String
+  title           String
+  homeCommunityId String
+  mode            TeachingSeriesMode   @default(AUTOMATIC)
+  startsAt        DateTime?
+  gapMinutes      Int                  @default(5)
+  allGroups       Boolean              @default(true)
+  communityIds    String[]             @default([])
+  status          TeachingSeriesStatus @default(DRAFT)
+  releasedCount   Int                  @default(0)
+  lastReleasedAt  DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  parts ScheduledTeaching[]
+
+  @@index([status, startsAt])
   @@index([authorPersonId])
 }
 

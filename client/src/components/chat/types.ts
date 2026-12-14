@@ -110,6 +110,8 @@ export interface ChatMessage {
   senderBadge?: string | null;
   /** A leader of this assembly: a gold edge and "★ Leader" beside the name. */
   senderLeader?: boolean;
+  /** A part of a teaching in parts: its title, which part, and whether the teaching is still going on. */
+  series?: { id: string; title: string; part: number; running: boolean } | null;
   /** Tapping the sender's photo/name opens /member/people/:id — absent for your own messages. */
   senderPersonId?: string | null;
   isOwn: boolean;

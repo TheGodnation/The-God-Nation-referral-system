@@ -265,6 +265,37 @@ interface BubbleProps {
   onTranslate?: (m: ChatMessage) => Promise<void>;
 }
 
+/** The top of a part of a teaching in parts: the first part carries the title on a blue header; later parts a gold "continuation" strip. */
+function SeriesHeader({ series, name }: { series: NonNullable<ChatMessage['series']>; name: string }) {
+  const { t } = useTranslation();
+  if (series.part <= 1) {
+    return (
+      <div className="-mx-2 -mt-1.5 mb-1.5 bg-gradient-to-br from-brand-950 to-brand-600 px-3 py-2 text-white" data-testid="series-header">
+        <span className="block text-[10px] font-black uppercase tracking-[0.16em] text-gold-400">{t('teachingSeries.kicker_first')}</span>
+        <b className="block font-serif text-[16px] leading-tight">{series.title}</b>
+        {series.running && (
+          <span className="mt-1 flex items-center gap-1.5 text-[12px] font-bold text-rose-200" data-testid="series-running">
+            <span className="h-2 w-2 rounded-full bg-rose-500 ring-4 ring-rose-500/25" aria-hidden="true" />
+            {t('teachingSeries.is_teaching', { name })}
+          </span>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="-mx-2 -mt-1.5 mb-1.5 border-l-4 border-gold-400 bg-amber-50 px-3 py-1" data-testid="series-header">
+      <span className="block text-[10.5px] font-black uppercase tracking-[0.12em] text-amber-800">{t('teachingSeries.kicker_next', { n: series.part })}</span>
+      <span className="block truncate text-[12.5px] font-semibold text-slate-700">{series.title}</span>
+      {series.running && (
+        <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] font-bold text-rose-700">
+          <span className="h-2 w-2 rounded-full bg-rose-500 ring-4 ring-rose-500/25" aria-hidden="true" />
+          {t('teachingSeries.is_teaching', { name })}
+        </span>
+      )}
+    </div>
+  );
+}
+
 // The central admin's voice message in two languages: both clips in one
 // bubble, the reader's own language first and larger, the other labelled and
 // smaller. Playing one stops the other.
@@ -293,6 +324,8 @@ const LONG_PRESS_MS = 450;
 export function MessageBubble({ m, mediaBase, showSender: showSenderProp, highlighted, onReply, onMenu, onCancelPending, onReact, onJumpTo, onOpenPhoto, onShowReactions, privateChat = false, selecting = false, selected = false, onToggleSelect, onTranslate }: BubbleProps) {
   const showSender = showSenderProp && !privateChat;
   // An assembly leader's message (not your own; the central admin keeps their own look).
+  // A part of a teaching in parts: a header (the title for the first part, a gold "continuation" strip for the next ones).
+  const seriesPart = m.series && !m.deleted ? m.series : null;
   const leaderMsg = Boolean(m.senderLeader && !m.senderBadge && !m.isOwn && !m.deleted && !privateChat);
   const { t, i18n } = useTranslation();
   const [dx, setDx] = useState(0);
@@ -438,7 +471,9 @@ export function MessageBubble({ m, mediaBase, showSender: showSenderProp, highli
       >
         <div
           className={`relative rounded-lg px-2 pb-1 pt-1.5 text-[15px] shadow-sm ${privateChat ? '' : 'font-medium'} ${
-            m.senderBadge && !m.deleted
+            seriesPart
+              ? 'overflow-hidden rounded-xl border border-amber-200 bg-white'
+              : m.senderBadge && !m.deleted
               ? `${m.isOwn ? 'rounded-br-sm' : 'rounded-bl-sm'} border border-sky-200 bg-sky-50 font-medium`
               : m.isOwn
                 ? 'rounded-br-sm bg-[#d9fdd3]'
@@ -448,7 +483,9 @@ export function MessageBubble({ m, mediaBase, showSender: showSenderProp, highli
           } ${highlighted ? 'ring-2 ring-amber-400' : ''} ${m.pending ? 'opacity-70' : ''}`}
           data-central={m.senderBadge && !m.deleted ? 'true' : undefined}
           data-leader={leaderMsg ? 'true' : undefined}
+          data-series={seriesPart ? seriesPart.id : undefined}
         >
+          {seriesPart && <SeriesHeader series={seriesPart} name={m.senderName} />}
           {m.senderBadge && !m.deleted && (
             <p className="mb-0.5 text-[11px] font-semibold uppercase tracking-wide text-sky-800">
               📣 {t('pins.central_label')}
@@ -497,7 +534,7 @@ export function MessageBubble({ m, mediaBase, showSender: showSenderProp, highli
                       <div key={a.id} className="mb-1">
                         {a.language && (
                           <p className={a.language === myLanguage ? 'text-sm font-semibold text-slate-800' : 'text-xs text-slate-500'}>
-                            🎧 {t(`bilingual.listen_${a.language}`)}
+                            🎧 {seriesPart ? (a.language === myLanguage ? t('teachingSeries.own') : t(`teachingSeries.other_${a.language}`)) : t(`bilingual.listen_${a.language}`)}
                           </p>
                         )}
                         <PlayableAttachment mediaBase={mediaBase} messageId={m.id} a={a} senderName={m.senderName} senderPhotoUrl={m.senderPhotoUrl} isOwn={m.isOwn} />

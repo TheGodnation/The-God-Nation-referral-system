@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { TeachingSeriesPanel } from './TeachingSeriesPanel';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../lib/api';
 import { cameroonLabel, fromLocalInput, toLocalInput } from '../../lib/scheduleTime';
@@ -198,7 +199,8 @@ export function ScheduledTeachingsPanel() {
   const replace = (next: Item) => setItems((cur) => (cur ?? []).map((i) => (i.id === next.id ? next : i)));
   return (
     <div className="space-y-3" data-testid="scheduled-panel">
-      <h2 className="text-lg font-bold text-brand-900">{t('scheduledTeachings.title')}</h2>
+      <TeachingSeriesPanel />
+      <h2 className="pt-3 text-lg font-bold text-brand-900">{t('scheduledTeachings.title')}</h2>
       <p className="text-sm text-slate-600">{t('scheduledTeachings.intro')}</p>
       {error && <p className="text-sm text-red-700">{t('scheduledTeachings.load_failed')}</p>}
       {items && upcoming.length === 0 && <p className="card text-sm text-slate-600" data-testid="scheduled-empty">{t('scheduledTeachings.none')}</p>}
