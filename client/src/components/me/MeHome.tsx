@@ -31,33 +31,13 @@ const nf = (n: number, lang: string) => n.toLocaleString(lang.startsWith('fr') ?
 
 /** Where to carry on studying: the current book and page, or the way into the Academy. */
 function ContinueCard({ world }: { world: WorldSummary | null }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   if (!world) return null;
-  const isFr = i18n.language.startsWith('fr');
   const { enrollment, books } = world.training;
   const current = enrollment === 'ACTIVE' ? books.find((b) => b.unlocked && !(b.exam?.passed || b.credited)) : undefined;
   const box = 'flex items-center gap-3 rounded-[20px] bg-gradient-to-br from-brand-900 to-brand-600 p-4 text-white no-underline shadow-md';
-  if (current) {
-    const title = isFr ? current.titleFr || current.titleEn : current.titleEn;
-    const page = current.lastPage ?? 0;
-    const count = current.pageCount ?? 0;
-    const pct = count > 0 ? Math.min(100, Math.round((page / count) * 100)) : 0;
-    return (
-      <Link to={current.canRead ? `/member/read/${current.id}` : `/member/school/${current.id}`} className={box} data-testid="me-continue">
-        <span className="min-w-0 flex-1">
-          <small className="block text-[11px] font-extrabold uppercase tracking-[0.1em] text-gold-400">{t('meHome.continue')}</small>
-          <b className="mb-1.5 mt-0.5 block text-[15px]">
-            {t('learn.book', { number: current.trainingOrder })} · {title}
-          </b>
-          <span className="block h-[7px] rounded-full bg-white/25">
-            <i className="block h-[7px] rounded-full bg-gold-400" style={{ width: `${pct}%` }} />
-          </span>
-          <em className="mt-1 block text-xs not-italic text-brand-100">{count > 0 && page > 0 ? t('meHome.page_of', { page, total: count }) : t('meHome.not_started')} · {t('meHome.tap_continue')} ›</em>
-          <em className="mt-0.5 block text-xs not-italic text-gold-400">{t('meHome.books_passed', { passed: books.filter((b) => b.exam?.passed || b.credited).length, total: Math.max(books.length, world.training.totalBooks ?? 0) })}</em>
-        </span>
-      </Link>
-    );
-  }
+  // Someone who is studying sees no "continue your book" card here (removed on 14 December 2026: most members have finished their books).
+  if (current) return null;
   return (
     <Link to="/member/learn" className={box} data-testid="me-continue">
       <span className="text-3xl" aria-hidden="true">🎓</span>
