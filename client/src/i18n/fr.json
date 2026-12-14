@@ -6919,7 +6919,7 @@
     "earlier": "plus tôt aujourd'hui"
   },
   "daily": {
-    "card_kicker": "Dominion Clinic · Jour {{day}}",
+    "card_kicker": "Clinique de la Domination · Jour {{day}}",
     "card_ribbon": "Clinique de la Domination",
     "card_day": "Jour",
     "double_until": "King's Tokens doublés : {{early}} par bonne réponse jusqu'à {{when}}. Ensuite, {{normal}} par bonne réponse.",
@@ -6963,7 +6963,7 @@
     "your_answer": "Votre réponse",
     "correct_answer": "Bonne réponse",
     "why": "Pourquoi :",
-    "list_title": "Dominion Clinic : enseignement du jour",
+    "list_title": "Clinique de la Domination : enseignement du jour",
     "list_intro": "Un enseignement chaque jour. Lisez-le, répondez aux 5 questions dans les 7 jours et gagnez des King's Tokens : doublés pendant les 72 premières heures.",
     "list_empty": "Le premier enseignement apparaîtra ici dès sa publication.",
     "list_double": "Tokens doublés maintenant",
@@ -6974,7 +6974,7 @@
   },
   "dailyRecords": {
     "tab": "Suivi de l’enseignement du jour",
-    "title": "Dominion Clinic : suivi de l’enseignement du jour",
+    "title": "Clinique de la Domination : suivi de l’enseignement du jour",
     "hint": "Qui a lu chaque jour, qui a répondu, leurs scores et leurs King's Tokens. Touchez un jour pour voir chaque personne et qui ne l’a pas encore lu.",
     "by_day": "Par jour",
     "by_member": "Par membre (ce mois)",
@@ -7889,7 +7889,7 @@
   },
   "academy": {
     "tab_academy": "Académie",
-    "tab_clinic": "Dominion Clinic",
+    "tab_clinic": "Clinique de la Domination",
     "title": "Académie de leadership",
     "subtitle": "Diplôme en études du Royaume et gouvernance du Royaume",
     "founder_role": "FONDATEUR · VOTRE ENSEIGNANT",

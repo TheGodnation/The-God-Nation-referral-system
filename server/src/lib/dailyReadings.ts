@@ -143,7 +143,7 @@ export const BOOKS = [
     // The French edition: the same days, in the same layout (the day headers and the "Five questions", "Answers" and "Why"
     // markers stay as in the English file), with the same correct letters.
     frFile: 'dominion-clinic-month-1/dominion_clinic_month1_days_source_fr.md',
-    bookTitleFr: 'Dominion Clinic, décembre 2026',
+    bookTitleFr: 'Clinique de la Domination, décembre 2026',
   },
 ];
 
