@@ -1664,7 +1664,7 @@
     "when": "When to send",
     "when_label": "Send it on (your phone's time)",
     "cameroon_time": "In Cameroon time: {{when}}",
-    "later_help": "You'll check the written text under \"Scheduled teachings\" in your profile. It posts by itself in this group at that time.",
+    "later_help": "It is saved, and it posts by itself in this group at that time. You can see it, or change it, under \"Scheduled teachings\" in your profile.",
     "schedule": "Schedule",
     "need_time": "Choose a time that has not passed yet.",
     "scheduled_for": "Scheduled for {{when}} (Cameroon time).",

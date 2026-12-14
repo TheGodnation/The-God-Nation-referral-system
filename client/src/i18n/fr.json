@@ -1664,7 +1664,7 @@
     "when": "Quand envoyer",
     "when_label": "L'envoyer le (heure de votre téléphone)",
     "cameroon_time": "En heure du Cameroun : {{when}}",
-    "later_help": "Vous vérifierez le texte écrit dans « Enseignements programmés » de votre profil. Il est publié tout seul dans ce groupe à cette heure.",
+    "later_help": "C'est enregistré, et ça paraît tout seul dans ce groupe à cette heure. Vous pouvez le voir ou le changer sous « Enseignements programmés » dans votre profil.",
     "schedule": "Programmer",
     "need_time": "Choisissez une heure qui n'est pas encore passée.",
     "scheduled_for": "Programmé pour le {{when}} (heure du Cameroun).",
