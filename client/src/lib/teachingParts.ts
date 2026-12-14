@@ -20,6 +20,8 @@ export interface SeriesLite {
   mode: 'AUTOMATIC' | 'MANUAL';
   status: 'DRAFT' | 'SCHEDULED' | 'RUNNING' | 'DONE';
   releasedCount: number;
+  startsAt: string | null;
+  gapMinutes: number;
   allGroups: boolean;
   communityIds: string[];
   homeCommunityId: string;
