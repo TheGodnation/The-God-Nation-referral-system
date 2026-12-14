@@ -24,6 +24,8 @@ import { loadDraft, saveDraft } from '../../lib/drafts';
 import { cameroonLabel, fromLocalInput, toLocalInput } from '../../lib/scheduleTime';
 import { LinkPreviewCard, firstUrl, withoutPreview } from '../LinkPreviewCard';
 import { SelectionFormatBar } from '../FormatBar';
+import { activeSeries, keepAsPart, listMySeries, type SeriesLite } from '../../lib/teachingParts';
+import { TeachingPartsSheet } from './TeachingPartsSheet';
 import { LiveFormatTextarea } from '../LiveFormatTextarea';
 import { pasteIntoText } from '../../lib/pasteHtml';
 import { waitForReload } from '../../lib/waitForReload';
@@ -72,6 +74,7 @@ export function ChatComposer({
   bilingual = false,
   onSchedule,
   onNewTeaching,
+  communityId,
   draftKey,
   voiceOnly = false,
 }: {
@@ -94,6 +97,8 @@ export function ChatComposer({
   bilingual?: boolean;
   /** "Send later" for the two-language voice message: keeps it for a group and a time instead of sending it now. */
   onSchedule?: (msg: OutgoingMessage, postAtIso: string) => Promise<boolean>;
+  /** The group this box is in: lets a teacher keep a two-language recording as a part of a teaching in parts. */
+  communityId?: string;
   /** Where to keep what is typed but not sent yet (see lib/drafts). The
    * parent keys the composer by this, so each chat has its own box. */
   draftKey?: string;
@@ -188,7 +193,20 @@ export function ChatComposer({
   const [listening, setListening] = useState(false);
   const listenRef = useRef<{ audio: HTMLAudioElement; url: string } | null>(null);
   // The two-language voice message: the panel, its clips, and which clip is being recorded now.
-  const [dual, setDual] = useState<{ clips: Partial<Record<ClipLanguage, Clip>>; live: boolean; later: boolean; when: string } | null>(null);
+  const [dual, setDual] = useState<{ clips: Partial<Record<ClipLanguage, Clip>>; live: boolean; later: boolean; when: string; part: boolean; seriesId: string | null; topic: string } | null>(null);
+  // Teachings in parts of the teacher (for "Keep as a part" and the list of parts above the box).
+  const [mySeries, setMySeries] = useState<SeriesLite[] | null>(null);
+  const [partsOpen, setPartsOpen] = useState(false);
+  const [keptNote, setKeptNote] = useState<{ title: string; n: number } | null>(null);
+  const teacherParts = Boolean(communityId && bilingual && onSchedule);
+  useEffect(() => {
+    if (!teacherParts) return;
+    let cancelled = false;
+    void listMySeries().then((r) => !cancelled && setMySeries(r)).catch(() => !cancelled && setMySeries([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [teacherParts]);
   const [scheduledNote, setScheduledNote] = useState<string | null>(null);
   const dualTargetRef = useRef<ClipLanguage | null>(null);
 
@@ -576,6 +594,27 @@ export function ChatComposer({
     if (!dual) return;
     const clips = (['en', 'fr'] as const).flatMap((language) => (dual.clips[language] ? [{ language, clip: dual.clips[language]! }] : [])).sort((a, b) => a.clip.at - b.clip.at);
     if (clips.length === 0) return setError(t('bilingual.need_one'));
+    if (dual.part && communityId) {
+      setBusy(true);
+      setError(null);
+      try {
+        const chosen = dual.seriesId && dual.seriesId !== 'new' ? (mySeries ?? []).find((x) => x.id === dual.seriesId) ?? null : null;
+        const done = await keepAsPart({
+          series: chosen,
+          topic: dual.topic,
+          communityId,
+          clips: clips.map(({ language, clip }) => ({ language, blob: clip.blob, fileName: `voice-note-${language}-${Date.now()}.${extensionFor(clip.mime)}` })),
+        });
+        setMySeries((cur) => [done.series, ...(cur ?? []).filter((x) => x.id !== done.series.id)]);
+        setKeptNote({ title: done.series.title, n: done.partNumber });
+        closeDual();
+      } catch (err) {
+        setError(problemText(err instanceof ChatUploadError ? err.reason : 'failed'));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     // "Send later": only with a time that has not passed.
     const postAt = dual.later ? fromLocalInput(dual.when) : null;
     if (dual.later && (!postAt || new Date(postAt).getTime() < Date.now() + 60_000)) return setError(t('bilingual.need_time'));
@@ -805,14 +844,45 @@ export function ChatComposer({
           </label>
           {onSchedule && (
             <div className="space-y-2 rounded-xl bg-slate-50 p-2" data-testid="dual-when">
-              <div className="inline-flex overflow-hidden rounded-lg border border-slate-300" role="group" aria-label={t('bilingual.when') ?? ''}>
+              <div className="inline-flex flex-wrap overflow-hidden rounded-lg border border-slate-300" role="group" aria-label={t('bilingual.when') ?? ''}>
                 {([false, true] as const).map((later) => (
-                  <button key={String(later)} type="button" aria-pressed={dual.later === later} onClick={() => setDual((d) => (d ? { ...d, later } : d))} className={`px-4 py-1.5 text-sm font-semibold ${dual.later === later ? 'bg-brand-700 text-white' : 'bg-white text-slate-700'}`} data-testid={later ? 'dual-later' : 'dual-now'}>
+                  <button key={String(later)} type="button" aria-pressed={!dual.part && dual.later === later} onClick={() => setDual((d) => (d ? { ...d, later, part: false } : d))} className={`px-4 py-1.5 text-sm font-semibold ${!dual.part && dual.later === later ? 'bg-brand-700 text-white' : 'bg-white text-slate-700'}`} data-testid={later ? 'dual-later' : 'dual-now'}>
                     {later ? t('bilingual.send_later') : t('bilingual.send_now')}
                   </button>
                 ))}
+                {communityId && (
+                  <button
+                    type="button"
+                    aria-pressed={dual.part}
+                    onClick={() => setDual((d) => (d ? { ...d, part: true, later: false, seriesId: d.seriesId ?? activeSeries(mySeries ?? [])[0]?.id ?? 'new' } : d))}
+                    className={`px-4 py-1.5 text-sm font-semibold ${dual.part ? 'bg-brand-700 text-white' : 'bg-white text-slate-700'}`}
+                    data-testid="dual-part"
+                  >
+                    📚 {t('teachingParts.keep_as_part')}
+                  </button>
+                )}
               </div>
-              {dual.later && (
+              {dual.part && (
+                <div className="space-y-2" data-testid="dual-part-form">
+                  <p className="text-xs text-slate-600">{t('teachingParts.keep_help')}</p>
+                  <p className="text-sm font-extrabold text-slate-800">{t('teachingParts.which')}</p>
+                  {(mySeries ?? []).slice(0, 4).map((x) => (
+                    <button key={x.id} type="button" aria-pressed={dual.seriesId === x.id} onClick={() => setDual((d) => (d ? { ...d, seriesId: x.id } : d))} className={`block w-full rounded-xl border-2 px-3 py-2.5 text-left text-[15px] font-bold ${dual.seriesId === x.id ? 'border-brand-600 bg-brand-50 text-brand-900' : 'border-brand-100 bg-white text-slate-800'}`} data-testid={`dual-series-${x.id}`}>
+                      {x.title || t('teachingParts.no_topic')} <span className="font-semibold text-slate-500">· {t('teachingParts.will_be_part', { n: x.parts.length + 1 })}</span>
+                    </button>
+                  ))}
+                  <button type="button" aria-pressed={dual.seriesId === 'new'} onClick={() => setDual((d) => (d ? { ...d, seriesId: 'new' } : d))} className={`block w-full rounded-xl border-2 px-3 py-2.5 text-left text-[15px] font-bold ${dual.seriesId === 'new' ? 'border-brand-600 bg-brand-50 text-brand-900' : 'border-brand-100 bg-white text-slate-800'}`} data-testid="dual-series-new">
+                    ＋ {t('teachingParts.new_teaching')} <span className="font-semibold text-slate-500">· {t('teachingParts.will_be_part', { n: 1 })}</span>
+                  </button>
+                  {dual.seriesId === 'new' && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700" htmlFor="dual-topic">{t('teachingParts.topic_label')}</label>
+                      <input id="dual-topic" className="input w-full" value={dual.topic} maxLength={120} onChange={(e) => setDual((d) => (d ? { ...d, topic: e.target.value } : d))} placeholder={t('teachingParts.topic_ph') ?? ''} data-testid="dual-topic" />
+                    </div>
+                  )}
+                </div>
+              )}
+              {!dual.part && dual.later && (
                 <div className="space-y-1">
                   <label className="block text-xs font-semibold text-slate-700" htmlFor="dual-when-input">{t('bilingual.when_label')}</label>
                   <input id="dual-when-input" type="datetime-local" className="input w-full" value={dual.when} min={toLocalInput(new Date())} onChange={(e) => setDual((d) => (d ? { ...d, when: e.target.value } : d))} data-testid="dual-when-input" />
@@ -826,13 +896,31 @@ export function ChatComposer({
             <button type="button" onClick={closeDual} disabled={busy} className="btn-secondary flex-1 py-2">
               {t('bilingual.cancel')}
             </button>
-            <button type="button" onClick={() => void sendDual()} disabled={busy || Object.keys(dual.clips).length === 0 || (dual.later && !dual.when)} className="btn-primary flex-1 py-2 disabled:opacity-50" data-testid="dual-send">
-              {dual.later ? t('bilingual.schedule') : t('bilingual.send')}
+            <button type="button" onClick={() => void sendDual()} disabled={busy || Object.keys(dual.clips).length === 0 || (dual.later && !dual.when) || (dual.part && !dual.seriesId)} className="btn-primary flex-1 py-2 disabled:opacity-50" data-testid="dual-send">
+              {dual.part ? t('teachingParts.keep_it') : dual.later ? t('bilingual.schedule') : t('bilingual.send')}
             </button>
           </div>
         </div>
       ) : (
         <>
+        {keptNote && (
+          <p className="mb-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800" data-testid="kept-note">
+            ✓ {t('teachingParts.kept', { n: keptNote.n })}{keptNote.title ? ` · ${keptNote.title}` : ''}{' '}
+            <button type="button" className="font-semibold underline" onClick={() => setPartsOpen(true)}>{t('teachingParts.open_parts')}</button>
+            <button type="button" className="ml-2 text-emerald-700" aria-label={t('common.close') ?? ''} onClick={() => setKeptNote(null)}>×</button>
+          </p>
+        )}
+        {teacherParts && !keptNote && activeSeries(mySeries ?? []).length > 0 && (
+          <button type="button" onClick={() => setPartsOpen(true)} className="mb-2 flex w-full items-center gap-2 rounded-xl border-l-4 border-gold-400 bg-amber-50 px-3 py-2 text-left text-sm font-bold text-amber-950" data-testid="parts-bar">
+            <span aria-hidden="true">📚</span>
+            <span className="min-w-0 flex-1 truncate">
+              {activeSeries(mySeries ?? []).length === 1
+                ? `${activeSeries(mySeries ?? [])[0].title || t('teachingParts.no_topic')} · ${t('teachingParts.progress', { sent: activeSeries(mySeries ?? [])[0].releasedCount, total: activeSeries(mySeries ?? [])[0].parts.length })}`
+                : t('teachingParts.my_teachings', { count: activeSeries(mySeries ?? []).length })}
+            </span>
+            <span aria-hidden="true">›</span>
+          </button>
+        )}
         {scheduledNote && (
           <p className="mb-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800" data-testid="scheduled-note">
             ✓ {t('bilingual.scheduled_for', { when: scheduledNote })}{' '}
@@ -969,7 +1057,7 @@ export function ChatComposer({
             {bilingual && (
               <button
                 type="button"
-                onClick={() => setDual({ clips: {}, live: false, later: false, when: '' })}
+                onClick={() => setDual({ clips: {}, live: false, later: false, when: '', part: false, seriesId: null, topic: '' })}
                 disabled={busy}
                 aria-label={t('bilingual.open') ?? ''}
                 title={t('bilingual.open') ?? ''}
@@ -1002,6 +1090,16 @@ export function ChatComposer({
       )}
 
       {videoOpen && <VideoRecorder onDone={onVideoRecorded} onClose={() => setVideoOpen(false)} />}
+
+      {partsOpen && communityId && (
+        <TeachingPartsSheet
+          communityId={communityId}
+          items={mySeries ?? []}
+          startId={activeSeries(mySeries ?? [])[0]?.id ?? null}
+          onChanged={(next) => setMySeries((cur) => (cur ?? []).map((x) => (x.id === next.id ? next : x)))}
+          onClose={() => setPartsOpen(false)}
+        />
+      )}
 
       {preview && preview.length > 0 && (
         <MediaPreview

@@ -70,11 +70,9 @@ describe('The new Me page', () => {
     expect(numbers).toHaveTextContent('Community');
     expect(numbers).toHaveTextContent("King's Tokens");
     expect(screen.getByTestId('tokens-link')).toHaveAttribute('href', '/member/tokens');
-    const cont = await screen.findByTestId('me-continue');
-    expect(cont).toHaveTextContent('Book 3 · Book title 3');
-    expect(cont).toHaveTextContent('Page 45 of 90');
-    expect(cont).toHaveTextContent('2 of 16 books passed');
-    expect(cont).toHaveAttribute('href', '/member/read/b3');
+    // Someone studying no longer gets a "Continue your study" card here (removed: most members have finished their books).
+    expect(screen.queryByTestId('me-continue')).toBeNull();
+    expect(screen.queryByText(/Continue your study/i)).toBeNull();
     // Four big buttons first, then the rest in a short list.
     expect(screen.getByTestId('me-quick').querySelectorAll('a')).toHaveLength(4);
     for (const [id, href] of [

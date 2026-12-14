@@ -41,8 +41,8 @@ const draft = {
   status: 'DRAFT',
   releasedCount: 0,
   parts: [
-    { id: 'p1', partNumber: 1, languages: ['en', 'fr'], ready: true, released: false, clips: [] },
-    { id: 'p2', partNumber: 2, languages: ['en'], ready: false, released: false, clips: [] },
+    { id: 'p1', partNumber: 1, languages: ['en', 'fr'], ready: true, complete: true, waitForBoth: false, released: false, clips: [] },
+    { id: 'p2', partNumber: 2, languages: ['en'], ready: true, complete: false, waitForBoth: false, released: false, clips: [] },
   ],
   hasNext: true,
   canChange: true,
@@ -87,9 +87,11 @@ describe('Teaching in parts (profile)', () => {
     render(<TeachingSeriesPanel />);
     fireEvent.click(await screen.findByTestId('series-row'));
     const parts = await screen.findByTestId('series-parts');
-    expect(within(parts).getByTestId('series-part-1')).toHaveTextContent('EN ✓');
-    expect(within(parts).getByTestId('series-part-1')).toHaveTextContent('FR ✓');
-    expect(within(parts).getByTestId('series-part-2')).toHaveTextContent('FR …');
+    // A part with both languages: ready. A part with English only is ready too, with a way to add the French beside it.
+    expect(within(parts).getByTestId('series-part-1')).toHaveTextContent('English and French are both recorded.');
+    expect(within(parts).getByTestId('series-part-2')).toHaveTextContent('Ready ✓');
+    expect(within(parts).getByTestId('series-part-2')).toHaveTextContent('Recorded: English. You can add French later.');
+    expect(within(parts).getByTestId('series-add-2')).toHaveTextContent('Add French');
     // Manual: a note instead of the time and gap.
     fireEvent.click(screen.getByTestId('series-mode-MANUAL'));
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ mode: 'MANUAL' }));

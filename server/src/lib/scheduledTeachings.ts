@@ -407,7 +407,8 @@ export async function postPlain(t: Teaching, communityId: string, now: Date, opt
     ...(opts.series ? { teachingSeriesId: opts.series.seriesId, teachingSeriesTitle: opts.series.title, teachingPartNumber: opts.series.partNumber } : {}),
     attachments: {
       create: clips.map((c) => ({
-        language: pair ? c.language : null,
+        // In a teaching in parts every recording says its language (so a part with one language is labelled).
+        language: pair || opts.series ? c.language : null,
         storageKey: c.storageKey,
         originalFilename: `teaching-${c.language}.${EXT[c.mimeType] ?? 'webm'}`,
         mimeType: c.mimeType,
