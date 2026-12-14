@@ -402,6 +402,11 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
   const gatheringCards = await gatheringCardEvents(page.filter((m) => m.kind === 'GATHERING').map((m) => m.id));
   const dailyCards = await dailyCardInfos(personId, page.filter((m) => m.kind === 'DAILY_READING').map((m) => m.id), viewerLanguage === 'fr' ? 'fr' : 'en');
   const now = Date.now();
+  // The parts of a teaching series on this page: whether the teaching is still going on (the red "is teaching" line on its card).
+  const seriesIds = [...new Set(page.map((m) => m.teachingSeriesId).filter((x): x is string => Boolean(x)))];
+  const seriesRunning = new Set(
+    seriesIds.length ? (await prisma.teachingSeries.findMany({ where: { id: { in: seriesIds }, status: 'RUNNING' }, select: { id: true } })).map((r) => r.id) : [],
+  );
 
   res.json({
     // Phase 3M.8A: a moderated message's original body is never sent to
@@ -420,6 +425,8 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
       senderBadge: badgeOf(coordinators, m.senderPersonId),
       senderLeader: Boolean(m.senderPersonId && leaderIds.has(m.senderPersonId)),
       senderPhotoUrl: profilePhotoPath(m.sender),
+      // A part of a teaching series: its title, which part, and whether the teaching is still going on.
+      series: !m.deletedAt && m.teachingSeriesId ? { id: m.teachingSeriesId, title: m.teachingSeriesTitle ?? '', part: m.teachingPartNumber ?? 1, running: seriesRunning.has(m.teachingSeriesId) } : undefined,
       // Tapping a sender's name/photo opens their profile wall, the same as
       // everywhere else a name/photo is shown (members list, photo slider,
       // directory) — all of which already reveal this same personId<->name

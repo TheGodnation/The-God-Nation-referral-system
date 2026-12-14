@@ -657,3 +657,21 @@ describe('Private chat: delete for me', () => {
     expect(await prisma.privateMessage.findUnique({ where: { id: hidden } })).toMatchObject({ deletedAt: null });
   });
 });
+
+describe('Group: a part of a teaching series', () => {
+  it('is shown with its series title, its part number and whether the teaching is still going on', async () => {
+    const c = await prisma.community.create({ data: { name: 'Series Group' } });
+    const ada = await member('Ada', c.id);
+    const series = await prisma.teachingSeries.create({ data: { authorPersonId: ada.person.id, title: 'The foundation', homeCommunityId: c.id, status: 'RUNNING' } });
+    const conv = await prisma.conversation.findFirstOrThrow({ where: { communityId: c.id } }).catch(async () => prisma.conversation.create({ data: { communityId: c.id } }));
+    await prisma.message.create({ data: { conversationId: conv.id, senderPersonId: ada.person.id, body: 'Part one words', teachingSeriesId: series.id, teachingSeriesTitle: 'The foundation', teachingPartNumber: 1 } });
+    let item = (await listFor(ada, c.id)).find((m) => m.body === 'Part one words');
+    expect(item.series).toEqual({ id: series.id, title: 'The foundation', part: 1, running: true });
+    await prisma.teachingSeries.update({ where: { id: series.id }, data: { status: 'DONE' } });
+    item = (await listFor(ada, c.id)).find((m) => m.body === 'Part one words');
+    expect(item.series).toMatchObject({ part: 1, running: false });
+    // An ordinary message has no series.
+    const plain = await say(ada, c.id, 'Hello');
+    expect((await listFor(ada, c.id)).find((m) => m.id === plain).series).toBeUndefined();
+  });
+});

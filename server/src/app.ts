@@ -75,6 +75,7 @@ import { dailyPreview } from './lib/dailyReadings';
 import { adminDailyRecordsRoutes, memberCentralDailyRecordsRoutes } from './routes/adminDailyReadings';
 import { adminCelebrationRoutes, memberCentralCelebrationRoutes, publicCelebrationRoutes } from './routes/celebration';
 import { memberScheduledTeachingsRoutes } from './routes/scheduledTeachings';
+import { memberTeachingSeriesRoutes } from './routes/teachingSeries';
 import { memberCentralGroupTeachersRoutes } from './routes/groupTeachers';
 import { adminSharedRoutes, memberCentralSharedRoutes, memberSharedRoutes, publicSharedRoutes } from './routes/sharedPosts';
 import { sharedPreview } from './lib/sharedPosts';
@@ -311,6 +312,7 @@ export function createApp() {
   app.use('/api/admin/daily-records', adminDailyRecordsRoutes);
   app.use('/api/member/central-daily-records', memberCentralDailyRecordsRoutes);
   app.use('/api/member/scheduled-teachings', memberScheduledTeachingsRoutes);
+  app.use('/api/member/teaching-series', memberTeachingSeriesRoutes);
   app.use('/api/member/central-teachers', memberCentralGroupTeachersRoutes);
   app.use('/api/celebration', publicCelebrationRoutes);
   app.use('/api/shared', publicSharedRoutes);
