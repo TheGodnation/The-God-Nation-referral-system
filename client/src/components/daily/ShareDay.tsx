@@ -17,11 +17,18 @@ export function dailyShareLink(origin: string, readingId: string, referralCode: 
   return `${origin}/daily/${encodeURIComponent(readingId)}${s ? `?${s}` : ''}`;
 }
 
-/** The heading that opens a shared day's message: "THE GOD NATION DOMINION CLINIC · DAY 13" (the day is left out when not known). */
-export function dailyShareHeading(lang: 'en' | 'fr', dayNumber?: number): string {
+/**
+ * The heading that opens a shared day's message, one idea per line (order agreed with the central admin on 14 December 2026):
+ * THE GOD NATION / CLINIQUE DE LA DOMINATION (DOMINION CLINIC) / JOUR 14 (DAY 13). The day is left out when not known.
+ */
+export function dailyShareHeadingLines(lang: 'en' | 'fr', dayNumber?: number): string[] {
   // The French name of the clinic is the one in the French book: "Clinique de la Domination" (The God Nation stays as it is).
-  const name = lang === 'fr' ? 'THE GOD NATION CLINIQUE DE LA DOMINATION' : 'THE GOD NATION DOMINION CLINIC';
-  return `${name}${dayNumber ? ` · ${lang === 'fr' ? 'JOUR' : 'DAY'} ${dayNumber}` : ''}`;
+  const lines = ['THE GOD NATION', lang === 'fr' ? 'CLINIQUE DE LA DOMINATION' : 'DOMINION CLINIC'];
+  if (dayNumber) lines.push(`${lang === 'fr' ? 'JOUR' : 'DAY'} ${dayNumber}`);
+  return lines;
+}
+export function dailyShareHeading(lang: 'en' | 'fr', dayNumber?: number): string {
+  return dailyShareHeadingLines(lang, dayNumber).join('\n');
 }
 
 const RULE = '━━━━━━━━━━━━━━';
@@ -29,7 +36,8 @@ const RULE = '━━━━━━━━━━━━━━';
 /** What the heading, the two lines and the title look like at the start of the message (bold only where the app understands *bold*: WhatsApp). */
 function shareHead(lang: 'en' | 'fr', hookTitle: string, dayNumber: number | undefined, bold: boolean) {
   const b = (x: string) => (bold ? `*${x}*` : x);
-  return { heading: b(dailyShareHeading(lang, dayNumber)), title: b(hookTitle.toUpperCase()), rule: RULE, b };
+  // *bold* does not run across a line break, so each line of the heading is bold on its own.
+  return { heading: dailyShareHeadingLines(lang, dayNumber).map(b).join('\n'), title: b(hookTitle.toUpperCase()), rule: RULE, b };
 }
 
 /** The opening of the teaching as the start of the text: it ends with "…" (the full teaching is one tap away). */
