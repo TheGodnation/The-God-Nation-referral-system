@@ -30,7 +30,7 @@ describe('ShareDay', () => {
     await waitFor(() => expect(screen.getByTestId('daily-share-text')).toHaveTextContent(link));
     const text = screen.getByTestId('daily-share-text').textContent ?? '';
     // The heading, then the title in capitals between two lines, then the opening of the teaching as the start of the text.
-    expect(text.startsWith('📖 THE GOD NATION DOMINION CLINIC · DAY 13\n━━━━━━━━━━━━━━\nYOU WERE MADE TO RULE\n━━━━━━━━━━━━━━\n\nIn a village')).toBe(true);
+    expect(text.startsWith('📖 THE GOD NATION\nDOMINION CLINIC\nDAY 13\n━━━━━━━━━━━━━━\nYOU WERE MADE TO RULE\n━━━━━━━━━━━━━━\n\nIn a village')).toBe(true);
     const title = text.indexOf('YOU WERE MADE TO RULE');
     const opening = text.indexOf('In a village, there lived a family of farmers…');
     const about = text.indexOf('The God Nation brings born-again Christians across Cameroon together as one family');
@@ -52,7 +52,7 @@ describe('ShareDay', () => {
     const link = `${window.location.origin}/daily/d1?ref=GRACE7`;
     await waitFor(() => expect(screen.getByTestId('daily-share-text')).toHaveTextContent(link));
     const text = screen.getByTestId('daily-share-text').textContent ?? '';
-    expect(text).toContain('📖 THE GOD NATION DOMINION CLINIC\n━━━━━━━━━━━━━━\nYOU WERE MADE TO RULE\n━━━━━━━━━━━━━━');
+    expect(text).toContain('📖 THE GOD NATION\nDOMINION CLINIC\n━━━━━━━━━━━━━━\nYOU WERE MADE TO RULE\n━━━━━━━━━━━━━━');
     expect(text).toContain('The God Nation brings born-again Christians across Cameroon together as one family');
     expect(text).toContain('Read today\'s teaching, then join us. 👉');
     expect(text).not.toMatch(/King's Token|Share:/);
@@ -60,7 +60,7 @@ describe('ShareDay', () => {
     // WhatsApp (and only WhatsApp) gets the heading, the title and "Continue reading" in *bold*.
     const waText = text
       .replace(link, `${link}&utm_source=whatsapp`)
-      .replace('THE GOD NATION DOMINION CLINIC', '*THE GOD NATION DOMINION CLINIC*')
+      .replace('THE GOD NATION\nDOMINION CLINIC', '*THE GOD NATION*\n*DOMINION CLINIC*')
       .replace('YOU WERE MADE TO RULE', '*YOU WERE MADE TO RULE*');
     expect(screen.getByTestId('daily-share-whatsapp').getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(waText)}`);
     expect(text).not.toContain('*');
@@ -81,16 +81,16 @@ describe('ShareDay', () => {
     const opening = 'After Adam disobeyed, he hid.';
     const wa = dailyShareText(en, 'Who Told You That You Are Nobody?', link, opening, { lang: 'en', dayNumber: 13, bold: true });
     expect(wa).toBe(
-      `📖 *THE GOD NATION DOMINION CLINIC · DAY 13*\n━━━━━━━━━━━━━━\n*WHO TOLD YOU THAT YOU ARE NOBODY?*\n━━━━━━━━━━━━━━\n\n${opening} …\n\n👉 *Continue reading:*\n${link}\n\n🙏 The God Nation brings born-again Christians across Cameroon together as one family: we pray, study the Word and grow together, support one another, and train leaders to carry the Gospel through modern media.`,
+      `📖 *THE GOD NATION*\n*DOMINION CLINIC*\n*DAY 13*\n━━━━━━━━━━━━━━\n*WHO TOLD YOU THAT YOU ARE NOBODY?*\n━━━━━━━━━━━━━━\n\n${opening} …\n\n👉 *Continue reading:*\n${link}\n\n🙏 The God Nation brings born-again Christians across Cameroon together as one family: we pray, study the Word and grow together, support one another, and train leaders to carry the Gospel through modern media.`,
     );
     // An opening already cut with "…" is not given a second one.
     expect(dailyShareText(en, 'T', link, 'Cut here…', { dayNumber: 2 })).toContain('\n\nCut here…\n\n');
-    expect(dailyShareHeading('fr', 13)).toBe('THE GOD NATION CLINIQUE DE LA DOMINATION · JOUR 13');
+    expect(dailyShareHeading('fr', 13)).toBe('THE GOD NATION\nCLINIQUE DE LA DOMINATION\nJOUR 13');
     const frText = dailyShareText(fr, 'Qui t’a dit que tu n’es rien ?', link, 'Après la chute…', { lang: 'fr', dayNumber: 13, bold: true });
-    expect(frText.startsWith('📖 *THE GOD NATION CLINIQUE DE LA DOMINATION · JOUR 13*\n')).toBe(true);
+    expect(frText.startsWith('📖 *THE GOD NATION*\n*CLINIQUE DE LA DOMINATION*\n*JOUR 13*\n━━━━━━━━━━━━━━\n')).toBe(true);
     expect(frText).toContain('👉 *Lire la suite :*\n' + link);
     // Without a day number the heading is just the name.
-    expect(dailyShareHeading('en')).toBe('THE GOD NATION DOMINION CLINIC');
+    expect(dailyShareHeading('en')).toBe('THE GOD NATION\nDOMINION CLINIC');
   });
 
   it('copies the text', async () => {
