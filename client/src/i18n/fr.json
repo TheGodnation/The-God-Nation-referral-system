@@ -8061,7 +8061,7 @@
     "resume": "Continuer l'enregistrement",
     "finished": "J'ai terminé",
     "paused": "En pause",
-    "paused_help": "Ce que vous avez enregistré est sauvegardé. Touchez Continuer quand vous êtes prêt.",
+    "paused_help": "Ce que vous avez enregistré est sauvegardé. Écoutez-le, puis touchez Continuer, ou supprimez-le et recommencez.",
     "saved": "Sauvegardé ✓",
     "add_more": "Ajouter à la fin",
     "delete_rec": "Supprimer",
@@ -8076,6 +8076,8 @@
     "try_again": "Réessayer de sauvegarder",
     "save_failed": "Impossible de sauvegarder. Votre enregistrement est gardé. Touchez pour réessayer.",
     "name_en": "Anglais",
-    "name_fr": "Français"
+    "name_fr": "Français",
+    "listen_first": "Écouter ce que vous avez enregistré",
+    "delete_start_again": "Le supprimer et recommencer"
   }
 }

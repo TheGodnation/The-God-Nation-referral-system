@@ -88,6 +88,20 @@ describe('One part of a teaching in parts', () => {
     await waitFor(() => expect(screen.getByTestId('part-more-fr')).toBeInTheDocument());
   });
 
+  it('while paused you can listen to what is saved so far, and delete it to start again', async () => {
+    mockFetch((url, method) => (method === 'DELETE' ? series(part()) : url.endsWith('/append') ? series(withClip('en')) : series(part())));
+    render(<Host start={series(part())} />);
+    fireEvent.click(screen.getByTestId('part-record-en'));
+    fireEvent.click(await screen.findByTestId('part-pause-en'));
+    await screen.findByTestId('part-resume-en');
+    expect(screen.getByTestId('part-player')).toBeInTheDocument();
+    expect(screen.getByTestId('part-speed-0.75')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('part-delete-en'));
+    fireEvent.click(screen.getByTestId('part-delete-yes-en'));
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url === `${BASE}/parts/p1/clip/en`)).toBe(true));
+    await waitFor(() => expect(screen.getByTestId('part-record-en')).toBeInTheDocument());
+  });
+
   it('"Add more at the end" records a new piece that is joined to the saved one', async () => {
     mockFetch(() => series(withClip('en')));
     render(<Host start={series(withClip('en'))} />);

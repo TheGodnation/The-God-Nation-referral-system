@@ -8061,7 +8061,7 @@
     "resume": "Continue recording",
     "finished": "I am finished",
     "paused": "Paused",
-    "paused_help": "What you recorded is saved. Tap Continue when you are ready.",
+    "paused_help": "What you recorded is saved. Listen to it, then tap Continue, or delete it and start again.",
     "saved": "Saved ✓",
     "add_more": "Add more at the end",
     "delete_rec": "Delete",
@@ -8076,6 +8076,8 @@
     "try_again": "Try saving again",
     "save_failed": "It could not be saved. Your recording is kept. Tap to try again.",
     "name_en": "English",
-    "name_fr": "French"
+    "name_fr": "French",
+    "listen_first": "Listen to what you recorded",
+    "delete_start_again": "Delete it and start again"
   }
 }

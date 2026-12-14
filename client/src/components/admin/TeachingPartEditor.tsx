@@ -190,8 +190,25 @@ function LangBox<S extends SeriesData>({ series, part, lang, locked, onChange }:
             <p className="font-extrabold text-amber-800">⏸ {t('teachingSeries.paused')}</p>
             <p className="my-1 text-4xl font-black text-brand-900">{clock(before)}</p>
             <p className="text-sm text-slate-600">{t('teachingSeries.paused_help')}</p>
+            {clip?.audioUrl && (
+              <div className="mt-3 rounded-2xl bg-slate-50 p-3 text-left">
+                <p className="mb-2 text-sm font-extrabold text-brand-900">🎧 {t('teachingSeries.listen_first')}</p>
+                <SpeedPlayer url={clip.audioUrl} name={name} />
+              </div>
+            )}
             <button type="button" onClick={() => void resume()} className="mt-3 block w-full rounded-2xl bg-blue-700 py-4 text-lg font-extrabold text-white" data-testid={`part-resume-${lang}`}>▶ {t('teachingSeries.resume')}</button>
             <button type="button" onClick={() => setMode('idle')} className="mt-2 block w-full rounded-2xl bg-red-600 py-4 text-lg font-extrabold text-white" data-testid={`part-finish-${lang}`}>■ {t('teachingSeries.finished')}</button>
+            {!confirming ? (
+              <button type="button" onClick={() => setConfirming(true)} className="mt-2 block w-full rounded-2xl bg-red-100 py-3 text-base font-extrabold text-red-800" data-testid={`part-delete-${lang}`}>🗑️ {t('teachingSeries.delete_start_again')}</button>
+            ) : (
+              <div className="mt-2 rounded-2xl bg-red-50 p-3 text-left" role="alertdialog">
+                <p className="text-sm font-bold text-red-900">{t('teachingSeries.delete_ask', { lang: name })}</p>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => void remove()} className="rounded-xl bg-red-600 py-2.5 text-sm font-extrabold text-white" data-testid={`part-delete-yes-${lang}`}>{t('teachingSeries.yes_delete')}</button>
+                  <button type="button" onClick={() => setConfirming(false)} className="rounded-xl bg-white py-2.5 text-sm font-extrabold text-slate-800">{t('teachingSeries.keep')}</button>
+                </div>
+              </div>
+            )}
           </>
         )}
         {mode === 'saving' && <p className="py-6 text-lg font-bold text-slate-700">{t('teachingSeries.saving')}</p>}
