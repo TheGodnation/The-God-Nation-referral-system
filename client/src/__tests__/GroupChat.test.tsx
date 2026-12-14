@@ -173,6 +173,9 @@ describe('WhatsApp-style group chat', () => {
     // The English reader hears English first; the French one is labelled "French version".
     expect(screen.getAllByText(/The teaching in English/).length).toBe(2);
     expect(screen.getAllByText(/French version/).length).toBe(2);
+    // To save data: the reader's own language comes down by itself; the other language only when it is tapped.
+    expect(screen.getAllByRole('button', { name: /^Download voice message/i })).toHaveLength(2);
+    expect(screen.getAllByText(/^⬇/).length).toBe(2);
     // Nothing says it was recorded or scheduled, and no countdown.
     expect(screen.queryByText(/scheduled|recorded|next part in/i)).toBeNull();
   });
