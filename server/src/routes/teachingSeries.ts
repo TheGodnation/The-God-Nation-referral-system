@@ -7,7 +7,7 @@ import { asyncHandler } from '../lib/asyncHandler';
 import { recordAudit } from '../lib/audit';
 import { prisma } from '../lib/prisma';
 import { ScheduleError } from '../lib/scheduledTeachings';
-import { addPart, createSeries, deleteSeries, finishSeries, getSeries, listSeries, removePart, scheduleSeries, sendNextNow, setPartClip, updateSeries } from '../lib/teachingSeries';
+import { addPart, appendPartClip, createSeries, deletePartClip, deleteSeries, finishSeries, getSeries, listSeries, removePart, scheduleSeries, sendNextNow, setPartClip, setPartWait, updateSeries } from '../lib/teachingSeries';
 
 // A teaching in parts (profile → Teaching series): record the parts ahead (English and French), choose automatic or manual sending
 // and the groups, then it goes out part by part. See lib/teachingSeries.ts.
@@ -63,7 +63,7 @@ export const memberTeachingSeriesRoutes = (() => {
     res.json(await updateSeries(me(req), req.params.id, toInput(p.data)));
   }));
   router.post('/:id/parts', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
-    const p = z.object({ clips: z.array(clipSchema).min(1).max(2) }).safeParse(req.body);
+    const p = z.object({ clips: z.array(clipSchema).max(2) }).safeParse(req.body);
     if (!p.success) return res.status(400).json({ error: 'Check the recordings.' });
     res.status(201).json(await addPart(me(req), req.params.id, p.data.clips));
   }));
@@ -71,6 +71,21 @@ export const memberTeachingSeriesRoutes = (() => {
     const p = clipSchema.safeParse(req.body);
     if (!p.success) return res.status(400).json({ error: 'Check the recording.' });
     res.json(await setPartClip(me(req), req.params.id, req.params.partId, p.data));
+  }));
+  router.post('/:id/parts/:partId/append', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+    const p = clipSchema.safeParse(req.body);
+    if (!p.success) return res.status(400).json({ error: 'Check the recording.' });
+    res.json(await appendPartClip(me(req), req.params.id, req.params.partId, p.data));
+  }));
+  router.delete('/:id/parts/:partId/clip/:language', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+    const lang = z.enum(['en', 'fr']).safeParse(req.params.language);
+    if (!lang.success) return res.status(400).json({ error: 'Check the language.' });
+    res.json(await deletePartClip(me(req), req.params.id, req.params.partId, lang.data));
+  }));
+  router.patch('/:id/parts/:partId', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+    const p = z.object({ waitForBoth: z.boolean() }).safeParse(req.body);
+    if (!p.success) return res.status(400).json({ error: 'Check the settings.' });
+    res.json(await setPartWait(me(req), req.params.id, req.params.partId, p.data.waitForBoth));
   }));
   router.delete('/:id/parts/:partId', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
     res.json(await removePart(me(req), req.params.id, req.params.partId));

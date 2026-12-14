@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Readable } from 'stream';
 import { prisma } from '../lib/prisma';
-import { addPart, createSeries, deleteSeries, finishSeries, getSeries, releaseDueSeries, removePart, scheduleSeries, sendNextNow, updateSeries } from '../lib/teachingSeries';
+import { addPart, appendPartClip, createSeries, deletePartClip, deleteSeries, finishSeries, getSeries, releaseDueSeries, removePart, scheduleSeries, sendNextNow, setPartClip, setPartWait, updateSeries } from '../lib/teachingSeries';
 
 // A teaching in parts: English and French recordings made ahead, released one part after another (automatic, or when the author taps
 // "Send next part"), in the home group, chosen groups or all groups. Storage and the writer/translator are faked. Names are made up.
@@ -17,6 +17,13 @@ vi.mock('../lib/storage', async (importOriginal) => ({
   copyObject: async (p: { sourceKey: string; destKey: string }) => {
     copies.push(p);
     stored.set(p.destKey, stored.get(p.sourceKey) ?? Buffer.alloc(1));
+  },
+}));
+vi.mock('../lib/audioJoin', () => ({
+  joinAudio: async (a: string, b: string, dest: string) => {
+    const body = Buffer.concat([stored.get(a) ?? Buffer.alloc(0), stored.get(b) ?? Buffer.alloc(0)]);
+    stored.set(dest, body);
+    return { mimeType: 'audio/mp4', byteSize: body.length };
   },
 }));
 vi.mock('../lib/translation', async (importOriginal) => ({
@@ -75,7 +82,7 @@ describe('a teaching in parts', () => {
     let v = await addPart(person.id, s.id, await pair(home1));
     v = await addPart(person.id, s.id, [await clip(home1, 'en')]);
     v = await addPart(person.id, s.id, await pair(home1));
-    expect(v.parts.map((p) => [p.partNumber, p.ready])).toEqual([[1, true], [2, false], [3, true]]);
+    expect(v.parts.map((p) => [p.partNumber, p.complete])).toEqual([[1, true], [2, false], [3, true]]);
     await expect(addPart(person.id, s.id, [{ ...(await clip(home1, 'en')), storageKey: `communities/${crypto.randomUUID()}/attachments/${crypto.randomUUID()}` }])).rejects.toMatchObject({ code: 'BAD_KEY' });
     v = await removePart(person.id, s.id, v.parts[1].id);
     expect(v.parts.map((p) => p.partNumber)).toEqual([1, 2]);
@@ -110,16 +117,76 @@ describe('a teaching in parts', () => {
     expect(done.parts.every((p) => p.released)).toBe(true);
   });
 
-  it('automatic waits for a part that is not yet in both languages, then sends it', async () => {
+  it('automatic sends a part with one language, unless the author asked to wait for both; then it waits and sends when both are there', async () => {
     const { person, home } = await setUp();
     const s = await createSeries(person.id, { title: 'Wait', startsAt: min(5), allGroups: false, communityIds: [home.id] });
     const h = s.homeCommunityId;
-    const v = await addPart(person.id, s.id, [await clip(h, 'en')]);
+    let v = await addPart(person.id, s.id, [await clip(h, 'en')]);
+    expect(v.parts[0]).toMatchObject({ ready: true, complete: false, waitForBoth: false });
+    v = await setPartWait(person.id, s.id, v.parts[0].id, true);
+    expect(v.parts[0].waitForBoth).toBe(true);
     await scheduleSeries(person.id, s.id, T0);
     expect(await releaseDueSeries(min(6))).toBe(0);
-    const { setPartClip } = await import('../lib/teachingSeries');
     await setPartClip(person.id, s.id, v.parts[0].id, await clip(h, 'fr'));
     expect(await releaseDueSeries(min(7))).toBe(1);
+  });
+
+  it('a part with one language goes out by itself when nothing says to wait, and the group gets only that recording', async () => {
+    const { person, home } = await setUp();
+    const s = await createSeries(person.id, { title: 'One tongue', startsAt: min(5), allGroups: false, communityIds: [home.id] });
+    await addPart(person.id, s.id, [await clip(s.homeCommunityId, 'fr')]);
+    await scheduleSeries(person.id, s.id, T0);
+    expect(await releaseDueSeries(min(6))).toBe(1);
+    const msgs = await messagesIn(home.id);
+    expect(msgs[0].attachments.map((a) => a.language)).toEqual(['fr']);
+  });
+
+  it('a part can be made empty first, recorded one language at a time over days, changed and emptied again until it goes out', async () => {
+    const { person, home } = await setUp();
+    const s = await createSeries(person.id, { title: '', mode: 'MANUAL', allGroups: false, communityIds: [home.id] });
+    const h = s.homeCommunityId;
+    let v = await addPart(person.id, s.id, []);
+    expect(v.parts[0]).toMatchObject({ partNumber: 1, ready: false, languages: [] });
+    await expect(scheduleSeries(person.id, s.id, T0)).rejects.toMatchObject({ code: 'NO_PARTS' });
+    const partId = v.parts[0].id;
+    v = await setPartClip(person.id, s.id, partId, await clip(h, 'en'));
+    expect(v.parts[0]).toMatchObject({ ready: true, complete: false, languages: ['en'] });
+    // Days later: the French beside it.
+    v = await setPartClip(person.id, s.id, partId, await clip(h, 'fr'));
+    expect(v.parts[0]).toMatchObject({ ready: true, complete: true });
+    // Delete one language: the other stays; the part stays.
+    v = await deletePartClip(person.id, s.id, partId, 'en');
+    expect(v.parts[0].languages).toEqual(['fr']);
+    await expect(deletePartClip(person.id, s.id, partId, 'en')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    v = await deletePartClip(person.id, s.id, partId, 'fr');
+    expect(v.parts[0]).toMatchObject({ ready: false, languages: [] });
+    // Nothing recorded: "Send next part" will not send it.
+    await setPartClip(person.id, s.id, partId, await clip(h, 'en'));
+    await scheduleSeries(person.id, s.id, T0);
+    v = await sendNextNow(person.id, s.id, min(1));
+    expect(v.releasedCount).toBe(1);
+    await expect(deletePartClip(person.id, s.id, partId, 'en')).rejects.toMatchObject({ code: 'POSTED' });
+    await expect(setPartWait(person.id, s.id, partId, true)).rejects.toMatchObject({ code: 'POSTED' });
+  });
+
+  it('"Add more at the end" joins the new recording after the old one, in the same language; with nothing yet it simply becomes the recording', async () => {
+    const { person, home } = await setUp();
+    const s = await createSeries(person.id, { title: 'More', mode: 'MANUAL', allGroups: false, communityIds: [home.id] });
+    const h = s.homeCommunityId;
+    let v = await addPart(person.id, s.id, []);
+    const partId = v.parts[0].id;
+    v = await appendPartClip(person.id, s.id, partId, await clip(h, 'en'));
+    expect(v.parts[0].languages).toEqual(['en']);
+    const first = await prisma.scheduledTeachingClip.findFirstOrThrow({ where: { teachingId: partId } });
+    const second = await clip(h, 'en');
+    v = await appendPartClip(person.id, s.id, partId, second);
+    const after = await prisma.scheduledTeachingClip.findMany({ where: { teachingId: partId } });
+    expect(after).toHaveLength(1);
+    expect(after[0]).toMatchObject({ language: 'en', byteSize: 6000, mimeType: 'audio/mp4' });
+    // The old recording and the extra piece are gone from storage; only the joined one is kept.
+    expect(stored.has(first.storageKey)).toBe(false);
+    expect(stored.has(second.storageKey)).toBe(false);
+    expect(stored.has(after[0].storageKey)).toBe(true);
   });
 
   it('manual: nothing goes out by itself; "Send next part" sends one at a time, and the last part ends it', async () => {

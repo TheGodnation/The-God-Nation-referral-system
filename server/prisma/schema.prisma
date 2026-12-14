@@ -5342,6 +5342,8 @@ model ScheduledTeaching {
   // A part is never posted by the "send later" clock: its series releases it.
   seriesId       String?
   partNumber     Int?
+  // A part goes out with the one language recorded unless the author asks to wait for both.
+  waitForBoth    Boolean                 @default(false)
   createdAt      DateTime                @default(now())
   updatedAt      DateTime                @updatedAt
 

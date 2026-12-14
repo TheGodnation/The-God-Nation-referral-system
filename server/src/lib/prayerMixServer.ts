@@ -79,6 +79,8 @@ function run(args: string[]): Promise<{ stderr: string }> {
   });
 }
 
+export { run as runFfmpeg };
+
 /** The ffmpeg arguments that place each voice at its moment, add them gently and make the compact file. */
 export function mixArguments(files: { path: string; offsetMs: number }[], outPath: string, limitMs: number): string[] {
   const n = files.length;

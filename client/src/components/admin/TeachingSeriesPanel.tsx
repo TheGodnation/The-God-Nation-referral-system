@@ -1,23 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../lib/api';
-import { uploadChatFile } from '../../lib/chatMedia';
 import { cameroonLabel, fromLocalInput, toLocalInput } from '../../lib/scheduleTime';
-import { useVoiceRecorder, type Recorded } from '../chat/useVoiceRecorder';
+import { PartEditor, flagOf, type Lang } from './TeachingPartEditor';
 
 // "Teaching in parts" (profile → Scheduled teachings): record the parts ahead, English then its French interpretation, choose
 // whether they go out by themselves (one part every few minutes) or when you tap "Send next part", and to which groups. What the
 // members see says nothing about "recorded" or "scheduled": the parts just appear one after another.
 
 const BASE = '/api/member/teaching-series';
-const MAX_MS = 20 * 60 * 1000;
-type Lang = 'en' | 'fr';
 
 interface Part {
   id: string;
   partNumber: number;
   languages: Lang[];
   ready: boolean;
+  complete: boolean;
+  waitForBoth: boolean;
   released: boolean;
   clips: { language: Lang; audioUrl: string | null }[];
 }
@@ -44,99 +43,17 @@ interface Group {
 
 const problem = (e: unknown, fallback: string) => (e instanceof ApiError && e.message ? e.message : fallback);
 
-/** One recording in one language: record, hear it, record again. */
-function ClipRecorder({ language, value, onChange, disabled }: { language: Lang; value: Recorded | null; onChange: (r: Recorded | null) => void; disabled?: boolean }) {
-  const { t } = useTranslation();
-  const rec = useVoiceRecorder(MAX_MS, (r) => r && onChange(r));
-  const [url, setUrl] = useState<string | null>(null);
-  const last = useRef<string | null>(null);
-  useEffect(() => {
-    if (last.current) URL.revokeObjectURL(last.current);
-    last.current = value ? URL.createObjectURL(value.blob) : null;
-    setUrl(last.current);
-    return () => {
-      if (last.current) URL.revokeObjectURL(last.current);
-    };
-  }, [value]);
-  const name = t(language === 'en' ? 'bilingual.english' : 'bilingual.french');
-  const flag = language === 'en' ? '🇬🇧' : '🇫🇷';
-  async function stop() {
-    const r = await rec.stop();
-    if (r && r.durationMs >= 800) onChange(r);
-  }
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-2.5" data-testid={`series-clip-${language}`}>
-      <div className="flex items-center gap-2">
-        <span className="font-semibold text-slate-800">{flag} {name}</span>
-        {rec.active ? (
-          <button type="button" onClick={() => void stop()} className="ml-auto rounded-full bg-red-600 px-4 py-1.5 text-sm font-bold text-white" data-testid={`series-stop-${language}`}>
-            ■ {t('teachingSeries.stop')} · {Math.floor(rec.elapsed / 1000)}s
-          </button>
-        ) : (
-          <button type="button" disabled={disabled} onClick={() => void rec.start()} className="ml-auto rounded-full bg-brand-700 px-4 py-1.5 text-sm font-bold text-white disabled:opacity-50" data-testid={`series-record-${language}`}>
-            🎙️ {value ? t('bilingual.redo') : t('bilingual.record')}
-          </button>
-        )}
-      </div>
-      {url && !rec.active && <audio controls preload="metadata" src={url} className="mt-2 h-9 w-full" aria-label={name} />}
-      {rec.error && <p className="mt-1 text-xs text-red-700">{rec.error}</p>}
-    </div>
-  );
-}
-
 function StatusChip({ s }: { s: Series['status'] }) {
   const { t } = useTranslation();
   const cls = s === 'RUNNING' ? 'bg-rose-100 text-rose-800' : s === 'SCHEDULED' ? 'bg-sky-100 text-sky-800' : s === 'DONE' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700';
   return <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${cls}`}>{t(`teachingSeries.status_${s}`)}</span>;
 }
 
-/** The part being added: record English and French, then save. */
-function NewPart({ series, onSaved }: { series: Series; onSaved: (s: Series) => void }) {
-  const { t } = useTranslation();
-  const [clips, setClips] = useState<Partial<Record<Lang, Recorded>>>({});
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [key, setKey] = useState(0);
-  const upload = `/api/communities/${series.homeCommunityId}/attachments/authorize`;
-  async function save() {
-    const list = (['en', 'fr'] as const).flatMap((language) => (clips[language] ? [{ language, rec: clips[language]! }] : []));
-    if (list.length === 0) return setError(t('bilingual.need_one'));
-    setBusy(true);
-    setError(null);
-    try {
-      const done = [];
-      for (const { language, rec } of list) {
-        const ext = rec.mime.includes('mp4') ? 'm4a' : rec.mime.includes('ogg') ? 'ogg' : 'webm';
-        const f = await uploadChatFile(upload, rec.blob, `series-${language}-${Date.now()}.${ext}`);
-        done.push({ language, storageKey: f.storageKey, mimeType: f.mimeType, byteSize: f.byteSize });
-      }
-      onSaved(await api.post<Series>(`${BASE}/${series.id}/parts`, { clips: done }));
-      setClips({});
-      setKey((k) => k + 1);
-    } catch (e) {
-      setError(problem(e, t('teachingSeries.failed')));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <div className="space-y-2 rounded-2xl border-2 border-dashed border-brand-200 bg-brand-50/50 p-3" data-testid="series-new-part">
-      <p className="text-sm font-bold text-brand-900">＋ {t('teachingSeries.new_part', { n: series.parts.length + 1 })}</p>
-      <p className="text-xs text-slate-600">{t('teachingSeries.new_part_help')}</p>
-      <ClipRecorder key={`en${key}`} language="en" value={clips.en ?? null} onChange={(r) => setClips((c) => ({ ...c, en: r ?? undefined }))} disabled={busy} />
-      <ClipRecorder key={`fr${key}`} language="fr" value={clips.fr ?? null} onChange={(r) => setClips((c) => ({ ...c, fr: r ?? undefined }))} disabled={busy} />
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      <button type="button" disabled={busy || (!clips.en && !clips.fr)} onClick={() => void save()} className="btn-primary w-full disabled:opacity-50" data-testid="series-save-part">
-        {busy ? t('teachingSeries.saving') : t('teachingSeries.save_part')}
-      </button>
-    </div>
-  );
-}
-
 function SeriesEditor({ initial, onChanged, onClose }: { initial: Series; onChanged: (s: Series | null) => void; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const [s, setS] = useState(initial);
   const [groups, setGroups] = useState<Group[]>([]);
+  const [openPart, setOpenPart] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const update = (next: Series | null) => {
@@ -165,6 +82,19 @@ function SeriesEditor({ initial, onChanged, onClose }: { initial: Series; onChan
       setBusy(false);
     }
   }
+  async function newPart() {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await api.post<Series>(`${BASE}/${s.id}/parts`, { clips: [] });
+      update(next);
+      setOpenPart(next.parts[next.parts.length - 1]?.id ?? null);
+    } catch (e) {
+      setError(problem(e, t('teachingSeries.failed')));
+    } finally {
+      setBusy(false);
+    }
+  }
   const patch = (body: Record<string, unknown>) => run(() => api.patch<Series>(`${BASE}/${s.id}`, body));
   const draft = s.status === 'DRAFT';
   const live = s.status === 'SCHEDULED' || s.status === 'RUNNING';
@@ -173,6 +103,7 @@ function SeriesEditor({ initial, onChanged, onClose }: { initial: Series; onChan
     void patch({ communityIds: has ? s.communityIds.filter((x) => x !== id) : [...s.communityIds, id] });
   };
   const startsLocal = s.startsAt ? toLocalInput(s.startsAt) : '';
+  if (openPart && s.parts.some((p) => p.id === openPart)) return <PartEditor series={s} partId={openPart} onChange={update} onBack={() => setOpenPart(null)} />;
   return (
     <div className="space-y-3" data-testid="series-editor">
       <div className="flex items-center gap-2">
@@ -181,30 +112,47 @@ function SeriesEditor({ initial, onChanged, onClose }: { initial: Series; onChan
       </div>
       <h3 className="font-serif text-xl font-bold text-brand-900">{s.title || t('teachingSeries.untitled')}</h3>
 
-      <section className="card space-y-1" data-testid="series-parts">
+      <section className="space-y-2" data-testid="series-parts">
         <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">{t('teachingSeries.parts')}</h4>
         {s.parts.length === 0 && <p className="text-sm text-slate-500">{t('teachingSeries.no_parts')}</p>}
-        {s.parts.map((p) => (
-          <div key={p.id} className="flex items-center gap-2 border-t border-slate-100 py-2 first:border-0" data-testid={`series-part-${p.partNumber}`}>
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-900 text-[12px] font-black text-gold-400">{p.partNumber}</span>
-            <span className="min-w-0 flex-1 text-sm font-semibold text-slate-800">
-              {p.released ? t('teachingSeries.sent') : t('teachingSeries.waiting')}
-            </span>
-            {(['en', 'fr'] as const).map((l) => (
-              <span key={l} className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${p.languages.includes(l) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-                {l.toUpperCase()} {p.languages.includes(l) ? '✓' : '…'}
-              </span>
-            ))}
-            {!p.released && (
-              <button type="button" disabled={busy} className="px-1 text-lg text-red-700" aria-label={t('teachingSeries.remove_part') ?? ''} onClick={() => void run(() => api.delete<Series>(`${BASE}/${s.id}/parts/${p.id}`))}>
-                🗑️
-              </button>
-            )}
-          </div>
-        ))}
+        {s.parts.map((p) => {
+          const missing: Lang | null = p.complete || p.languages.length === 0 ? null : p.languages[0] === 'en' ? 'fr' : 'en';
+          const lang = (l: Lang) => t(`teachingSeries.name_${l}`);
+          return (
+            <div key={p.id} className="card" data-testid={`series-part-${p.partNumber}`}>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => setOpenPart(p.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left" data-testid={`series-open-${p.partNumber}`}>
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-900 text-sm font-black text-gold-400">{p.partNumber}</span>
+                  <span className="text-xl tracking-wider" aria-label={p.languages.map(lang).join(' + ')}>
+                    {(['en', 'fr'] as const).map((l) => <span key={l} className={p.languages.includes(l) ? '' : 'opacity-30'}>{flagOf(l)} </span>)}
+                  </span>
+                  <span className={`ml-auto rounded-full px-2.5 py-1 text-xs font-extrabold ${p.released ? 'bg-slate-100 text-slate-700' : p.ready ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>
+                    {p.released ? t('teachingSeries.sent') : p.ready ? t('teachingSeries.ready') : t('teachingSeries.empty')}
+                  </span>
+                </button>
+                {!p.released && (
+                  <button type="button" disabled={busy} className="px-1 text-lg text-red-700" aria-label={t('teachingSeries.remove_part') ?? ''} onClick={() => window.confirm(t('teachingSeries.remove_part_confirm') ?? '') && void run(() => api.delete<Series>(`${BASE}/${s.id}/parts/${p.id}`))}>
+                    🗑️
+                  </button>
+                )}
+              </div>
+              <p className="mt-1.5 text-sm text-slate-600">
+                {p.released ? t('teachingSeries.sent_help') : p.complete ? t('teachingSeries.recorded_both') : p.ready ? t('teachingSeries.recorded_one', { lang: lang(p.languages[0]), other: lang(missing!) }) : t('teachingSeries.empty_help')}
+              </p>
+              {!p.released && missing && p.ready && (
+                <button type="button" onClick={() => setOpenPart(p.id)} className="mt-2 block w-full rounded-xl border-2 border-brand-200 bg-white py-2.5 text-[15px] font-extrabold text-brand-700" data-testid={`series-add-${p.partNumber}`}>
+                  ＋ {t('teachingSeries.add_lang', { lang: lang(missing) })}
+                </button>
+              )}
+            </div>
+          );
+        })}
+        {s.canChange && (
+          <button type="button" disabled={busy} onClick={() => void newPart()} className="block w-full rounded-2xl bg-blue-700 py-4 text-lg font-extrabold text-white disabled:opacity-50" data-testid="series-new-part">
+            ＋ {t('teachingSeries.new_part_btn')}
+          </button>
+        )}
       </section>
-
-      {s.canChange && <NewPart series={s} onSaved={update} />}
 
       <section className="card space-y-2" data-testid="series-how">
         <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">{t('teachingSeries.how')}</h4>
@@ -251,7 +199,7 @@ function SeriesEditor({ initial, onChanged, onClose }: { initial: Series; onChan
       {error && <p role="alert" className="text-sm text-red-700" data-testid="series-error">{error}</p>}
 
       {draft && (
-        <button type="button" disabled={busy || s.parts.length === 0} onClick={() => void run(() => api.post<Series>(`${BASE}/${s.id}/schedule`, {}))} className="btn-primary w-full disabled:opacity-50" data-testid="series-schedule">
+        <button type="button" disabled={busy || !s.parts.some((p) => p.ready)} onClick={() => void run(() => api.post<Series>(`${BASE}/${s.id}/schedule`, {}))} className="btn-primary w-full disabled:opacity-50" data-testid="series-schedule">
           {t('teachingSeries.schedule')}
         </button>
       )}

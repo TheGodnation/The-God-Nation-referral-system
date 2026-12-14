@@ -5,11 +5,11 @@ import { canTeachIn } from './groupTeachers';
 import { isCentralAdminPerson } from './centralAdmin';
 import { getHeadquartersCommunityId } from './tree';
 import { generateStorageKey, isAllowedAttachmentMime, isStorageKeyForCommunity, maxBytesForMime } from './attachmentPolicy';
+import { joinAudio } from './audioJoin';
 import { copyObject, createDownloadUrl, deleteObject, headObject, isStorageConfigured } from './storage';
 
 // A teaching in parts (asked by the central admin on 14 December 2026): English and French recordings of each part, made ahead,
-// released one part after another. AUTOMATIC: from the start time, one part every few minutes (only when the part is ready in both
-// languages). MANUAL: the author sends each part with "Send next part". Posted in one group, chosen groups, or all groups: the
+// released one part after another. AUTOMATIC: from the start time, one part every few minutes (a part waits for both languages only if the author asked). MANUAL: the author sends each part with "Send next part". Posted in one group, chosen groups, or all groups: the
 // recordings are copied into each group's storage. Nothing the members see says "scheduled" or "recorded".
 
 const MIN = 60 * 1000;
@@ -26,8 +26,12 @@ export interface SeriesPartView {
   partNumber: number;
   /** The languages recorded for this part. */
   languages: Language[];
-  /** Recorded in English and in French: the part can go out by itself. */
+  /** Something is recorded: the part can go out (with the one language, unless the author asked to wait for both). */
   ready: boolean;
+  /** Recorded in English and in French. */
+  complete: boolean;
+  /** The author asked that it waits for both languages before it goes out by itself. */
+  waitForBoth: boolean;
   released: boolean;
   clips: { language: Language; audioUrl: string | null }[];
 }
@@ -59,7 +63,9 @@ async function viewOf(s: SeriesWithParts): Promise<SeriesView> {
         id: p.id,
         partNumber: p.partNumber ?? 0,
         languages: p.clips.map((c) => c.language),
-        ready: new Set(p.clips.map((c) => c.language)).size === 2,
+        ready: p.clips.length > 0,
+        complete: new Set(p.clips.map((c) => c.language)).size === 2,
+        waitForBoth: p.waitForBoth,
         released,
         clips: await Promise.all(p.clips.map(async (c) => ({ language: c.language, audioUrl: await link(c.storageKey, released) }))),
       };
@@ -188,8 +194,8 @@ export async function addPart(personId: string, id: string, clips: PartClipInput
   const s = await load(personId, id);
   if (s.parts.length >= MAX_PARTS) throw new ScheduleError(`A teaching has up to ${MAX_PARTS} parts.`, 409, 'TOO_MANY');
   const languages = new Set(clips.map((c) => c.language));
-  if (clips.length < 1 || clips.length > 2 || languages.size !== clips.length) throw new ScheduleError('Add one recording, or one in English and one in French.', 400, 'BAD_CLIPS');
-  if (!isStorageConfigured()) throw new ScheduleError('Recordings are not available right now.', 503, 'STORAGE_UNAVAILABLE');
+  if (clips.length > 2 || languages.size !== clips.length) throw new ScheduleError('Add one recording, or one in English and one in French.', 400, 'BAD_CLIPS');
+  if (clips.length > 0 && !isStorageConfigured()) throw new ScheduleError('Recordings are not available right now.', 503, 'STORAGE_UNAVAILABLE');
   for (const c of clips) {
     if (!isStorageKeyForCommunity(c.storageKey, s.homeCommunityId)) throw new ScheduleError('Invalid recording reference.', 400, 'BAD_KEY');
     if (!c.mimeType.startsWith('audio/') || !isAllowedAttachmentMime(c.mimeType) || c.byteSize > (maxBytesForMime(c.mimeType) ?? 0)) throw new ScheduleError('That kind of recording is not supported.', 400, 'BAD_TYPE');
@@ -214,26 +220,79 @@ export async function addPart(personId: string, id: string, clips: PartClipInput
   return viewOf(await fresh(id));
 }
 
-/** Replaces or adds the recording of one language of a part that has not gone out. */
-export async function setPartClip(personId: string, id: string, partId: string, clip: PartClipInput): Promise<SeriesView> {
+async function checkClip(homeId: string, clip: PartClipInput): Promise<void> {
+  if (!isStorageKeyForCommunity(clip.storageKey, homeId)) throw new ScheduleError('Invalid recording reference.', 400, 'BAD_KEY');
+  if (!clip.mimeType.startsWith('audio/') || !isAllowedAttachmentMime(clip.mimeType) || clip.byteSize > (maxBytesForMime(clip.mimeType) ?? 0)) throw new ScheduleError('That kind of recording is not supported.', 400, 'BAD_TYPE');
+  const head = await headObject({ storageKey: clip.storageKey });
+  if (!head || head.contentLength !== clip.byteSize) throw new ScheduleError('The recording upload could not be verified.', 400, 'NOT_UPLOADED');
+}
+
+async function openPart(personId: string, id: string, partId: string) {
   const s = await load(personId, id);
   const part = s.parts.find((p) => p.id === partId);
   if (!part) throw new ScheduleError('Not found.', 404, 'NOT_FOUND');
   if (part.status === 'POSTED') throw new ScheduleError('This part has already gone out.', 409, 'POSTED');
-  if (!isStorageKeyForCommunity(clip.storageKey, s.homeCommunityId)) throw new ScheduleError('Invalid recording reference.', 400, 'BAD_KEY');
-  if (!clip.mimeType.startsWith('audio/') || !isAllowedAttachmentMime(clip.mimeType) || clip.byteSize > (maxBytesForMime(clip.mimeType) ?? 0)) throw new ScheduleError('That kind of recording is not supported.', 400, 'BAD_TYPE');
-  const head = await headObject({ storageKey: clip.storageKey });
-  if (!head || head.contentLength !== clip.byteSize) throw new ScheduleError('The recording upload could not be verified.', 400, 'NOT_UPLOADED');
+  return { s, part };
+}
+
+/** The words of that language are written again from the new recording. */
+async function clipChanged(partId: string, language: Language, clipId: string | null) {
+  await prisma.scheduledTeaching.update({ where: { id: partId }, data: { [language === 'fr' ? 'textFr' : 'textEn']: null, status: 'RECORDED' } });
+  if (clipId) void transcribeClip(clipId).catch(() => {});
+}
+
+/** Replaces or adds the recording of one language of a part that has not gone out. */
+export async function setPartClip(personId: string, id: string, partId: string, clip: PartClipInput): Promise<SeriesView> {
+  const { s, part } = await openPart(personId, id, partId);
+  await checkClip(s.homeCommunityId, clip);
   const old = part.clips.find((c) => c.language === clip.language);
   if (old) {
     await prisma.scheduledTeachingClip.delete({ where: { id: old.id } });
     await deleteObject({ storageKey: old.storageKey }).catch(() => {});
   }
-  const position = (await prisma.scheduledTeachingClip.count({ where: { teachingId: part.id } }));
+  const position = await prisma.scheduledTeachingClip.count({ where: { teachingId: part.id } });
   const made = await prisma.scheduledTeachingClip.create({ data: { teachingId: part.id, position, language: clip.language, storageKey: clip.storageKey, mimeType: clip.mimeType, byteSize: clip.byteSize } });
-  // The words are written again from the new recording.
-  await prisma.scheduledTeaching.update({ where: { id: part.id }, data: { [clip.language === 'fr' ? 'textFr' : 'textEn']: null, status: 'RECORDED' } });
-  void transcribeClip(made.id).catch(() => {});
+  await clipChanged(part.id, clip.language, made.id);
+  return viewOf(await fresh(id));
+}
+
+/** "Add more at the end": what was just recorded is joined to the end of the recording of that language (or becomes it, when there is none yet). */
+export async function appendPartClip(personId: string, id: string, partId: string, clip: PartClipInput): Promise<SeriesView> {
+  const { s, part } = await openPart(personId, id, partId);
+  const old = part.clips.find((c) => c.language === clip.language);
+  if (!old) return setPartClip(personId, id, partId, clip);
+  await checkClip(s.homeCommunityId, clip);
+  const destKey = generateStorageKey(s.homeCommunityId);
+  let joined: { mimeType: string; byteSize: number };
+  try {
+    joined = await joinAudio(old.storageKey, clip.storageKey, destKey);
+  } catch (err) {
+    await deleteObject({ storageKey: destKey }).catch(() => {});
+    console.error('[teaching-series] could not join recordings', { seriesId: id, error: err instanceof Error ? err.message : String(err) });
+    throw new ScheduleError('The recording could not be joined. It is still saved as it was. Try again.', 502, 'JOIN_FAILED');
+  }
+  await prisma.scheduledTeachingClip.update({ where: { id: old.id }, data: { storageKey: destKey, mimeType: joined.mimeType, byteSize: joined.byteSize } });
+  await deleteObject({ storageKey: old.storageKey }).catch(() => {});
+  await deleteObject({ storageKey: clip.storageKey }).catch(() => {});
+  await clipChanged(part.id, clip.language, old.id);
+  return viewOf(await fresh(id));
+}
+
+/** Deletes the recording of one language of a part that has not gone out (the part stays, with that box empty). */
+export async function deletePartClip(personId: string, id: string, partId: string, language: Language): Promise<SeriesView> {
+  const { part } = await openPart(personId, id, partId);
+  const old = part.clips.find((c) => c.language === language);
+  if (!old) throw new ScheduleError('Not found.', 404, 'NOT_FOUND');
+  await prisma.scheduledTeachingClip.delete({ where: { id: old.id } });
+  await deleteObject({ storageKey: old.storageKey }).catch(() => {});
+  await prisma.scheduledTeaching.update({ where: { id: part.id }, data: { [language === 'fr' ? 'textFr' : 'textEn']: null } });
+  return viewOf(await fresh(id));
+}
+
+/** "Wait for the other language before this part goes out by itself." */
+export async function setPartWait(personId: string, id: string, partId: string, waitForBoth: boolean): Promise<SeriesView> {
+  const { part } = await openPart(personId, id, partId);
+  await prisma.scheduledTeaching.update({ where: { id: part.id }, data: { waitForBoth } });
   return viewOf(await fresh(id));
 }
 
@@ -255,7 +314,7 @@ export async function removePart(personId: string, id: string, partId: string): 
 export async function scheduleSeries(personId: string, id: string, now = new Date()): Promise<SeriesView> {
   const s = await load(personId, id);
   if (s.status !== 'DRAFT') throw new ScheduleError('Already scheduled.', 409, 'ALREADY');
-  if (s.parts.length === 0) throw new ScheduleError('Add at least one part.', 400, 'NO_PARTS');
+  if (!s.parts.some((p) => p.clips.length > 0)) throw new ScheduleError('Record at least one part.', 400, 'NO_PARTS');
   if (s.mode === 'AUTOMATIC') {
     if (!s.startsAt) throw new ScheduleError('Choose when it starts.', 400, 'NO_TIME');
     if (s.startsAt.getTime() - now.getTime() < MIN) throw new ScheduleError('Choose a time that has not passed yet.', 400, 'PAST');
@@ -304,10 +363,11 @@ async function copyClipsTo(part: Teaching, communityId: string) {
 }
 
 /**
- * Sends the next part to every group of the teaching. `needBoth`: automatic sending waits for a part that is in both languages.
+ * Sends the next part to every group of the teaching. Automatic sending waits for the other language only when the author asked so for
+ * that part (`waitForBoth`); when the author taps "Send next part" (`manual`), it goes with what is recorded.
  * Returns true when a part went out.
  */
-export async function releaseNext(seriesId: string, now: Date, opts: { needBoth: boolean }): Promise<boolean> {
+export async function releaseNext(seriesId: string, now: Date, opts: { manual: boolean }): Promise<boolean> {
   const s = await prisma.teachingSeries.findUnique({ where: { id: seriesId }, include: withParts });
   if (!s || s.status === 'DONE' || s.status === 'DRAFT') return false;
   const part = s.parts.find((p) => p.partNumber === s.releasedCount + 1);
@@ -315,7 +375,7 @@ export async function releaseNext(seriesId: string, now: Date, opts: { needBoth:
     if (s.parts.length > 0 && s.releasedCount >= s.parts.length) await prisma.teachingSeries.updateMany({ where: { id: seriesId, status: { not: 'DONE' } }, data: { status: 'DONE' } });
     return false;
   }
-  if (part.clips.length === 0 || (opts.needBoth && new Set(part.clips.map((c) => c.language)).size < 2)) return false;
+  if (part.clips.length === 0 || (!opts.manual && part.waitForBoth && new Set(part.clips.map((c) => c.language)).size < 2)) return false;
   // Claim the part first, so two runs (or two taps) never send it twice.
   const claim = await prisma.teachingSeries.updateMany({ where: { id: seriesId, releasedCount: s.releasedCount, status: { in: ['SCHEDULED', 'RUNNING'] } }, data: { releasedCount: { increment: 1 }, lastReleasedAt: now, status: 'RUNNING' } });
   if (claim.count !== 1) return false;
@@ -360,7 +420,7 @@ export async function sendNextNow(personId: string, id: string, now = new Date()
   const part = s.parts.find((p) => p.partNumber === s.releasedCount + 1);
   if (!part) throw new ScheduleError('There is no next part. Add one first.', 409, 'NO_NEXT');
   if (part.clips.length === 0) throw new ScheduleError('Record this part first.', 409, 'EMPTY');
-  const ok = await releaseNext(id, now, { needBoth: false });
+  const ok = await releaseNext(id, now, { manual: true });
   if (!ok) throw new ScheduleError('The part could not be sent. Try again.', 502, 'FAILED');
   return viewOf(await fresh(id));
 }
@@ -369,10 +429,10 @@ export async function sendNextNow(personId: string, id: string, now = new Date()
 export async function releaseDueSeries(now = new Date()): Promise<number> {
   let sent = 0;
   const starting = await prisma.teachingSeries.findMany({ where: { mode: 'AUTOMATIC', status: 'SCHEDULED', startsAt: { lte: now } }, select: { id: true }, take: 20 });
-  for (const s of starting) if (await releaseNext(s.id, now, { needBoth: true })) sent++;
+  for (const s of starting) if (await releaseNext(s.id, now, { manual: false })) sent++;
   const running = await prisma.teachingSeries.findMany({ where: { mode: 'AUTOMATIC', status: 'RUNNING', lastReleasedAt: { not: null } }, select: { id: true, gapMinutes: true, lastReleasedAt: true }, take: 50 });
   for (const s of running) {
-    if (s.lastReleasedAt && now.getTime() - s.lastReleasedAt.getTime() >= s.gapMinutes * MIN && (await releaseNext(s.id, now, { needBoth: true }))) sent++;
+    if (s.lastReleasedAt && now.getTime() - s.lastReleasedAt.getTime() >= s.gapMinutes * MIN && (await releaseNext(s.id, now, { manual: false }))) sent++;
   }
   return sent;
 }
