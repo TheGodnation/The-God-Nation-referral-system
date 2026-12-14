@@ -85,9 +85,9 @@ describe('ShareDay', () => {
     );
     // An opening already cut with "…" is not given a second one.
     expect(dailyShareText(en, 'T', link, 'Cut here…', { dayNumber: 2 })).toContain('\n\nCut here…\n\n');
-    expect(dailyShareHeading('fr', 13)).toBe('THE GOD NATION · CLINIQUE DE LA DOMINATION · JOUR 13');
+    expect(dailyShareHeading('fr', 13)).toBe('THE GOD NATION CLINIQUE DE LA DOMINATION · JOUR 13');
     const frText = dailyShareText(fr, 'Qui t’a dit que tu n’es rien ?', link, 'Après la chute…', { lang: 'fr', dayNumber: 13, bold: true });
-    expect(frText.startsWith('📖 *THE GOD NATION · CLINIQUE DE LA DOMINATION · JOUR 13*\n')).toBe(true);
+    expect(frText.startsWith('📖 *THE GOD NATION CLINIQUE DE LA DOMINATION · JOUR 13*\n')).toBe(true);
     expect(frText).toContain('👉 *Lire la suite :*\n' + link);
     // Without a day number the heading is just the name.
     expect(dailyShareHeading('en')).toBe('THE GOD NATION DOMINION CLINIC');
