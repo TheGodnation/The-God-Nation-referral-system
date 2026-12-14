@@ -130,6 +130,7 @@ function PlayableAttachment({
   senderName,
   senderPhotoUrl,
   isOwn,
+  tapToHear = false,
 }: {
   mediaBase: string;
   messageId: string;
@@ -137,9 +138,11 @@ function PlayableAttachment({
   senderName: string;
   senderPhotoUrl?: string | null;
   isOwn: boolean;
+  /** The recording in the other language of a two-language message: it comes down only when the person taps it (to save their data). */
+  tapToHear?: boolean;
 }) {
   const { t } = useTranslation();
-  const saver = useDataSaver();
+  const saver = useDataSaver() || tapToHear;
   const [wanted, setWanted] = useState(false);
   const kind = mediaKind(a.mimeType);
   // Voice notes get their link ready well before they scroll into view (a screen and a half ahead), so they are there when reached.
@@ -537,7 +540,7 @@ export function MessageBubble({ m, mediaBase, showSender: showSenderProp, highli
                             🎧 {seriesPart ? (a.language === myLanguage ? t('teachingSeries.own') : t(`teachingSeries.other_${a.language}`)) : t(`bilingual.listen_${a.language}`)}
                           </p>
                         )}
-                        <PlayableAttachment mediaBase={mediaBase} messageId={m.id} a={a} senderName={m.senderName} senderPhotoUrl={m.senderPhotoUrl} isOwn={m.isOwn} />
+                        <PlayableAttachment mediaBase={mediaBase} messageId={m.id} a={a} senderName={m.senderName} senderPhotoUrl={m.senderPhotoUrl} isOwn={m.isOwn} tapToHear={Boolean(a.language) && a.language !== myLanguage} />
                       </div>
                     ))}
                 </PlayTogether>
