@@ -19,7 +19,9 @@ export function dailyShareLink(origin: string, readingId: string, referralCode: 
 
 /** The heading that opens a shared day's message: "THE GOD NATION DOMINION CLINIC · DAY 13" (the day is left out when not known). */
 export function dailyShareHeading(lang: 'en' | 'fr', dayNumber?: number): string {
-  return `THE GOD NATION DOMINION CLINIC${dayNumber ? ` · ${lang === 'fr' ? 'JOUR' : 'DAY'} ${dayNumber}` : ''}`;
+  // The French name of the clinic is the one in the French book: "Clinique de la Domination" (The God Nation stays as it is).
+  const name = lang === 'fr' ? 'THE GOD NATION CLINIQUE DE LA DOMINATION' : 'THE GOD NATION DOMINION CLINIC';
+  return `${name}${dayNumber ? ` · ${lang === 'fr' ? 'JOUR' : 'DAY'} ${dayNumber}` : ''}`;
 }
 
 const RULE = '━━━━━━━━━━━━━━';
