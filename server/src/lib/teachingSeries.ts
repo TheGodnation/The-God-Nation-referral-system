@@ -1,6 +1,6 @@
 import type { Language, Prisma, TeachingSeries } from '@prisma/client';
 import { prisma } from './prisma';
-import { canSchedule, ScheduleError, postPlain, transcribeClip, translateScheduled, withClips, type Teaching } from './scheduledTeachings';
+import { canSchedule, ScheduleError, postPlain, withClips, type Teaching } from './scheduledTeachings';
 import { canTeachIn } from './groupTeachers';
 import { isCentralAdminPerson } from './centralAdmin';
 import { getHeadquartersCommunityId } from './tree';
@@ -216,7 +216,6 @@ export async function addPart(personId: string, id: string, clips: PartClipInput
   });
   // Adding to a finished teaching opens it again (a continuation).
   if (s.status === 'DONE') await prisma.teachingSeries.update({ where: { id }, data: { status: 'RUNNING' } });
-  for (const c of created.clips) void transcribeClip(c.id).catch(() => {});
   return viewOf(await fresh(id));
 }
 
@@ -235,10 +234,9 @@ async function openPart(personId: string, id: string, partId: string) {
   return { s, part };
 }
 
-/** The words of that language are written again from the new recording. */
-async function clipChanged(partId: string, language: Language, clipId: string | null) {
+/** A part carries no written words (the two recordings are the two languages), so nothing is transcribed or translated. */
+async function clipChanged(partId: string, language: Language) {
   await prisma.scheduledTeaching.update({ where: { id: partId }, data: { [language === 'fr' ? 'textFr' : 'textEn']: null, status: 'RECORDED' } });
-  if (clipId) void transcribeClip(clipId).catch(() => {});
 }
 
 /** Replaces or adds the recording of one language of a part that has not gone out. */
@@ -252,7 +250,7 @@ export async function setPartClip(personId: string, id: string, partId: string, 
   }
   const position = await prisma.scheduledTeachingClip.count({ where: { teachingId: part.id } });
   const made = await prisma.scheduledTeachingClip.create({ data: { teachingId: part.id, position, language: clip.language, storageKey: clip.storageKey, mimeType: clip.mimeType, byteSize: clip.byteSize } });
-  await clipChanged(part.id, clip.language, made.id);
+  await clipChanged(part.id, clip.language);
   return viewOf(await fresh(id));
 }
 
@@ -274,7 +272,7 @@ export async function appendPartClip(personId: string, id: string, partId: strin
   await prisma.scheduledTeachingClip.update({ where: { id: old.id }, data: { storageKey: destKey, mimeType: joined.mimeType, byteSize: joined.byteSize } });
   await deleteObject({ storageKey: old.storageKey }).catch(() => {});
   await deleteObject({ storageKey: clip.storageKey }).catch(() => {});
-  await clipChanged(part.id, clip.language, old.id);
+  await clipChanged(part.id, clip.language);
   return viewOf(await fresh(id));
 }
 
@@ -383,7 +381,6 @@ export async function releaseNext(seriesId: string, now: Date, opts: { manual: b
     await prisma.teachingSeries.updateMany({ where: { id: seriesId, releasedCount: s.releasedCount + 1 }, data: { releasedCount: s.releasedCount, lastReleasedAt: s.lastReleasedAt, status: s.status } }).catch(() => {});
   };
   try {
-    await translateScheduled(part.id).catch(() => false);
     const t = await prisma.scheduledTeaching.findUniqueOrThrow({ where: { id: part.id }, include: withClips });
     const groups = await targetGroups(s);
     let homeMessageId: string | null = null;

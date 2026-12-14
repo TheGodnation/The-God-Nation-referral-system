@@ -139,6 +139,8 @@ describe('a teaching in parts', () => {
     expect(await releaseDueSeries(min(6))).toBe(1);
     const msgs = await messagesIn(home.id);
     expect(msgs[0].attachments.map((a) => a.language)).toEqual(['fr']);
+    // No written words: no transcript, no translation.
+    expect(msgs[0]).toMatchObject({ body: null, transcribedBody: null, translatedBody: null });
   });
 
   it('a part can be made empty first, recorded one language at a time over days, changed and emptied again until it goes out', async () => {
