@@ -102,3 +102,22 @@ describe('Guided sign-up', () => {
     expect(sent).toBe(1);
   });
 });
+
+describe('Short links for WhatsApp', () => {
+  it('/f/KEY and /j/KEY lead to the private sign-up in French and in English, with the key kept', async () => {
+    const fr = await request(app).get(`/f/${KEY}`);
+    expect(fr.status).toBe(302);
+    expect(fr.headers.location).toBe(`/member/join?g=${KEY}&lang=fr`);
+    const en = await request(app).get(`/j/${KEY}`);
+    expect(en.status).toBe(302);
+    expect(en.headers.location).toBe(`/member/join?g=${KEY}&lang=en`);
+  });
+  it('a key that is not even shaped like one only leads to the public sign-up', async () => {
+    const r = await request(app).get('/f/x');
+    expect(r.headers.location).toBe('/member/join?lang=fr');
+  });
+  it('/inscription and /bienvenue lead to the French public sign-up and the French "put the app on your phone" page', async () => {
+    expect((await request(app).get('/inscription')).headers.location).toBe('/member/join?lang=fr');
+    expect((await request(app).get('/bienvenue')).headers.location).toBe('/member/welcome?lang=fr');
+  });
+});
