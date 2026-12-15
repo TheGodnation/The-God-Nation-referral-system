@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../lib/auth';
 import { requireCsrf } from '../lib/csrf';
+import { requireMember } from '../lib/memberAuth';
+import { isCentralAdminPerson } from '../lib/centralAdmin';
 import { recordAudit } from '../lib/audit';
 import { asyncHandler } from '../lib/asyncHandler';
 import { attachmentUploadAuthorizeLimiter, attachmentDownloadLimiter } from '../lib/rateLimit';
@@ -158,7 +160,10 @@ async function findCommunity(req: Request, res: Response) {
   return community;
 }
 
-router.post('/admin/communities/:communityId/photo/authorize', ...adminOnly, attachmentUploadAuthorizeLimiter, requireCsrf, asyncHandler(async (req, res) => {
+// The three steps for a group's picture, shared by the admin dashboard and by the National Coordinator inside the member app.
+type Who = { actorId: string | null; actorEmail: string | null; personId?: string };
+
+async function authorizeGroupPhoto(req: Request, res: Response) {
   const community = await findCommunity(req, res);
   if (!community) return;
   const parsed = authorizeSchema.safeParse(req.body);
@@ -168,9 +173,9 @@ router.post('/admin/communities/:communityId/photo/authorize', ...adminOnly, att
   const storageKey = generateGroupPhotoStorageKey(community.id);
   const { url, expiresAt } = await createUploadUrl({ storageKey, mimeType: parsed.data.mimeType });
   res.json({ storageKey, uploadUrl: url, expiresAt });
-}));
+}
 
-router.post('/admin/communities/:communityId/photo', ...adminOnly, requireCsrf, asyncHandler(async (req, res) => {
+async function finalizeGroupPhoto(req: Request, res: Response, who: Who) {
   const community = await findCommunity(req, res);
   if (!community) return;
   const parsed = finalizeSchema.safeParse(req.body);
@@ -186,17 +191,34 @@ router.post('/admin/communities/:communityId/photo', ...adminOnly, requireCsrf, 
     where: { id: community.id },
     data: { photoStorageKey: d.storageKey, photoUpdatedAt: new Date() },
   });
-  await recordAudit({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'GROUP_PHOTO_UPDATED', targetType: 'Community', targetId: community.id });
+  await recordAudit({ actorId: who.actorId, actorEmail: who.actorEmail, action: 'GROUP_PHOTO_UPDATED', targetType: 'Community', targetId: community.id, metadata: who.personId ? { personId: who.personId } : undefined });
   res.json({ photoUrl: groupPhotoPath(updated) });
-}));
+}
 
-router.delete('/admin/communities/:communityId/photo', ...adminOnly, requireCsrf, asyncHandler(async (req, res) => {
+async function removeGroupPhoto(req: Request, res: Response, who: Who) {
   const community = await findCommunity(req, res);
   if (!community) return;
   await prisma.community.update({ where: { id: community.id }, data: { photoStorageKey: null, photoUpdatedAt: new Date() } });
-  await recordAudit({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'GROUP_PHOTO_REMOVED', targetType: 'Community', targetId: community.id });
+  await recordAudit({ actorId: who.actorId, actorEmail: who.actorEmail, action: 'GROUP_PHOTO_REMOVED', targetType: 'Community', targetId: community.id, metadata: who.personId ? { personId: who.personId } : undefined });
   res.json({ photoUrl: null });
-}));
+}
+
+const adminWho = (req: Request): Who => ({ actorId: req.user!.id, actorEmail: req.user!.email });
+
+router.post('/admin/communities/:communityId/photo/authorize', ...adminOnly, attachmentUploadAuthorizeLimiter, requireCsrf, asyncHandler((req, res) => authorizeGroupPhoto(req, res)));
+router.post('/admin/communities/:communityId/photo', ...adminOnly, requireCsrf, asyncHandler((req, res) => finalizeGroupPhoto(req, res, adminWho(req))));
+router.delete('/admin/communities/:communityId/photo', ...adminOnly, requireCsrf, asyncHandler((req, res) => removeGroupPhoto(req, res, adminWho(req))));
+
+// The same, inside the member app: only the National Coordinator (the central admin's own member profile) may change a group's picture.
+async function onlyCoordinator(req: Request, res: Response, next: NextFunction) {
+  if (!(await isCentralAdminPerson(req.member!.personId))) return res.status(403).json({ error: 'Only the National Coordinator can change a group picture.' });
+  next();
+}
+const memberWho = (req: Request): Who => ({ actorId: null, actorEmail: null, personId: req.member!.personId });
+const coordinatorOnly = [requireMember, asyncHandler(onlyCoordinator)];
+router.post('/member/communities/:communityId/photo/authorize', ...coordinatorOnly, attachmentUploadAuthorizeLimiter, requireCsrf, asyncHandler((req, res) => authorizeGroupPhoto(req, res)));
+router.post('/member/communities/:communityId/photo', ...coordinatorOnly, requireCsrf, asyncHandler((req, res) => finalizeGroupPhoto(req, res, memberWho(req))));
+router.delete('/member/communities/:communityId/photo', ...coordinatorOnly, requireCsrf, asyncHandler((req, res) => removeGroupPhoto(req, res, memberWho(req))));
 
 const aboutSchema = z.object({
   aboutEn: z.string().trim().max(1500).optional(),
