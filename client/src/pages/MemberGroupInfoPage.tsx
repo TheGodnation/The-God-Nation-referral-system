@@ -10,6 +10,8 @@ import { WritingPolicy } from '../components/assembly/WritingPolicy';
 import { GoldRing, LeaderBadge, useGroupPeople, type GroupPerson } from '../components/assembly/GroupPeople';
 import { ClayIcon } from '../components/avatar3d';
 import { MyNotificationsBox } from '../components/assembly/MyNotificationsBox';
+import { GroupPhotoChanger } from '../components/assembly/GroupPhotoChanger';
+import { useMemberAuth } from '../lib/MemberAuthContext';
 
 interface GroupMeta {
   name?: string | null;
@@ -74,6 +76,7 @@ function MemberFace({ p }: { p: GroupPerson }) {
 export function MemberGroupInfoPage() {
   const { t, i18n } = useTranslation();
   const { communityId = '' } = useParams();
+  const { member } = useMemberAuth();
   const [meta, setMeta] = useState<GroupMeta | null>(null);
   const { people: members, reload: loadMembers } = useGroupPeople(communityId);
   const [failed, setFailed] = useState(false);
@@ -112,9 +115,14 @@ export function MemberGroupInfoPage() {
         {!failed && (
           <>
             <div className="flex justify-center">
-              <span className="rounded-full bg-white/90 p-1 shadow-lg">
-                <Avatar name={name} photoUrl={meta?.photoUrl} size={92} />
-              </span>
+              {meta?.canManage || member?.isCentralAdmin ? (
+                // The National Coordinator taps the photo to change it.
+                <GroupPhotoChanger communityId={communityId} name={name} photoUrl={meta?.photoUrl} onChanged={(url) => setMeta((m) => (m ? { ...m, photoUrl: url } : m))} />
+              ) : (
+                <span className="rounded-full bg-white/90 p-1 shadow-lg">
+                  <Avatar name={name} photoUrl={meta?.photoUrl} size={92} />
+                </span>
+              )}
             </div>
             <h1 className="mt-2 font-serif text-[23px] font-bold leading-tight">{name}</h1>
             {members && (

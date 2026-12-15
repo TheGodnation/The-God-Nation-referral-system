@@ -123,6 +123,44 @@ describe('Group picture, purpose and chat list', () => {
   });
 });
 
+describe('Group picture from inside the member app (National Coordinator only)', () => {
+  it('the National Coordinator changes and removes a group picture; an ordinary member cannot', async () => {
+    const g = await prisma.community.create({ data: { name: 'Photo Group' } });
+    const founder = await member('Founder', g.id);
+    adminN += 1;
+    const email = `coordinator-admin${adminN}@test.local`;
+    await createAdmin(email, 'AdminPass123!');
+    await prisma.user.update({ where: { email }, data: { personId: founder.person.id } });
+    const base = `/api/member/communities/${g.id}/photo`;
+
+    const auth = await founder.agent.post(`${base}/authorize`).set('X-CSRF-Token', founder.csrf).send(JPEG);
+    expect(auth.status).toBe(200);
+    expect(auth.body.storageKey).toMatch(new RegExp(`^communities/${g.id}/photo/`));
+    vi.mocked(storage.headObject).mockResolvedValueOnce({ contentLength: JPEG.byteSize, contentType: JPEG.mimeType } as any);
+    const done = await founder.agent.post(base).set('X-CSRF-Token', founder.csrf).send({ storageKey: auth.body.storageKey, ...JPEG });
+    expect(done.status).toBe(200);
+    expect(done.body.photoUrl).toContain(`/api/group-photos/${g.id}`);
+    expect((await prisma.community.findUnique({ where: { id: g.id } }))?.photoStorageKey).toBe(auth.body.storageKey);
+    expect(await prisma.auditLog.count({ where: { action: 'GROUP_PHOTO_UPDATED', targetId: g.id } })).toBeGreaterThan(0);
+
+    // A key that belongs to another group is refused here too.
+    vi.mocked(storage.headObject).mockResolvedValueOnce({ contentLength: JPEG.byteSize, contentType: JPEG.mimeType } as any);
+    const other = await prisma.community.create({ data: { name: 'Other Group' } });
+    const wrong = await founder.agent.post(base).set('X-CSRF-Token', founder.csrf).send({ storageKey: `communities/${other.id}/photo/11111111-1111-4111-8111-111111111111`, ...JPEG });
+    expect(wrong.status).toBe(400);
+
+    const removed = await founder.agent.delete(base).set('X-CSRF-Token', founder.csrf);
+    expect(removed.body).toEqual({ photoUrl: null });
+    expect((await prisma.community.findUnique({ where: { id: g.id } }))?.photoStorageKey).toBeNull();
+
+    const plain = await member('Plain', g.id);
+    expect((await plain.agent.post(`${base}/authorize`).set('X-CSRF-Token', plain.csrf).send(JPEG)).status).toBe(403);
+    expect((await plain.agent.delete(base).set('X-CSRF-Token', plain.csrf)).status).toBe(403);
+    const anon = agentWithUniqueIp();
+    expect((await anon.post(`${base}/authorize`).send(JPEG)).status).toBeGreaterThanOrEqual(401);
+  });
+});
+
 describe('Group info page members', () => {
   it('leaders first, then who is online, with "you" marked', async () => {
     const g = await prisma.community.create({ data: { name: 'Info Group' } });

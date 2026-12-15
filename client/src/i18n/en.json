@@ -8170,5 +8170,13 @@
     "quiet_list": "Quiet for 7 days or more",
     "quiet_line": "Book {{book}} · {{days}} days",
     "quiet_days": "{{days}} days"
+  },
+  "groupPhoto": {
+    "change": "Change the photo",
+    "use": "Use this photo",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "remove": "Remove photo",
+    "confirm_remove": "Remove this group’s photo?"
   }
 }
