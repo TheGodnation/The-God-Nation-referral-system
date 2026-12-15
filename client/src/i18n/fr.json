@@ -2389,7 +2389,9 @@
     "chat_line": "Une discussion privée commence avec un membre de l’équipe de direction de The God Nation.",
     "details_link": "Touchez pour les détails sur l’Académie",
     "badge_first": "S’ouvre en premier",
-    "book_reward": "Chaque livre payé et terminé (examen réussi) vous rapporte {{n}} King's Tokens."
+    "book_reward": "Chaque livre payé et terminé (examen réussi) vous rapporte {{n}} King's Tokens.",
+    "book_more": "Lire la suite",
+    "book_less": "Voir moins"
   },
   "reader": {
     "language": "Langue du livre",

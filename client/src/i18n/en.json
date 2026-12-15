@@ -2389,7 +2389,9 @@
     "chat_line": "A private chat begins with a member of The God Nation leadership team.",
     "details_link": "Click for details about the Academy",
     "badge_first": "Opens first",
-    "book_reward": "Each book you pay for and finish (its exam passed) earns you {{n}} King's Tokens."
+    "book_reward": "Each book you pay for and finish (its exam passed) earns you {{n}} King's Tokens.",
+    "book_more": "Read more",
+    "book_less": "Show less"
   },
   "reader": {
     "language": "Language of the book",

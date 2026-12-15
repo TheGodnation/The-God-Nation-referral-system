@@ -125,6 +125,9 @@ function Heading({ id, children }: { id?: string; children: ReactNode }) {
   );
 }
 
+/** The stored book description has stray emphasis marks (_like this_); show it as plain words. */
+const plain = (text: string) => text.replace(/^[\s_*]+|[\s_*]+$/g, '').replace(/_([^_]+)_/g, '$1').replace(/\*\*?([^*]+)\*\*?/g, '$1');
+
 function BookRow({ b, nowId, open, onToggle }: { b: SchoolBook; nowId: string | undefined; open: boolean; onToggle: () => void }) {
   const { t } = useTranslation();
   const tr = useTr();
@@ -133,38 +136,42 @@ function BookRow({ b, nowId, open, onToggle }: { b: SchoolBook; nowId: string | 
   const description = tr(b.descriptionEn ?? '', b.descriptionFr);
   return (
     <li>
-      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 py-2.5 text-left" data-testid={`learn-book-${b.trainingOrder}`}>
-        <span className="w-11 shrink-0" aria-hidden="true">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-3 py-3 text-left" data-testid={`learn-book-${b.trainingOrder}`}>
+        {/* A big cover, easy to see on a phone. */}
+        <span className="w-28 shrink-0" aria-hidden="true">
           <BookCover compact number={b.trainingOrder} title={title} coverUrl={b.coverUrl ?? null} coverUrlFr={b.coverUrlFr ?? null} />
         </span>
         <span className="min-w-0 flex-1">
-          <b className="block text-[14px] leading-snug text-brand-900">
+          <b className="block text-[16px] leading-snug text-brand-900">
             {t('learn.book', { number: b.trainingOrder })} · {title}
           </b>
-          {description && <span className="line-clamp-2 block text-[12.5px] leading-snug text-slate-600">{description}</span>}
-          <span className={`mt-1 inline-block rounded-full px-2 py-px text-[10.5px] font-extrabold ${TONE[line.tone]}`}>
+          <span className={`mt-1.5 inline-block rounded-full px-2.5 py-0.5 text-[12px] font-extrabold ${TONE[line.tone]}`}>
             {line.tone === 'later' ? '🔒 ' : line.tone === 'done' ? '✓ ' : ''}
             {line.text}
           </span>
-        </span>
-        <span className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true">
-          ⌄
+          {/* A short taste only; the whole text opens on a tap. */}
+          {description && !open && <span className="mt-1.5 line-clamp-3 text-[13.5px] leading-snug text-slate-600" data-testid={`learn-book-short-${b.trainingOrder}`}>{plain(description)}</span>}
+          <span className="mt-1.5 flex items-center gap-1 text-[14px] font-extrabold text-brand-700">
+            {open ? t('learn.book_less') : t('learn.book_more')}
+            <span className={`transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true">⌄</span>
+          </span>
         </span>
       </button>
       {open && (
-        <div className="mb-2 ml-14 space-y-2 rounded-xl bg-slate-50 p-3 text-[13px] text-slate-700" data-testid={`learn-book-open-${b.trainingOrder}`}>
+        <div className="mb-3 space-y-3 rounded-xl bg-slate-50 p-3.5 text-[14.5px] leading-relaxed text-slate-700" data-testid={`learn-book-open-${b.trainingOrder}`}>
+          {description && <p data-testid={`learn-book-full-${b.trainingOrder}`}>{plain(description)}</p>}
           {(b.pageCount || b.chapterCount) && (
-            <p>
+            <p className="text-[13px] font-semibold text-slate-500">
               {[b.pageCount ? t('academy.pages', { n: b.pageCount }) : null, b.chapterCount ? t('academy.chapters', { n: b.chapterCount }) : null].filter(Boolean).join(' · ')}
             </p>
           )}
           <div className="flex flex-wrap gap-2">
             {b.canRead && (
-              <Link to={`/member/read/${b.id}`} className="rounded-full bg-brand-700 px-4 py-1.5 text-[13px] font-extrabold text-white no-underline">
+              <Link to={`/member/read/${b.id}`} className="rounded-full bg-brand-700 px-5 py-2 text-[14px] font-extrabold text-white no-underline">
                 ▶ {t('academy.read')}
               </Link>
             )}
-            <Link to={`/member/school/${b.id}`} className="rounded-full bg-brand-50 px-4 py-1.5 text-[13px] font-extrabold text-brand-700 no-underline">
+            <Link to={`/member/school/${b.id}`} className="rounded-full bg-brand-50 px-5 py-2 text-[14px] font-extrabold text-brand-700 no-underline">
               {t('academy.book_page')}
             </Link>
           </div>
