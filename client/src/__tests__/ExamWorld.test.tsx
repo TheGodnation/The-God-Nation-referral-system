@@ -76,6 +76,29 @@ function renderLearn() {
 }
 
 describe('The Learn page', () => {
+  it('a book in the list has a big cover card: a short taste of the text with Read more, the whole text on a tap, plain words, and Continue reading on the book being read', async () => {
+    const long = "_After reading this book, you become a true representative._ " + 'You see what man was made for. '.repeat(12);
+    const world = JSON.parse(JSON.stringify(WORLD));
+    world.training.books[1].descriptionEn = long;
+    world.training.books[1].lastPage = 20;
+    world.training.books[1].pageCount = 126;
+    mockFetch({ 'GET /api/member/auth/me': () => ({ body: ME }), 'GET /api/member/exam-world': () => ({ body: world }) });
+    renderLearn();
+    await screen.findByTestId('learn-school');
+    const short = screen.getByTestId('learn-book-2');
+    expect(short).toHaveTextContent('Read more');
+    // The book being read shows its progress and one button to carry on.
+    expect(screen.getByTestId('learn-book-progress-2')).toHaveTextContent('Page 20 of 126');
+    expect(screen.getByTestId('learn-book-continue-2')).toHaveAttribute('href', '/member/read/b2');
+    expect(screen.queryByTestId('learn-book-continue-1')).toBeNull();
+    fireEvent.click(short);
+    // Opened: the whole text, in plain words (no stray marks), and Show less.
+    const full = screen.getByTestId('learn-book-full-2');
+    expect(full.textContent).toContain('After reading this book, you become a true representative.');
+    expect(full.textContent).not.toMatch(/[_*]/);
+    expect(screen.getByTestId('learn-book-2')).toHaveTextContent('Show less');
+  });
+
   it('Learn has two tabs: the Academy (what to do now, then every book, each opening in place) and the Dominion Clinic', async () => {
     mockFetch({ 'GET /api/member/auth/me': () => ({ body: ME }), 'GET /api/member/exam-world': () => ({ body: WORLD }) });
     renderLearn();
