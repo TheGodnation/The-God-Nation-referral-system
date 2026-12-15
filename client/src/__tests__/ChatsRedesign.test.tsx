@@ -288,6 +288,23 @@ describe('First two assemblies, then the private messages', () => {
     expect(screen.getByTestId('show-more-assemblies')).toHaveTextContent('Show my other assemblies (1)');
   });
 
+  it('recognises the real name of the Headquarters group, "|| HQ ASSEMBLY ||", and puts it first', async () => {
+    stub({
+      memberships: [
+        { communityId: 'ld', communityName: 'LEADERSHIP DEVELOPMENT', status: 'ACTIVE', generation: 0 },
+        { communityId: 'yt', communityName: 'Youth Team', status: 'ACTIVE', generation: 0 },
+        { communityId: 'co', communityName: 'COORDINATION TEAM', status: 'ACTIVE', generation: 0 },
+        { communityId: 'hq', communityName: '|| HQ ASSEMBLY ||', status: 'ACTIVE', generation: 0 },
+      ],
+    });
+    open();
+    await screen.findAllByTestId('group-card');
+    const names = screen.getAllByTestId('group-card').map((c) => c.textContent ?? '');
+    expect(names[0]).toContain('HQ ASSEMBLY');
+    expect(names[1]).toContain('COORDINATION TEAM');
+    expect(names[2]).toContain('LEADERSHIP DEVELOPMENT');
+  });
+
   it('with only two of them, the Assembly comes first and Leadership development second', async () => {
     stub({ memberships: [five[2], five[1], five[0]] });
     open();
