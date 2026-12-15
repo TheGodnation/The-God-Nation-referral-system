@@ -6,17 +6,17 @@ order) and the 1024×500 feature graphic. Every person and message in the screen
 example from a local demo database; no real member appears. The screenshots show the Play version
 (no prices; books are requested and approved; rewards are called "study points").
 
-The Academy now has 16 books (updated 15 December 2026), so the descriptions say "16 books".
+Screenshots retaken on 15 December 2026 in the Play version (`?app=play`), from the app's own screens with invented people; faces are cut from the app's AI pictures (five different people), group photos are the app's own pictures and logo, and the founder's photo appears only on the Learn page's founder card. The Academy now has 16 books (updated 15 December 2026), so the descriptions say "16 books".
 
 | # | Screenshot | Backs the section |
 |---|---|---|
-| 1 | The Leadership Academy | The God Nation Leadership Academy |
-| 2 | Assembly chat | Join your local community |
+| 1 | The Leadership Academy (founder's welcome, Book 1) | The God Nation Leadership Academy |
+| 2 | Assembly chat (the Chats list, with the red number) | Join your local community |
 | 3 | People near you, friends | Connect and build relationships |
 | 4 | Representatives in your area | Represent your community and nation |
 | 5 | Prayer requests | Pray together |
 | 6 | Events and meetings | Prayer gatherings and meetings |
-| 7 | Headquarters post | Grow in the Word of God |
+| 7 | Headquarters chat with the Dominion Clinic daily teaching | Grow in the Word of God |
 | 8 | Private chat, translated | In English and French |
 
 | Play Console box | Value |
