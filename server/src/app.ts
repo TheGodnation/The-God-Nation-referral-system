@@ -182,6 +182,19 @@ export function createApp() {
   );
   // Proof for Google Play that the Android app and this website belong together (see lib/assetLinks.ts).
   app.get('/.well-known/assetlinks.json', assetLinksHandler);
+
+  // Short addresses for WhatsApp messages (the founder, 15 December 2026): easy to tap and to read out. They only move the person
+  // to the usual page: /f/KEY and /j/KEY are the private guided sign-up (French, English); /inscription and /bienvenue are the
+  // public sign-up and the "put the app on your phone" page, in French. (/fr and /en belong to the public website.)
+  const keyPath = /^[A-Za-z0-9_-]{8,100}$/;
+  for (const [lang, short] of [['fr', 'f'], ['en', 'j']] as const) {
+    app.get(`/${short}/:key`, (req, res) => {
+      if (!keyPath.test(req.params.key)) return res.redirect(302, `/member/join?lang=${lang}`);
+      res.set('Cache-Control', 'no-store').redirect(302, `/member/join?g=${encodeURIComponent(req.params.key)}&lang=${lang}`);
+    });
+  }
+  app.get('/inscription', (_req, res) => res.redirect(302, '/member/join?lang=fr'));
+  app.get('/bienvenue', (_req, res) => res.redirect(302, '/member/welcome?lang=fr'));
   // The public website (/en/…, /fr/…): complete HTML pages, no cookies. Off unless
   // PUBLIC_SITE_ENABLED=true. Placed before the cookie, session and API steps on purpose.
   if (process.env.PUBLIC_SITE_ENABLED === 'true') app.use(publicSiteRouter());
