@@ -7898,7 +7898,7 @@
     "title": "Académie de leadership",
     "subtitle": "Diplôme en études du Royaume et gouvernance du Royaume",
     "founder_role": "FONDATEUR · VOTRE ENSEIGNANT",
-    "welcome": "Bienvenue à l’école. Commencez le Livre 1 aujourd’hui, c’est gratuit. Si vous avez une question, écrivez-moi.",
+    "welcome": "Bienvenue à l’école. Commencez le Livre 1 aujourd’hui, c’est gratuit. Vous étudiez un livre à la fois : lisez-le, passez son examen, payez-le, et le livre suivant s’ouvre. Si vous avez une question, écrivez-moi.",
     "talk": "Parler à l’Évangéliste Stanley",
     "chip_overview": "Aperçu",
     "chip_how": "Comment ça marche",
@@ -7965,7 +7965,12 @@
     "c3": "Revenez demain",
     "c3_v": "Un nouvel enseignement chaque jour.",
     "month_book": "Le livre du mois",
-    "founder_default": "Évangéliste Stanley A. Ndoh"
+    "founder_default": "Évangéliste Stanley A. Ndoh",
+    "welcome_store": "Bienvenue à l’école. Commencez le Livre 1 aujourd’hui. Vous étudiez un livre à la fois : lisez-le, passez son examen, et le livre suivant s’ouvre. Si vous avez une question, écrivez-moi.",
+    "after_team": "Après les livres",
+    "after_team_v": "Quand vous aurez terminé les livres, vous serez invité(e) à rejoindre l’équipe THE GOD NATION, pour faire avancer l’Évangile par le multimédia.",
+    "read_more": "Lire la suite",
+    "read_less": "Réduire"
   },
   "myNotifications": {
     "kicker": "Votre téléphone",
@@ -8128,5 +8133,42 @@
     "auto_waiting": "C'est réglé. Il démarre tout seul à {{when}} (heure du Cameroun), puis une partie toutes les {{count}} minutes.",
     "auto_running": "Il part tout seul : une partie toutes les {{count}} minutes après la dernière.",
     "also_by_hand": "Vous pouvez toujours toucher Envoyer sur la partie suivante vous-même, à tout moment. Le minuteur repart alors de ce moment."
+  },
+  "walk": {
+    "with_you": "{{name}} marche avec vous",
+    "line": "Livre {{n}} · en cours · {{done}} sur {{total}} terminés",
+    "line_done": "{{done}} livres sur {{total}} terminés",
+    "journey": "Votre parcours · {{done}} livres sur {{total}} terminés",
+    "ask_title": "Écrivez-moi au sujet de :",
+    "q_books": "J’ai une question sur les livres",
+    "q_start": "J’ai besoin d’aide pour commencer",
+    "q_pay": "Le paiement",
+    "q_other": "Autre chose",
+    "q_books_text": "J’ai une question sur les livres : ",
+    "q_start_text": "J’ai besoin d’aide pour commencer : ",
+    "q_pay_text": "J’ai une question sur le paiement : ",
+    "q_other_text": ""
+  },
+  "walkAdmin": {
+    "title": "Mes étudiants · aujourd’hui",
+    "started": "ont commencé",
+    "passed": "ont réussi un livre",
+    "waiting": "attendent le livre suivant",
+    "messages_title": "Messages de ma part",
+    "messages_help": "Un message quand un étudiant réussit un livre ou qu’un nouveau livre s’ouvre, et un petit mot après 7 jours de silence.",
+    "on": "OUI",
+    "off": "NON",
+    "passed_list": "Ont réussi aujourd’hui",
+    "books_passed": "Livre {{books}} réussi",
+    "encourage": "Envoyer un mot d’encouragement aux {{count}} qui ont réussi aujourd’hui",
+    "confirm_title": "Ce message ira aux {{count}} personnes ci-dessus :",
+    "sample": "Bravo ! J’ai vu que vous avez réussi un livre. Continuez : je marche avec vous.",
+    "send_now": "Envoyer maintenant",
+    "cancel": "Annuler",
+    "sent": "Envoyé à {{count}} personnes.",
+    "failed": "L’envoi a échoué. Réessayez.",
+    "quiet_list": "Silencieux depuis 7 jours ou plus",
+    "quiet_line": "Livre {{book}} · {{days}} jours",
+    "quiet_days": "{{days}} jours"
   }
 }

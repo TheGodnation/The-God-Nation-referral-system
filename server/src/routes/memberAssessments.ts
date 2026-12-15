@@ -9,6 +9,7 @@ import { requireMember } from '../lib/memberAuth';
 import { requireCsrf } from '../lib/csrf';
 import { memberAssessmentLimiter, memberProfileUpdateLimiter } from '../lib/rateLimit';
 import { bookPassedPrompt } from '../lib/bookPayments';
+import { sendBookPassedMessage } from '../lib/studentWalk';
 import { createAttempt, submitAttempt, AssessmentSubmissionError } from '../lib/assessmentScoring';
 import { computeTrainingProgressForPerson } from '../lib/trainingProgress';
 import { recordAudit } from '../lib/audit';
@@ -325,6 +326,8 @@ router.post(
       if (personal) await recordFaith(attempt, personal.questions, personal.answers).catch(() => null);
       // After passing a leadership book's exam with books still to pay: a prompt for the result screen.
       const payPrompt = await bookPassedPrompt(attempt.personId, attempt.assessmentId, attempt.id, Boolean((result as { passed?: boolean | null }).passed)).catch(() => null);
+      // The founder walks with the student: "Book N completed" in their chat (first pass of a leadership book only).
+      await sendBookPassedMessage(attempt.personId, attempt.assessmentId, attempt.id, Boolean((result as { passed?: boolean | null }).passed));
       // King's Token: what this try earned, if it was a first try at a Dominion Clinic exam.
       const earned = await prisma.tokenEntry.findFirst({ where: { attemptId: attempt.id, reason: 'CLINIC_EXAM' }, select: { amount: true } }).catch(() => null);
       const extra = { ...(payPrompt ? { payPrompt } : {}), ...(earned ? { tokensEarned: earned.amount.toNumber() } : {}) };

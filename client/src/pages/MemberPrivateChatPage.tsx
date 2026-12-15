@@ -22,7 +22,8 @@ import { TrainingAgreeBar } from '../components/chat/TrainingAgreeBar';
 import { useMediaUploads } from '../lib/useMediaUploads';
 import { REACTIONS, canEditMessage, canUnsendMessage, type ChatAttachment, type ChatMessage, type ChatReaction } from '../components/chat/types';
 import { ChatSearch, DeleteSelectedSheet, EditSheet, ForwardSheet, SelectionBar, copyableText, findAndJump } from '../components/chat/ChatActions';
-import { draftKeyFor } from '../lib/drafts';
+import { draftKeyFor, saveDraft } from '../lib/drafts';
+import { QuickAsk, WalkingStrip } from '../components/chat/FounderChatExtras';
 
 interface PrivateRow {
   id: string;
@@ -86,6 +87,8 @@ export function MemberPrivateChatPage() {
   const { conversationId = '' } = useParams();
   const base = `/api/private-messages/conversations/${conversationId}`;
   const draftKey = draftKeyFor(member?.personId, `private:${conversationId}`);
+  // A tap on a first-sentence chip (founder's chat) writes it into the box: the box is rebuilt with that draft.
+  const [draftNonce, setDraftNonce] = useState(0);
 
   const [other, setOther] = useState<Pick<PrivateResponse, 'otherPartyType' | 'otherPartyName' | 'otherPartyPersonId' | 'otherPartyPhotoUrl' | 'otherPartyBadge' | 'otherPartyLanguage'> | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -625,6 +628,8 @@ export function MemberPrivateChatPage() {
         </button>
       </header>
 
+      {other?.otherPartyBadge === 'NATIONAL_COORDINATOR' && <WalkingStrip />}
+
       {selected.length > 0 && (
         <SelectionBar
           count={selected.length}
@@ -726,9 +731,19 @@ export function MemberPrivateChatPage() {
         />
       )}
 
+      {!notFound && loaded && other?.otherPartyBadge === 'NATIONAL_COORDINATOR' && !messages.some((m) => m.isOwn) && (
+        <QuickAsk
+          onPick={(text) => {
+            saveDraft(draftKey, text);
+            setDraftNonce((n) => n + 1);
+            window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('textarea')?.focus(), 50);
+          }}
+        />
+      )}
+
       {!notFound && (
         <ChatComposer
-          key={draftKey}
+          key={`${draftKey}:${draftNonce}`}
           draftKey={draftKey}
           uploadPath={`${base}/attachments/authorize`}
           replyTo={replyTo}

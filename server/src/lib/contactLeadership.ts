@@ -4,6 +4,7 @@ import { waLink } from './giftOrders';
 import { centralAdminPerson } from './trainingWelcome';
 import { isBlockedEitherWay } from './social';
 import { getOrCreatePrivateConversation } from './privateMessaging';
+import { isFrench, sendPrivateNotice } from './privateNotice';
 
 // "Contact The God Nation leadership team". A member opens a private chat with the founder (the central admin); a visitor
 // fills a short form (name, WhatsApp number, what it is about, message) that lands in the founder's app, where each message
@@ -42,6 +43,27 @@ export async function openLeadershipChat(personId: string): Promise<{ conversati
   if (existing) return { conversationId: existing.id };
   const conversation = await getOrCreatePrivateConversation(admin.id, { type: 'PERSON', personId });
   return { conversationId: conversation.id };
+}
+
+/** The founder's first words in a chat that would otherwise open blank: "What can I do for you today?" */
+export function leadershipGreeting(french: boolean, name: string, signature: string): string {
+  const first = firstName(name);
+  return french
+    ? `La paix soit avec vous, ${first} ! 🙏\nQue puis-je faire pour vous aujourd’hui ? Écrivez-moi ici, je vous réponds.\n${signature}`
+    : `Peace be with you, ${first}! 🙏\nWhat can I do for you today? Write to me here, and I will answer you.\n${signature}`;
+}
+
+/** If the chat has no message at all yet, the founder's profile opens it with a greeting (once: afterwards it is not empty). Never throws. */
+export async function greetLeadershipChatIfEmpty(personId: string, conversationId: string): Promise<boolean> {
+  try {
+    if ((await prisma.privateMessage.count({ where: { conversationId } })) > 0) return false;
+    const admin = await centralAdminPerson();
+    const who = await prisma.person.findUnique({ where: { id: personId }, select: { name: true, preferredLanguage: true, erasedAt: true, isTestData: true } });
+    if (!admin || !who || who.erasedAt) return false;
+    return await sendPrivateNotice(admin.id, personId, leadershipGreeting(isFrench(who.preferredLanguage), who.name, `— ${admin.name}`));
+  } catch {
+    return false;
+  }
 }
 
 /** The visitors' messages, waiting first (newest first), then the latest answered ones. */

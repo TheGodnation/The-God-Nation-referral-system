@@ -7,7 +7,7 @@ import { isCentralAdminPerson } from '../lib/centralAdmin';
 import { prisma } from '../lib/prisma';
 import { profilePhotoPath } from '../lib/profilePhoto';
 import { centralAdminPerson } from '../lib/trainingWelcome';
-import { contactMessagesList, markContactAnswered, openLeadershipChat } from '../lib/contactLeadership';
+import { contactMessagesList, greetLeadershipChatIfEmpty, markContactAnswered, openLeadershipChat } from '../lib/contactLeadership';
 
 // /api/member/contact — "Contact The God Nation leadership team" inside the app: a member's private chat with the founder,
 // and, for the founder, the messages visitors sent from the Contact page.
@@ -20,6 +20,7 @@ router.post('/leadership-chat', socialMutationLimiter, requireCsrf, requireMembe
     const status = r.error === 'BLOCKED' ? 403 : r.error === 'SELF' ? 400 : 404;
     return res.status(status).json({ error: r.error === 'SELF' ? 'You are the leadership team.' : 'The leadership chat is not available right now.', code: r.error });
   }
+  await greetLeadershipChatIfEmpty(req.member!.personId, r.conversationId);
   res.json(r);
 }));
 

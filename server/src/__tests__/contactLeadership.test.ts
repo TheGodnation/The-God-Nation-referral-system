@@ -76,4 +76,27 @@ describe('a member writes to the leadership team', () => {
     expect([conv.memberPersonId, conv.initiatorPersonId]).toContain(m.person.id);
     expect((await m.c.post('/api/member/contact/leadership-chat').set('X-CSRF-Token', m.csrf).send({})).body.conversationId).toBe(first.body.conversationId);
   });
+
+  it('opens a blank chat with the founder\'s greeting, once, and never talks over a chat that already has words', async () => {
+    const admin = await member('Founding Leader Three', { admin: true });
+    const m = await member('Greeted Member');
+    const first = await m.c.post('/api/member/contact/leadership-chat').set('X-CSRF-Token', m.csrf).send({});
+    const texts = async (id: string) => (await prisma.privateMessage.findMany({ where: { conversationId: id }, orderBy: { createdAt: 'asc' } })).map((x) => ({ by: x.senderPersonId, body: x.body }));
+    let all = await texts(first.body.conversationId);
+    expect(all).toHaveLength(1);
+    expect(all[0].by).toBe(admin.person.id);
+    expect(all[0].body).toMatch(/What can I do for you today\?/);
+    // Tapping again does not greet again.
+    await m.c.post('/api/member/contact/leadership-chat').set('X-CSRF-Token', m.csrf).send({});
+    expect(await texts(first.body.conversationId)).toHaveLength(1);
+  });
+
+  it('greets in French a French speaker', async () => {
+    await member('Founding Leader Four', { admin: true });
+    const m = await member('Francophone Greeted');
+    await prisma.person.update({ where: { id: m.person.id }, data: { preferredLanguage: 'fr' } });
+    const r = await m.c.post('/api/member/contact/leadership-chat').set('X-CSRF-Token', m.csrf).send({});
+    const [msg] = await prisma.privateMessage.findMany({ where: { conversationId: r.body.conversationId } });
+    expect(msg.body).toMatch(/Que puis-je faire pour vous aujourd/);
+  });
 });

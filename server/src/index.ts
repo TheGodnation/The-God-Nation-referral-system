@@ -17,6 +17,7 @@ import { startMemberReminderLoop } from './lib/memberReminders';
 import { startSanctionLoop } from './lib/sanctions';
 import { startWeeklyReportLoop } from './lib/weeklyReports';
 import { startTrainingReminderLoop } from './lib/trainingReminders';
+import { startStudentNudgeLoop } from './lib/studentWalk';
 import { startTeachingReminderLoop } from './lib/teachingReminders';
 import { backfillTeacherRewards, startDailyReadingLoop } from './lib/dailyReadings';
 import { logEarlyBookSenders, moveBookChatsToAdminProfile } from './lib/clinic';
@@ -66,6 +67,7 @@ startMemberReminderLoop();
 startSanctionLoop();
 startWeeklyReportLoop();
 startTrainingReminderLoop();
+startStudentNudgeLoop();
 startTeachingReminderLoop();
 startDailyReadingLoop();
 // The inviter's and the Leadership Academy book rewards (lib/tokenRewards.ts).

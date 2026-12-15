@@ -1,3 +1,4 @@
+import { sendBookOpenedMessage } from './studentWalk';
 import { prisma } from './prisma';
 import { retakeStateOf } from './teachingRetake';
 import { hasConversationAccess } from './communityConversation';
@@ -149,7 +150,12 @@ export async function getTrainingBooksFor(personId: string): Promise<TrainingBoo
     };
   });
   if (newlyOpened.length) {
-    await prisma.trainingBookOpen.createMany({ data: newlyOpened.map((bookId) => ({ personId, bookId })), skipDuplicates: true });
+    // One book at a time: only the request that really recorded the opening says "Book N is now open" to the student.
+    for (const bookId of newlyOpened) {
+      const made = await prisma.trainingBookOpen.createMany({ data: [{ personId, bookId }], skipDuplicates: true });
+      const opened = result.find((b) => b.id === bookId);
+      if (made.count === 1 && opened) await sendBookOpenedMessage(personId, opened.trainingOrder).catch(() => false);
+    }
   }
   return result;
 }
