@@ -217,6 +217,15 @@ export function MemberChatsPage() {
   // then the Leadership Team, then each generation in turn (its name breaks ties). Messages never reorder this.
   const rank = (m: MembershipRow) => (m.generation === 0 ? 0 : m.isLeadershipTeam ? 1 : 2 + (m.generation ?? 999));
   const byPlace = (x: MembershipRow, y: MembershipRow) => rank(x) - rank(y) || x.communityName.localeCompare(y.communityName);
+  // The three important groups are always first, in this order: the General Assembly (or the Headquarters), the Coordination team, the
+  // Leadership development group. Every other group comes after them.
+  const priorityOf = (m: MembershipRow) => {
+    const n = m.communityName.toLowerCase();
+    if (m.generation === 0 || n.includes('general assembly')) return 0;
+    if (n.includes('coordination')) return 1;
+    if (n.includes('leadership development')) return 2;
+    return 3;
+  };
   const active = useMemo(() => (memberships?.filter((m) => m.status === 'ACTIVE' && !m.asCoordinator) ?? []).sort(byPlace), [memberships]);
   const coordinatorOnly = useMemo(() => (memberships?.filter((m) => m.asCoordinator) ?? []).sort(byPlace), [memberships]);
 
@@ -227,8 +236,11 @@ export function MemberChatsPage() {
   // The size of the family (Headquarters' member count) for the welcome line in the banner.
   const [familyCount, setFamilyCount] = useState<number | null>(null);
   const [family, setFamily] = useState<{ faces: Face[]; online: number | null }>({ faces: [], online: null });
+  const [groupLastAt, setGroupLastAt] = useState<Record<string, string>>({});
   const onGroupUnread = useCallback((id: string, n: number) => setGroupUnread((prev) => (prev[id] === n ? prev : { ...prev, [id]: n })), []);
   const onGroupMeta = useCallback((m: MembershipRow, meta: GroupMeta) => {
+    const at = meta.lastMessage?.createdAt;
+    if (at) setGroupLastAt((prev) => (prev[m.communityId] === at ? prev : { ...prev, [m.communityId]: at }));
     if (m.generation === 0 && meta.memberCount) setFamilyCount(meta.memberCount);
     if (m.generation === 0) setFamily({ faces: meta.faces ?? [], online: meta.onlineCount ?? null });
   }, []);
@@ -249,15 +261,19 @@ export function MemberChatsPage() {
   // Only the first two assemblies show at first, so the first private message is always in view right under them.
   const FIRST_ASSEMBLIES = 2;
   const [moreAssemblies, setMoreAssemblies] = useState(false);
-  // A group with new messages always comes to the top and is never folded away (the others keep their fixed order).
+  // Order: the three important groups first (fixed), then the others with the latest message first (before anything is known, their
+  // fixed order). The others wait behind one button; the groups among them with new messages are named under it.
   const orderedActive = useMemo(() => {
-    const withNew = active.filter((m) => (groupUnread[m.communityId] ?? 0) > 0);
-    return [...withNew, ...active.filter((m) => (groupUnread[m.communityId] ?? 0) <= 0)];
-  }, [active, groupUnread]);
-  const shownCount = Math.max(FIRST_ASSEMBLIES, active.filter((m) => (groupUnread[m.communityId] ?? 0) > 0).length);
+    const at = (m: MembershipRow) => groupLastAt[m.communityId] ?? '';
+    return [...active].sort((x, y) => priorityOf(x) - priorityOf(y) || (priorityOf(x) === 3 ? at(y).localeCompare(at(x)) : 0));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, groupLastAt]);
+  const shownCount = Math.max(FIRST_ASSEMBLIES, active.filter((m) => priorityOf(m) < 3).length);
   const hiddenAssemblies = active.length > shownCount ? active.length - shownCount : 0;
   const hiddenCount = hiddenAssemblies + coordinatorOnly.length;
-  const hiddenUnread = orderedActive.slice(shownCount).concat(coordinatorOnly).reduce((n, m) => n + (groupUnread[m.communityId] ?? 0), 0);
+  const hiddenGroups = [...orderedActive.slice(shownCount), ...coordinatorOnly];
+  const hiddenWithNew = hiddenGroups.filter((m) => (groupUnread[m.communityId] ?? 0) > 0);
+  const hiddenUnread = hiddenWithNew.reduce((n, m) => n + (groupUnread[m.communityId] ?? 0), 0);
 
   // The teaching strip sits below the chats (slim, so it never pushes the chats down).
   const cards = (
@@ -333,6 +349,27 @@ export function MemberChatsPage() {
                   </span>
                 )}
               </button>
+            )}
+            {/* The folded groups that have something new are named here, one tap opens them, so nothing waits unseen. */}
+            {hiddenWithNew.length > 0 && !moreAssemblies && (
+              <div className="mt-2 rounded-2xl border border-red-200 bg-red-50 px-3 py-2.5" data-testid="hidden-new">
+                <p className="mb-1.5 text-[12.5px] font-bold uppercase tracking-wide text-red-700">{t('chatsPage.hidden_new')}</p>
+                <div className="flex flex-wrap gap-2">
+                  {hiddenWithNew.map((m) => (
+                    <Link
+                      key={m.communityId}
+                      to={`/member/chats/group/${m.communityId}`}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-white px-3 py-1.5 text-sm font-semibold text-brand-900 shadow-sm hover:bg-red-50"
+                      data-testid="hidden-new-link"
+                    >
+                      {m.communityName}
+                      <span className="rounded-full bg-red-600 px-1.5 text-[11px] font-semibold text-white" aria-label={t('groupChat.unread', { count: groupUnread[m.communityId] }) ?? ''}>
+                        {groupUnread[m.communityId]}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
             )}
             {/* The other assemblies stay loaded while folded, so their new messages still count in the red numbers. */}
             {hiddenCount > 0 && (

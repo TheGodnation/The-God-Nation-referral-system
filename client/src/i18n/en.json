@@ -5628,7 +5628,8 @@
     "online_now": "{{count}} online now",
     "find_slim": "🔍 Find people to message ›",
     "tag_group_for": "Discussion, prayer, fellowship",
-    "open_short": "Open"
+    "open_short": "Open",
+    "hidden_new": "New messages in:"
   },
   "chatsTabs": {
     "access": "Tap here to access where the whole community gathers.",
