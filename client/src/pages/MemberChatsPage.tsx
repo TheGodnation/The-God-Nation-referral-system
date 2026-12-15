@@ -225,7 +225,8 @@ export function MemberChatsPage() {
     // name first; only then is a group the Headquarters / General Assembly itself.
     if (n.includes('coordination')) return 1;
     if (n.includes('leadership development')) return 2;
-    if (n.includes('headquarter') || n.includes('general assembly')) return 0;
+    // The founder's own group is named "|| HQ ASSEMBLY ||" in the app, so "HQ" counts as a word too.
+    if (n.includes('headquarter') || n.includes('general assembly') || /\bhq\b/.test(n)) return 0;
     return 3;
   };
   const active = useMemo(() => (memberships?.filter((m) => m.status === 'ACTIVE' && !m.asCoordinator) ?? []).sort(byPlace), [memberships]);
