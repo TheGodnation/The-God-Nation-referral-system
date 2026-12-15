@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
 import { useMemberAuth } from '../../lib/MemberAuthContext';
+import { useChatsUnread } from '../../lib/useChatsUnread';
 import { Avatar3D, ChildFace, ClayIcon } from '../avatar3d';
 
 // The member app's bottom bar, like WhatsApp: Chats · Home · Learn ·
@@ -52,6 +53,8 @@ function useWaitingPayments() {
 export function MemberNav() {
   const { t } = useTranslation();
   const waitingPayments = useWaitingPayments();
+  const { pathname } = useLocation();
+  const unread = useChatsUnread(pathname);
   return (
     <>
       <div aria-hidden="true" className="h-20" />
@@ -72,9 +75,18 @@ export function MemberNav() {
                 {({ isActive }) => (
                   <>
                     <span className={`relative flex h-9 w-14 items-end justify-center transition-transform ${isActive ? '-translate-y-0.5' : ''}`}>
-                      {tab.key === 'chats' && waitingPayments > 0 && (
+                      {tab.key === 'chats' && unread > 0 && (
                         <span
                           className="absolute -top-1 right-1 z-10 min-w-[1.1rem] rounded-full border-2 border-white bg-red-600 px-1 text-center text-[10px] font-bold leading-4 text-white"
+                          aria-label={t('groupChat.unread', { count: unread }) ?? ''}
+                          data-testid="chats-unread"
+                        >
+                          {unread > 99 ? '99+' : unread}
+                        </span>
+                      )}
+                      {tab.key === 'chats' && waitingPayments > 0 && (
+                        <span
+                          className="absolute -top-1 left-1 z-10 min-w-[1.1rem] rounded-full border-2 border-white bg-red-600 px-1 text-center text-[10px] font-bold leading-4 text-white"
                           aria-label={t('payAgents.desk_card_waiting', { count: waitingPayments }) ?? ''}
                           data-testid="chats-badge"
                         >

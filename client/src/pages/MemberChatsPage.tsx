@@ -67,8 +67,10 @@ function GroupRow({
   m,
   onUnread,
   onMeta,
+  hidden,
 }: {
   m: MembershipRow;
+  hidden?: boolean;
   onUnread?: (communityId: string, count: number) => void;
   onMeta?: (m: MembershipRow, meta: GroupMeta) => void;
 }) {
@@ -118,7 +120,7 @@ function GroupRow({
   const welcome = Boolean(meta?.agreementRequired);
   const name = meta?.name || m.communityName;
   return (
-    <li>
+    <li className={hidden ? 'hidden' : undefined}>
       <Link to={`/member/chats/group/${m.communityId}`} className={cardClass(hq)} data-testid="group-card">
         <span className="flex items-center gap-3">
           <Avatar name={m.communityName} photoUrl={meta?.photoUrl} size={56} />
@@ -247,10 +249,15 @@ export function MemberChatsPage() {
   // Only the first two assemblies show at first, so the first private message is always in view right under them.
   const FIRST_ASSEMBLIES = 2;
   const [moreAssemblies, setMoreAssemblies] = useState(false);
-  const firstAssemblies = active.slice(0, FIRST_ASSEMBLIES);
-  const otherAssemblies = active.slice(FIRST_ASSEMBLIES);
-  const hiddenCount = otherAssemblies.length + coordinatorOnly.length;
-  const hiddenUnread = [...otherAssemblies, ...coordinatorOnly].reduce((n, m) => n + (groupUnread[m.communityId] ?? 0), 0);
+  // A group with new messages always comes to the top and is never folded away (the others keep their fixed order).
+  const orderedActive = useMemo(() => {
+    const withNew = active.filter((m) => (groupUnread[m.communityId] ?? 0) > 0);
+    return [...withNew, ...active.filter((m) => (groupUnread[m.communityId] ?? 0) <= 0)];
+  }, [active, groupUnread]);
+  const shownCount = Math.max(FIRST_ASSEMBLIES, active.filter((m) => (groupUnread[m.communityId] ?? 0) > 0).length);
+  const hiddenAssemblies = active.length > shownCount ? active.length - shownCount : 0;
+  const hiddenCount = hiddenAssemblies + coordinatorOnly.length;
+  const hiddenUnread = orderedActive.slice(shownCount).concat(coordinatorOnly).reduce((n, m) => n + (groupUnread[m.communityId] ?? 0), 0);
 
   // The teaching strip sits below the chats (slim, so it never pushes the chats down).
   const cards = (
@@ -306,9 +313,10 @@ export function MemberChatsPage() {
             )}
             {memberships === null && <p className="px-1 text-sm text-slate-400">{t('memberDashboard.loading')}</p>}
             {noAssembly && <NotInAssemblyCard />}
+            {/* One list for all assemblies: the folded ones stay loaded (so their new messages still count) and just do not show. */}
             <ul className="space-y-3">
-              {firstAssemblies.map((m) => (
-                <GroupRow key={m.communityId} m={m} onUnread={onGroupUnread} onMeta={onGroupMeta} />
+              {orderedActive.map((m, i) => (
+                <GroupRow key={m.communityId} m={m} hidden={!moreAssemblies && i >= shownCount} onUnread={onGroupUnread} onMeta={onGroupMeta} />
               ))}
             </ul>
             {hiddenCount > 0 && !moreAssemblies && (
@@ -329,13 +337,8 @@ export function MemberChatsPage() {
             {/* The other assemblies stay loaded while folded, so their new messages still count in the red numbers. */}
             {hiddenCount > 0 && (
               <div className={moreAssemblies ? 'mt-3' : 'hidden'} data-testid="other-assemblies">
-                <ul className="space-y-3">
-                  {otherAssemblies.map((m) => (
-                    <GroupRow key={m.communityId} m={m} onUnread={onGroupUnread} onMeta={onGroupMeta} />
-                  ))}
-                </ul>
                 {coordinatorOnly.length > 0 && (
-                  <div className="mt-5">
+                  <div className="mt-2">
                     <h3 className="mb-2 px-1 text-sm font-semibold uppercase tracking-wide text-amber-800">★ {t('groupChat.all_assemblies')}</h3>
                     <ul className="space-y-3">
                       {coordinatorOnly.map((m) => (

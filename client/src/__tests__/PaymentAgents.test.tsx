@@ -379,6 +379,31 @@ describe('Prompts to pay and reminders', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('shows a red number on the Chats tab with every waiting message from all assemblies and private chats', async () => {
+    mockFetch({
+      'GET /api/member/pay/me': () => ({ body: { isAgent: false, waiting: 0 } }),
+      'GET /api/private-messages/unread-summary': () => ({ body: { groups: { a: 2, b: 5 }, groupsTotal: 7, privateTotal: 1, total: 8 } }),
+    });
+    const { unmount } = render(
+      <MemoryRouter>
+        <MemberNav />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByTestId('chats-unread')).toHaveTextContent('8');
+    unmount();
+    mockFetch({
+      'GET /api/member/pay/me': () => ({ body: { isAgent: false, waiting: 0 } }),
+      'GET /api/private-messages/unread-summary': () => ({ body: { groups: {}, groupsTotal: 0, privateTotal: 0, total: 0 } }),
+    });
+    render(
+      <MemoryRouter>
+        <MemberNav />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(calls.length).toBeGreaterThan(0));
+    expect(screen.queryByTestId('chats-unread')).not.toBeInTheDocument();
+  });
+
   it('shows a badge with the waiting orders on the Chats tab, for representatives only', async () => {
     mockFetch({ 'GET /api/member/pay/me': () => ({ body: { isAgent: true, waiting: 3 } }) });
     const { unmount } = render(

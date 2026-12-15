@@ -3,6 +3,7 @@ import { reactorList } from '../lib/reactionList';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
+import { getCommunityConversationUnreadCount } from '../lib/communityConversation';
 import { prisma } from '../lib/prisma';
 import { badgeOf, centralAdminAmong } from '../lib/centralAdmin';
 import { asyncHandler } from '../lib/asyncHandler';
@@ -177,6 +178,32 @@ async function resolveOtherParty(
     otherPartyLanguage: person?.preferredLanguage === 'fr' ? 'fr' : 'en',
   };
 }
+
+// GET /api/private-messages/unread-summary — the red number on the "Assembly chat" tab (asked by the founder on 15 December 2026):
+// how many new messages wait in all the caller's assemblies and in all their private chats, and in which assembly. Light enough
+// to be asked every minute from any page. The same counting as the Chats page uses; a person only ever sees their own numbers.
+router.get('/unread-summary', asyncHandler(async (req, res) => {
+  const actor = req.privateMessagingActor!;
+  const where =
+    actor.type === 'PERSON'
+      ? { OR: [{ memberPersonId: actor.personId }, { initiatorPersonId: actor.personId }] }
+      : { initiatorUserId: actor.userId };
+  const chats = await prisma.privateConversation.findMany({ where, orderBy: { createdAt: 'desc' }, take: 300 });
+  let privateTotal = 0;
+  for (const c of chats) privateTotal += await getPrivateConversationUnreadCount(actor, c);
+  const groups: Record<string, number> = {};
+  if (actor.type === 'PERSON') {
+    const memberships = await prisma.communityMembership.findMany({ where: { personId: actor.personId, status: 'ACTIVE' }, select: { communityId: true } });
+    for (const m of memberships) {
+      const conv = await prisma.conversation.findUnique({ where: { communityId: m.communityId }, select: { id: true } });
+      if (!conv) continue;
+      const n = await getCommunityConversationUnreadCount(actor.personId, conv.id, m.communityId);
+      if (n > 0) groups[m.communityId] = n;
+    }
+  }
+  const groupsTotal = Object.values(groups).reduce((a, b) => a + b, 0);
+  res.json({ groups, groupsTotal, privateTotal, total: groupsTotal + privateTotal });
+}));
 
 // GET /api/private-messages/conversations — every PrivateConversation the
 // caller currently participates in (either side), newest-activity-first,
