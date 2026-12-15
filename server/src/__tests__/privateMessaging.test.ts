@@ -634,6 +634,43 @@ describe('Private Messaging — security / model integrity', () => {
   });
 });
 
+describe('Private Messaging — unread summary for the Assembly chat tab', () => {
+  it('requires a signed-in caller', async () => {
+    const anon = agentWithUniqueIp();
+    expect((await anon.get('/api/private-messages/unread-summary')).status).toBe(401);
+  });
+
+  it('counts waiting messages per group and in private chats, and drops them once read', async () => {
+    const { agent: adminAgent, csrf } = await loginAsAdmin(40);
+    const { agent, csrf: memberCsrf, person } = await loginAsMember('+237694900940', 'pm-member40@example.com');
+    const other = await makePerson('+237694900941', 'Someone Else');
+    const c1 = await makeCommunity('Unread group one');
+    const c2 = await makeCommunity('Unread group two');
+    await makeMembership(person.id, c1.id);
+    await makeMembership(person.id, c2.id);
+    const conv1 = await prisma.conversation.create({ data: { communityId: c1.id } });
+    await prisma.conversation.create({ data: { communityId: c2.id } });
+    await prisma.message.create({ data: { conversationId: conv1.id, senderPersonId: other.id, body: 'One' } });
+    const last = await prisma.message.create({ data: { conversationId: conv1.id, senderPersonId: other.id, body: 'Two', createdAt: new Date(Date.now() + 1000) } });
+    // The member's own message never counts.
+    await prisma.message.create({ data: { conversationId: conv1.id, senderPersonId: person.id, body: 'Mine' } });
+    await adminAgent.post('/api/admin/private-messages/conversations').set('X-CSRF-Token', csrf).send({ scope: 'SELECTED_MEMBERS', personIds: [person.id], body: 'Hello' });
+
+    const before = await agent.get('/api/private-messages/unread-summary');
+    expect(before.status).toBe(200);
+    expect(before.body.groups[c1.id]).toBe(2);
+    expect(before.body.groups[c2.id]).toBeUndefined();
+    expect(before.body.groupsTotal).toBe(2);
+    expect(before.body.privateTotal).toBe(1);
+    expect(before.body.total).toBe(3);
+
+    await agent.post(`/api/communities/${c1.id}/conversation/read`).set('X-CSRF-Token', memberCsrf).send({ messageId: last.id });
+    const after = await agent.get('/api/private-messages/unread-summary');
+    expect(after.body.groups[c1.id]).toBeUndefined();
+    expect(after.body.total).toBe(1);
+  });
+});
+
 describe('Private Messaging — one chat per pair of people, whoever starts it', () => {
   it('two people who write to each other from different doors share ONE chat, not two', async () => {
     const a = await makePerson('+237694900901', 'Dir A');

@@ -16,9 +16,10 @@ interface Setup {
   privateItems?: unknown[];
   onPost?: (url: string) => void;
   moments?: unknown[];
+  unreadBy?: Record<string, number>;
 }
 
-function stub({ daysAgo = 200, memberships, group = {}, privateItems = [], onPost, moments = [] }: Setup = {}) {
+function stub({ daysAgo = 200, memberships, group = {}, privateItems = [], onPost, moments = [], unreadBy }: Setup = {}) {
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
@@ -34,7 +35,10 @@ function stub({ daysAgo = 200, memberships, group = {}, privateItems = [], onPos
       if (url.includes('/api/moments')) return json({ items: moments });
       if (url.includes('/community-memberships')) return json({ items: memberships ?? [{ communityId: 'hq', communityName: 'Headquarters', status: 'ACTIVE', generation: 0 }] });
       if (url.includes('/api/private-messages/conversations')) return json({ items: privateItems });
-      if (url.includes('/conversation')) return json({ unreadCount: 0, ...group });
+      if (url.includes('/conversation')) {
+        const id = /communities\/([^/]+)\/conversation/.exec(url)?.[1];
+        return json({ unreadCount: 0, ...group, ...(unreadBy && id ? { unreadCount: unreadBy[id] ?? 0 } : {}) });
+      }
       return json({ items: [], unreadCount: 0, count: 0 });
     }),
   );
@@ -239,10 +243,28 @@ describe('First two assemblies, then the private messages', () => {
   });
 
   it('counts new messages in the folded assemblies on the fold button', async () => {
-    stub({ memberships: four, group: { unreadCount: 2 } });
+    stub({ memberships: [...four, { communityId: 'g4', communityName: 'Generation 4', status: 'ACTIVE', generation: 4 }], unreadBy: { g4: 3 } });
     open();
-    const btn = await screen.findByTestId('show-more-assemblies');
-    await waitFor(() => expect(within(btn).getByLabelText('4 new messages')).toBeInTheDocument());
+    // The group with new messages is never folded away: it moves to the top and shows. Three with nothing new are folded.
+    await waitFor(() => expect(screen.getAllByTestId('group-card')[0]).toHaveTextContent('Generation 4'));
+    expect(screen.getByTestId('show-more-assemblies')).toHaveTextContent('Show my other assemblies (3)');
+  });
+
+  it('brings groups with new messages to the top, even the ones that were folded, and keeps the rest in their fixed order', async () => {
+    stub({ memberships: four, unreadBy: { g3: 1, g2: 4 } });
+    open();
+    await waitFor(() => expect(screen.getAllByTestId('group-card')[0]).toHaveTextContent('Generation 2'));
+    const names = screen.getAllByTestId('group-card').map((c) => c.textContent ?? '');
+    expect(names[1]).toContain('Generation 3');
+    expect(names[2]).toContain('Headquarters');
+    // The two with new messages are the two showing; the two with nothing new wait behind the button.
+    expect(screen.getByTestId('show-more-assemblies')).toHaveTextContent('Show my other assemblies (2)');
+  });
+
+  it('has no fold button when every assembly has something new', async () => {
+    stub({ memberships: four, unreadBy: { hq: 1, lt: 1, g2: 1, g3: 1 } });
+    open();
+    await waitFor(() => expect(screen.queryByTestId('show-more-assemblies')).toBeNull());
   });
 
   it('lets the private chats flow: all of them show, newest first, with no "Show all" button', async () => {
