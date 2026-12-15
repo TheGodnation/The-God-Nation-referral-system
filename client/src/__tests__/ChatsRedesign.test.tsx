@@ -242,29 +242,60 @@ describe('First two assemblies, then the private messages', () => {
     expect(screen.queryByTestId('show-more-assemblies')).toBeNull();
   });
 
+  const five = [
+    { communityId: 'hq', communityName: 'General Assembly', status: 'ACTIVE', generation: 0 },
+    { communityId: 'yt', communityName: 'Youth Team', status: 'ACTIVE', generation: 2 },
+    { communityId: 'ld', communityName: 'Leadership Development', status: 'ACTIVE', generation: 2 },
+    { communityId: 'co', communityName: 'Coordination Team', status: 'ACTIVE', generation: 2 },
+    { communityId: 'pr', communityName: 'Prayer Team', status: 'ACTIVE', generation: 2 },
+  ];
+
   it('counts new messages in the folded assemblies on the fold button', async () => {
-    stub({ memberships: [...four, { communityId: 'g4', communityName: 'Generation 4', status: 'ACTIVE', generation: 4 }], unreadBy: { g4: 3 } });
+    stub({ memberships: four, group: { unreadCount: 2 } });
     open();
-    // The group with new messages is never folded away: it moves to the top and shows. Three with nothing new are folded.
-    await waitFor(() => expect(screen.getAllByTestId('group-card')[0]).toHaveTextContent('Generation 4'));
-    expect(screen.getByTestId('show-more-assemblies')).toHaveTextContent('Show my other assemblies (3)');
+    const btn = await screen.findByTestId('show-more-assemblies');
+    await waitFor(() => expect(within(btn).getByLabelText('4 new messages')).toBeInTheDocument());
   });
 
-  it('brings groups with new messages to the top, even the ones that were folded, and keeps the rest in their fixed order', async () => {
-    stub({ memberships: four, unreadBy: { g3: 1, g2: 4 } });
+  it('puts the General Assembly, the Coordination team and Leadership development first, in that order', async () => {
+    stub({ memberships: five });
     open();
-    await waitFor(() => expect(screen.getAllByTestId('group-card')[0]).toHaveTextContent('Generation 2'));
+    await screen.findAllByTestId('group-card');
     const names = screen.getAllByTestId('group-card').map((c) => c.textContent ?? '');
-    expect(names[1]).toContain('Generation 3');
-    expect(names[2]).toContain('Headquarters');
-    // The two with new messages are the two showing; the two with nothing new wait behind the button.
+    expect(names[0]).toContain('General Assembly');
+    expect(names[1]).toContain('Coordination Team');
+    expect(names[2]).toContain('Leadership Development');
+    // The two other groups wait behind the button.
     expect(screen.getByTestId('show-more-assemblies')).toHaveTextContent('Show my other assemblies (2)');
   });
 
-  it('has no fold button when every assembly has something new', async () => {
-    stub({ memberships: four, unreadBy: { hq: 1, lt: 1, g2: 1, g3: 1 } });
+  it('with only two of them, the Assembly comes first and Leadership development second', async () => {
+    stub({ memberships: [five[2], five[1], five[0]] });
     open();
-    await waitFor(() => expect(screen.queryByTestId('show-more-assemblies')).toBeNull());
+    await screen.findAllByTestId('group-card');
+    const names = screen.getAllByTestId('group-card').map((c) => c.textContent ?? '');
+    expect(names[0]).toContain('General Assembly');
+    expect(names[1]).toContain('Leadership Development');
+  });
+
+  it('names the folded groups that have new messages, and one tap opens that group', async () => {
+    stub({ memberships: five, unreadBy: { pr: 3, yt: 1, co: 2 } });
+    open();
+    const card = await screen.findByTestId('hidden-new');
+    const links = within(card).getAllByTestId('hidden-new-link');
+    expect(links).toHaveLength(2);
+    expect(card).toHaveTextContent('Prayer Team');
+    expect(card).toHaveTextContent('Youth Team');
+    // A visible important group (Coordination) is not listed there.
+    expect(card).not.toHaveTextContent('Coordination Team');
+    expect(links.find((l) => l.textContent?.includes('Prayer'))).toHaveAttribute('href', '/member/chats/group/pr');
+  });
+
+  it('shows no "new messages in" card when the folded groups have nothing new', async () => {
+    stub({ memberships: five, unreadBy: { hq: 2, co: 1 } });
+    open();
+    await screen.findByTestId('show-more-assemblies');
+    expect(screen.queryByTestId('hidden-new')).toBeNull();
   });
 
   it('lets the private chats flow: all of them show, newest first, with no "Show all" button', async () => {
