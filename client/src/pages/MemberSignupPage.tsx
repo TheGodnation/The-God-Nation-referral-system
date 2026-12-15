@@ -136,7 +136,7 @@ function MemberSignupPageInner() {
         {emailTypo.hint}
       </div>
       <div>
-        <WhatsAppNeeded />
+        <WhatsAppNeeded guided={Boolean(guidedKey)} />
         <label className="sr-only" htmlFor="signup-phone">
           {t('memberSignup.phone_label')}
         </label>
@@ -182,7 +182,7 @@ function MemberSignupPageInner() {
       )}
 
       <button type="submit" className="btn-primary w-full" disabled={submitting}>
-        {submitting ? t('memberSignup.submitting') : t('memberSignup.submit')}
+        {submitting ? t('memberSignup.submitting') : guidedKey ? t('memberSignup.submit_guided') : t('memberSignup.submit')}
       </button>
     </form>
   );

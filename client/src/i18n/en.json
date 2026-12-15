@@ -89,7 +89,9 @@
     "open_in_browser_ios": "To use Google, tap ⋯ (top right) and choose “Open in browser”.",
     "whatsapp_why": "Fill the box below with your WhatsApp number to receive a code that confirms you are a real person.",
     "email_placeholder": "you@example.com",
-    "password_placeholder": "Password (at least 8 characters)"
+    "password_placeholder": "Password (at least 8 characters)",
+    "whatsapp_guided": "Type your WhatsApp number in the box below.",
+    "submit_guided": "Join now"
   },
   "memberCompleteProfile": {
     "title": "Tell us about you",
