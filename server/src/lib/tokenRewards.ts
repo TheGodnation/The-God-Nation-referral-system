@@ -172,8 +172,8 @@ async function awardInviteFirstHalves(now: Date): Promise<number> {
       const name = await nameOf(personId);
       void pushToPersonsLocalized([inviter], (french) =>
         french
-          ? { title: '👑 Merci de l\'avoir invité(e)', body: `${tokenText(tokens)} King's Tokens : ${name} a participé pour la première fois.`, url: '/member/tokens', tag: `invite-reward-${personId}` }
-          : { title: '👑 Thank you for inviting', body: `${tokenText(tokens)} King's Tokens: ${name} took part for the first time.`, url: '/member/tokens', tag: `invite-reward-${personId}` },
+          ? { title: '👑 Merci de l\'avoir invité(e)', body: `${tokenText(tokens)} points King's Token : ${name} a participé pour la première fois.`, url: '/member/tokens', tag: `invite-reward-${personId}` }
+          : { title: '👑 Thank you for inviting', body: `${tokenText(tokens)} King's Token points: ${name} took part for the first time.`, url: '/member/tokens', tag: `invite-reward-${personId}` },
       );
     }
   }
@@ -210,8 +210,8 @@ async function awardInviteSecondHalves(now: Date): Promise<number> {
       const inviter = f.personId;
       void pushToPersonsLocalized([inviter], (french) =>
         french
-          ? { title: '👑 Votre invité(e) est resté(e)', body: `${tokenText(tokens)} King's Tokens : ${name} continue avec The God Nation.`, url: '/member/tokens', tag: `invite-stay-${invited}` }
-          : { title: '👑 Your guest stayed', body: `${tokenText(tokens)} King's Tokens: ${name} is going on with The God Nation.`, url: '/member/tokens', tag: `invite-stay-${invited}` },
+          ? { title: '👑 Votre invité(e) est resté(e)', body: `${tokenText(tokens)} points King's Token : ${name} continue avec The God Nation.`, url: '/member/tokens', tag: `invite-stay-${invited}` }
+          : { title: '👑 Your guest stayed', body: `${tokenText(tokens)} King's Token points: ${name} is going on with The God Nation.`, url: '/member/tokens', tag: `invite-stay-${invited}` },
       );
     }
   }
@@ -256,8 +256,8 @@ export async function awardBook(personId: string, bookNumber: number, at: Date, 
   if (tokens > 0) {
     void pushToPersonsLocalized([personId], (french) =>
       french
-        ? { title: '👑 Livre terminé', body: `${tokenText(tokens)} King's Tokens pour le livre ${bookNumber} de l'Académie de leadership. Continuez !`, url: '/member/tokens', tag: `book-reward-${bookNumber}` }
-        : { title: '👑 Book finished', body: `${tokenText(tokens)} King's Tokens for book ${bookNumber} of the Leadership Academy. Keep going!`, url: '/member/tokens', tag: `book-reward-${bookNumber}` },
+        ? { title: '👑 Livre terminé', body: `${tokenText(tokens)} points King's Token pour le livre ${bookNumber} de l'Académie de leadership. Continuez !`, url: '/member/tokens', tag: `book-reward-${bookNumber}` }
+        : { title: '👑 Book finished', body: `${tokenText(tokens)} King's Token points for book ${bookNumber} of the Leadership Academy. Keep going!`, url: '/member/tokens', tag: `book-reward-${bookNumber}` },
     );
   }
   return tokens;
