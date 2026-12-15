@@ -83,7 +83,7 @@ describe('MemberSignupPage', () => {
     fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Join and get my code' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
     await waitFor(() => expect(screen.getByText('Inside the app')).toBeInTheDocument());
     expect(calls.find((c) => c.url.includes('/api/member/auth/signup'))?.body.guidedKey).toBe('guide-key-abcdef123456');
     expect(screen.queryByText('Check your email')).toBeNull();
