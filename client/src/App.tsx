@@ -149,7 +149,7 @@ export default function App() {
             <Route path="/announcements" element={<AnnouncementsPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/privacy" element={<PrivacyPage />} />
-            <Route path="/kings-tokens" element={<KingsTokensInfoPage />} />
+            <Route path="/kings-tokens" element={<StoreHidden><KingsTokensInfoPage /></StoreHidden>} />
             <Route path="/g/:id" element={<GatheringSharePage />} />
             <Route path="/terms" element={<TermsPage />} />
             <Route path="/congratulations" element={<CelebrationPage />} />

@@ -3,6 +3,7 @@ import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 import en from './en.json';
 import fr from './fr.json';
+import { storeWordingProcessor } from './storeWording';
 
 // Language priority: URL ?lang= param -> saved preference (localStorage) ->
 // browser language -> English fallback. Language is independent of
@@ -10,6 +11,7 @@ import fr from './fr.json';
 i18n
   .use(LanguageDetector)
   .use(initReactI18next)
+  .use(storeWordingProcessor)
   .init({
     resources: {
       en: { translation: en },
@@ -24,6 +26,8 @@ i18n
       caches: ['localStorage'],
     },
     interpolation: { escapeValue: false },
+    // The Play version says "study points" instead of "King's Tokens" (see storeWording.ts).
+    postProcess: ['storeWording'],
   });
 
 export default i18n;

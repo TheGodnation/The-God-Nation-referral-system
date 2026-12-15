@@ -208,7 +208,7 @@ describe('MemberTokensPage', () => {
     expect(est).toHaveTextContent('final on 15 December 2026');
   });
 
-  it('says how tokens are earned, and what they will be used for: a means of exchange, services and resources, projects, helping one another', async () => {
+  it('says how tokens are earned, and what they will be used for: services and resources, projects, helping one another', async () => {
     mockFetch({ '/api/member/tokens': () => started });
     render(<MemoryRouter><MemberTokensPage /></MemoryRouter>);
     expect(await screen.findByText(/You earn King's Tokens by being faithful: answering the daily teaching and the Dominion Clinic exams, teaching, being present at the group meditation and prayer, inviting others/)).toBeInTheDocument();
@@ -216,7 +216,7 @@ describe('MemberTokensPage', () => {
     expect(screen.getByTestId('kings-info-link')).toHaveAttribute('href', '/kings-tokens');
     const uses = screen.getByTestId('tokens-uses');
     expect(uses).toHaveTextContent('What they will be used for');
-    expect(uses).toHaveTextContent("As the community grows, King's Tokens are meant to become a means of exchange within The God Nation.");
+    expect(uses).not.toHaveTextContent('means of exchange');
     expect(uses).toHaveTextContent('To access community services and resources.');
     expect(uses).toHaveTextContent('To support community projects.');
     expect(uses).toHaveTextContent('To help one another within the community.');

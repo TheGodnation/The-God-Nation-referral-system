@@ -48,7 +48,6 @@ Like Bitcoin, the reward is *cut in half every 4 years*. The same faithfulness e
 - *Limited:* no more than *1,000,000,000* King's Tokens will ever exist.
 - *For the whole community:* for every 70 tokens members earn, 30 go to the community treasury, locked for 4 years to build resources for everyone.
 - *Transparent:* follow everything live in the app under *Me → King's Tokens → Block Explorer*.
-- *For the future:* as the community grows, King's Tokens are intended to become a means of exchange within The God Nation, to access community services and resources and to help one another. Each step will be announced when it is ready.
 
 *GROW THE FAMILY*
 
@@ -121,7 +120,6 @@ Comme pour le Bitcoin, la récompense est *divisée par deux tous les 4 ans*. La
 - *Limité :* il n'existera jamais plus de *1 000 000 000* de King's Tokens.
 - *Pour toute la communauté :* pour 70 jetons gagnés par les membres, 30 vont à la trésorerie de la communauté, bloqués pendant 4 ans pour bâtir des ressources pour tous.
 - *Transparent :* suivez tout en direct dans l'application, dans *Moi → Jetons du Roi → Explorateur de blocs*.
-- *Pour l'avenir :* à mesure que la communauté grandit, les King's Tokens sont appelés à devenir un moyen d'échange au sein de The God Nation, pour accéder aux services et aux ressources de la communauté et pour s'entraider. Chaque étape sera annoncée lorsqu'elle sera prête.
 
 *FAIRE GRANDIR LA FAMILLE*
 
