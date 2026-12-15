@@ -64,6 +64,49 @@ describe('MemberSignupPage', () => {
     expect(post?.body).toEqual({ email: 'ada@example.com', whatsapp: '+237670000001', password: 'Testpass123', language: 'en', consentWhatsapp: false, acceptTerms: true });
   });
 
+  it('through the private guided link (?g=…) the key is sent and, when the server signs the person in, no code is asked for: they go straight on', async () => {
+    mockFetchByUrl({
+      '/api/member/auth/signup': { status: 200, body: { member: { ...NEW_MEMBER } } },
+      '/api/member/auth/me': { status: 200, body: { member: { ...NEW_MEMBER } } },
+    });
+    render(
+      <MemoryRouter initialEntries={['/member/join?g=guide-key-abcdef123456']}>
+        <MemberAuthProvider>
+          <Routes>
+            <Route path="/member/join" element={<MemberSignupPage />} />
+            <Route path="/member/chats" element={<p>Inside the app</p>} />
+          </Routes>
+        </MemberAuthProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ada@example.com' } });
+    fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join and get my code' }));
+    await waitFor(() => expect(screen.getByText('Inside the app')).toBeInTheDocument());
+    expect(calls.find((c) => c.url.includes('/api/member/auth/signup'))?.body.guidedKey).toBe('guide-key-abcdef123456');
+    expect(screen.queryByText('Check your email')).toBeNull();
+    sessionStorage.removeItem('godnation:guided');
+  });
+
+  it('without the key nothing extra is sent (the public sign-up keeps the code)', async () => {
+    sessionStorage.removeItem('godnation:guided');
+    mockFetchByUrl({ '/api/member/auth/signup': { status: 200, body: { message: 'ok' } } });
+    render(
+      <MemoryRouter>
+        <MemberSignupPage />
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ada@example.com' } });
+    fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join and get my code' }));
+    await waitFor(() => expect(screen.getByText('Check your email')).toBeInTheDocument());
+    expect(calls.find((c) => c.url.includes('/api/member/auth/signup'))?.body).not.toHaveProperty('guidedKey');
+  });
+
   it('will not sign up until the Terms of Use and Privacy Policy are accepted (the box starts unticked, with both links)', async () => {
     mockFetchByUrl({ '/api/member/auth/signup': { status: 200, body: { message: 'ok' } } });
     render(

@@ -1,4 +1,5 @@
 import { findAccountByGmailDots } from '../lib/duplicateSuspects';
+import { isGuidedKey } from '../lib/guidedJoin';
 import { googleClientId, verifyGoogleIdToken } from '../lib/googleSignIn';
 import { isCentralAdminPerson } from '../lib/centralAdmin';
 import { teachesAnywhere } from '../lib/groupTeachers';
@@ -250,6 +251,8 @@ const signupSchema = z.object({
   consentAds: z.boolean().optional().default(false),
   adEventId: z.string().regex(AD_EVENT_ID).optional(),
   fbp: z.string().regex(FBP_VALUE).optional(),
+  // The key of the private guided link (see lib/guidedJoin.ts): a new account made with it is signed in at once, with no emailed code.
+  guidedKey: z.string().max(100).optional(),
   // Required: the box "I have read and accept the Terms of Use and the Privacy Policy" (checked last, so a wrong email,
   // phone or password is still reported first).
   acceptTerms: z.literal(true, { errorMap: () => ({ message: 'Please accept the Terms of Use and the Privacy Policy.' }) }),
@@ -325,9 +328,21 @@ router.post('/signup', memberSignupLimiter, requireCsrf, asyncHandler(async (req
     return res.json(GENERIC_SIGNUP_RESPONSE);
   }
 
+  const guided = isGuidedKey(parsed.data.guidedKey);
   const created = await createMemberForSignup(req, {
-    email: normalizedEmail, phone: normalizedWhatsApp, language, consentWhatsapp, consentEmail, consentAds, adEventId, fbp, passwordHash,
+    email: normalizedEmail, phone: normalizedWhatsApp, language, consentWhatsapp, consentEmail, consentAds, adEventId, fbp, passwordHash, via: guided ? 'guided' : 'signup',
   }, personByPhone);
+  if (created && guided) {
+    // Someone being guided personally: signed in at once, no emailed code. Only a brand-new account gets here (an existing email
+    // or phone was answered above without signing anybody in).
+    const { memberAccount, person } = created;
+    await prisma.memberAccount.update({ where: { id: memberAccount.id }, data: { lastLoginAt: new Date() } });
+    await markFirstLogin(memberAccount.id);
+    await createMemberSession(memberAccount.id, res);
+    await autoPairLeaderSession(memberAccount.personId, res, req);
+    await recordAudit({ action: 'MEMBER_LOGIN_SUCCESS', targetType: 'MemberAccount', targetId: memberAccount.id, metadata: { via: 'guided_join' } });
+    return res.json({ member: { name: person.name, email: memberAccount.email, preferredLanguage: person.preferredLanguage } });
+  }
   if (created) await sendMemberLoginLink(created.memberAccount, created.person);
 
   return res.json(GENERIC_SIGNUP_RESPONSE);
@@ -344,7 +359,7 @@ type SignupInput = {
   fbp?: string;
   /** Null when the person joins with Google: no password is set (they can add one later with "forgot password"). */
   passwordHash: string | null;
-  via?: 'signup' | 'google';
+  via?: 'signup' | 'google' | 'guided';
 };
 
 /**
