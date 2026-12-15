@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { noteSignIn } from '../lib/accountDeletion';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { GoogleOrOpenInBrowser } from '../components/GoogleOrOpenInBrowser';
@@ -49,6 +49,17 @@ function MemberSignupPageInner() {
   const emailTypo = useEmailTypoCheck(email, setEmail);
   const navigate = useNavigate();
   const { refresh } = useMemberAuth();
+  // The private "Start here" link carries a key (?g=…): someone being guided personally goes straight in, with no emailed code.
+  // It is kept for this visit only, so the person can move between the guide and this page.
+  const [params] = useSearchParams();
+  const fromLink = params.get('g');
+  let guidedKey = fromLink;
+  try {
+    if (fromLink) sessionStorage.setItem('godnation:guided', fromLink);
+    else guidedKey = sessionStorage.getItem('godnation:guided');
+  } catch {
+    /* no storage: the key in the address is still used */
+  }
 
   // "Continue with Google" (see GoogleAccess): signed in already, so go straight into the app.
   async function finishGoogle(res: unknown) {
@@ -82,11 +93,17 @@ function MemberSignupPageInner() {
       const language = i18n.language?.startsWith('fr') ? 'fr' : 'en';
       const ads = showAds && consentAds;
       const adEventId = newAdEventId();
-      await api.post('/api/member/auth/signup', {
+      const res = await api.post<{ member?: unknown } | null>('/api/member/auth/signup', {
         email: email.trim(), whatsapp: whatsapp.trim(), password, language, consentWhatsapp, acceptTerms: true,
         ...(ads ? { consentAds: true, adEventId, fbp: getFbp() } : {}),
+        ...(guidedKey ? { guidedKey } : {}),
       });
       trackAd('Lead', adEventId);
+      // Joined through the private link: already signed in, so go straight on (the details form comes next, as ever).
+      if (res && typeof res === 'object' && 'member' in res && res.member) {
+        await finishGoogle(res);
+        return;
+      }
       setSent(true);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'INVALID_PHONE') setError(t('memberSignup.error_phone'));
@@ -119,7 +136,7 @@ function MemberSignupPageInner() {
         {emailTypo.hint}
       </div>
       <div>
-        <WhatsAppNeeded />
+        <WhatsAppNeeded guided={Boolean(guidedKey)} />
         <label className="sr-only" htmlFor="signup-phone">
           {t('memberSignup.phone_label')}
         </label>
@@ -165,7 +182,7 @@ function MemberSignupPageInner() {
       )}
 
       <button type="submit" className="btn-primary w-full" disabled={submitting}>
-        {submitting ? t('memberSignup.submitting') : t('memberSignup.submit')}
+        {submitting ? t('memberSignup.submitting') : guidedKey ? t('memberSignup.submit_guided') : t('memberSignup.submit')}
       </button>
     </form>
   );

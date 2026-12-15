@@ -89,7 +89,9 @@
     "open_in_browser_ios": "Pour utiliser Google, touchez ⋯ (en haut à droite) et choisissez « Ouvrir dans le navigateur ».",
     "whatsapp_why": "Remplissez la case ci-dessous avec votre numéro WhatsApp pour recevoir un code qui confirme que vous êtes une vraie personne.",
     "email_placeholder": "vous@exemple.com",
-    "password_placeholder": "Mot de passe (au moins 8 caractères)"
+    "password_placeholder": "Mot de passe (au moins 8 caractères)",
+    "whatsapp_guided": "Écrivez votre numéro WhatsApp dans la case ci-dessous.",
+    "submit_guided": "Rejoindre maintenant"
   },
   "memberCompleteProfile": {
     "title": "Parlez-nous de vous",
