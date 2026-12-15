@@ -553,8 +553,8 @@ export async function awardTeacherReward(readingId: string, now = new Date()): P
       const day = reading.dayNumber;
       void pushToPersonsLocalized([teacher], (french) =>
         french
-          ? { title: '👑 Récompense de l\'enseignant', body: `${given} King's Tokens pour avoir enseigné le jour ${day}.`, url: `/member/daily/${readingId}`, tag: `teacher-reward-${readingId}` }
-          : { title: '👑 Teacher\'s reward', body: `${given} King's Tokens for teaching day ${day}.`, url: `/member/daily/${readingId}`, tag: `teacher-reward-${readingId}` },
+          ? { title: '👑 Récompense de l\'enseignant', body: `${given} points King's Token pour avoir enseigné le jour ${day}.`, url: `/member/daily/${readingId}`, tag: `teacher-reward-${readingId}` }
+          : { title: '👑 Teacher\'s reward', body: `${given} King's Token points for teaching day ${day}.`, url: `/member/daily/${readingId}`, tag: `teacher-reward-${readingId}` },
       );
     }
     return given;

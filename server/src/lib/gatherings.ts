@@ -213,8 +213,8 @@ export async function awardPresence(presenceId: string, now = new Date()): Promi
     if (given > 0) {
       void pushToPersonsLocalized([presence.personId], (french) =>
         french
-          ? { title: '👑 Merci d\'avoir été présent', body: `${given} King's Tokens pour votre présence.`, url: '/member/tokens', tag: `gathering-${presence.eventId}` }
-          : { title: '👑 Thank you for being present', body: `${given} King's Tokens for your presence.`, url: '/member/tokens', tag: `gathering-${presence.eventId}` },
+          ? { title: '👑 Merci d\'avoir été présent', body: `${given} points King's Token pour votre présence.`, url: '/member/tokens', tag: `gathering-${presence.eventId}` }
+          : { title: '👑 Thank you for being present', body: `${given} King's Token points for your presence.`, url: '/member/tokens', tag: `gathering-${presence.eventId}` },
       );
     }
     return given;
