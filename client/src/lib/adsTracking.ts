@@ -1,3 +1,4 @@
+import { isStoreApp } from './storeApp';
 import type { PublicSettings } from './usePublicSettings';
 
 // Browser-side ad measurement (Meta pixel, TikTok pixel, Google tag).
@@ -16,7 +17,10 @@ const CHANGED = 'gn-ads-consent';
 let config: AdsConfig | null = null;
 let loaded = false;
 
+// In the Google Play version, ad measurement is off everywhere (decided by the founder on 15 December 2026): no tick box, no consent
+// banner, no ad tools loaded, so the Play app shares nothing with ad platforms. The website is unchanged.
 export function adsConfigured(c: AdsConfig | null | undefined): c is AdsConfig {
+  if (isStoreApp()) return false;
   return Boolean(c && (c.metaPixelId || c.tiktokPixelId || c.googleTagId));
 }
 
