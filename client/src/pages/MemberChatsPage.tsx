@@ -221,9 +221,11 @@ export function MemberChatsPage() {
   // Leadership development group. Every other group comes after them.
   const priorityOf = (m: MembershipRow) => {
     const n = m.communityName.toLowerCase();
-    if (m.generation === 0 || n.includes('general assembly')) return 0;
+    // The groups inside the Headquarters are generation 0 too, so the Coordination team and Leadership development are told apart by
+    // name first; only then is a group the Headquarters / General Assembly itself.
     if (n.includes('coordination')) return 1;
     if (n.includes('leadership development')) return 2;
+    if (n.includes('headquarter') || n.includes('general assembly')) return 0;
     return 3;
   };
   const active = useMemo(() => (memberships?.filter((m) => m.status === 'ACTIVE' && !m.asCoordinator) ?? []).sort(byPlace), [memberships]);

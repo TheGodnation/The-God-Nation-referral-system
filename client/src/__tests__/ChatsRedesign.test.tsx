@@ -269,6 +269,25 @@ describe('First two assemblies, then the private messages', () => {
     expect(screen.getByTestId('show-more-assemblies')).toHaveTextContent('Show my other assemblies (2)');
   });
 
+  it('the groups inside the Headquarters are generation 0 too, yet the order stays Headquarters, Coordination team, Leadership development', async () => {
+    stub({
+      memberships: [
+        { communityId: 'co', communityName: 'Coordination Team', status: 'ACTIVE', generation: 0 },
+        { communityId: 'yt', communityName: 'Youth Team', status: 'ACTIVE', generation: 0 },
+        { communityId: 'ld', communityName: 'Leadership Development', status: 'ACTIVE', generation: 0 },
+        { communityId: 'hq', communityName: 'Headquarters Assembly', status: 'ACTIVE', generation: 0 },
+      ],
+    });
+    open();
+    await screen.findAllByTestId('group-card');
+    const names = screen.getAllByTestId('group-card').map((c) => c.textContent ?? '');
+    expect(names[0]).toContain('Headquarters Assembly');
+    expect(names[1]).toContain('Coordination Team');
+    expect(names[2]).toContain('Leadership Development');
+    expect(names[3]).toContain('Youth Team');
+    expect(screen.getByTestId('show-more-assemblies')).toHaveTextContent('Show my other assemblies (1)');
+  });
+
   it('with only two of them, the Assembly comes first and Leadership development second', async () => {
     stub({ memberships: [five[2], five[1], five[0]] });
     open();
