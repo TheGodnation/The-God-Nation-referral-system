@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { MyLeaderCard, StudyNowCard } from '../components/learn/MyStudy';
+import { JourneyDots, journeyOf } from '../components/learn/JourneyDots';
 import { type SchoolBook, type SchoolSummary, programmeTotal, useTr } from '../components/learn/schoolBits';
 import { BookCover } from '../components/learn/BookCover';
 import { DiplomaArticle } from '../components/learn/DiplomaArticle';
@@ -205,6 +206,8 @@ function AcademyTab({ training, pending, waitingChat, onChanged }: { training: S
   const { content } = usePublicSettings();
   const founder = useFounder();
   const chat = useOpenLeadershipChat();
+  const journey = journeyOf(training);
+  const [moreAfter, setMoreAfter] = useState(false);
   const [openBook, setOpenBook] = useState<string | null>(null);
   const [cert, setCert] = useState<CertificateInfo | null>(null);
   const nowRef = useRef<HTMLDivElement>(null);
@@ -266,7 +269,7 @@ function AcademyTab({ training, pending, waitingChat, onChanged }: { training: S
               <small className="text-[11px] font-black tracking-[0.1em] text-amber-700">{t('academy.founder_role')}</small>
             </span>
           </div>
-          <p className="mt-3 border-l-[3px] border-gold-400 pl-3 font-serif text-[14px] italic leading-relaxed text-slate-700">“{custom('academyWelcome') || t('academy.welcome')}”</p>
+          <p className="mt-3 border-l-[3px] border-gold-400 pl-3 font-serif text-[14px] italic leading-relaxed text-slate-700">“{custom('academyWelcome') || (store ? t('academy.welcome_store') : t('academy.welcome'))}”</p>
           <button type="button" onClick={() => void chat.open()} disabled={chat.busy} className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-brand-200 bg-white px-3 py-2.5 text-[14.5px] font-extrabold text-brand-700" data-testid="academy-talk">
             <ClayIcon name="chats" size={24} />
             {t('academy.talk', { name: founderName })}
@@ -274,10 +277,36 @@ function AcademyTab({ training, pending, waitingChat, onChanged }: { training: S
           {chat.error && <p role="alert" className="mt-1 text-sm text-red-700">{chat.error}</p>}
         </section>
       )}
+      {/* Someone studying: the founder walks with them, one tap opens their chat with him. */}
+      {journey && (
+        <section className="rounded-3xl border-[1.5px] border-gold-400 bg-amber-50 p-3.5" data-testid="academy-walking">
+          <button type="button" onClick={() => void chat.open()} disabled={chat.busy} className="flex w-full items-center gap-3 text-left">
+            <Avatar name={founderName} photoUrl={founder?.photoUrl} personId={founder?.personId} size={46} noLink />
+            <span className="min-w-0 flex-1">
+              <b className="block text-[14.5px] leading-snug text-brand-900">{t('walk.with_you', { name: founderName })}</b>
+              <small className="block text-[12px] font-semibold text-amber-800">
+                {journey.current ? t('walk.line', { n: journey.current, done: journey.done, total: journey.total }) : t('walk.line_done', { done: journey.done, total: journey.total })}
+              </small>
+            </span>
+            <span aria-hidden="true" className="text-xl font-black text-brand-700">›</span>
+          </button>
+          <JourneyDots journey={journey} className="mt-2.5" />
+        </section>
+      )}
       <div ref={nowRef} className="scroll-mt-16">
         <StudyNowCard summary={training} pending={pending} chatId={waitingChat} onChanged={onChanged} />
       </div>
       {training.enrollment === 'ACTIVE' && <MyLeaderCard />}
+
+      {/* After the books: the invitation to the team, short, with "Read more". */}
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-3.5" data-testid="academy-after">
+        <b className="block text-[14px] text-brand-900">🌍 {t('academy.after_team')}</b>
+        <p className="mt-1 text-[13.5px] leading-relaxed text-slate-700">{t('academy.after_team_v')}</p>
+        {moreAfter && <p className="mt-2 text-[13.5px] leading-relaxed text-slate-700" data-testid="academy-after-more">{t('academy.after_v')}</p>}
+        <button type="button" onClick={() => setMoreAfter((v) => !v)} className="mt-1.5 text-[13px] font-extrabold text-brand-700 underline" data-testid="academy-after-toggle">
+          {moreAfter ? t('academy.read_less') : t('academy.read_more')}
+        </button>
+      </section>
 
       {/* 2. Chips that jump to each part of the page. */}
       <nav className="sticky top-0 z-10 -mx-4 flex gap-1.5 overflow-x-auto bg-slate-50/95 px-4 py-2 backdrop-blur" aria-label={t('academy.title') ?? ''} data-testid="academy-chips">
@@ -381,12 +410,6 @@ function AcademyTab({ training, pending, waitingChat, onChanged }: { training: S
           </div>
         </section>
       )}
-
-      {/* 8. After the diploma. */}
-      <section aria-labelledby="academy-after" className="space-y-2">
-        <Heading id="academy-after">{t('academy.after')}</Heading>
-        <p className="rounded-2xl border border-slate-200/80 bg-white p-3.5 text-[13.5px] leading-relaxed text-slate-700">{t('academy.after_v')}</p>
-      </section>
 
       {/* 9. Questions. */}
       <section aria-labelledby="academy-questions" className="space-y-2" data-testid="academy-faq">

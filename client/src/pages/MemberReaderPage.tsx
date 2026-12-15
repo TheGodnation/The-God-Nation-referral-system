@@ -302,7 +302,8 @@ export function MemberReaderPage() {
         `<svg xmlns='http://www.w3.org/2000/svg' width='640' height='560'><text x='30' y='300' transform='rotate(-25 320 280)' font-family='sans-serif' font-size='12' fill='rgba(30,41,90,0.07)'>${book.watermark.replace(/[<>&'"]/g, '')}</text></svg>`,
       )}")`
     : 'none';
-  const backTo = book?.kind === 'TRAINING' ? `/member/school/${book.id}` : '/member/learn';
+  // Back always returns to the Learn page (a student who just started used to land outside it).
+  const backTo = '/member/learn';
 
   return (
     <div className="min-h-screen bg-slate-100" onContextMenu={(e) => e.preventDefault()}>

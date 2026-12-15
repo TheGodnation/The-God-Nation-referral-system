@@ -7898,7 +7898,7 @@
     "title": "Leadership Academy",
     "subtitle": "Diploma in Kingdom Studies and Kingdom Governance",
     "founder_role": "FOUNDER · YOUR TEACHER",
-    "welcome": "Welcome to the school. Begin with Book 1 today, it is free. If you have a question, write to me.",
+    "welcome": "Welcome to the school. Begin with Book 1 today, it is free. You study one book at a time: read it, write its exam, pay for it, and the next book opens. If you have a question, write to me.",
     "talk": "Talk to Evangelist Stanley",
     "chip_overview": "Overview",
     "chip_how": "How it works",
@@ -7965,7 +7965,12 @@
     "c3": "Come back tomorrow",
     "c3_v": "A new teaching every day.",
     "month_book": "This month’s book",
-    "founder_default": "Evangelist Stanley A. Ndoh"
+    "founder_default": "Evangelist Stanley A. Ndoh",
+    "welcome_store": "Welcome to the school. Begin with Book 1 today. You study one book at a time: read it, write its exam, and the next book opens. If you have a question, write to me.",
+    "after_team": "After the books",
+    "after_team_v": "When you finish the books, you will be invited to join THE GOD NATION team, as we advance the Gospel through multimedia.",
+    "read_more": "Read more",
+    "read_less": "Show less"
   },
   "myNotifications": {
     "kicker": "Your phone",
@@ -8128,5 +8133,42 @@
     "auto_waiting": "It is set. It starts by itself at {{when}} (Cameroon time), then one part every {{count}} minutes.",
     "auto_running": "It is going out by itself: one part every {{count}} minutes after the last one.",
     "also_by_hand": "You can still tap Send on the next part yourself at any time. The timer then starts again from that moment."
+  },
+  "walk": {
+    "with_you": "{{name}} is walking with you",
+    "line": "Book {{n}} · in progress · {{done}} of {{total}} done",
+    "line_done": "{{done}} of {{total}} books done",
+    "journey": "Your journey · {{done}} of {{total}} books done",
+    "ask_title": "Write to me about:",
+    "q_books": "I have a question about the books",
+    "q_start": "I need help to start",
+    "q_pay": "About payment",
+    "q_other": "Something else",
+    "q_books_text": "I have a question about the books: ",
+    "q_start_text": "I need help to start: ",
+    "q_pay_text": "I have a question about payment: ",
+    "q_other_text": ""
+  },
+  "walkAdmin": {
+    "title": "My students · today",
+    "started": "started",
+    "passed": "passed a book",
+    "waiting": "waiting for the next book",
+    "messages_title": "Messages from me",
+    "messages_help": "A message when a student passes a book or a new book opens, and a gentle nudge after 7 quiet days.",
+    "on": "ON",
+    "off": "OFF",
+    "passed_list": "Passed today",
+    "books_passed": "Book {{books}} passed",
+    "encourage": "Send a word of encouragement to the {{count}} who passed today",
+    "confirm_title": "This message will go to the {{count}} people above:",
+    "sample": "Well done! I saw that you passed a book. Keep going: I am walking with you.",
+    "send_now": "Send now",
+    "cancel": "Cancel",
+    "sent": "Sent to {{count}} people.",
+    "failed": "It could not be sent. Please try again.",
+    "quiet_list": "Quiet for 7 days or more",
+    "quiet_line": "Book {{book}} · {{days}} days",
+    "quiet_days": "{{days}} days"
   }
 }

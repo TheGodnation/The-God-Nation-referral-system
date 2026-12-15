@@ -24,6 +24,7 @@ import { DEFAULT_INTRO_EN, DEFAULT_INTRO_FR, getCurriculumIntro } from '../lib/c
 import { DEFAULT_BOOKS_TOTAL, MAX_BOOKS_TOTAL, configuredBooksTotal, programmeBookTotal } from '../lib/trainingTotal';
 import { PROGRAMME_LEVEL_IDS, programmeDescription } from '../lib/programmeDescriptions';
 import { progressFor } from '../lib/studentProgress';
+import { sendEncouragement, setWalkMessages, walkToday } from '../lib/studentWalk';
 import { insertBook, loadStructure, moveBook, moveBookToLevel, moveLevel, removeBook, saveStructure } from '../lib/trainingStructure';
 
 // ---------------------------------------------------------------------------
@@ -1139,6 +1140,31 @@ router.post('/trainees/:personId/message', communityMutationLimiter, requireCsrf
   if (!(await sendPrivateNotice(from.id, person.id, parsed.data.body))) return res.status(502).json({ error: 'The message could not be sent. Please try again.' });
   await audit(req, 'TRAINEE_MESSAGED', 'Person', person.id);
   res.json({ sent: true });
+}));
+
+// GET /api/admin/library/walk/today — the founder's page of the day: who started, who passed a book, who waits for the next one, who has
+// been quiet for 7 days, and whether his automatic messages (milestones and nudges) are on.
+router.get('/walk/today', asyncHandler(async (_req, res) => {
+  res.json(await walkToday());
+}));
+
+// POST /api/admin/library/walk/settings — switch the automatic "walking with you" messages on or off.
+router.post('/walk/settings', communityMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const parsed = z.object({ on: z.boolean() }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'on must be true or false.' });
+  await setWalkMessages(parsed.data.on);
+  await audit(req, 'TRAINING_WALK_MESSAGES', 'Settings', 'singleton', { on: parsed.data.on });
+  res.json({ messagesOn: parsed.data.on });
+}));
+
+// POST /api/admin/library/walk/encourage — his word of encouragement to the people he chose among those who passed a book today. The
+// page shows him the list and the message first; nothing goes out until he confirms.
+router.post('/walk/encourage', communityMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const parsed = z.object({ personIds: z.array(z.string().uuid()).min(1).max(500) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Choose who to encourage.' });
+  const sent = await sendEncouragement(parsed.data.personIds);
+  await audit(req, 'TRAINING_ENCOURAGED', 'Person', 'batch', { sent, asked: parsed.data.personIds.length });
+  res.json({ sent });
 }));
 
 // GET /api/admin/library/website-invites — how many approved people have not yet been emailed the website link.
