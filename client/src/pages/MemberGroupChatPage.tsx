@@ -418,7 +418,7 @@ export function MemberGroupChatPage() {
 
   // Photos/videos/documents show in the chat at once with a progress
   // circle (UploadingBubble) and are posted when every file is up.
-  const media = useMediaUploads(`/api/communities/${communityId}/attachments/authorize`, postMedia);
+  const media = useMediaUploads(`/api/communities/${communityId}/attachments/authorize`, postMedia, member?.personId ? { owner: member.personId } : undefined);
 
   // Keep the view at the bottom for new messages, and in place when older
   // messages are added above.

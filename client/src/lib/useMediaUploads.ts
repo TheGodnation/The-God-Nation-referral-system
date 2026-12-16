@@ -13,6 +13,7 @@ import {
 } from './chatMedia';
 import { isPdf, readPdf } from './pdfPreview';
 import type { OutgoingMessage } from '../components/chat/ChatComposer';
+import { forgetPending, markUploaded, pendingFor, savePending } from './pendingUploads';
 
 // Photos, videos and documents sent the WhatsApp way: once Send is tapped
 // on the preview screen they show in the chat as your own message with a progress circle,
@@ -62,8 +63,19 @@ function objectUrl(b: Blob): string | null {
 }
 
 let counter = 0;
+/** Messages going up right now in this page (also those whose chat screen was left): a screen opened again must not start them twice. */
+const live = new Set<string>();
+/** A kept message younger than this is sent again by itself when the chat opens; an older one waits for a tap on Retry. */
+const AUTO_RESUME_MS = 2 * 60 * 60 * 1000;
+/** After a failed try because of the network, the next automatic try waits at least this long. */
+const AUTO_RETRY_GAP_MS = 8000;
 
-export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage) => Promise<boolean>) {
+/**
+ * `keep` (chats only): the files being sent are kept on the phone for this member until the message is posted, so a message cut off
+ * when the phone freezes or closes the app comes back when the chat is opened again, and is sent again by itself when the network
+ * returns or the person comes back to the app. Without `keep` nothing changes.
+ */
+export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage) => Promise<boolean>, keep?: { owner: string }) {
   const [jobs, setJobs] = useState<MediaSendJob[]>([]);
   const work = useRef(new Map<string, JobWork>());
   const jobsRef = useRef(jobs);
@@ -91,6 +103,8 @@ export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage)
 
   function finish(id: string) {
     work.current.delete(id);
+    live.delete(id);
+    if (keep) void forgetPending(id);
     setJobs((prev) => {
       prev.find((j) => j.id === id)?.items.forEach((i) => i.previewUrl && URL.revokeObjectURL?.(i.previewUrl));
       return prev.filter((j) => j.id !== id);
@@ -141,7 +155,10 @@ export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage)
     const { signal } = w.controller;
     update(id, { status: w.uploaded ? 'sending' : 'uploading', problem: undefined });
     try {
-      if (!w.uploaded) w.uploaded = await uploadAll(id, w);
+      if (!w.uploaded) {
+        w.uploaded = await uploadAll(id, w);
+        if (keep && !signal.aborted) void markUploaded(id, w.uploaded);
+      }
       if (signal.aborted) return;
       update(id, { status: 'sending', progress: 1 });
       const ok = await postRef.current({ body: w.caption, attachments: w.uploaded, replyToMessageId: w.replyToMessageId });
@@ -164,9 +181,62 @@ export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage)
       return { name: f.name, kind, byteSize: f.size, previewUrl: kind === 'photo' || kind === 'video' ? objectUrl(f) : null, durationMs: kind === 'voice' ? voiceLengthOf(f) : undefined };
     });
     work.current.set(id, { files, caption, replyToMessageId, controller: new AbortController() });
+    live.add(id);
+    if (keep) void savePending({ id, owner: keep.owner, scope: uploadPath, createdAt: Date.now(), files, caption, replyToMessageId });
     setJobs((prev) => [...prev, { id, items, caption, progress: 0, status: 'uploading' }]);
     void run(id);
   }
+
+  // A message cut off while the app was closed or frozen comes back: its files were kept on the phone.
+  const keepOwner = keep?.owner;
+  useEffect(() => {
+    if (!keepOwner) return;
+    let alive = true;
+    void pendingFor(keepOwner, uploadPath).then((rows) => {
+      if (!alive) return;
+      for (const row of rows) {
+        if (live.has(row.id) || work.current.has(row.id)) continue;
+        const items = row.files.map((f) => {
+          const kind = kindOf(f);
+          return { name: f.name, kind, byteSize: f.size, previewUrl: kind === 'photo' || kind === 'video' ? objectUrl(f) : null };
+        });
+        work.current.set(row.id, { files: row.files, caption: row.caption, replyToMessageId: row.replyToMessageId, controller: new AbortController(), uploaded: row.uploaded });
+        live.add(row.id);
+        const fresh = Date.now() - row.createdAt <= AUTO_RESUME_MS && (typeof navigator === 'undefined' || navigator.onLine !== false);
+        setJobs((prev) => [...prev, { id: row.id, items, caption: row.caption, progress: row.uploaded ? 1 : 0, status: fresh ? (row.uploaded ? 'sending' : 'uploading') : 'failed', ...(fresh ? {} : { problem: 'failed' as const }) }]);
+        if (fresh) void run(row.id);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keepOwner, uploadPath]);
+
+  // Back on screen, or the network is back: a message that stopped while its files were going up tries again by itself (one that
+  // already uploaded is posted only by a tap on Retry, so a message is never posted twice).
+  const lastAuto = useRef(new Map<string, number>());
+  useEffect(() => {
+    if (!keepOwner) return;
+    const again = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      for (const job of jobsRef.current) {
+        const w = work.current.get(job.id);
+        if (job.status !== 'failed' || job.problem !== 'failed' || !w || w.uploaded) continue;
+        if (now - (lastAuto.current.get(job.id) ?? 0) < AUTO_RETRY_GAP_MS) continue;
+        lastAuto.current.set(job.id, now);
+        void run(job.id);
+      }
+    };
+    window.addEventListener('online', again);
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      window.removeEventListener('online', again);
+      document.removeEventListener('visibilitychange', again);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keepOwner]);
 
   function cancel(id: string) {
     work.current.get(id)?.controller.abort();

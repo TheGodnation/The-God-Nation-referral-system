@@ -90,8 +90,8 @@ describe('Chats page', () => {
     await waitFor(() => expect(within(assemblies).getAllByLabelText('4 new messages').length).toBeGreaterThan(0), { timeout: 5000 });
     expect(within(priv).getAllByLabelText('2 new messages').length).toBeGreaterThan(0);
     // The numbers beside the two headings.
-    expect(within(assemblies).getByRole('heading', { name: /My assemblies/ })).toHaveTextContent('4');
-    expect(within(priv).getByRole('heading', { name: /Private messages/ })).toHaveTextContent('2');
+    await waitFor(() => expect(within(assemblies).getByRole('heading', { name: /My assemblies/ })).toHaveTextContent('4'), { timeout: 5000 });
+    await waitFor(() => expect(within(priv).getByRole('heading', { name: /Private messages/ })).toHaveTextContent('2'), { timeout: 5000 });
     // Newest first.
     const names = screen.getAllByText(/Person$/).map((n) => n.textContent);
     expect(names).toEqual(['Newest Person', 'Older Person']);
