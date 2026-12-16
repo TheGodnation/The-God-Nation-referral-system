@@ -62,9 +62,10 @@ describe('The founder welcome text', () => {
     expect(t).toContain('find yourself inside the community');
     expect(t).toContain('use your email and password');
     // The app and notifications, and why.
-    expect(t).toContain('2. The app on your phone. Install it');
+    expect(t).toContain('2. The app on your phone. Have it on your phone');
     expect(t).toContain('turn on notifications');
-    expect(t).toContain('Without them, you only see messages when you remember to open the website');
+    expect(t).toContain('Without them, you only see messages when you remember to open the app');
+    expect(t).not.toMatch(/Install it|open the website/);
     expect(t).toContain(`${APP}/member/welcome`);
     // The assembly is only pointed to: its rules are agreed inside the assembly, never made a condition here.
     expect(t).toContain('open “Chats”, then your assembly');
