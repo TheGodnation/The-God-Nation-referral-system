@@ -110,9 +110,9 @@ describe('Sign-up consent boxes', () => {
   it('are not ticked to begin with, and what is ticked is sent', async () => {
     mockFetch({ '/api/member/auth/signup': { body: { message: 'ok' } } });
     render(<MemoryRouter><MemberSignupPage /></MemoryRouter>);
-    // The WhatsApp choice and the required Terms box (no email-subscription box): none ticked to begin with.
+    // The WhatsApp choice, the required Terms box and the required 18-or-older box (no email-subscription box): none ticked to begin with.
     const boxes = screen.getAllByRole('checkbox');
-    expect(boxes).toHaveLength(2);
+    expect(boxes).toHaveLength(3);
     expect(screen.queryByLabelText(/by email/)).toBeNull();
     expect(boxes.every((b) => !(b as HTMLInputElement).checked)).toBe(true);
 
@@ -121,6 +121,7 @@ describe('Sign-up consent boxes', () => {
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
     fireEvent.click(screen.getByLabelText(/updates and encouragement from The God Nation on WhatsApp/));
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /18 years old or older/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
     await waitFor(() => expect(screen.getByText('Check your email')).toBeInTheDocument());
     expect(calls.find((c) => c.url.includes('/api/member/auth/signup'))?.body).toMatchObject({ consentWhatsapp: true });

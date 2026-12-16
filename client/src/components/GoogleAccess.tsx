@@ -41,6 +41,7 @@ export function GoogleAccess({ onSignedIn, onCodeRequired, onError, children }: 
   const [joinEmail, setJoinEmail] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
   const [acceptTerms, setAcceptTerms] = useState(false);
+  const [confirmAge, setConfirmAge] = useState(false);
   const [consentWhatsapp, setConsentWhatsapp] = useState(false);
   const [consentAds, setConsentAds] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -71,6 +72,7 @@ export function GoogleAccess({ onSignedIn, onCodeRequired, onError, children }: 
     fail(null);
     if (!whatsapp.trim()) return fail(t('memberSignup.error_phone'));
     if (!acceptTerms) return fail(t('memberSignup.error_terms'));
+    if (!confirmAge) return fail(t('memberSignup.error_age'));
     setSubmitting(true);
     try {
       const adEventId = newAdEventId();
@@ -128,6 +130,10 @@ export function GoogleAccess({ onSignedIn, onCodeRequired, onError, children }: 
                 }}
               />
             </span>
+          </label>
+          <label className="flex items-start gap-2 rounded-lg border border-brand-100 bg-brand-50 px-3 py-3 text-sm text-slate-800" data-testid="google-join-age">
+            <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={confirmAge} onChange={(e) => setConfirmAge(e.target.checked)} required aria-required="true" />
+            <span>{t('memberSignup.confirm_age')}</span>
           </label>
           <div className="space-y-2 rounded-lg bg-slate-50 px-3 py-3">
             <label className="flex items-start gap-2 text-sm text-slate-700">

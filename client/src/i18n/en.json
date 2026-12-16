@@ -92,7 +92,9 @@
     "password_placeholder": "Password (at least 8 characters)",
     "whatsapp_guided": "Type your WhatsApp number below.",
     "submit_guided": "Join now",
-    "email_check": "Check your email address very well: it is how we reach you."
+    "email_check": "Check your email address very well: it is how we reach you.",
+    "confirm_age": "I am 18 years old or older.",
+    "error_age": "Please tick the box to confirm that you are 18 or older."
   },
   "memberCompleteProfile": {
     "title": "Tell us about you",
@@ -4509,7 +4511,7 @@
   "terms": {
     "title": "Terms of Use",
     "nav": "Terms of Use",
-    "updated": "Last updated: 10 November 2026",
+    "updated": "Last updated: 16 December 2026",
     "intro": "These terms explain the rules for using The God Nation app and the website thegodnationacademy.org. They exist to keep our community safe, respectful and focused on the Kingdom. By creating an account or using the app, you agree to them. If you do not agree, please do not use the app.",
     "contact_link": "Contact us",
     "privacy_link": "Read our Privacy Policy",
@@ -4518,7 +4520,7 @@
         "h": "1. Who we are and who may use the app",
         "p": [
           "The app is run by The God Nation (“we”, “the ministry”).",
-          "It is meant for adults, and for young people who use it with the permission of their parents or guardians.",
+          "It is for adults aged 18 and over.",
           "Use it for what it was built for: to learn, grow, connect, pray and serve together with other citizens of the Kingdom."
         ]
       },
@@ -4639,7 +4641,7 @@
   "privacy": {
     "title": "Privacy Policy",
     "nav": "Privacy",
-    "updated": "Last updated: 16 November 2026",
+    "updated": "Last updated: 16 December 2026",
     "intro": "The God Nation (\"we\", \"the ministry\") runs The God Nation app and the website thegodnationacademy.org. This page explains in plain words what we collect, why, who can see it, who helps us run the app, and how you can have it deleted.",
     "sections": [
       {
@@ -4714,7 +4716,7 @@
       {
         "h": "8. Children",
         "p": [
-          "The app is meant for adults and young people who can use it with their parents' or guardians' permission. If you believe a child has joined without permission, contact us and we will remove the account."
+          "The app is for adults aged 18 and over. If you believe someone younger has joined, contact us and we will remove the account."
         ]
       },
       {
@@ -8262,7 +8264,7 @@
       {
         "h": "7. Age",
         "p": [
-          "The app is for people aged 13 and over. If you are under 18, use it with the permission of a parent or guardian. If you believe a younger child has joined, contact us and we will remove the account."
+          "The app is for adults aged 18 and over. If you believe someone younger has joined, contact us and we will remove the account."
         ]
       },
       {

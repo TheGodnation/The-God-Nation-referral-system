@@ -157,6 +157,7 @@ describe('Sign-up ads box', () => {
     await fill();
     fireEvent.click(box);
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /18 years old or older/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
     await waitFor(() => expect(screen.getByText('Check your email')).toBeInTheDocument());
     const body = calls.find((c) => c.url.includes('/api/member/auth/signup'))!.body;
@@ -170,6 +171,7 @@ describe('Sign-up ads box', () => {
     await screen.findByTestId('signup-consent-ads');
     await fill();
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /18 years old or older/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
     await waitFor(() => expect(screen.getByText('Check your email')).toBeInTheDocument());
     const body = calls.find((c) => c.url.includes('/api/member/auth/signup'))!.body;

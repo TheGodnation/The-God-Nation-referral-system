@@ -92,7 +92,9 @@
     "password_placeholder": "Mot de passe (au moins 8 caractères)",
     "whatsapp_guided": "Écrivez votre numéro WhatsApp ci-dessous.",
     "submit_guided": "Rejoindre maintenant",
-    "email_check": "Vérifiez très bien votre adresse e-mail : c’est par elle que nous vous joignons."
+    "email_check": "Vérifiez très bien votre adresse e-mail : c’est par elle que nous vous joignons.",
+    "confirm_age": "J’ai 18 ans ou plus.",
+    "error_age": "Veuillez cocher la case pour confirmer que vous avez 18 ans ou plus."
   },
   "memberCompleteProfile": {
     "title": "Parlez-nous de vous",
@@ -4509,7 +4511,7 @@
   "terms": {
     "title": "Conditions d’utilisation",
     "nav": "Conditions d’utilisation",
-    "updated": "Dernière mise à jour : 10 novembre 2026",
+    "updated": "Dernière mise à jour : 16 décembre 2026",
     "intro": "Ces conditions expliquent les règles d’utilisation de l’application The God Nation et du site thegodnationacademy.org. Elles existent pour garder notre communauté sûre, respectueuse et centrée sur le Royaume. En créant un compte ou en utilisant l’application, vous les acceptez. Si vous ne les acceptez pas, merci de ne pas utiliser l’application.",
     "contact_link": "Nous contacter",
     "privacy_link": "Lire notre politique de confidentialité",
@@ -4518,7 +4520,7 @@
         "h": "1. Qui nous sommes et qui peut utiliser l’application",
         "p": [
           "L’application est gérée par The God Nation (« nous », « le ministère »).",
-          "Elle est destinée aux adultes, et aux jeunes qui l’utilisent avec la permission de leurs parents ou tuteurs.",
+          "Elle est destinée aux adultes de 18 ans et plus.",
           "Utilisez-la pour ce pour quoi elle a été conçue : apprendre, grandir, se connecter, prier et servir ensemble avec les autres citoyens du Royaume."
         ]
       },
@@ -4639,7 +4641,7 @@
   "privacy": {
     "title": "Politique de confidentialité",
     "nav": "Confidentialité",
-    "updated": "Dernière mise à jour : 16 novembre 2026",
+    "updated": "Dernière mise à jour : 16 décembre 2026",
     "intro": "The God Nation (« nous », « le ministère ») gère l'application The God Nation et le site thegodnationacademy.org. Cette page explique en termes simples ce que nous collectons, pourquoi, qui peut le voir, qui nous aide à faire fonctionner l'application et comment vous pouvez faire supprimer vos informations.",
     "sections": [
       {
@@ -4714,7 +4716,7 @@
       {
         "h": "8. Enfants",
         "p": [
-          "L'application s'adresse aux adultes et aux jeunes qui peuvent l'utiliser avec la permission de leurs parents ou tuteurs. Si vous pensez qu'un enfant s'est inscrit sans permission, contactez-nous et nous supprimerons le compte."
+          "L’application est destinée aux adultes de 18 ans et plus. Si vous pensez qu’une personne plus jeune s’est inscrite, contactez-nous et nous supprimerons le compte."
         ]
       },
       {
@@ -8262,7 +8264,7 @@
       {
         "h": "7. Âge",
         "p": [
-          "L’application est destinée aux personnes de 13 ans et plus. Si vous avez moins de 18 ans, utilisez-la avec la permission d’un parent ou d’un tuteur. Si vous pensez qu’un enfant plus jeune s’est inscrit, contactez-nous et nous supprimerons le compte."
+          "L’application est destinée aux adultes de 18 ans et plus. Si vous pensez qu’une personne plus jeune s’est inscrite, contactez-nous et nous supprimerons le compte."
         ]
       },
       {
