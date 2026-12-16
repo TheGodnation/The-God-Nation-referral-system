@@ -62,19 +62,55 @@ describe('Files being sent are kept on the phone', () => {
     expect(second.result.current.jobs[0].items[0]).toMatchObject({ name: 'Lesson.pdf', kind: 'document' });
   });
 
-  it('does not send twice when the chat screen is only left and opened again (the upload is still going in the same page)', async () => {
-    m.upload.mockImplementation(() => new Promise(() => {}));
+  it('a chat screen opened again in the same page shows the message still going up, follows its progress, and never sends it twice', async () => {
+    let progress: (f: number) => void = () => {};
+    let finishUpload: (v: typeof UP) => void = () => {};
+    m.upload.mockImplementation((_path: string, _blob: Blob, _name: string, opts: { onProgress?: (f: number) => void }) => {
+      progress = opts.onProgress ?? (() => {});
+      return new Promise((resolve) => {
+        finishUpload = resolve as (v: typeof UP) => void;
+      });
+    });
     vi.resetModules();
     const { useMediaUploads } = await import('../lib/useMediaUploads');
     const post = vi.fn().mockResolvedValue(true);
     const a = renderHook(() => useMediaUploads(SCOPE, post, { owner: OWNER }));
     act(() => a.result.current.start([pdf()]));
     await waitFor(async () => expect((await kept()).length).toBe(1));
-    a.unmount();
+    a.unmount(); // the screen is rebuilt when the phone comes back to the app
     const b = renderHook(() => useMediaUploads(SCOPE, post, { owner: OWNER }));
-    await new Promise((r) => setTimeout(r, 50));
+    await waitFor(() => expect(b.result.current.jobs).toHaveLength(1));
+    expect(b.result.current.jobs[0]).toMatchObject({ status: 'uploading' });
+    expect(b.result.current.jobs[0].items[0]).toMatchObject({ name: 'Lesson.pdf', kind: 'document' });
     expect(m.upload).toHaveBeenCalledTimes(1);
-    expect(b.result.current.jobs).toHaveLength(0);
+    act(() => progress(0.5));
+    await waitFor(() => expect(b.result.current.jobs[0].progress).toBeGreaterThan(0));
+    // The upload finishes: the message is posted once, and the bubble goes from the new screen.
+    await act(async () => finishUpload(UP));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(b.result.current.jobs).toHaveLength(0));
+    expect(m.upload).toHaveBeenCalledTimes(1);
+    await waitFor(async () => expect(await kept()).toHaveLength(0));
+  });
+
+  it('an upload that made no progress while the phone froze it is started again when the person comes back', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      m.upload.mockImplementationOnce(() => new Promise(() => {})); // frozen
+      m.upload.mockResolvedValue(UP);
+      const view = await freshHook();
+      act(() => view.result.current.start([pdf()]));
+      await waitFor(() => expect(m.upload).toHaveBeenCalledTimes(1));
+      vi.setSystemTime(Date.now() + 60_000);
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await waitFor(() => expect(m.upload).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(view.post).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(view.result.current.jobs).toHaveLength(0));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a message kept for more than two hours waits for a tap on Retry; Retry sends it, and a stopped one is forgotten', async () => {
