@@ -8209,5 +8209,68 @@
     "cancel": "Cancel",
     "load_failed": "The list could not be loaded. Please try again.",
     "delete_failed": "The account could not be deleted. Please try again."
+  },
+  "privacyApp": {
+    "title": "Privacy Policy: The God Nation app (Google Play)",
+    "updated": "Last updated: 16 December 2026",
+    "intro": "This page explains what the The God Nation app collects, why, who can see it, who helps us run it, and how you can have it deleted. The ministry's website has extra features that are not in this app; its privacy details are in the full Privacy Policy.",
+    "full_link": "Read the full Privacy Policy of the website",
+    "sections": [
+      {
+        "h": "1. What we collect",
+        "p": [
+          "What you give us when you sign up: your name, WhatsApp number, email address, language, male or female, and where you live (country, region, division, subdivision, quarter).",
+          "What you choose to add: a profile photo, bio, posts, comments, messages, voice notes, pictures and files, and prayer requests.",
+          "Your study: the books and teachings you opened or finished, quiz and exam results, and your study points.",
+          "Events: which events you said you would attend, and whether a leader marked you present.",
+          "Technical information: whether you are online and when you were last seen, your sign-in sessions, app error reports, a code that lets your phone receive alerts (only if you allow notifications), and a random ID in a cookie that counts visits and sign-ups from shared links."
+        ]
+      },
+      {
+        "h": "2. Why we use it",
+        "p": [
+          "To run the community (sign you in, place you in your assembly, let you chat, post and pray), to run the training, to keep the app safe (handle reports), and to contact you with notices by email and alerts on your phone if you allow them.",
+          "We do not sell your information. The app has no ads, and we do not share your data with advertisers."
+        ]
+      },
+      {
+        "h": "3. Who can see it",
+        "p": [
+          "Other members and leaders see what you choose to show on your profile and where you post. The leaders of your assembly and the central administrators can see your member details to care for you and manage the community. Messages can be seen by the people in that chat."
+        ]
+      },
+      {
+        "h": "4. Who helps us run the app",
+        "p": [
+          "Render hosts the app and its database in Frankfurt, Germany. Cloudflare R2 stores uploaded files. Resend sends our emails. Your phone's push service delivers alerts.",
+          "Two AI services help us write out voice notes and draft quiz questions: Anthropic Claude and Google Gemini. Only Google Gemini receives the audio of group chat voice notes. Prayer requests are never sent to them. These services process data for us and may not use it for their own purposes."
+        ]
+      },
+      {
+        "h": "5. Cookies and storage",
+        "p": [
+          "A sign-in cookie, a security cookie that protects forms, the visit-counting ID above, and your phone's storage for your choices and for offline use. We do not use advertising cookies."
+        ]
+      },
+      {
+        "h": "6. How long we keep it, and deleting your account",
+        "p": [
+          "We keep your information while your account is open. You can delete your account in the app (Me → Edit profile → Delete my account), or at https://thegodnationacademy.org/delete-account.",
+          "Your account is hidden at once. If you change your mind within 30 days, signing in again cancels the deletion. After that, an administrator approves the deletion and your profile, photos, posts and memberships are erased. Messages you sent in other people's chats stay there, shown as \"This message was deleted\"."
+        ]
+      },
+      {
+        "h": "7. Age",
+        "p": [
+          "The app is for people aged 13 and over. If you are under 18, use it with the permission of a parent or guardian. If you believe a younger child has joined, contact us and we will remove the account."
+        ]
+      },
+      {
+        "h": "8. Changes and contact",
+        "p": [
+          "If we change this page, we will update its date. For any question or request, write to contact@thegodnationacademy.org or use our contact page."
+        ]
+      }
+    ]
   }
 }

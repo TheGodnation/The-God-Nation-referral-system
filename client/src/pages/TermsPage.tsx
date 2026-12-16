@@ -1,3 +1,4 @@
+import { privacyPath } from '../lib/storeApp';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
@@ -38,7 +39,7 @@ export function TermsPage() {
           <Link to="/contact" className="btn-primary">
             {t('terms.contact_link')}
           </Link>
-          <Link to="/privacy" className="btn-secondary">
+          <Link to={privacyPath()} className="btn-secondary">
             {t('terms.privacy_link')}
           </Link>
         </div>

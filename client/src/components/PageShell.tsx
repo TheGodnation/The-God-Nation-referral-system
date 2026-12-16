@@ -1,3 +1,4 @@
+import { privacyPath } from '../lib/storeApp';
 import { Link } from 'react-router-dom';
 import { WhatsAppContactButton } from './WhatsAppContactButton';
 import type { ReactNode } from 'react';
@@ -80,7 +81,7 @@ export function PageShell({ children, minimal = false, homeNav = false, whatsapp
           <Link to="/contact" className="hover:text-brand-700 hover:underline">
             {t('nav.contact')}
           </Link>
-          <Link to="/privacy" className="hover:text-brand-700 hover:underline">
+          <Link to={privacyPath()} className="hover:text-brand-700 hover:underline">
             {t('privacy.nav')}
           </Link>
           <Link to="/terms" className="hover:text-brand-700 hover:underline">

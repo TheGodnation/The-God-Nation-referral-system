@@ -1,3 +1,4 @@
+import { privacyPath } from '../lib/storeApp';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { noteSignIn } from '../lib/accountDeletion';
@@ -158,7 +159,7 @@ function MemberSignupPageInner() {
             i18nKey="memberSignup.accept_terms"
             components={{
               terms: <Link to="/terms" target="_blank" rel="noopener" className="font-medium text-brand-700 underline" />,
-              privacy: <Link to="/privacy" target="_blank" rel="noopener" className="font-medium text-brand-700 underline" />,
+              privacy: <Link to={privacyPath()} target="_blank" rel="noopener" className="font-medium text-brand-700 underline" />,
             }}
           />
         </span>

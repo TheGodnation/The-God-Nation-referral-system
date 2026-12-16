@@ -1,3 +1,4 @@
+import { privacyPath } from '../../lib/storeApp';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -154,7 +155,7 @@ function SettingsList({ onLogout }: { onLogout: () => void }) {
         <span>📄 {t('meHome.terms')}</span>
         <span className="text-slate-400">›</span>
       </Link>
-      <Link to="/privacy" className={row}>
+      <Link to={privacyPath()} className={row}>
         <span>🔒 {t('meHome.privacy')}</span>
         <span className="text-slate-400">›</span>
       </Link>
