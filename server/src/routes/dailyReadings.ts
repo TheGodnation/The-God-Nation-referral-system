@@ -48,13 +48,14 @@ router.get('/:id', asyncHandler(async (req, res) => {
   }
 }));
 
-const answerSchema = z.object({ choices: z.array(z.enum(['A', 'B', 'C'])).length(5) });
+// original: the picks were made on the shared page, in the book's own order (see checkPublicReading), not in this member's shuffled order.
+const answerSchema = z.object({ choices: z.array(z.enum(['A', 'B', 'C'])).length(5), original: z.boolean().optional() });
 router.post('/:id/answers', requireCsrf, asyncHandler(async (req, res) => {
   const parsed = answerSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Please answer all five questions.', code: 'INCOMPLETE' });
   const personId = req.member!.personId;
   try {
-    res.json(await answerReading(personId, req.params.id, parsed.data.choices, await langOf(req, personId)));
+    res.json(await answerReading(personId, req.params.id, parsed.data.choices, await langOf(req, personId), new Date(), parsed.data.original ? 'original' : 'shown'));
   } catch (err) {
     fail(res, err);
   }

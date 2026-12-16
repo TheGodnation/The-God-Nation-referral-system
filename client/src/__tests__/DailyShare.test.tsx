@@ -195,6 +195,13 @@ describe('the Share box and the counting of visitors', () => {
       vi.fn((url: string, init?: RequestInit) => {
         if (init?.method === 'POST') posts.push({ url: String(url), body: init.body ? JSON.parse(String(init.body)) : undefined });
         if (String(url).includes('/event')) return json({ ok: true }, 201);
+        // The visitor's score: the right answer to every question is B, except the last (C), each with its reason.
+        if (String(url).includes('/api/daily-share/d1/check')) {
+          const choices: string[] = init?.body ? JSON.parse(String(init.body)).choices : [];
+          const right = ['B', 'B', 'B', 'B', 'C'];
+          const correct = choices.filter((c, i) => c === right[i]).length;
+          return json({ id: 'd1', correct, total: 5, label: correct >= 5 ? 'EXCELLENT' : correct === 4 ? 'VERY_GOOD' : correct === 3 ? 'GOOD' : correct ? 'KEEP_GOING' : 'POOR', review: right.map((c, i) => ({ chosen: choices[i], correct: c, why: `Because ${i + 1}.` })) });
+        }
         if (String(url).includes('/api/daily-share/d1')) return json({ ...DAY, body: BOOK_BODY });
         if (String(url).includes('settings/public')) return json({ content: {}, whatsappGroupEnUrl: 'https://chat.whatsapp.com/ENGLISH', whatsappGroupFrUrl: 'https://chat.whatsapp.com/FRANCAIS' });
         if (String(url).includes('referrals')) return json({}, 401);
@@ -256,17 +263,59 @@ describe('the Share box and the counting of visitors', () => {
     expect(posts.filter((p) => p.body.kind === 'OPENED')).toHaveLength(1);
   });
 
-  it('shows the visitor the 5 questions without the right answers, tells them about King\'s Tokens when they tap an answer, and counts it', async () => {
+  it('lets the visitor answer the 5 questions, see the score with the right answers, then invites them to join so it is registered', async () => {
     setup();
     await screen.findByTestId('daily-public-title');
     const qs = screen.getByTestId('daily-public-questions');
     expect(qs).toHaveTextContent('Question number 1?');
     expect(qs).toHaveTextContent('Question number 5?');
     expect(screen.getByTestId('daily-public-q-3-B')).toHaveTextContent('B. Second 3');
-    expect(screen.queryByTestId('daily-public-question-invite')).toBeNull();
-    fireEvent.click(screen.getByTestId('daily-public-q-2-C'));
-    expect(screen.getByTestId('daily-public-question-invite')).toHaveTextContent("Join The God Nation to answer this question and earn King's Tokens.");
+    // No score and no right answers until they have answered all five.
+    expect(screen.queryByTestId('daily-public-score')).toBeNull();
+    expect(screen.queryByTestId('daily-public-review-1')).toBeNull();
+    expect(screen.getByTestId('daily-public-see-score')).toBeDisabled();
+    for (const q of [1, 2, 3, 4]) fireEvent.click(screen.getByTestId(`daily-public-q-${q}-B`));
+    expect(screen.getByTestId('daily-public-see-score')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('daily-public-q-5-A'));
     await waitFor(() => expect(posts.filter((p) => p.body.kind === 'QUESTION_TAP')).toHaveLength(1));
+    fireEvent.click(screen.getByTestId('daily-public-see-score'));
+    expect(await screen.findByTestId('daily-public-score-number')).toHaveTextContent('4/5');
+    // The right answer and its reason are shown for a wrong pick; nothing is asked to be paid or recorded.
+    expect(screen.getByTestId('daily-public-review-5')).toHaveTextContent('Correct answer: C.');
+    expect(screen.getByTestId('daily-public-review-5')).toHaveTextContent('Because 5.');
+    expect(screen.getByTestId('daily-public-review-1')).toHaveTextContent('Because 1.');
+    // The join invitation names the score and the King\'s Tokens, which are tappable, with a way to learn what they are for.
+    expect(screen.getByTestId('daily-public-score-join')).toHaveTextContent("Join The God Nation so your score of 4/5 is registered on your account. The King's Tokens you earn for each correct answer are kept for you, and every day you answer adds to them.");
+    expect(screen.getByTestId('daily-public-score-join').querySelector('[data-testid="kings-tokens-link"]')).toHaveAttribute('href', '/kings-tokens');
+    expect(screen.getByTestId('daily-public-learn-tokens')).toHaveAttribute('href', '/kings-tokens');
+    // The first picks are final.
+    expect(screen.getByTestId('daily-public-q-1-A')).toBeDisabled();
+    expect(posts.find((p) => String(p.url).includes('/check'))!.body).toEqual({ choices: ['B', 'B', 'B', 'B', 'A'] });
+    // The picks are kept on the phone for after joining.
+    expect(JSON.parse(localStorage.getItem('godnation:daily-picks:d1')!).choices).toEqual(['B', 'B', 'B', 'B', 'A']);
+    fireEvent.click(screen.getByTestId('daily-public-score-cta'));
+    expect(await screen.findByText('join page')).toBeInTheDocument();
+    expect(takePostToReturnTo()).toBe('/member/daily/d1');
+  });
+
+  it('a visitor who comes back finds their first picks and score as they left them', async () => {
+    localStorage.setItem('godnation:daily-picks:d1', JSON.stringify({ choices: ['A', 'A', 'A', 'A', 'A'], at: Date.now() }));
+    setup();
+    expect(await screen.findByTestId('daily-public-score-number')).toHaveTextContent('0/5');
+    expect(screen.getByTestId('daily-public-q-1-A')).toBeDisabled();
+  });
+
+  it('forgets picks older than a week', async () => {
+    localStorage.setItem('godnation:daily-picks:d1', JSON.stringify({ choices: ['B', 'B', 'B', 'B', 'C'], at: Date.now() - 8 * 24 * 3600 * 1000 }));
+    setup();
+    await screen.findByTestId('daily-public-title');
+    expect(screen.queryByTestId('daily-public-score')).toBeNull();
+    expect(localStorage.getItem('godnation:daily-picks:d1')).toBeNull();
+  });
+
+  it('puts the "Share this teaching" button at the top, under the title, leading to the Share box', async () => {
+    setup();
+    await screen.findByTestId('daily-public-title');
     // The "Share this teaching" button is at the top, under the title, and leads to the Share box.
     const jump = screen.getByTestId('daily-share-jump');
     expect(jump).toHaveAttribute('href', '#daily-share');

@@ -4,6 +4,7 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { api } from '../lib/api';
+import { loadDailyPicks, saveDailyPicks, type DailyPick } from '../lib/dailyPicks';
 import { useDocumentMeta } from '../lib/useDocumentMeta';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { rememberPostToReturnTo } from '../lib/sharedPreview';
@@ -13,6 +14,20 @@ import { ShareDay } from '../components/daily/ShareDay';
 import { splitShareWords } from '../lib/dailyShareWords';
 import { sendDailyEvent } from '../lib/dailyEvents';
 import { usePublicSettings } from '../lib/usePublicSettings';
+
+interface Score {
+  correct: number;
+  total: number;
+  label: 'EXCELLENT' | 'VERY_GOOD' | 'GOOD' | 'KEEP_GOING' | 'POOR';
+  review: { chosen: DailyPick; correct: DailyPick; why: string }[];
+}
+const LABEL_STYLE: Record<Score['label'], string> = {
+  EXCELLENT: 'bg-green-100 text-green-800',
+  VERY_GOOD: 'bg-emerald-100 text-emerald-800',
+  GOOD: 'bg-blue-100 text-blue-800',
+  KEEP_GOING: 'bg-amber-100 text-amber-800',
+  POOR: 'bg-red-100 text-red-800',
+};
 
 interface PublicDay {
   id: string;
@@ -28,9 +43,10 @@ interface PublicDay {
 }
 
 // A day of the Dominion Clinic shared by a member (https://thegodnationacademy.org/daily/<id>?ref=CODE). Anyone reads the whole
-// teaching and sees the day's five questions (read-only, no right answers); only then is a visitor invited to join to answer them
-// and earn King's Tokens. After joining or
-// signing in they are brought to the day's questions. A member who opens the link goes straight to the day in the app.
+// teaching and answers the day's five questions: the score and the right answers are shown at once (nothing is recorded). The first
+// picks are kept on the phone; the visitor is then invited to join so the score is registered and the King's Tokens are earned, and
+// after joining or signing in the day opens in the app where those picks are registered as their one try. A member who opens the
+// link goes straight to the day in the app.
 // The ?ref in the link is recorded when the page opens (LandingVisitTracker), so whoever joins is counted for the member who shared it.
 export function DailySharePage() {
   const { id = '' } = useParams();
@@ -85,9 +101,37 @@ export function DailySharePage() {
     obs.observe(el);
     return () => obs.disconnect();
   }, [counting, dayId, teaching]);
-  // A visitor who taps an answer is told that answering and earning King's Tokens is for members (counted once per visitor).
-  const [tapped, setTapped] = useState<number | null>(null);
-  const [picked, setPicked] = useState<Record<number, string>>({});
+  // The visitor's picks (the book's order) and, once they ask for it, their score with the right answers. The first picks are final:
+  // they are kept on the phone and shown again (with the score) whenever the visitor comes back to this day.
+  const [picked, setPicked] = useState<Record<number, DailyPick>>({});
+  const [score, setScore] = useState<Score | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const [tapped, setTapped] = useState(false);
+  const picksList = (p: Record<number, DailyPick>) => [0, 1, 2, 3, 4].map((i) => p[i]);
+  async function check(choices: DailyPick[], saved: boolean) {
+    if (!day) return;
+    setChecking(true);
+    setCheckError(null);
+    try {
+      const r = await api.post<Score>(`/api/daily-share/${encodeURIComponent(day.id)}/check?lang=${lang}`, { choices });
+      setScore(r);
+      if (!saved) saveDailyPicks(day.id, choices);
+    } catch {
+      setCheckError(t('dailyShare.check_failed'));
+    } finally {
+      setChecking(false);
+    }
+  }
+  // A visitor who comes back finds their first picks and their score as they left them.
+  useEffect(() => {
+    if (!day || member) return;
+    const saved = loadDailyPicks(day.id);
+    if (!saved) return;
+    setPicked(Object.fromEntries(saved.map((c, i) => [i, c])));
+    void check(saved, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [day?.id, member]);
   const onShared = counting ? () => sendDailyEvent(dayId, 'SHARED') : undefined;
 
   // A member goes to the day in the app (with its questions) once it is posted; a day from the book that is not posted yet is read
@@ -125,37 +169,74 @@ export function DailySharePage() {
               {/* Reaching this line means the visitor read the whole teaching. */}
               <div ref={endRef} aria-hidden="true" data-testid="daily-public-end" />
 
-              {/* The day's five questions, read-only: the visitor sees them before being told that answering earns King's Tokens. */}
+              {/* The day's five questions: the visitor answers, sees the score and the right answers, and is then invited to join so the score is registered. */}
               {day.questions && day.questions.length > 0 && (
                 <section className="card space-y-4" data-testid="daily-public-questions">
                   <h2 className="text-xl font-bold text-brand-900">{t('dailyShare.questions_title')}</h2>
-                  <p className="text-sm text-slate-600"><TokenText text={t('dailyShare.questions_hint')} /></p>
-                  {day.questions.map((q, qi) => (
-                    <fieldset key={qi} className="space-y-2" data-testid={`daily-public-q-${qi + 1}`}>
-                      <legend className="font-semibold text-slate-900">{qi + 1}. {q.text}</legend>
-                      {(['A', 'B', 'C'] as const).map((c) => (
-                        <button key={c} type="button"
-                          onClick={() => {
-                            setPicked((p) => ({ ...p, [qi]: c }));
-                            setTapped(qi);
-                            if (counting) sendDailyEvent(day.id, 'QUESTION_TAP');
-                          }}
-                          className={`block w-full rounded-lg border px-3 py-2 text-left ${picked[qi] === c ? 'border-brand-600 bg-brand-50' : 'border-slate-200 bg-white'}`}
-                          data-testid={`daily-public-q-${qi + 1}-${c}`}>
-                          <strong>{c}.</strong> {q.options[c]}
-                        </button>
-                      ))}
-                      {tapped === qi && (
-                        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="daily-public-question-invite">
-                          👑 <TokenText text={t('dailyShare.question_invite')} />{' '}
-                          <Link to="/member/join" onClick={() => {
-                              rememberPostToReturnTo(back);
-                              if (counting) sendDailyEvent(day.id, 'JOIN_TAP');
-                            }} className="font-semibold text-brand-700 underline">{t('dailyShare.join')}</Link>
-                        </p>
-                      )}
-                    </fieldset>
-                  ))}
+                  {!score && <p className="text-sm text-slate-600"><TokenText text={t('dailyShare.questions_hint')} /></p>}
+                  {day.questions.map((q, qi) => {
+                    const rv = score?.review[qi];
+                    const right = rv ? rv.chosen === rv.correct : false;
+                    return (
+                      <fieldset key={qi} className="space-y-2" data-testid={`daily-public-q-${qi + 1}`}>
+                        <legend className="font-semibold text-slate-900">{qi + 1}. {q.text}</legend>
+                        {(['A', 'B', 'C'] as const).map((c) => (
+                          <button key={c} type="button" disabled={Boolean(score)}
+                            onClick={() => {
+                              setPicked((p) => ({ ...p, [qi]: c }));
+                              if (!tapped) {
+                                setTapped(true);
+                                if (counting) sendDailyEvent(day.id, 'QUESTION_TAP');
+                              }
+                            }}
+                            className={`block w-full rounded-lg border px-3 py-2 text-left ${
+                              rv && rv.correct === c ? 'border-green-500 bg-green-50' : rv && picked[qi] === c ? 'border-red-300 bg-red-50' : picked[qi] === c ? 'border-brand-600 bg-brand-50' : 'border-slate-200 bg-white'
+                            }`}
+                            data-testid={`daily-public-q-${qi + 1}-${c}`}>
+                            <strong>{c}.</strong> {q.options[c]}
+                          </button>
+                        ))}
+                        {rv && (
+                          <p className={`rounded-lg px-3 py-2 text-sm ${right ? 'bg-green-50 text-green-900' : 'bg-red-50 text-red-900'}`} data-testid={`daily-public-review-${qi + 1}`}>
+                            {right ? '✅' : '❌'} {!right && <>{t('daily.correct_answer')}: <strong>{rv.correct}.</strong> </>}<em>{t('daily.why')}</em> {rv.why}
+                          </p>
+                        )}
+                      </fieldset>
+                    );
+                  })}
+                  {!score && (
+                    <div className="space-y-2">
+                      {checkError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{checkError}</p>}
+                      {Object.keys(picked).length < 5 && tapped && <p className="text-xs text-slate-500" data-testid="daily-public-answer-all">{t('dailyShare.answer_all')}</p>}
+                      <button type="button" className="btn-primary w-full" disabled={checking || Object.keys(picked).length < 5}
+                        onClick={() => void check(picksList(picked) as DailyPick[], false)} data-testid="daily-public-see-score">
+                        {checking ? t('dailyShare.checking') : t('dailyShare.see_score')}
+                      </button>
+                    </div>
+                  )}
+                  {score && (
+                    <div className="space-y-3 rounded-xl border-2 border-gold-400 bg-amber-50 p-4 text-center" data-testid="daily-public-score">
+                      <p className="text-3xl font-extrabold text-brand-900" data-testid="daily-public-score-number">{score.correct}/{score.total}</p>
+                      <span className={`inline-block rounded-full px-3 py-1 text-sm font-bold ${LABEL_STYLE[score.label]}`}>{t(`daily.label_${score.label}`)}</span>
+                      <p className="text-left text-[15px] leading-relaxed text-slate-800" data-testid="daily-public-score-join">
+                        <TokenText text={t('dailyShare.score_join', { correct: score.correct, total: score.total })} />
+                      </p>
+                      <Link to="/member/join" onClick={() => {
+                          rememberPostToReturnTo(back);
+                          if (counting) sendDailyEvent(day.id, 'JOIN_TAP');
+                        }}
+                        className="inline-block rounded-xl bg-brand-700 px-6 py-3 text-lg font-bold text-white no-underline shadow" data-testid="daily-public-score-cta">
+                        {t('dailyShare.join')}
+                      </Link>
+                      <p className="text-sm text-slate-600">
+                        {t('shareLink.have_account')}{' '}
+                        <Link to="/member/login" onClick={() => rememberPostToReturnTo(back)} className="font-semibold text-brand-700 underline" data-testid="daily-public-score-signin">
+                          {t('shareLink.continue_signin')}
+                        </Link>
+                      </p>
+                      <Link to="/kings-tokens" className="block text-sm font-semibold text-brand-700 underline" data-testid="daily-public-learn-tokens">{t('dailyShare.learn_tokens')}</Link>
+                    </div>
+                  )}
                 </section>
               )}
               <section className="rounded-2xl border-2 border-gold-400 bg-white p-6 text-center shadow-lg" data-testid="daily-public-join">
