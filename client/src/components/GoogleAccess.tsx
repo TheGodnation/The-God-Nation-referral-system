@@ -1,3 +1,4 @@
+import { privacyPath } from '../lib/storeApp';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Trans, useTranslation } from 'react-i18next';
@@ -123,7 +124,7 @@ export function GoogleAccess({ onSignedIn, onCodeRequired, onError, children }: 
                 i18nKey="memberSignup.accept_terms"
                 components={{
                   terms: <Link to="/terms" target="_blank" rel="noopener" className="font-medium text-brand-700 underline" />,
-                  privacy: <Link to="/privacy" target="_blank" rel="noopener" className="font-medium text-brand-700 underline" />,
+                  privacy: <Link to={privacyPath()} target="_blank" rel="noopener" className="font-medium text-brand-700 underline" />,
                 }}
               />
             </span>

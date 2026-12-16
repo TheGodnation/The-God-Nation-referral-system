@@ -26,3 +26,8 @@ export function isStoreApp(): boolean {
 export function useStoreApp(): boolean {
   return isStoreApp();
 }
+
+/** The privacy policy to open: the short one of the Play app inside the Play app, the website's full one elsewhere. */
+export function privacyPath(): string {
+  return isStoreApp() ? '/privacy-app' : '/privacy';
+}

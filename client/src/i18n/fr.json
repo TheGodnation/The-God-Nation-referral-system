@@ -8209,5 +8209,68 @@
     "cancel": "Annuler",
     "load_failed": "La liste n’a pas pu être chargée. Veuillez réessayer.",
     "delete_failed": "Le compte n’a pas pu être supprimé. Veuillez réessayer."
+  },
+  "privacyApp": {
+    "title": "Politique de confidentialité : application The God Nation (Google Play)",
+    "updated": "Dernière mise à jour : 16 décembre 2026",
+    "intro": "Cette page explique ce que l’application The God Nation collecte, pourquoi, qui peut le voir, qui nous aide à la faire fonctionner et comment vous pouvez le faire supprimer. Le site web du ministère a des fonctions supplémentaires qui ne sont pas dans cette application ; ses informations de confidentialité figurent dans la politique complète.",
+    "full_link": "Lire la politique de confidentialité complète du site web",
+    "sections": [
+      {
+        "h": "1. Ce que nous collectons",
+        "p": [
+          "Ce que vous nous donnez à l’inscription : votre nom, votre numéro WhatsApp, votre adresse e-mail, votre langue, masculin ou féminin, et votre lieu de vie (pays, région, département, arrondissement, quartier).",
+          "Ce que vous choisissez d’ajouter : une photo de profil, une biographie, des publications, des commentaires, des messages, des messages vocaux, des images et des fichiers, et des sujets de prière.",
+          "Votre étude : les livres et enseignements ouverts ou terminés, les résultats des quiz et des examens, et vos points d’étude.",
+          "Événements : les événements auxquels vous avez dit que vous viendriez, et si un responsable vous a marqué(e) présent(e).",
+          "Informations techniques : si vous êtes en ligne et votre dernière connexion, vos sessions de connexion, les rapports d’erreur de l’application, un code qui permet à votre téléphone de recevoir des alertes (seulement si vous autorisez les notifications), et un identifiant aléatoire dans un cookie qui compte les visites et les inscriptions venant de liens partagés."
+        ]
+      },
+      {
+        "h": "2. Pourquoi nous l’utilisons",
+        "p": [
+          "Pour faire fonctionner la communauté (vous connecter, vous placer dans votre assemblée, vous laisser discuter, publier et prier), pour assurer la formation, pour garder l’application sûre (traiter les signalements) et pour vous contacter avec des avis par e-mail et des alertes sur votre téléphone si vous les autorisez.",
+          "Nous ne vendons pas vos informations. L’application n’affiche aucune publicité, et nous ne partageons pas vos données avec des annonceurs."
+        ]
+      },
+      {
+        "h": "3. Qui peut le voir",
+        "p": [
+          "Les autres membres et les responsables voient ce que vous choisissez de montrer sur votre profil et là où vous publiez. Les responsables de votre assemblée et les administrateurs centraux peuvent voir vos informations de membre pour prendre soin de vous et gérer la communauté. Les messages peuvent être vus par les personnes de cette discussion."
+        ]
+      },
+      {
+        "h": "4. Qui nous aide à faire fonctionner l’application",
+        "p": [
+          "Render héberge l’application et sa base de données à Francfort, en Allemagne. Cloudflare R2 stocke les fichiers envoyés. Resend envoie nos e-mails. Le service de notifications de votre téléphone remet les alertes.",
+          "Deux services d’IA nous aident à transcrire les messages vocaux et à rédiger des questions de quiz : Anthropic Claude et Google Gemini. Seul Google Gemini reçoit l’audio des messages vocaux des discussions de groupe. Les sujets de prière ne leur sont jamais envoyés. Ces services traitent les données pour nous et n’ont pas le droit de les utiliser pour leurs propres besoins."
+        ]
+      },
+      {
+        "h": "5. Cookies et stockage",
+        "p": [
+          "Un cookie de connexion, un cookie de sécurité qui protège les formulaires, l’identifiant de comptage des visites ci-dessus, et le stockage de votre téléphone pour vos choix et pour l’utilisation hors ligne. Nous n’utilisons pas de cookies publicitaires."
+        ]
+      },
+      {
+        "h": "6. Combien de temps nous le gardons, et suppression de votre compte",
+        "p": [
+          "Nous gardons vos informations tant que votre compte est ouvert. Vous pouvez supprimer votre compte dans l’application (Moi → Modifier le profil → Supprimer mon compte), ou sur https://thegodnationacademy.org/delete-account.",
+          "Votre compte est masqué immédiatement. Si vous changez d’avis dans les 30 jours, vous reconnecter annule la suppression. Ensuite, un administrateur approuve la suppression et votre profil, vos photos, vos publications et vos appartenances sont effacés. Les messages que vous avez envoyés dans les discussions d’autres personnes y restent, affichés comme « Ce message a été supprimé »."
+        ]
+      },
+      {
+        "h": "7. Âge",
+        "p": [
+          "L’application est destinée aux personnes de 13 ans et plus. Si vous avez moins de 18 ans, utilisez-la avec la permission d’un parent ou d’un tuteur. Si vous pensez qu’un enfant plus jeune s’est inscrit, contactez-nous et nous supprimerons le compte."
+        ]
+      },
+      {
+        "h": "8. Modifications et contact",
+        "p": [
+          "Si nous modifions cette page, nous mettrons à jour sa date. Pour toute question ou demande, écrivez à contact@thegodnationacademy.org ou utilisez notre page de contact."
+        ]
+      }
+    ]
   }
 }

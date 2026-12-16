@@ -91,6 +91,7 @@ const GatheringSharePage = lazy(() => import('./pages/GatheringSharePage').then(
 const KingsTokensInfoPage = lazy(() => import('./pages/KingsTokensInfoPage').then((m) => (m ? { default: m.KingsTokensInfoPage } : waitForReload())));
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then((m) => (m ? { default: m.PrivacyPage } : waitForReload())));
 const TermsPage = lazy(() => import('./pages/TermsPage').then((m) => (m ? { default: m.TermsPage } : waitForReload())));
+const PrivacyAppPage = lazy(() => import('./pages/PrivacyAppPage').then((m) => (m ? { default: m.PrivacyAppPage } : waitForReload())));
 const DeleteAccountPage = lazy(() => import('./pages/DeleteAccountPage').then((m) => (m ? { default: m.DeleteAccountPage } : waitForReload())));
 const MemberDeleteAccountPage = lazy(() => import('./pages/MemberDeleteAccountPage').then((m) => (m ? { default: m.MemberDeleteAccountPage } : waitForReload())));
 const MemberDownloadsPage = lazy(() => import('./pages/MemberDownloadsPage').then((m) => (m ? { default: m.MemberDownloadsPage } : waitForReload())));
@@ -149,6 +150,7 @@ export default function App() {
             <Route path="/announcements" element={<AnnouncementsPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/privacy-app" element={<PrivacyAppPage />} />
             <Route path="/kings-tokens" element={<StoreHidden><KingsTokensInfoPage /></StoreHidden>} />
             <Route path="/g/:id" element={<GatheringSharePage />} />
             <Route path="/terms" element={<TermsPage />} />
