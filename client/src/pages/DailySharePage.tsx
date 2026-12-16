@@ -273,6 +273,14 @@ export function DailySharePage() {
                   </div>
                 )}
               </section>
+              {/* After the invitation: who The God Nation is (text agreed with the central admin on 16 December 2026). */}
+              <section className="rounded-2xl bg-brand-50 p-5" data-testid="daily-public-about">
+                <h2 className="text-lg font-bold text-brand-900">{t('dailyShare.about_title')}</h2>
+                <p className="mt-1 text-[15px] leading-relaxed text-slate-800">{t('dailyShare.about_1')}</p>
+                <p className="mt-2 text-[15px] leading-relaxed text-slate-800">{t('dailyShare.about_2')}</p>
+                <p className="mt-2 text-[15px] leading-relaxed text-slate-800">{t('dailyShare.about_3')}</p>
+                <p className="mt-3 text-[15px] font-bold text-brand-900">{t('dailyShare.about_4')}</p>
+              </section>
               {/* Then sharing, for everyone (visitors too): the day's own words, and the buttons. */}
               {!wantsShare && <ShareDay readingId={day.id} dayNumber={day.dayNumber} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} words={words} onShared={onShared} visitor={!member} />}
             </>

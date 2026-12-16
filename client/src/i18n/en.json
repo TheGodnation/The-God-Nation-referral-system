@@ -7048,7 +7048,12 @@
     "checking": "Checking…",
     "answer_all": "Answer all 5 questions to see your score.",
     "check_failed": "We could not check your answers. Please try again.",
-    "score_join": "Join The God Nation so your score of {{correct}}/{{total}} is registered on your account. The King's Tokens you earn for each correct answer are kept for you, and every day you answer adds to them."
+    "score_join": "Join The God Nation so your score of {{correct}}/{{total}} is registered on your account. The King's Tokens you earn for each correct answer are kept for you, and every day you answer adds to them.",
+    "about_title": "Who is The God Nation?",
+    "about_1": "The God Nation is a divine vision to gather born-again believers, strengthen their unity, equip them and mobilize them to advance the Kingdom of God. We begin in Cameroon, and the vision reaches all of Africa and, in time, the whole world.",
+    "about_2": "Jesus prayed that we may all be one, so that the world may believe (John 17:21). We want believers to go beyond differences of church, tribe, culture and language, and live that unity.",
+    "about_3": "We connect believers from villages and neighbourhoods to cities and regions, so that members represent their localities, share their gifts and skills, and look after one another. We also train Kingdom citizens to carry the Gospel through modern media and on the ground.",
+    "about_4": "One body. One Kingdom. One mission."
   },
   "give": {
     "page_title": "Support The God Nation",
