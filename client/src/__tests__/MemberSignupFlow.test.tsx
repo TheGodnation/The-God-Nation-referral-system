@@ -71,7 +71,8 @@ describe('MemberSignupPage', () => {
         <MemberSignupPage />
       </MemoryRouter>,
     );
-    expect(screen.getByTestId('signup-email-check')).toHaveTextContent('Check your email address very well');
+    expect(screen.getByTestId('signup-email-check')).toHaveTextContent('Check your email address very well: it is how we reach you.');
+    expect(screen.getByTestId('signup-email-check')).not.toHaveTextContent('leaders');
     fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));

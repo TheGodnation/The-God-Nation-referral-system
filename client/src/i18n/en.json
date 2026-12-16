@@ -92,7 +92,7 @@
     "password_placeholder": "Password (at least 8 characters)",
     "whatsapp_guided": "Type your WhatsApp number below.",
     "submit_guided": "Join now",
-    "email_check": "Check your email address very well: it is how we reach you, and leaders will follow you up."
+    "email_check": "Check your email address very well: it is how we reach you."
   },
   "memberCompleteProfile": {
     "title": "Tell us about you",
@@ -7041,18 +7041,14 @@
     "closed_title": "This teaching is not open yet",
     "closed_text": "Join The God Nation to read a new teaching every day.",
     "join": "Join The God Nation",
-    "visitor_block": "Join The God Nation to answer today's 5 questions and earn King's Tokens through Faithfulness Mining. No machines, no money: every teaching you study and every correct answer is your Proof of Faithfulness. Each reward is written in the day's block and sealed with a digital seal. Those who start early and stay faithful earn the most.",
     "questions_title": "Today's 5 questions",
     "questions_hint": "Tap your answers, then see your score. Join The God Nation to have it registered and to earn King's Tokens.",
-    "about_title": "Who is The God Nation?",
-    "about": "The God Nation brings born-again Christians across Cameroon together as one family: we pray, study the Word and grow together, support one another, and train leaders to carry the Gospel through modern media. Every day, a short teaching like this one is taught in The God Nation Digital Home, and you are welcome to join us.",
     "continue_reading": "Continue reading:",
     "see_score": "See my score",
     "checking": "Checking…",
     "answer_all": "Answer all 5 questions to see your score.",
     "check_failed": "We could not check your answers. Please try again.",
-    "score_join": "Join The God Nation so your score of {{correct}}/{{total}} is registered on your account. The King's Tokens you earn for each correct answer are kept for you, and every day you answer adds to them.",
-    "learn_tokens": "What are King's Tokens for? Learn more ›"
+    "score_join": "Join The God Nation so your score of {{correct}}/{{total}} is registered on your account. The King's Tokens you earn for each correct answer are kept for you, and every day you answer adds to them."
   },
   "give": {
     "page_title": "Support The God Nation",

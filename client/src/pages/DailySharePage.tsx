@@ -234,16 +234,13 @@ export function DailySharePage() {
                           {t('shareLink.continue_signin')}
                         </Link>
                       </p>
-                      <Link to="/kings-tokens" className="block text-sm font-semibold text-brand-700 underline" data-testid="daily-public-learn-tokens">{t('dailyShare.learn_tokens')}</Link>
                     </div>
                   )}
                 </section>
               )}
               <section className="rounded-2xl border-2 border-gold-400 bg-white p-6 text-center shadow-lg" data-testid="daily-public-join">
-                <p className="text-3xl" aria-hidden>👑</p>
-                <p className="mx-auto mt-2 max-w-prose text-left text-[15px] leading-relaxed text-slate-800" data-testid="daily-public-tokens"><TokenText text={t('dailyShare.visitor_block')} /></p>
                 {(settings.whatsappGroupEnUrl || settings.whatsappGroupFrUrl) && (
-                  <div className="mt-4 rounded-xl bg-green-50 p-4 text-left" data-testid="daily-public-whatsapp">
+                  <div className="rounded-xl bg-green-50 p-4 text-left" data-testid="daily-public-whatsapp">
                     <p className="font-bold text-green-900">{t('dailyShare.whatsapp_title')}</p>
                     <p className="mt-1 text-sm text-slate-700">{t('dailyShare.whatsapp_text')}</p>
                     <div className="mt-3 grid grid-cols-2 gap-2">
@@ -275,12 +272,6 @@ export function DailySharePage() {
                     <a href={chromeLink} className="mt-2 inline-block rounded-lg border-2 border-brand-700 px-4 py-2 font-semibold text-brand-800 no-underline">{t('shareLink.open_in_chrome')}</a>
                   </div>
                 )}
-              </section>
-
-              {/* After the invitation: who The God Nation is. */}
-              <section className="rounded-2xl bg-brand-50 p-5" data-testid="daily-public-about">
-                <h2 className="text-lg font-bold text-brand-900">{t('dailyShare.about_title')}</h2>
-                <p className="mt-1 text-[15px] leading-relaxed text-slate-800">{t('dailyShare.about')}</p>
               </section>
               {/* Then sharing, for everyone (visitors too): the day's own words, and the buttons. */}
               {!wantsShare && <ShareDay readingId={day.id} dayNumber={day.dayNumber} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} words={words} onShared={onShared} visitor={!member} />}
