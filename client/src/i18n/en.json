@@ -68,13 +68,13 @@
     "phone_hint": "Choose your country, then type your number. The country code is added for you.",
     "password_label": "Password",
     "password_hint": "At least 8 characters.",
-    "submit": "Join and get my code",
+    "submit": "Join now",
     "submitting": "Sending…",
     "sent_title": "Check your email",
     "sent_message": "We sent a 6-digit code to {{email}}. Type it below to continue. If you don’t see the email, check your spam folder.",
     "have_account": "Already a member?",
     "sign_in_link": "Sign in",
-    "error_email": "Please enter a valid email address.",
+    "error_email": "Please write your email address correctly, like name@gmail.com. Check it again.",
     "error_phone": "Please enter a valid phone number.",
     "error_password": "Please choose a password with at least 8 characters.",
     "error_generic": "Something went wrong. Please try again.",
@@ -91,7 +91,8 @@
     "email_placeholder": "you@example.com",
     "password_placeholder": "Password (at least 8 characters)",
     "whatsapp_guided": "Type your WhatsApp number below.",
-    "submit_guided": "Join now"
+    "submit_guided": "Join now",
+    "email_check": "Check your email address very well: it is how we reach you, and leaders will follow you up."
   },
   "memberCompleteProfile": {
     "title": "Tell us about you",

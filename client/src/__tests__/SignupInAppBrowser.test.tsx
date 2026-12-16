@@ -52,7 +52,7 @@ describe('joining from inside Facebook’s browser', () => {
     setUa(FB_ANDROID);
     mockFetch();
     renderSignup();
-    expect(await screen.findByRole('button', { name: 'Join and get my code' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Join now' })).toBeInTheDocument();
     expect(screen.queryByTestId('google-in-app')).toBeNull();
     expect(screen.queryByTestId('open-in-chrome')).toBeNull();
     expect(screen.queryByTestId('google-signin')).toBeNull();
@@ -64,7 +64,7 @@ describe('joining from inside Facebook’s browser', () => {
     setUa(FB_IPHONE);
     mockFetch();
     renderSignup();
-    expect(await screen.findByRole('button', { name: 'Join and get my code' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Join now' })).toBeInTheDocument();
     expect(screen.queryByTestId('google-in-app')).toBeNull();
   });
 

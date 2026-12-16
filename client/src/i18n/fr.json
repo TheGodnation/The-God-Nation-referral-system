@@ -68,13 +68,13 @@
     "phone_hint": "Choisissez votre pays, puis tapez votre numéro. L’indicatif du pays est ajouté pour vous.",
     "password_label": "Mot de passe",
     "password_hint": "Au moins 8 caractères.",
-    "submit": "Rejoindre et recevoir mon code",
+    "submit": "Rejoindre maintenant",
     "submitting": "Envoi…",
     "sent_title": "Consultez votre e-mail",
     "sent_message": "Nous avons envoyé un code à 6 chiffres à {{email}}. Tapez-le ci-dessous pour continuer. Si vous ne voyez pas l’e-mail, regardez dans les spams.",
     "have_account": "Déjà membre ?",
     "sign_in_link": "Se connecter",
-    "error_email": "Veuillez entrer une adresse e-mail valide.",
+    "error_email": "Veuillez écrire correctement votre adresse e-mail, par exemple nom@gmail.com. Vérifiez-la encore.",
     "error_phone": "Veuillez saisir un numéro de téléphone valide.",
     "error_password": "Veuillez choisir un mot de passe d’au moins 8 caractères.",
     "error_generic": "Une erreur s’est produite. Veuillez réessayer.",
@@ -91,7 +91,8 @@
     "email_placeholder": "vous@exemple.com",
     "password_placeholder": "Mot de passe (au moins 8 caractères)",
     "whatsapp_guided": "Écrivez votre numéro WhatsApp ci-dessous.",
-    "submit_guided": "Rejoindre maintenant"
+    "submit_guided": "Rejoindre maintenant",
+    "email_check": "Vérifiez très bien votre adresse e-mail : c’est par elle que nous vous joignons, et des responsables vous accompagneront."
   },
   "memberCompleteProfile": {
     "title": "Parlez-nous de vous",
