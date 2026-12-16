@@ -28,6 +28,7 @@ import { LeaderRoomsPanel } from './LeaderRoomsPanel';
 import { TeachingCompletionPanel } from './TeachingCompletionPanel';
 import { LeaderReferralReportPanel } from './LeaderReferralReportPanel';
 import { PeopleSexPanel } from './PeopleSexPanel';
+import { JoinedTodayPanel } from './JoinedTodayPanel';
 
 // The central admin's tools in the app (his own profile, "Admin" side), behind six doors.
 
@@ -130,6 +131,7 @@ export function CentralAdminHub({ name, needs, initialTool }: { name?: string | 
   const tool = (id: string, door: string, icon: string, label: string, extra: Partial<HubTool> = {}): HubTool => ({ id, door, icon, label, hint: t(`hub.hint.${id}`), ...extra });
   const tools: HubTool[] = [
     tool('needsMe', 'people', '🙋', t('needsMe.tab'), { badge: needs?.needsMe || undefined }),
+    tool('joinedToday', 'people', '🆕', t('joinedToday.tab')),
     tool('peopleSex', 'people', '🧑‍🤝‍🧑', t('peopleSex.title')),
     tool('bulk', 'people', '📋', t('bulkMembers.tab')),
     tool('sanctions', 'people', '⚖️', t('sanctions.tab')),
@@ -177,6 +179,7 @@ export function CentralAdminHub({ name, needs, initialTool }: { name?: string | 
       renderTool={(id) => (
         <>
           {id === 'needsMe' && <NeedsMePanel base="/api/member/central-needs-me" />}
+          {id === 'joinedToday' && <JoinedTodayPanel base="/api/member/central-joined-today" />}
           {id === 'peopleSex' && <PeopleSexPanel base="/api/member/central-people-sex" />}
           {id === 'instructions' && <InstructionsPanel base="/api/member/central-instructions" />}
           {id === 'bulk' && <BulkMembersPanel base="/api/member/central-bulk-members" />}
