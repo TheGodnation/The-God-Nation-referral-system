@@ -9,6 +9,7 @@ import { PageShell } from '../components/PageShell';
 import { ContinueIfSignedIn } from '../components/ContinueIfSignedIn';
 import { PasswordInput } from '../components/PasswordInput';
 import { WhatsAppNeeded } from '../components/WhatsAppNeeded';
+import { emailIsWellFormed } from '../lib/emailShape';
 import { PhoneInput } from '../components/PhoneInput';
 import { api, ApiError } from '../lib/api';
 import { CodeEntry } from '../components/member/CodeEntry';
@@ -71,7 +72,7 @@ function MemberSignupPageInner() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!email.trim() || !/^\S+@\S+\.\S+$/.test(email.trim())) {
+    if (!emailIsWellFormed(email.trim())) {
       setError(t('memberSignup.error_email'));
       return;
     }
@@ -119,6 +120,7 @@ function MemberSignupPageInner() {
   const form = (
     <form onSubmit={onSubmit} className="space-y-2.5" noValidate>
       <div>
+        <p className="mb-1.5 text-[14px] leading-snug text-slate-600" data-testid="signup-email-check">{t('memberSignup.email_check')}</p>
         <label className="sr-only" htmlFor="signup-email">
           {t('memberSignup.email_label')}
         </label>

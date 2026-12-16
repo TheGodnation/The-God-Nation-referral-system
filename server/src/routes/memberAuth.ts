@@ -1,5 +1,6 @@
 import { findAccountByGmailDots } from '../lib/duplicateSuspects';
 import { isGuidedKey } from '../lib/guidedJoin';
+import { codeFreeJoinOn, emailIsWellFormed } from '../lib/signupEmail';
 import { googleClientId, verifyGoogleIdToken } from '../lib/googleSignIn';
 import { isCentralAdminPerson } from '../lib/centralAdmin';
 import { teachesAnywhere } from '../lib/groupTeachers';
@@ -239,7 +240,7 @@ const GENERIC_SIGNUP_RESPONSE = {
 export const TERMS_VERSION = '2026-11-10';
 
 const signupSchema = z.object({
-  email: z.string().trim().email().max(320),
+  email: z.string().trim().max(320).refine(emailIsWellFormed, 'Please enter a valid email address.'),
   whatsapp: z.string().trim().min(1).max(32),
   password: z.string().min(8, 'Please choose a password with at least 8 characters.').max(100),
   language: z.enum(['en', 'fr']).default('en'),
@@ -329,18 +330,24 @@ router.post('/signup', memberSignupLimiter, requireCsrf, asyncHandler(async (req
   }
 
   const guided = isGuidedKey(parsed.data.guidedKey);
+  // Joining without the emailed code (decided by the central admin on 16 December 2026, "for now"): a brand-new person is signed in at
+  // once. Not when the phone number already belongs to someone's record (the old WhatsApp form): that record may hold their progress,
+  // so only the owner of the email may take it over (the emailed code). And one device makes one account this way: a second account
+  // from the same phone or browser still gets the code.
+  const openJoin = !guided && codeFreeJoinOn() && !personByPhone && (await prisma.registration.count({ where: { visitorId: req.visitorId!, personId: { not: null } } })) === 0;
+  const noCode = guided || openJoin;
   const created = await createMemberForSignup(req, {
-    email: normalizedEmail, phone: normalizedWhatsApp, language, consentWhatsapp, consentEmail, consentAds, adEventId, fbp, passwordHash, via: guided ? 'guided' : 'signup',
+    email: normalizedEmail, phone: normalizedWhatsApp, language, consentWhatsapp, consentEmail, consentAds, adEventId, fbp, passwordHash, via: guided ? 'guided' : openJoin ? 'open' : 'signup',
   }, personByPhone);
-  if (created && guided) {
-    // Someone being guided personally: signed in at once, no emailed code. Only a brand-new account gets here (an existing email
-    // or phone was answered above without signing anybody in).
+  if (created && noCode) {
+    // Signed in at once, no emailed code: someone being guided personally, or a new person joining the closed community. Only a
+    // brand-new account gets here (an existing email or phone was answered above without signing anybody in).
     const { memberAccount, person } = created;
     await prisma.memberAccount.update({ where: { id: memberAccount.id }, data: { lastLoginAt: new Date() } });
     await markFirstLogin(memberAccount.id);
     await createMemberSession(memberAccount.id, res);
     await autoPairLeaderSession(memberAccount.personId, res, req);
-    await recordAudit({ action: 'MEMBER_LOGIN_SUCCESS', targetType: 'MemberAccount', targetId: memberAccount.id, metadata: { via: 'guided_join' } });
+    await recordAudit({ action: 'MEMBER_LOGIN_SUCCESS', targetType: 'MemberAccount', targetId: memberAccount.id, metadata: { via: guided ? 'guided_join' : 'open_join' } });
     return res.json({ member: { name: person.name, email: memberAccount.email, preferredLanguage: person.preferredLanguage } });
   }
   if (created) await sendMemberLoginLink(created.memberAccount, created.person);
@@ -359,7 +366,7 @@ type SignupInput = {
   fbp?: string;
   /** Null when the person joins with Google: no password is set (they can add one later with "forgot password"). */
   passwordHash: string | null;
-  via?: 'signup' | 'google' | 'guided';
+  via?: 'signup' | 'google' | 'guided' | 'open';
 };
 
 /**

@@ -57,11 +57,30 @@ describe('MemberSignupPage', () => {
     fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Join and get my code' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
 
     await waitFor(() => expect(screen.getByText('Check your email')).toBeInTheDocument());
     const post = calls.find((c) => c.url.includes('/api/member/auth/signup'));
     expect(post?.body).toEqual({ email: 'ada@example.com', whatsapp: '+237670000001', password: 'Testpass123', language: 'en', consentWhatsapp: false, acceptTerms: true });
+  });
+
+  it('reminds the visitor to check their email address, and does not send an address that is not written correctly', async () => {
+    mockFetchByUrl({ '/api/member/auth/signup': { status: 200, body: { message: 'ok' } } });
+    render(
+      <MemoryRouter>
+        <MemberSignupPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('signup-email-check')).toHaveTextContent('Check your email address very well');
+    fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
+    for (const bad of ['ada@gmail', 'ada@gmail..com', 'ada.@gmail.com', 'ada gmail.com', 'ada@gmail.c']) {
+      fireEvent.change(screen.getByLabelText('Email'), { target: { value: bad } });
+      fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
+      expect(await screen.findByRole('alert'), bad).toHaveTextContent('write your email address correctly');
+    }
+    expect(calls.some((c) => c.url.includes('/api/member/auth/signup'))).toBe(false);
   });
 
   it('through the private guided link (?g=…) the key is sent and, when the server signs the person in, no code is asked for: they go straight on', async () => {
@@ -102,7 +121,7 @@ describe('MemberSignupPage', () => {
     fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Join and get my code' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
     await waitFor(() => expect(screen.getByText('Check your email')).toBeInTheDocument());
     expect(calls.find((c) => c.url.includes('/api/member/auth/signup'))?.body).not.toHaveProperty('guidedKey');
   });
@@ -122,7 +141,7 @@ describe('MemberSignupPage', () => {
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ada@example.com' } });
     fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Join and get my code' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Please tick the box to accept the Terms of Use and the Privacy Policy.'));
     expect(calls.some((c) => c.url.includes('/api/member/auth/signup'))).toBe(false);
   });
@@ -138,7 +157,7 @@ describe('MemberSignupPage', () => {
     fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '12' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Join and get my code' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent('Please enter a valid phone number.'),
     );
@@ -155,7 +174,7 @@ describe('MemberSignupPage', () => {
     fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'short' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Join and get my code' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent('Please choose a password with at least 8 characters.'),
     );
