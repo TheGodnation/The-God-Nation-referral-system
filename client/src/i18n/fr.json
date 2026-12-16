@@ -7866,7 +7866,8 @@
       "resources": "Fichiers pour les membres",
       "account": "Votre e-mail et mot de passe",
       "audit": "Qui a changé quoi",
-      "peopleSex": "Indiquer qui est homme ou femme"
+      "peopleSex": "Indiquer qui est homme ou femme",
+      "joinedToday": "Qui est entré aujourd’hui, comment, et qui l’a invité"
     }
   },
   "sexChoice": {
@@ -8184,5 +8185,28 @@
     "cancel": "Annuler",
     "remove": "Retirer la photo",
     "confirm_remove": "Retirer la photo de ce groupe ?"
+  },
+  "joinedToday": {
+    "tab": "Inscrits aujourd’hui",
+    "intro": "Tous ceux qui entrent, avec la façon dont ils ont rejoint et qui les a invités. Suivez-les sur WhatsApp. Si quelque chose ne va pas, supprimez le compte.",
+    "today": "Aujourd’hui ({{count}})",
+    "week": "7 derniers jours ({{count}})",
+    "none_today": "Personne ne s’est encore inscrit aujourd’hui.",
+    "none_week": "Personne ne s’est inscrit ces 7 derniers jours.",
+    "no_name": "Nom pas encore donné",
+    "via_form": "Inscrit avec le formulaire",
+    "via_google": "Inscrit avec Google",
+    "via_guided": "Inscrit avec le lien privé",
+    "invited_by": "invité par {{name}}",
+    "details_done": "détails remplis",
+    "details_waiting": "détails pas encore remplis",
+    "whatsapp": "WhatsApp",
+    "delete": "Supprimer",
+    "confirm": "Supprimer {{name}} définitivement ?",
+    "delete_confirm": "Oui, supprimer",
+    "deleting": "Suppression…",
+    "cancel": "Annuler",
+    "load_failed": "La liste n’a pas pu être chargée. Veuillez réessayer.",
+    "delete_failed": "Le compte n’a pas pu être supprimé. Veuillez réessayer."
   }
 }

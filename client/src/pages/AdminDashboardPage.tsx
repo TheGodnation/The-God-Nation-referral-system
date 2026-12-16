@@ -52,6 +52,7 @@ import { suggestEmailFix } from '../lib/emailTypo';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/AuthContext';
 import { AdminHub, type HubDoor, type HubTool } from '../components/admin/AdminHub';
+import { JoinedTodayPanel } from '../components/admin/JoinedTodayPanel';
 import { PeopleSexPanel } from '../components/admin/PeopleSexPanel';
 
 interface Overview {
@@ -1749,6 +1750,7 @@ export function AdminDashboardPage() {
   ];
   const tools: HubTool[] = [
     { id: 'needsMe', door: 'people', icon: '🙋', label: t('needsMe.tab'), hint: t('hub.hint.needsMe') },
+    { id: 'joinedToday', door: 'people', icon: '🆕', label: t('joinedToday.tab'), hint: t('hub.hint.joinedToday') },
     { id: 'people', door: 'people', icon: '🔎', label: t('admin.tabs.people'), hint: t('hub.hint.people') },
     { id: 'registrations', door: 'people', icon: '🆕', label: t('admin.tabs.registrations'), hint: t('hub.hint.registrations') },
     { id: 'peopleSex', door: 'people', icon: '🧑‍🤝‍🧑', label: t('peopleSex.title'), hint: t('hub.hint.peopleSex') },
@@ -1853,6 +1855,7 @@ export function AdminDashboardPage() {
             {id === 'library' && <LibraryTab />}
             {id === 'roleAssignments' && <RoleAssignmentsTab />}
             {id === 'giving' && <GivingPanel base="/api/admin/giving" />}
+            {id === 'joinedToday' && <JoinedTodayPanel base="/api/admin/joined-today" />}
             {id === 'peopleSex' && <PeopleSexPanel base="/api/admin/people-sex" />}
               {id === 'needsMe' && <NeedsMePanel base="/api/admin/needs-me" />}
             {id === 'instructions' && <InstructionsPanel base="/api/admin/instructions" />}

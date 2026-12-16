@@ -7866,7 +7866,8 @@
       "resources": "Files for members",
       "account": "Your email and password",
       "audit": "Who changed what",
-      "peopleSex": "Set who is male or female"
+      "peopleSex": "Set who is male or female",
+      "joinedToday": "Who came in today, how, and who invited them"
     }
   },
   "sexChoice": {
@@ -8184,5 +8185,28 @@
     "cancel": "Cancel",
     "remove": "Remove photo",
     "confirm_remove": "Remove this group’s photo?"
+  },
+  "joinedToday": {
+    "tab": "Joined today",
+    "intro": "Everyone who comes in, with how they joined and who invited them. Follow them up on WhatsApp. If something is wrong, delete the account.",
+    "today": "Today ({{count}})",
+    "week": "Last 7 days ({{count}})",
+    "none_today": "Nobody has joined today yet.",
+    "none_week": "Nobody has joined in the last 7 days.",
+    "no_name": "Name not given yet",
+    "via_form": "Joined with the form",
+    "via_google": "Joined with Google",
+    "via_guided": "Joined with the private link",
+    "invited_by": "invited by {{name}}",
+    "details_done": "details filled",
+    "details_waiting": "details not filled yet",
+    "whatsapp": "WhatsApp",
+    "delete": "Delete",
+    "confirm": "Delete {{name}} for good?",
+    "delete_confirm": "Yes, delete",
+    "deleting": "Deleting…",
+    "cancel": "Cancel",
+    "load_failed": "The list could not be loaded. Please try again.",
+    "delete_failed": "The account could not be deleted. Please try again."
   }
 }
