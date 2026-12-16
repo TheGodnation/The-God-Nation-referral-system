@@ -135,8 +135,15 @@ describe('the shared day for a visitor', () => {
     expect(screen.getByTestId('daily-public-join')).not.toHaveTextContent('Faithfulness Mining');
     expect(screen.queryByTestId('daily-public-tokens')).toBeNull();
     expect(screen.queryByTestId('daily-questions')).toBeNull();
-    // "Who is The God Nation?" is taken out until a new text is agreed.
-    expect(screen.queryByTestId('daily-public-about')).toBeNull();
+    // Who The God Nation is (the text agreed on 16 December 2026): the vision, the unity prayer, the network, the mission; no platform names.
+    const about = screen.getByTestId('daily-public-about');
+    expect(about).toHaveTextContent('Who is The God Nation?');
+    expect(about).toHaveTextContent('a divine vision to gather born-again believers');
+    expect(about).toHaveTextContent('(John 17:21). We want believers to live that unity.');
+    expect(about).not.toHaveTextContent(/We begin in Cameroon|beyond differences/);
+    expect(about).toHaveTextContent('carry the Gospel through modern media and on the ground.');
+    expect(about).toHaveTextContent('One body. One Kingdom. One mission.');
+    expect(about).not.toHaveTextContent(/WhatsApp|Facebook|YouTube|TikTok/);
     fireEvent.click(screen.getByTestId('daily-public-cta'));
     expect(await screen.findByText('join page')).toBeInTheDocument();
     expect(takePostToReturnTo()).toBe('/member/daily/d1');
@@ -239,13 +246,15 @@ describe('the Share box and the counting of visitors', () => {
     // The book's Share paragraph is not inside the teaching any more.
     expect(screen.getByTestId('daily-body')).not.toHaveTextContent('Do you know someone');
     const body = screen.getByTestId('daily-body');
+    const about = screen.getByTestId('daily-public-about');
     const join = screen.getByTestId('daily-public-join');
     const share = await screen.findByTestId('daily-share');
     const after = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     const questions = screen.getByTestId('daily-public-questions');
     expect(after(body, questions)).toBe(true);
     expect(after(questions, join)).toBe(true);
-    expect(after(join, share)).toBe(true);
+    expect(after(join, about)).toBe(true);
+    expect(after(about, share)).toBe(true);
     expect(screen.getByTestId('daily-share-words')).toHaveTextContent('you will also receive a crown in Heaven');
     // A visitor has no code of their own: the "your link" hint is not shown.
     expect(share).not.toHaveTextContent('The link is yours');
