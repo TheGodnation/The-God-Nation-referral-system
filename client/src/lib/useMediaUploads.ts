@@ -65,6 +65,41 @@ function objectUrl(b: Blob): string | null {
 let counter = 0;
 /** Messages going up right now in this page (also those whose chat screen was left): a screen opened again must not start them twice. */
 const live = new Set<string>();
+/** What is being sent, shared by every chat screen of this page: a screen rebuilt while a file is still going up takes it over. */
+const workMap = new Map<string, JobWork>();
+interface Shared {
+  scope: string;
+  owner: string;
+  job: MediaSendJob;
+  lastProgressAt: number;
+}
+/** The kept-chat messages going up, as last reported: what a screen opened again shows (see the `keep` option). */
+const shared = new Map<string, Shared>();
+interface Evt {
+  id: string;
+  patch?: Partial<MediaSendJob>;
+  item?: { index: number; patch: Partial<MediaPreview> };
+  done?: boolean;
+  from: number;
+}
+const listeners = new Set<(e: Evt) => void>();
+let instances = 0;
+/** Tells the other chat screens about a change of a kept message, and notes it for screens opened later. */
+function emit(e: Evt) {
+  const row = shared.get(e.id);
+  if (!row) return;
+  if (e.done) shared.delete(e.id);
+  else {
+    if (e.patch) {
+      row.job = { ...row.job, ...e.patch };
+      if (e.patch.progress !== undefined || e.patch.status === 'uploading') row.lastProgressAt = Date.now();
+    }
+    if (e.item) row.job = { ...row.job, items: row.job.items.map((it, k) => (k === e.item!.index ? { ...it, ...e.item!.patch } : it)) };
+  }
+  listeners.forEach((l) => l(e));
+}
+/** An upload that made no progress for this long, seen when the person comes back, is started again. */
+const STALL_MS = 45000;
 /** A kept message younger than this is sent again by itself when the chat opens; an older one waits for a tap on Retry. */
 const AUTO_RESUME_MS = 2 * 60 * 60 * 1000;
 /** After a failed try because of the network, the next automatic try waits at least this long. */
@@ -77,7 +112,7 @@ const AUTO_RETRY_GAP_MS = 8000;
  */
 export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage) => Promise<boolean>, keep?: { owner: string }) {
   const [jobs, setJobs] = useState<MediaSendJob[]>([]);
-  const work = useRef(new Map<string, JobWork>());
+  const [me] = useState(() => (instances += 1));
   const jobsRef = useRef(jobs);
   jobsRef.current = jobs;
   const postRef = useRef(post);
@@ -95,16 +130,19 @@ export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage)
 
   function update(id: string, patch: Partial<MediaSendJob>) {
     setJobs((prev) => prev.map((j) => (j.id === id ? { ...j, ...patch } : j)));
+    emit({ id, patch, from: me });
   }
 
   function setItem(id: string, index: number, patch: Partial<MediaPreview>) {
     setJobs((prev) => prev.map((j) => (j.id === id ? { ...j, items: j.items.map((it, k) => (k === index ? { ...it, ...patch } : it)) } : j)));
+    emit({ id, item: { index, patch }, from: me });
   }
 
   function finish(id: string) {
-    work.current.delete(id);
+    workMap.delete(id);
     live.delete(id);
     if (keep) void forgetPending(id);
+    emit({ id, done: true, from: me });
     setJobs((prev) => {
       prev.find((j) => j.id === id)?.items.forEach((i) => i.previewUrl && URL.revokeObjectURL?.(i.previewUrl));
       return prev.filter((j) => j.id !== id);
@@ -149,7 +187,7 @@ export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage)
   }
 
   async function run(id: string) {
-    const w = work.current.get(id);
+    const w = workMap.get(id);
     if (!w) return;
     w.controller = new AbortController();
     const { signal } = w.controller;
@@ -162,7 +200,7 @@ export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage)
       if (signal.aborted) return;
       update(id, { status: 'sending', progress: 1 });
       const ok = await postRef.current({ body: w.caption, attachments: w.uploaded, replyToMessageId: w.replyToMessageId });
-      if (!work.current.has(id)) return;
+      if (!workMap.has(id)) return;
       if (ok) finish(id);
       else update(id, { status: 'failed', problem: 'failed' });
     } catch (err) {
@@ -180,10 +218,12 @@ export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage)
       const kind = kindOf(f);
       return { name: f.name, kind, byteSize: f.size, previewUrl: kind === 'photo' || kind === 'video' ? objectUrl(f) : null, durationMs: kind === 'voice' ? voiceLengthOf(f) : undefined };
     });
-    work.current.set(id, { files, caption, replyToMessageId, controller: new AbortController() });
+    workMap.set(id, { files, caption, replyToMessageId, controller: new AbortController() });
     live.add(id);
     if (keep) void savePending({ id, owner: keep.owner, scope: uploadPath, createdAt: Date.now(), files, caption, replyToMessageId });
-    setJobs((prev) => [...prev, { id, items, caption, progress: 0, status: 'uploading' }]);
+    const job: MediaSendJob = { id, items, caption, progress: 0, status: 'uploading' };
+    if (keep) shared.set(id, { scope: uploadPath, owner: keep.owner, job, lastProgressAt: Date.now() });
+    setJobs((prev) => [...prev, job]);
     void run(id);
   }
 
@@ -192,23 +232,48 @@ export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage)
   useEffect(() => {
     if (!keepOwner) return;
     let alive = true;
+    // A chat screen rebuilt while a message is still going up (the phone came back to the app): show it again and follow it.
+    const adopted = [...shared.entries()].filter(([id, r]) => r.scope === uploadPath && r.owner === keepOwner && workMap.has(id));
+    if (adopted.length > 0) {
+      setJobs((prev) => [
+        ...prev,
+        ...adopted
+          .filter(([id]) => !prev.some((j) => j.id === id))
+          .map(([id, r]) => {
+            const w = workMap.get(id)!;
+            return { ...r.job, items: r.job.items.map((it, k) => (w.files[k] && (it.kind === 'photo' || it.kind === 'video') ? { ...it, previewUrl: objectUrl(w.files[k]) } : it)) };
+          }),
+      ]);
+    }
+    const follow = (e: Evt) => {
+      if (e.from === me || !jobsRef.current.some((j) => j.id === e.id)) return;
+      if (e.done) {
+        jobsRef.current.find((j) => j.id === e.id)?.items.forEach((i) => i.previewUrl && URL.revokeObjectURL?.(i.previewUrl));
+        setJobs((prev) => prev.filter((j) => j.id !== e.id));
+      } else if (e.patch) setJobs((prev) => prev.map((j) => (j.id === e.id ? { ...j, ...e.patch } : j)));
+      else if (e.item) setJobs((prev) => prev.map((j) => (j.id === e.id ? { ...j, items: j.items.map((it, k) => (k === e.item!.index ? { ...it, ...e.item!.patch } : it)) } : j)));
+    };
+    listeners.add(follow);
     void pendingFor(keepOwner, uploadPath).then((rows) => {
       if (!alive) return;
       for (const row of rows) {
-        if (live.has(row.id) || work.current.has(row.id)) continue;
+        if (live.has(row.id) || workMap.has(row.id) || jobsRef.current.some((j) => j.id === row.id)) continue;
         const items = row.files.map((f) => {
           const kind = kindOf(f);
           return { name: f.name, kind, byteSize: f.size, previewUrl: kind === 'photo' || kind === 'video' ? objectUrl(f) : null };
         });
-        work.current.set(row.id, { files: row.files, caption: row.caption, replyToMessageId: row.replyToMessageId, controller: new AbortController(), uploaded: row.uploaded });
+        workMap.set(row.id, { files: row.files, caption: row.caption, replyToMessageId: row.replyToMessageId, controller: new AbortController(), uploaded: row.uploaded });
         live.add(row.id);
         const fresh = Date.now() - row.createdAt <= AUTO_RESUME_MS && (typeof navigator === 'undefined' || navigator.onLine !== false);
-        setJobs((prev) => [...prev, { id: row.id, items, caption: row.caption, progress: row.uploaded ? 1 : 0, status: fresh ? (row.uploaded ? 'sending' : 'uploading') : 'failed', ...(fresh ? {} : { problem: 'failed' as const }) }]);
+        const job: MediaSendJob = { id: row.id, items, caption: row.caption, progress: row.uploaded ? 1 : 0, status: fresh ? (row.uploaded ? 'sending' : 'uploading') : 'failed', ...(fresh ? {} : { problem: 'failed' as const }) };
+        shared.set(row.id, { scope: uploadPath, owner: keepOwner, job, lastProgressAt: Date.now() });
+        setJobs((prev) => [...prev, job]);
         if (fresh) void run(row.id);
       }
     });
     return () => {
       alive = false;
+      listeners.delete(follow);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keepOwner, uploadPath]);
@@ -222,9 +287,12 @@ export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage)
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       const now = Date.now();
       for (const job of jobsRef.current) {
-        const w = work.current.get(job.id);
-        if (job.status !== 'failed' || job.problem !== 'failed' || !w || w.uploaded) continue;
+        const w = workMap.get(job.id);
+        if (!w || w.uploaded) continue;
         if (now - (lastAuto.current.get(job.id) ?? 0) < AUTO_RETRY_GAP_MS) continue;
+        const stalled = job.status === 'uploading' && now - (shared.get(job.id)?.lastProgressAt ?? now) > STALL_MS;
+        if (stalled) w.controller.abort(); // the phone froze it: start it again
+        else if (job.status !== 'failed' || job.problem !== 'failed') continue;
         lastAuto.current.set(job.id, now);
         void run(job.id);
       }
@@ -239,7 +307,7 @@ export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage)
   }, [keepOwner]);
 
   function cancel(id: string) {
-    work.current.get(id)?.controller.abort();
+    workMap.get(id)?.controller.abort();
     finish(id);
   }
 
