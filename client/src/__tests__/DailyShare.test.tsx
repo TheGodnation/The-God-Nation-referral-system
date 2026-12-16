@@ -139,7 +139,8 @@ describe('the shared day for a visitor', () => {
     const about = screen.getByTestId('daily-public-about');
     expect(about).toHaveTextContent('Who is The God Nation?');
     expect(about).toHaveTextContent('a divine vision to gather born-again believers');
-    expect(about).toHaveTextContent('(John 17:21)');
+    expect(about).toHaveTextContent('(John 17:21). We want believers to live that unity.');
+    expect(about).not.toHaveTextContent(/We begin in Cameroon|beyond differences/);
     expect(about).toHaveTextContent('carry the Gospel through modern media and on the ground.');
     expect(about).toHaveTextContent('One body. One Kingdom. One mission.');
     expect(about).not.toHaveTextContent(/WhatsApp|Facebook|YouTube|TikTok/);
