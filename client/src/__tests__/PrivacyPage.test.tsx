@@ -28,7 +28,9 @@ describe('Privacy policy', () => {
     expect(screen.queryByText(/translat/i)).toBeNull();
     expect(screen.getByText(/Prayer requests are never sent to these services/)).toBeInTheDocument();
     expect(screen.queryByText(/never receives private messages/)).toBeNull();
-    expect(screen.getByText('Last updated: 16 November 2026')).toBeInTheDocument();
+    expect(screen.getByText('Last updated: 16 December 2026')).toBeInTheDocument();
+    // The age: adults aged 18 and over (the central admin, 16 December 2026).
+    expect(screen.getByText(/The app is for adults aged 18 and over/)).toBeInTheDocument();
     expect(screen.getByText(/We do not sell your information/)).toBeInTheDocument();
     expect(screen.getByText(/Follow-up conversations between a leader and a member may be reviewed by the central administration for care and quality/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Delete my account' })).toHaveAttribute('href', '/delete-account');

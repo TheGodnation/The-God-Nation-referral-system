@@ -43,6 +43,8 @@ function MemberSignupPageInner() {
   const [consentAds, setConsentAds] = useState(false);
   // Required (Google Play asks apps where people post to have them accept terms first): never ticked in advance.
   const [acceptTerms, setAcceptTerms] = useState(false);
+  // The community is for people aged 13 and over (the central admin, 16 December 2026): a tick, never pre-ticked.
+  const [confirmAge, setConfirmAge] = useState(false);
   const settings = usePublicSettings();
   const showAds = adsConfigured(settings.ads);
   const [submitting, setSubmitting] = useState(false);
@@ -87,6 +89,10 @@ function MemberSignupPageInner() {
     }
     if (!acceptTerms) {
       setError(t('memberSignup.error_terms'));
+      return;
+    }
+    if (!confirmAge) {
+      setError(t('memberSignup.error_age'));
       return;
     }
     if (!emailTypo.confirmBeforeSubmit()) return;
@@ -163,6 +169,11 @@ function MemberSignupPageInner() {
             }}
           />
         </span>
+      </label>
+
+      <label className="flex items-start gap-2 text-xs leading-4 text-slate-700" data-testid="signup-age">
+        <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={confirmAge} onChange={(e) => setConfirmAge(e.target.checked)} required aria-required="true" />
+        <span>{t('memberSignup.confirm_age')}</span>
       </label>
 
       <div className="space-y-1.5" data-testid="signup-consent">

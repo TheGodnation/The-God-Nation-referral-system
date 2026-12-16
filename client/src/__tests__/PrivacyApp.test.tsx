@@ -13,14 +13,14 @@ afterEach(() => {
 });
 
 describe('Privacy policy of the Play app', () => {
-  it('covers what the app collects, the helpers, deletion and age 13 and over, and says nothing about payments, giving, earnings or ads tracking', () => {
+  it('covers what the app collects, the helpers, deletion and age 18 and over, and says nothing about payments, giving, earnings or ads tracking', () => {
     render(<MemoryRouter><PrivacyAppPage /></MemoryRouter>);
     const page = screen.getByTestId('privacy-app');
     expect(page).toHaveTextContent('Privacy Policy: The God Nation app (Google Play)');
     for (const part of ['1. What we collect', 'WhatsApp number', 'voice notes', 'Render hosts the app', 'Cloudflare R2', 'Resend', 'Google Gemini', 'Prayer requests are never sent to them', 'Me → Edit profile → Delete my account', 'thegodnationacademy.org/delete-account', 'contact@thegodnationacademy.org']) {
       expect(page, part).toHaveTextContent(part);
     }
-    expect(page).toHaveTextContent('The app is for people aged 13 and over. If you are under 18, use it with the permission of a parent or guardian.');
+    expect(page).toHaveTextContent('The app is for adults aged 18 and over.');
     expect(page).toHaveTextContent('We do not sell your information. The app has no ads');
     expect(page.textContent ?? '').not.toMatch(/Mobile Money|payment|giving|referral earnings|payout|King's Token|Meta|TikTok|hashed/i);
     // One honest line to the website's full policy.
@@ -33,7 +33,7 @@ describe('Privacy policy of the Play app', () => {
     render(<MemoryRouter><PrivacyAppPage /></MemoryRouter>);
     const page = screen.getByTestId('privacy-app');
     expect(page).toHaveTextContent('Politique de confidentialité : application The God Nation (Google Play)');
-    expect(page).toHaveTextContent('personnes de 13 ans et plus');
+    expect(page).toHaveTextContent('adultes de 18 ans et plus');
     expect(page).toHaveTextContent('Moi → Modifier le profil → Supprimer mon compte');
     expect(page.textContent ?? '').not.toMatch(/Mobile Money|\bpaiements?\b|\bdons\b|\bgains\b|\bMeta\b|TikTok|hachés?/i);
   });

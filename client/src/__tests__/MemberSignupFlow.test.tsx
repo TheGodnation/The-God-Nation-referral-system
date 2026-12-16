@@ -57,6 +57,7 @@ describe('MemberSignupPage', () => {
     fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /18 years old or older/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
 
     await waitFor(() => expect(screen.getByText('Check your email')).toBeInTheDocument());
@@ -76,12 +77,35 @@ describe('MemberSignupPage', () => {
     fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /18 years old or older/ }));
     for (const bad of ['ada@gmail', 'ada@gmail..com', 'ada.@gmail.com', 'ada gmail.com', 'ada@gmail.c']) {
       fireEvent.change(screen.getByLabelText('Email'), { target: { value: bad } });
       fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
       expect(await screen.findByRole('alert'), bad).toHaveTextContent('write your email address correctly');
     }
     expect(calls.some((c) => c.url.includes('/api/member/auth/signup'))).toBe(false);
+  });
+
+  it('will not sign up until the person confirms they are 18 or older (the box starts unticked)', async () => {
+    mockFetchByUrl({ '/api/member/auth/signup': { status: 200, body: { message: 'ok' } } });
+    render(
+      <MemoryRouter>
+        <MemberSignupPage />
+      </MemoryRouter>,
+    );
+    const age = screen.getByRole('checkbox', { name: /18 years old or older/ });
+    expect(age).not.toBeChecked();
+    expect(screen.getByTestId('signup-age')).toHaveTextContent('I am 18 years old or older.');
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ada@example.com' } });
+    fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Please tick the box to confirm that you are 18 or older.'));
+    expect(calls.some((c) => c.url.includes('/api/member/auth/signup'))).toBe(false);
+    fireEvent.click(age);
+    fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
+    await waitFor(() => expect(calls.some((c) => c.url.includes('/api/member/auth/signup'))).toBe(true));
   });
 
   it('through the private guided link (?g=…) the key is sent and, when the server signs the person in, no code is asked for: they go straight on', async () => {
@@ -103,6 +127,7 @@ describe('MemberSignupPage', () => {
     fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /18 years old or older/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
     await waitFor(() => expect(screen.getByText('Inside the app')).toBeInTheDocument());
     expect(calls.find((c) => c.url.includes('/api/member/auth/signup'))?.body.guidedKey).toBe('guide-key-abcdef123456');
@@ -122,6 +147,7 @@ describe('MemberSignupPage', () => {
     fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /18 years old or older/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
     await waitFor(() => expect(screen.getByText('Check your email')).toBeInTheDocument());
     expect(calls.find((c) => c.url.includes('/api/member/auth/signup'))?.body).not.toHaveProperty('guidedKey');
@@ -158,6 +184,7 @@ describe('MemberSignupPage', () => {
     fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '12' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Testpass123' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /18 years old or older/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent('Please enter a valid phone number.'),
@@ -175,6 +202,7 @@ describe('MemberSignupPage', () => {
     fireEvent.change(screen.getByLabelText('Phone number (WhatsApp)'), { target: { value: '+237670000001' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'short' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Use/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /18 years old or older/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Join now' }));
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent('Please choose a password with at least 8 characters.'),

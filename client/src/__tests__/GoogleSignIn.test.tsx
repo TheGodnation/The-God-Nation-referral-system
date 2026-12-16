@@ -102,6 +102,12 @@ describe('Continue with Google', () => {
     expect(calls.some((c) => c.url === '/api/member/auth/google/join')).toBe(false);
     joinResponse = { status: 200, body: { member: { name: 'new@example.com', email: 'new@example.com', preferredLanguage: 'en' } } };
     fireEvent.click(within(screen.getByTestId('google-join-terms')).getByRole('checkbox'));
+    // The age box is required too (18 or older), and starts unticked.
+    expect(within(screen.getByTestId('google-join-age')).getByRole('checkbox')).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Join with Google' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('confirm that you are 18 or older');
+    expect(calls.some((c) => c.url === '/api/member/auth/google/join')).toBe(false);
+    fireEvent.click(within(screen.getByTestId('google-join-age')).getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Join with Google' }));
     expect(await screen.findByText('the chats')).toBeInTheDocument();
     const sent = calls.find((c) => c.url === '/api/member/auth/google/join')?.body;
@@ -119,6 +125,7 @@ describe('Continue with Google', () => {
     await screen.findByTestId('google-join');
     fireEvent.change(within(screen.getByTestId('google-join')).getByRole('textbox'), { target: { value: '677123456' } });
     fireEvent.click(within(screen.getByTestId('google-join-terms')).getByRole('checkbox'));
+    fireEvent.click(within(screen.getByTestId('google-join-age')).getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Join with Google' }));
     expect(await screen.findByText(/already have an account/)).toBeInTheDocument();
   });
