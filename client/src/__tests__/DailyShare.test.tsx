@@ -131,11 +131,12 @@ describe('the shared day for a visitor', () => {
     open();
     expect(await screen.findByTestId('daily-public-title')).toHaveTextContent('You Were Made to Rule');
     expect(screen.getByTestId('daily-body')).toHaveTextContent('God made you to rule.');
-    expect(screen.getByTestId('daily-public-tokens')).toHaveTextContent("Join The God Nation to answer today's 5 questions and earn King's Tokens through Faithfulness Mining.");
-    expect(screen.getByTestId('daily-public-tokens')).toHaveTextContent('sealed with a digital seal');
+    // The join box is only the WhatsApp invitation and the Join button: no long King's Tokens text (the central admin, 16 December 2026).
+    expect(screen.getByTestId('daily-public-join')).not.toHaveTextContent('Faithfulness Mining');
+    expect(screen.queryByTestId('daily-public-tokens')).toBeNull();
     expect(screen.queryByTestId('daily-questions')).toBeNull();
-    expect(screen.getByTestId('daily-public-about')).toHaveTextContent('Who is The God Nation?');
-    expect(screen.getByTestId('daily-public-about')).toHaveTextContent('brings born-again Christians across Cameroon together as one family');
+    // "Who is The God Nation?" is taken out until a new text is agreed.
+    expect(screen.queryByTestId('daily-public-about')).toBeNull();
     fireEvent.click(screen.getByTestId('daily-public-cta'));
     expect(await screen.findByText('join page')).toBeInTheDocument();
     expect(takePostToReturnTo()).toBe('/member/daily/d1');
@@ -238,15 +239,13 @@ describe('the Share box and the counting of visitors', () => {
     // The book's Share paragraph is not inside the teaching any more.
     expect(screen.getByTestId('daily-body')).not.toHaveTextContent('Do you know someone');
     const body = screen.getByTestId('daily-body');
-    const about = screen.getByTestId('daily-public-about');
     const join = screen.getByTestId('daily-public-join');
     const share = await screen.findByTestId('daily-share');
     const after = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     const questions = screen.getByTestId('daily-public-questions');
     expect(after(body, questions)).toBe(true);
     expect(after(questions, join)).toBe(true);
-    expect(after(join, about)).toBe(true);
-    expect(after(about, share)).toBe(true);
+    expect(after(join, share)).toBe(true);
     expect(screen.getByTestId('daily-share-words')).toHaveTextContent('you will also receive a crown in Heaven');
     // A visitor has no code of their own: the "your link" hint is not shown.
     expect(share).not.toHaveTextContent('The link is yours');
@@ -284,10 +283,10 @@ describe('the Share box and the counting of visitors', () => {
     expect(screen.getByTestId('daily-public-review-5')).toHaveTextContent('Correct answer: C.');
     expect(screen.getByTestId('daily-public-review-5')).toHaveTextContent('Because 5.');
     expect(screen.getByTestId('daily-public-review-1')).toHaveTextContent('Because 1.');
-    // The join invitation names the score and the King\'s Tokens, which are tappable, with a way to learn what they are for.
+    // The join invitation names the score and the King\'s Tokens, which are tappable, (no separate "learn more" link).
     expect(screen.getByTestId('daily-public-score-join')).toHaveTextContent("Join The God Nation so your score of 4/5 is registered on your account. The King's Tokens you earn for each correct answer are kept for you, and every day you answer adds to them.");
     expect(screen.getByTestId('daily-public-score-join').querySelector('[data-testid="kings-tokens-link"]')).toHaveAttribute('href', '/kings-tokens');
-    expect(screen.getByTestId('daily-public-learn-tokens')).toHaveAttribute('href', '/kings-tokens');
+    expect(screen.queryByTestId('daily-public-learn-tokens')).toBeNull();
     // The first picks are final.
     expect(screen.getByTestId('daily-public-q-1-A')).toBeDisabled();
     expect(posts.find((p) => String(p.url).includes('/check'))!.body).toEqual({ choices: ['B', 'B', 'B', 'B', 'A'] });
