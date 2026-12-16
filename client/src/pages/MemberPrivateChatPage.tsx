@@ -288,7 +288,7 @@ export function MemberPrivateChatPage() {
 
   // Photos/videos/documents show in the chat at once with a progress
   // circle (UploadingBubble) and are posted when every file is up.
-  const media = useMediaUploads(`${base}/attachments/authorize`, postMedia);
+  const media = useMediaUploads(`${base}/attachments/authorize`, postMedia, member?.personId ? { owner: member.personId } : undefined);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
