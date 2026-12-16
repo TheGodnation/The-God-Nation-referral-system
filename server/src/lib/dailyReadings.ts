@@ -576,14 +576,15 @@ export async function backfillTeacherRewards(now = new Date()): Promise<number> 
 }
 
 /** The member's one try at a day's five questions: scored, credited in King's Tokens (double in the first 72 hours), and reviewed. */
-export async function answerReading(personId: string, readingId: string, choices: Choice[], lang: 'en' | 'fr', now = new Date()) {
+export async function answerReading(personId: string, readingId: string, choices: Choice[], lang: 'en' | 'fr', now = new Date(), letters: 'shown' | 'original' = 'shown') {
   const reading = await prisma.dailyReading.findUnique({ where: { id: readingId } });
   if (!reading || !reading.postedAt) throw new DailyReadingError('This reading is not open yet.', 404, 'NOT_OPEN');
   if (choices.length !== QUESTIONS_PER_DAY) throw new DailyReadingError('Please answer all five questions.', 400, 'INCOMPLETE');
   const { doubleUntil, openUntil } = windows(reading.postedAt);
   if (now.getTime() >= openUntil.getTime()) throw new DailyReadingError('The 7 days to answer this day are over.', 409, 'CLOSED');
   // The member answered in the order they saw the options; scored and kept with the original letters.
-  choices = choices.map((c, qi) => toOriginal(personId, readingId, qi, c));
+  // A visitor's picks made on the shared page (the book's own order, nothing shuffled) are already the original letters.
+  if (letters === 'shown') choices = choices.map((c, qi) => toOriginal(personId, readingId, qi, c));
   const answers = asAnswers(reading.answers);
   const correct = answers.reduce((n, a, i) => n + (choices[i] === a.correct ? 1 : 0), 0);
   const doubled = now.getTime() < doubleUntil.getTime();
@@ -924,6 +925,26 @@ export async function publicReading(readingId: string, lang: 'en' | 'fr') {
     questions: (lang === 'fr' && r.questionsFr ? asQuestions(r.questionsFr) : asQuestions(r.questions)).map((q) => ({ text: q.text, options: { A: q.options.A, B: q.options.B, C: q.options.C } })),
     // Not yet posted in the HQ Assembly (opened from the book by its date): members read and share it here, not in the app's day.
     posted: Boolean(r.postedAt),
+  };
+}
+
+/**
+ * A visitor's score on the shared page (decided by the central admin on 16 December 2026): the five picks, in the book's own order, are
+ * marked and the right answers with their reasons are shown, so the visitor sees the score before joining. Nothing is recorded and
+ * nothing is earned: the score only counts, and King's Tokens only come, once the visitor is a member (answerReading).
+ */
+export async function checkPublicReading(readingId: string, choices: Choice[], lang: 'en' | 'fr') {
+  const r = await prisma.dailyReading.findUnique({ where: readingWhere(readingId) });
+  if (!r || (!r.postedAt && !DATE_KEY.test(readingId))) return null;
+  if (choices.length !== QUESTIONS_PER_DAY) throw new DailyReadingError('Please answer all five questions.', 400, 'INCOMPLETE');
+  const text = pick(r, lang);
+  const correct = text.answers.reduce((n, a, i) => n + (choices[i] === a.correct ? 1 : 0), 0);
+  return {
+    id: r.id,
+    correct,
+    total: QUESTIONS_PER_DAY,
+    label: scoreLabel(correct),
+    review: text.answers.map((a, i) => ({ chosen: choices[i], correct: a.correct, why: a.why })),
   };
 }
 

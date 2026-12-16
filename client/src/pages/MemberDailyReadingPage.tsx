@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { TokenText } from '../components/TokenText';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +9,7 @@ import { LABEL_TONE, tokenText, whenText } from '../components/daily/dailyBits';
 import type { ScoreLabel } from '../components/chat/types';
 import { ShareDay, type ShareImages } from '../components/daily/ShareDay';
 import { splitShareWords } from '../lib/dailyShareWords';
+import { clearDailyPicks, loadDailyPicks } from '../lib/dailyPicks';
 
 type Choice = 'A' | 'B' | 'C';
 interface Question { text: string; options: Record<Choice, string> }
@@ -136,6 +137,33 @@ export function MemberDailyReadingPage() {
     }
   }, [reading]);
 
+  // A visitor who answered on the shared page and then joined or signed in: those first picks are registered as their one try at this
+  // day, so the score and the King's Tokens are on their account (decided by the central admin on 16 December 2026).
+  const [fromLink, setFromLink] = useState(false);
+  const pending = useRef<string | null>(null);
+  useEffect(() => {
+    if (!reading || pending.current === reading.id) return;
+    const picks = loadDailyPicks(reading.id);
+    if (!picks) return;
+    if (reading.result || !reading.canAnswer) {
+      clearDailyPicks(reading.id);
+      return;
+    }
+    pending.current = reading.id;
+    api
+      .post<DailyReading>(`/api/member/daily-readings/${encodeURIComponent(reading.id)}/answers`, { choices: picks, original: true })
+      .then((r) => {
+        clearDailyPicks(reading.id);
+        setReading(r);
+        setFromLink(true);
+      })
+      .catch((e) => {
+        // A refusal from the server (already answered, closed) ends it; a lost connection leaves the picks to try again next time.
+        if (e instanceof ApiError) clearDailyPicks(reading.id);
+        pending.current = null;
+      });
+  }, [reading]);
+
   async function submit() {
     if (!reading || choices.some((c) => !c)) {
       setError(t('daily.answer_all'));
@@ -180,6 +208,7 @@ export function MemberDailyReadingPage() {
 
             <section id="daily-questions" className="card space-y-4" data-testid="daily-questions">
               <h2 className="text-xl font-bold text-brand-900">{t('daily.questions_title')}</h2>
+              {fromLink && <p className="rounded-lg bg-green-50 px-3 py-2 text-sm font-semibold text-green-900" data-testid="daily-from-link">✅ {t('daily.from_link')}</p>}
               {reading.result ? (
                 <ResultView reading={reading} />
               ) : reading.canAnswer ? (

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler';
 import { z } from 'zod';
-import { publicReading, shareImage } from '../lib/dailyReadings';
+import { checkPublicReading, DailyReadingError, publicReading, shareImage } from '../lib/dailyReadings';
 import { recordShareEvent } from '../lib/dailyShareStats';
 import { referralVisitLimiter } from '../lib/rateLimit';
 import { requireCsrf } from '../lib/csrf';
@@ -15,6 +15,21 @@ router.get('/:id', asyncHandler(async (req, res) => {
   const r = await publicReading(req.params.id, lang);
   if (!r) return res.status(404).json({ error: 'This teaching is not open yet.' });
   res.json(r);
+}));
+
+// A visitor's score: the five picks (the book's order) are marked and the right answers shown. Nothing is recorded.
+const checkSchema = z.object({ choices: z.array(z.enum(['A', 'B', 'C'])).length(5) });
+router.post('/:id/check', referralVisitLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const parsed = checkSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Please answer all five questions.', code: 'INCOMPLETE' });
+  try {
+    const r = await checkPublicReading(req.params.id, parsed.data.choices, req.query.lang === 'fr' ? 'fr' : 'en');
+    if (!r) return res.status(404).json({ error: 'This teaching is not open yet.' });
+    res.json(r);
+  } catch (err) {
+    if (err instanceof DailyReadingError) return res.status(err.status).json({ error: err.message, code: err.code });
+    throw err;
+  }
 }));
 
 // What a visitor does on the page: opened it, reached the end of the teaching, tapped Join or Share. Anonymous, once per visitor per day.

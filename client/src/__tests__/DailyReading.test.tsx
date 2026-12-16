@@ -160,3 +160,45 @@ describe('reading and answering', () => {
     expect(screen.getByTestId('daily-review-5')).toHaveTextContent('Because 5.');
   });
 });
+
+describe('answers made on the shared page', () => {
+  const page = () =>
+    render(
+      <MemoryRouter initialEntries={['/member/daily/r1']}>
+        <Routes><Route path="/member/daily/:id" element={<MemberDailyReadingPage />} /></Routes>
+      </MemoryRouter>,
+    );
+  const RESULT = { correct: 4, total: 5, label: 'VERY_GOOD', tokens: 8, doubled: true, answeredAt: new Date().toISOString(), review: ['B', 'B', 'B', 'B', 'C'].map((c) => ({ chosen: c, correct: 'B', why: 'Because.' })) };
+
+  it('registers the first picks of a visitor who joined as their one try, in the book\'s own order, and says so', async () => {
+    localStorage.setItem('godnation:daily-picks:r1', JSON.stringify({ choices: ['B', 'B', 'B', 'B', 'C'], at: Date.now() }));
+    mockFetch({
+      'GET /api/member/daily-readings/r1': () => ({ body: READING }),
+      'POST /api/member/daily-readings/r1/answers': () => ({ body: { ...READING, canAnswer: false, result: RESULT } }),
+    });
+    page();
+    expect(await screen.findByTestId('daily-result')).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ choices: ['B', 'B', 'B', 'B', 'C'], original: true });
+    expect(screen.getByTestId('daily-from-link')).toHaveTextContent('registered on your account');
+    expect(screen.getByTestId('daily-earned')).toHaveTextContent('8 King\'s Tokens');
+    expect(localStorage.getItem('godnation:daily-picks:r1')).toBeNull();
+  });
+
+  it('does not answer again for a member who already answered, and forgets the picks', async () => {
+    localStorage.setItem('godnation:daily-picks:r1', JSON.stringify({ choices: ['B', 'B', 'B', 'B', 'C'], at: Date.now() }));
+    mockFetch({ 'GET /api/member/daily-readings/r1': () => ({ body: { ...READING, canAnswer: false, result: RESULT } }) });
+    page();
+    await screen.findByTestId('daily-result');
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    expect(screen.queryByTestId('daily-from-link')).toBeNull();
+    expect(localStorage.getItem('godnation:daily-picks:r1')).toBeNull();
+  });
+
+  it('leaves the questions to answer as usual when there are no picks', async () => {
+    mockFetch({ 'GET /api/member/daily-readings/r1': () => ({ body: READING }) });
+    page();
+    expect(await screen.findByTestId('daily-submit')).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+});
+

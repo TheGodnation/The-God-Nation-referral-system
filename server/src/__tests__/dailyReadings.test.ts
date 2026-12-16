@@ -518,6 +518,51 @@ describe('sharing a day', () => {
     expect(pic.headers.location).toBe('/daily-images/day-1-wide.jpg');
   });
 
+  it('scores a visitor\'s five picks with the right answers and reasons, records nothing, and lets the same picks count once they have joined', async () => {
+    await member('Central Poster', { admin: true });
+    await loadShippedBooks();
+    await prisma.settings.updateMany({ data: { tokensStartAt: at('2026-11-01T00:00:00Z') } });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(at('2026-12-01T06:20:00Z'));
+    try {
+      await postDueReadings();
+      const day1 = await prisma.dailyReading.findUniqueOrThrow({ where: { date: DAY1 } });
+      const agent = request.agent(app);
+      const { csrf } = await bootstrap(agent as never);
+      const check = (choices: unknown, id = day1.id) => agent.post(`/api/daily-share/${id}/check`).set('X-CSRF-Token', csrf).send({ choices });
+      // The book's order (nothing shuffled): the right letters of day 1 are B, A, B, A, A.
+      const res = await check(['B', 'A', 'B', 'A', 'C']);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ id: day1.id, correct: 4, total: 5, label: 'VERY_GOOD' });
+      expect(res.body.review.map((r: any) => [r.chosen, r.correct])).toEqual([['B', 'B'], ['A', 'A'], ['B', 'B'], ['A', 'A'], ['C', 'A']]);
+      expect(res.body.review[4].why).toBe('Image means a copy that shows what God is like.');
+      expect((await check(['A', 'B', 'A', 'B', 'B'])).body).toMatchObject({ correct: 0, label: 'POOR' });
+      expect((await check(['B', 'A', 'B', 'A', 'A'])).body).toMatchObject({ correct: 5, label: 'EXCELLENT' });
+      // Not five picks, or not letters: refused. A day not posted yet: not found (but a date from the book opens).
+      expect((await check(['B', 'A'])).status).toBe(400);
+      expect((await check(['B', 'A', 'B', 'A', 'Z'])).status).toBe(400);
+      expect((await check(['B', 'A', 'B', 'A', 'A'], 'nonexistent-day')).status).toBe(404);
+      expect((await check(['B', 'A', 'B', 'A', 'A'], '2026-12-01')).body).toMatchObject({ correct: 5 });
+      // Without the security token it is refused, like the other visitor actions.
+      expect((await agent.post(`/api/daily-share/${day1.id}/check`).send({ choices: ['B', 'A', 'B', 'A', 'A'] })).status).toBe(403);
+      // Nothing recorded and nothing earned.
+      expect(await prisma.dailyReadingAttempt.count()).toBe(0);
+      expect(await prisma.tokenEntry.count({ where: { reason: 'DAILY_READING' } })).toBe(0);
+
+      // Once a visitor joins, the same picks (original letters) are registered as their one try, whatever order the app shuffles to.
+      const joined = await member('Joined Visitor');
+      vi.setSystemTime(at('2026-12-02T10:00:00Z'));
+      const reg = await joined.post(`/api/member/daily-readings/${day1.id}/answers`, { choices: ['B', 'A', 'B', 'A', 'C'], original: true });
+      expect(reg.status).toBe(200);
+      expect(reg.body.result).toMatchObject({ correct: 4, total: 5, label: 'VERY_GOOD', tokens: 40, doubled: true });
+      expect((await joined.post(`/api/member/daily-readings/${day1.id}/answers`, { choices: ['B', 'A', 'B', 'A', 'A'], original: true })).status).toBe(409);
+      const attempt = await prisma.dailyReadingAttempt.findFirstOrThrow({ where: { personId: joined.person.id } });
+      expect(attempt.choices).toEqual(['B', 'A', 'B', 'A', 'C']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('gives a member the day\'s pictures for sharing', async () => {
     await member('Central Poster', { admin: true });
     const reader = await member('Sharer Sam');

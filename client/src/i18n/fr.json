@@ -6974,7 +6974,8 @@
     "list_open": "Ouvert : répondez aux questions",
     "list_closed": "Fermé aux réponses",
     "read_more": "Lire la suite",
-    "taught_by": "Enseigné par {{name}}"
+    "taught_by": "Enseigné par {{name}}",
+    "from_link": "Vos réponses de l’enseignement partagé sont enregistrées sur votre compte."
   },
   "dailyRecords": {
     "tab": "Suivi de l’enseignement du jour",
@@ -7041,11 +7042,16 @@
     "join": "Rejoindre The God Nation",
     "visitor_block": "Rejoignez The God Nation pour répondre aux 5 questions du jour et gagner des King's Tokens par le Minage de la fidélité. Ni machines, ni argent : chaque enseignement que vous étudiez et chaque bonne réponse est votre Preuve de Fidélité. Chaque récompense est inscrite dans le bloc du jour et scellée par un sceau numérique. Ceux qui commencent tôt et restent fidèles gagnent le plus.",
     "questions_title": "Les 5 questions du jour",
-    "questions_hint": "Lisez les questions. Y répondre et gagner des King's Tokens est réservé aux membres.",
-    "question_invite": "Rejoignez The God Nation pour répondre à cette question et gagner des King's Tokens.",
+    "questions_hint": "Touchez vos réponses, puis voyez votre score. Rejoignez The God Nation pour qu’il soit enregistré et pour gagner des King's Tokens.",
     "about_title": "Qui est The God Nation ?",
     "about": "The God Nation rassemble les chrétiens nés de nouveau à travers le Cameroun en une seule famille : nous prions, étudions la Parole et grandissons ensemble, nous nous soutenons les uns les autres, et nous formons des leaders pour porter l’Évangile à travers les médias modernes. Chaque jour, un court enseignement comme celui-ci est donné dans la Maison numérique de The God Nation, et vous êtes le bienvenu parmi nous.",
-    "continue_reading": "Lire la suite :"
+    "continue_reading": "Lire la suite :",
+    "see_score": "Voir mon score",
+    "checking": "Vérification…",
+    "answer_all": "Répondez aux 5 questions pour voir votre score.",
+    "check_failed": "Nous n’avons pas pu vérifier vos réponses. Veuillez réessayer.",
+    "score_join": "Rejoignez The God Nation pour que votre score de {{correct}}/{{total}} soit enregistré sur votre compte. Les King's Tokens gagnés pour chaque bonne réponse sont gardés pour vous, et chaque jour où vous répondez s’ajoute aux précédents.",
+    "learn_tokens": "À quoi servent les King's Tokens ? En savoir plus ›"
   },
   "give": {
     "page_title": "Soutenir The God Nation",
