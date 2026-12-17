@@ -185,6 +185,8 @@ export interface PrayerTopicItem {
 
 export interface PrayerRoundItem {
   id: string;
+  /** Its place in the evening: 1 = the first prayer, 2 = the second ... */
+  number?: number;
   topicId: string | null;
   title: string | null;
   privateTopic: boolean;

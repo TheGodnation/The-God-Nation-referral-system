@@ -7668,7 +7668,9 @@
     "leader_topics_step": "Étape des sujets de prière",
     "leader_call": "Demander des sujets",
     "label_call_one": "Sujets de prière : envoyez les vôtres",
-    "label_call_n": "Sujets de prière · Appel {{n}}"
+    "label_call_n": "Sujets de prière · Appel {{n}}",
+    "label_prayer_n": "{{ord}} prière",
+    "prayer_two_min": "Chaque prière dure 2 minutes au plus. Vous pouvez dire Amen plus tôt."
   },
   "player": {
     "badge": "🙏 Prié ensemble",

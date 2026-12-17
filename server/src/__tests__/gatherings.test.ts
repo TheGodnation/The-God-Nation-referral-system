@@ -899,6 +899,18 @@ describe('The leader runs the evening', () => {
     expect((await member.agent.get(url)).body.room.step).toBe('TOPICS');
   });
 
+  it('the Headquarters room prays 2 minutes every time, and its prayers are numbered in order; other groups choose their minutes', async () => {
+    const { c, founder, url, e } = await evening();
+    const other = await send(founder, 'post', `${url}/rounds`, { title: 'For Cameroon', minutes: 5 });
+    expect(other.status, JSON.stringify(other.body)).toBeLessThan(300);
+    expect((await founder.agent.get(url)).body.rounds[0].plannedMs).toBe(5 * MIN);
+    await prisma.prayerRound.updateMany({ where: { eventId: e.id }, data: { endedAt: new Date() } });
+    await prisma.settings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', headquartersCommunityId: c.id } as any, update: { headquartersCommunityId: c.id } });
+    expect((await send(founder, 'post', `${url}/rounds`, { title: 'For the nations', minutes: 5 })).status).toBeLessThan(300);
+    const rounds = (await founder.agent.get(url)).body.rounds;
+    expect(rounds.map((r: { number: number; plannedMs: number }) => [r.number, r.plannedMs])).toEqual([[1, 5 * MIN], [2, 2 * MIN]]);
+  });
+
   it('starts as a quiet welcome; members cannot contribute or give prayer requests until the leader opens them', async () => {
     const { c, founder, member, e, url } = await evening();
     const view = (await member.agent.get(url)).body;

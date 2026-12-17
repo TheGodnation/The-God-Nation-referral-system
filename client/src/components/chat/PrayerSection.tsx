@@ -340,11 +340,18 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [info.rounds, info.canLead, clock]);
 
-  const labelOf = (r: PrayerRoundItem) => {
+  const baseLabelOf = (r: PrayerRoundItem) => {
     if (r.title) return r.title;
     const topic = info.topics.find((x) => x.id === r.topicId);
     if (topic) return t('gathering.for_person', { name: topic.isOwn ? t('gathering.you') : topic.name });
     return t('gathering.private_topic');
+  };
+  // The Headquarters room numbers its prayers: "First prayer · For Ruth", "Second prayer · …".
+  const ordered = Boolean(info.room.ordered);
+  const labelOf = (r: PrayerRoundItem) => {
+    if (!ordered || !r.number) return baseLabelOf(r);
+    const ord = r.number <= 10 ? t(`room.ord_${r.number}`) : t('room.ord_n', { n: r.number });
+    return `${t('room.label_prayer_n', { ord })} · ${baseLabelOf(r)}`;
   };
 
   const roundLine = (r: PrayerRoundItem) => {
@@ -406,7 +413,7 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
       <div className="mt-2" data-testid="start-chips">
         <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-700">{t('gathering.leaders_only')}</p>
         <div className="mt-1 flex flex-wrap gap-1.5">
-          {MINUTES.map((m) => (
+          {(ordered ? [2] : MINUTES).map((m) => (
             <button key={m} type="button" className={`rounded-full px-3 py-1.5 text-[12px] font-extrabold ${m === 2 ? 'bg-amber-700 text-white' : 'border border-orange-200 bg-orange-50 text-orange-800'}`} onClick={() => setStartFor({ topic, minutes: m })}>
               {m === 2 ? `${t('gathering.minutes', { count: m })} ▶ ${t('gathering.start_praying')}` : t('gathering.minutes', { count: m })}
             </button>
@@ -766,8 +773,9 @@ function StartSheet({ info, topic, minutes: first, labelOf, onClose, onDone }: {
       ) : (
         <input className="mt-3 w-full rounded-xl border border-slate-300 px-3 py-2 text-[14.5px]" maxLength={200} placeholder={t('gathering.point_ph')} value={title} onChange={(e) => setTitle(e.target.value)} data-testid="point-title" />
       )}
-      <p className="mt-3 text-[12px] font-extrabold uppercase tracking-wider text-slate-500">{t('gathering.how_long')}</p>
-      <div className="mt-1.5 flex gap-2">
+      {!info.room.ordered && <p className="mt-3 text-[12px] font-extrabold uppercase tracking-wider text-slate-500">{t('gathering.how_long')}</p>}
+      {info.room.ordered && <p className="mt-3 rounded-xl bg-orange-50 px-3 py-2 text-[12.5px] font-semibold text-orange-900" data-testid="two-minutes">{t('room.prayer_two_min')}</p>}
+      <div className={`mt-1.5 flex gap-2 ${info.room.ordered ? 'hidden' : ''}`}>
         {MINUTES.map((m) => (
           <button key={m} type="button" className={`flex-1 rounded-xl py-2.5 text-[13.5px] font-extrabold ${m === minutes ? 'bg-amber-700 text-white' : 'bg-orange-50 text-orange-800'}`} onClick={() => setMinutes(m)}>
             {t('gathering.minutes', { count: m })}
