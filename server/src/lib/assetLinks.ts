@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 // (Digital Asset Links, served at /.well-known/assetlinks.json). Without it the Android app
 // shows a browser address bar. It is filled from two settings on the server, once the app is
 // signed in Play Console:
-//   ANDROID_PACKAGE_NAME        e.g. org.thegodnationacademy.app
+//   ANDROID_PACKAGE_NAME        e.g. org.thegodnationacademy.org
 //   ANDROID_SHA256_FINGERPRINTS one or more signing fingerprints, separated by commas
 // Until both are set the address answers "not found" (never the app's home page).
 
