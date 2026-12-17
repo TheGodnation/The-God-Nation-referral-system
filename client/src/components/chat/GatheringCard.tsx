@@ -165,6 +165,9 @@ export interface RoomInfo {
   /** The Headquarters room lists the leader's directions and teachings first to last (see wordLabel). */
   ordered?: boolean;
   leaderWords?: LeaderWord[];
+  /** Headquarters room: who came in a moment ago (first names), and the viewer's own name for the private welcome. */
+  recentJoins?: { names: string[]; more: number } | null;
+  meName?: string | null;
   me: { minutes: number; required: number; counted: boolean; amen: boolean; reacted: boolean; suspended?: boolean };
   canLead: boolean;
   /** The live line of voices, with what each language list is playing now. */

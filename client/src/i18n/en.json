@@ -7670,7 +7670,52 @@
     "label_call_one": "Prayer topics: send yours",
     "label_call_n": "Prayer topics · Call {{n}}",
     "label_prayer_n": "{{ord}} prayer",
-    "prayer_two_min": "Each prayer lasts 2 minutes at most. You can say Amen sooner."
+    "prayer_two_min": "Each prayer lasts 2 minutes at most. You can say Amen sooner.",
+    "ostep": {
+      "WELCOME": {
+        "title": "Welcome",
+        "how": "The leader welcomes everyone. Listen to the leader’s words below, in order. Nothing is needed from you yet."
+      },
+      "MEDITATE": {
+        "title": "Meditating now",
+        "how": "Meditate quietly on the Word. Listen to the leader’s directions and teaching in order, from the top. A bell rings when the time is over."
+      },
+      "SHARING": {
+        "title": "Sharing",
+        "how": "In 3 to 5 minutes at most, say what touched you in the meditation. Tap to share, wait for your turn, and listen to the others."
+      },
+      "TOPICS": {
+        "title": "Prayer topics",
+        "how": "Write, or record 30 seconds, what you want us to pray about. When you send it, you agree that the leader may read it or play it to everybody."
+      },
+      "PRAYER": {
+        "title": "Prayer",
+        "how": "Listen to the topic first. When the leader starts, tap and pray aloud together. Each prayer lasts 2 minutes at most."
+      },
+      "CLOSED": {
+        "title": "Closing",
+        "how": "The leader is closing the evening. Listen to the closing word, then tap Amen."
+      }
+    },
+    "alert_now": "NOW",
+    "alert_ok": "OK, I understand",
+    "how_title": "How it works",
+    "welcome_private_title": "Welcome, {{name}} 👋",
+    "welcome_private_sub": "We are in: {{step}}",
+    "only_you": "Only you see this",
+    "joined_some": "{{names}} joined",
+    "joined_more": "{{names}} and {{count}} more joined",
+    "desk_now": "NOW (everyone sees this)",
+    "desk_next_meditate": "Next: Meditation · {{min}} min →",
+    "desk_next_sharing": "Next: Sharing →",
+    "desk_next_topics": "Next: Prayer topics →",
+    "desk_next_prayer": "Next: Prayer →",
+    "desk_next_close": "Close the evening with my word",
+    "desk_minutes": "How long is the meditation?",
+    "desk_say": "Say something: pick the type",
+    "desk_sent": "What I have sent (same order as the people)",
+    "desk_sent_none": "Nothing sent yet.",
+    "desk_more": "More tools"
   },
   "player": {
     "badge": "🙏 Prayed together",
