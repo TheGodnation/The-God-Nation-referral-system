@@ -5,6 +5,7 @@ import { pushToPersonsLocalized } from './pushLocalized';
 import { communityAudience } from './presence';
 import { mixIfComplete, mixRoundOnServer } from './prayerMixServer';
 import { reactionTallies } from './reactionTally';
+import { getHeadquartersCommunityId } from './tree';
 import { topicsOpen, assertNotPaused, awardPresenceFor, GatheringError, loadGathering, verifyClip, type ClipIn } from './gatherings';
 
 // The prayer card (decided by the founder on 6 December 2026). Members give prayer topics (written, or a short voice note; private
@@ -16,6 +17,8 @@ import { topicsOpen, assertNotPaused, awardPresenceFor, GatheringError, loadGath
 
 const MIN = 60 * 1000;
 export const ROUND_MINUTES = [1, 2, 3, 5] as const;
+/** The Headquarters room's prayer time, always. */
+export const HQ_ROUND_MINUTES = 2;
 /** Recordings of a round are still accepted this long after its end (a very slow connection sends its voice when it can). */
 export const VOICE_GRACE_MS = 30 * MIN;
 /** A recording can be a little longer than the round (the phone stops a moment after the end). */
@@ -132,7 +135,10 @@ export async function startRound(personId: string, eventId: string, input: { top
   if (!(await canLeadPrayer(personId, eventId))) throw new GatheringError('Only the leaders of this prayer can start it.', 403, 'NOT_ALLOWED');
   const t = now.getTime();
   if (t < event.startsAt.getTime() - ROUNDS_FROM_MS || t > event.endsAt.getTime() + ROUNDS_UNTIL_MS) throw new GatheringError('Praying together is open during the gathering only.', 409, 'CLOSED');
-  if (!(ROUND_MINUTES as readonly number[]).includes(input.minutes)) throw new GatheringError('Please choose 1, 2, 3 or 5 minutes.');
+  // The Headquarters room prays 2 minutes at most, every time (the founder, 17 December 2026); the leader may still say Amen sooner.
+  const hq = (await getHeadquartersCommunityId()) === event.communityId;
+  const minutes = hq ? HQ_ROUND_MINUTES : input.minutes;
+  if (!(ROUND_MINUTES as readonly number[]).includes(minutes)) throw new GatheringError('Please choose 1, 2, 3 or 5 minutes.');
   const title = (input.title ?? '').trim().slice(0, 200) || null;
   let topicLabel: string | null = null;
   if (input.topicId) {
@@ -153,7 +159,7 @@ export async function startRound(personId: string, eventId: string, input: { top
       title,
       startedByPersonId: personId,
       startedAt: now,
-      plannedMs: input.minutes * MIN,
+      plannedMs: minutes * MIN,
       ...(input.instruction
         ? { instructionKey: input.instruction.storageKey, instructionMime: input.instruction.mimeType, instructionBytes: input.instruction.byteSize, instructionMs: Math.round(input.instruction.durationMs) }
         : {}),
@@ -167,8 +173,8 @@ export async function startRound(personId: string, eventId: string, input: { top
     audience.map((a) => a.personId).filter((id) => id !== personId),
     (french) =>
       french
-        ? { title: `🙏 Nous prions maintenant · ${input.minutes} min`, body: `${what(true)}. Touchez « Rejoindre la prière ».`, url: `/member/chats/group/${event.communityId}`, tag: `prayer-round-${round.id}` }
-        : { title: `🙏 We are praying now · ${input.minutes} min`, body: `${what(false)}. Tap "Join the prayer".`, url: `/member/chats/group/${event.communityId}`, tag: `prayer-round-${round.id}` },
+        ? { title: `🙏 Nous prions maintenant · ${minutes} min`, body: `${what(true)}. Touchez « Rejoindre la prière ».`, url: `/member/chats/group/${event.communityId}`, tag: `prayer-round-${round.id}` }
+        : { title: `🙏 We are praying now · ${minutes} min`, body: `${what(false)}. Tap "Join the prayer".`, url: `/member/chats/group/${event.communityId}`, tag: `prayer-round-${round.id}` },
   );
   return round.id;
 }
@@ -276,11 +282,13 @@ export async function prayerInfo(event: Event, viewerId: string, isAdmin: boolea
   const roundTallies = await reactionTallies(event.id, viewerId, rounds.map((r) => r.id));
   const visible = topics.filter((x) => !x.private || canLead || x.personId === viewerId);
   const visibleIds = new Set(visible.map((x) => x.id));
-  const roundItems = rounds.map((r) => {
+  const roundItems = rounds.map((r, index) => {
     const mine = r.voices.find((v) => v.personId === viewerId);
     const hidden = Boolean(r.topicId && !visibleIds.has(r.topicId));
     return {
       id: r.id,
+      // Its place in the evening (1 = the first prayer, 2 = the second ...).
+      number: index + 1,
       // A round for a private topic the viewer cannot see is shown without its topic.
       topicId: hidden ? null : r.topicId,
       title: r.title,

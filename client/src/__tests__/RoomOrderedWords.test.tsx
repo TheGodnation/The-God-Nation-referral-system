@@ -90,4 +90,16 @@ describe('Ordered words in the room', () => {
     expect(screen.queryByTestId('leader-topics-step')).toBeNull();
     expect(screen.queryByTestId('room-step-topics')).toBeNull();
   });
+
+  it('the Headquarters prayer: one 2-minute start button for the leader, and the prayers are named First prayer, Second prayer…', () => {
+    const topic = { id: 't1', personId: 'p1', name: 'Ruth', photoUrl: null, isOwn: false, text: 'My exams', audio: null, private: false, createdAt: new Date().toISOString() };
+    const round = { id: 'r2', number: 2, topicId: 't1', title: null, privateTopic: false, startedBy: 'Stanley', startedByMe: true, startedAt: new Date().toISOString(), endsAt: new Date(Date.now() + 90_000).toISOString(), plannedMs: 120_000, active: true, instruction: null, joined: 3, faces: [], voices: [], mix: null, mine: { joined: false, sent: false } };
+    const full = (r: RoomInfo, extra: Record<string, unknown>) => <MemoryRouter><GatheringRoom info={{ ...info(r), leaders: [], topics: [topic], ...extra } as unknown as GatheringInfo} {...props} /></MemoryRouter>;
+    const { rerender } = render(full(room({ step: 'TOPICS', canLead: true, topicsOpen: true }), { rounds: [] }));
+    const chips = screen.getByTestId('start-chips').querySelectorAll('button');
+    expect(chips).toHaveLength(1);
+    expect(chips[0]).toHaveTextContent('2 min');
+    rerender(full(room({ step: 'PRAYER' }), { rounds: [round], activeRoundId: 'r2' }));
+    expect(screen.getByTestId('praying-now')).toHaveTextContent('Second prayer · For Ruth');
+  });
 });

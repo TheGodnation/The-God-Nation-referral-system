@@ -7668,7 +7668,9 @@
     "leader_topics_step": "Prayer topics step",
     "leader_call": "Ask for topics",
     "label_call_one": "Prayer topics: send yours",
-    "label_call_n": "Prayer topics · Call {{n}}"
+    "label_call_n": "Prayer topics · Call {{n}}",
+    "label_prayer_n": "{{ord}} prayer",
+    "prayer_two_min": "Each prayer lasts 2 minutes at most. You can say Amen sooner."
   },
   "player": {
     "badge": "🙏 Prayed together",
