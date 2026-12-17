@@ -8274,5 +8274,46 @@
         ]
       }
     ]
+  },
+  "childSafety": {
+    "title": "Child safety standards: The God Nation",
+    "updated": "Last updated: 17 December 2026",
+    "intro": "The God Nation is a community app for adults aged 18 and over. This page states our standards against child sexual abuse and exploitation (CSAE), including child sexual abuse material (CSAM), and what we do about them.",
+    "sections": [
+      {
+        "h": "1. Our standard: zero tolerance",
+        "p": [
+          "We do not allow child sexual abuse or exploitation in any form. This includes any sexual content involving a person under 18, grooming, sexual talk with or about a child, and sharing, asking for or linking to child sexual abuse material (CSAM).",
+          "The app is for adults aged 18 and over. Every person confirms this when joining. If we learn that a member is under 18, we close the account."
+        ]
+      },
+      {
+        "h": "2. How members report a concern",
+        "p": [
+          "In the app, a member can report another member, a private message, a post or a comment, and can block a person from their profile.",
+          "Anyone, member or not, can also write to us at contact@thegodnationacademy.org or through the contact page of the website."
+        ]
+      },
+      {
+        "h": "3. What we do when we receive a report",
+        "p": [
+          "The central team and the leaders concerned review reports. We remove the content, and we suspend or close the account of the person responsible. A person who is removed is not allowed back.",
+          "We treat anything that involves a child as urgent."
+        ]
+      },
+      {
+        "h": "4. Reporting to the authorities",
+        "p": [
+          "We do not keep or share child sexual abuse material, except to report it. When we find CSAM, or a child who may be at risk, we report it to the competent authorities and we cooperate with law enforcement.",
+          "We follow the child safety laws that apply where our members live."
+        ]
+      },
+      {
+        "h": "5. Who to contact",
+        "p": [
+          "Child safety contact: the office of the National Coordinator, contact@thegodnationacademy.org."
+        ]
+      }
+    ]
   }
 }
