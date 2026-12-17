@@ -3975,6 +3975,10 @@ enum GatheringWordKind {
   // The leader's welcome and instructions for the night, and the instruction that opens the meditation: heard in a small player, never in the line of voices.
   WELCOME
   GUIDE
+  // The Headquarters room's ordered words (17 December 2026): each is heard in its own player and listed first to last, so anyone
+  // who comes in late follows from the first one. One teaching is "my teaching for tonight"; more become Part 1, Part 2 ...
+  DIRECTION
+  TEACHING
 }
 
 enum SuspensionScope {

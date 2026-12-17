@@ -27,6 +27,7 @@ import { canLeadPrayer } from './prayerRounds';
 import { playNext, playNow, queueView, syncQueue } from './gatheringQueue';
 import { suspendedIds, suspensionOf } from './gatheringSuspension';
 import { reactionTallies } from './reactionTally';
+import { getHeadquartersCommunityId } from './tree';
 
 // The Meditation and Prayer Room (decided by the central admin on 10 December 2026). Meditation always comes first; after it the
 // day's leaders steer the room live: their word, the sharings, the prayer, then a closing word that everyone goes to at once.
@@ -45,6 +46,7 @@ export const AUTO_CLOSE_AFTER_MS = 30 * MIN;
 export const COMMENT_MAX = 300;
 const COMMENTS_SHOWN = 40;
 const REACTIONS_RECENT_MS = 20 * 1000;
+const ORDERED_KINDS: readonly string[] = ['DIRECTION', 'TEACHING'];
 const STEPS_BY_HAND = ['WELCOME', 'MEDITATE', 'WORD', 'SHARING', 'PRAYER'] as const;
 
 type Event = Awaited<ReturnType<typeof loadGathering>>;
@@ -192,7 +194,7 @@ async function closeRoom(eventId: string, now: Date, by: { personId: string } | 
 }
 
 interface WordIn {
-  kind: 'WORD' | 'CLOSING' | 'LIGHT' | 'CORRECTION' | 'WELCOME' | 'GUIDE';
+  kind: 'WORD' | 'CLOSING' | 'LIGHT' | 'CORRECTION' | 'WELCOME' | 'GUIDE' | 'DIRECTION' | 'TEACHING';
   en?: ClipIn | null;
   fr?: ClipIn | null;
   note?: string | null;
@@ -212,7 +214,9 @@ export async function addWord(personId: string, eventId: string, input: WordIn, 
   await lead(personId, eventId);
   liveEvent(event, now);
   if (event.closedAt) throw new GatheringError('The room is closed.', 409, 'CLOSED');
-  if (!input.en && !input.fr) throw new GatheringError('Please record your word first.', 400, 'EMPTY');
+  // The ordered words are the Headquarters room's own (the other groups keep the room as it is).
+  if ((input.kind === 'DIRECTION' || input.kind === 'TEACHING') && (await getHeadquartersCommunityId()) !== event.communityId) throw new GatheringError('This is for the Headquarters room.', 403, 'NOT_HQ');
+  if (!input.en && !input.fr && !(ORDERED_KINDS.includes(input.kind) && (input.note ?? '').trim())) throw new GatheringError('Please record your word first.', 400, 'EMPTY');
   if (input.en && input.fr && input.en.storageKey === input.fr.storageKey) throw new GatheringError('Duplicate recording reference.');
   const answer = input.kind === 'LIGHT' || input.kind === 'CORRECTION';
   if (answer) {
@@ -230,10 +234,10 @@ export async function addWord(personId: string, eventId: string, input: WordIn, 
     } as Prisma.GatheringWordUncheckedCreateInput,
   });
   // The leader's words too are read in the other language (in the background).
-  translateGatheringVoice('WORD', word.id);
+  if (input.en || input.fr) translateGatheringVoice('WORD', word.id);
   if (input.kind === 'CLOSING') await closeRoom(eventId, now, { personId });
   // The welcome and the meditation instruction are heard in their own small player, never in the line of voices.
-  else if (input.kind === 'WELCOME' || input.kind === 'GUIDE') return word.id;
+  else if (input.kind === 'WELCOME' || input.kind === 'GUIDE' || input.kind === 'DIRECTION' || input.kind === 'TEACHING') return word.id;
   else {
     const play = input.play ?? (answer ? 'after' : 'now');
     if (play === 'now') await playNow(eventId, 'WORD', word.id, now);
@@ -362,7 +366,7 @@ export async function roomInfo(event: Event, viewerId: string, canLead: boolean,
     prisma.gatheringReaction.groupBy({ by: ['kind'], where: { eventId: event.id }, _count: { _all: true } }),
     prisma.gatheringReaction.findMany({ where: { eventId: event.id, createdAt: { gt: new Date(t - REACTIONS_RECENT_MS) } }, orderBy: { createdAt: 'asc' }, take: 30, select: { id: true, kind: true } }),
     prisma.gatheringComment.findMany({ where: { eventId: event.id, deletedAt: null }, orderBy: { createdAt: 'desc' }, take: COMMENTS_SHOWN, include: { person: { select: personSelect } } }),
-    prisma.gatheringWord.findMany({ where: { eventId: event.id, kind: { in: ['WORD', 'CLOSING', 'WELCOME', 'GUIDE'] } }, orderBy: { createdAt: 'asc' }, include: { person: { select: personSelect } } }),
+    prisma.gatheringWord.findMany({ where: { eventId: event.id, kind: { in: ['WORD', 'CLOSING', 'WELCOME', 'GUIDE', 'DIRECTION', 'TEACHING'] } }, orderBy: { createdAt: 'asc' }, include: { person: { select: personSelect } } }),
     prisma.gatheringPresence.count({ where: { eventId: event.id, lastPingAt: { gt: new Date(t - LISTENING_WITHIN_MS) } } }),
     prisma.gatheringPresence.findUnique({ where: { eventId_personId: { eventId: event.id, personId: viewerId } }, select: { eventId: true, personId: true, startAt: true, endAt: true, minutes: true, amenAt: true } }),
     prisma.gatheringReaction.count({ where: { eventId: event.id, personId: viewerId } }),
@@ -389,6 +393,17 @@ export async function roomInfo(event: Event, viewerId: string, canLead: boolean,
   const myMinutes = mine?.minutes ?? 0;
   const counted = mine ? await presenceEligible(mine) : false;
   const all = words.map(wordItem);
+  // The Headquarters room lists the leader's directions and teachings first to last, each with its place (1st, 2nd ...) and how many
+  // there are of its kind, so the screen can say "first direction" / "my teaching for tonight" / "Part 2".
+  const ordered = (await getHeadquartersCommunityId()) === event.communityId;
+  const leaderWords = ordered
+    ? all
+        .filter((w) => w.kind === 'DIRECTION' || w.kind === 'TEACHING')
+        .map((w, _i, list) => {
+          const same = list.filter((x) => x.kind === w.kind);
+          return { ...w, seq: same.indexOf(w) + 1, of: same.length };
+        })
+    : [];
   return {
     step,
     stepAt: event.roomStepAt?.toISOString() ?? null,
@@ -412,6 +427,8 @@ export async function roomInfo(event: Event, viewerId: string, canLead: boolean,
     closingWord: all.filter((w) => w.kind === 'CLOSING').slice(-1)[0] ?? null,
     welcome: all.filter((w) => w.kind === 'WELCOME').slice(-1)[0] ?? null,
     guide: all.filter((w) => w.kind === 'GUIDE').slice(-1)[0] ?? null,
+    ordered,
+    leaderWords,
     me: { minutes: myMinutes, required, counted, amen: Boolean(mine?.amenAt), reacted: reacted > 0, suspended: Boolean(mySuspension?.told) },
     canLead,
   };
