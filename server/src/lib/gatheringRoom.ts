@@ -94,6 +94,8 @@ export async function setStep(personId: string, eventId: string, step: string, n
 
 /** A short phone alert to those who are in the room now (never to the whole community), except the leader who did it. */
 async function tellRoom(event: Event, exceptId: string, what: 'sharing' | 'topics', now: Date) {
+  // The Headquarters room tells people on the screen (pop-ups and the steps), never by phone: its phone alerts are the leader's own, to those outside the room.
+  if ((await getHeadquartersCommunityId()) === event.communityId) return;
   const here = await prisma.gatheringPresence.findMany({ where: { eventId: event.id, lastPingAt: { gt: new Date(now.getTime() - 10 * MIN) } }, select: { personId: true } });
   const ids = here.map((p) => p.personId).filter((id) => id !== exceptId);
   if (!ids.length) return;

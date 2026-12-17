@@ -911,6 +911,28 @@ describe('The leader runs the evening', () => {
     expect(rounds.map((r: { number: number; plannedMs: number }) => [r.number, r.plannedMs])).toEqual([[1, 5 * MIN], [2, 2 * MIN]]);
   });
 
+  it('the Headquarters room sends no phone alert to people on the screen: the prayer alert goes only to those outside the room; opening sharing or topics sends none', async () => {
+    const { c, founder, member, e, url } = await evening();
+    const outside = await signedIn('Outside', { communityId: c.id });
+    await prisma.settings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', headquartersCommunityId: c.id } as any, update: { headquartersCommunityId: c.id } });
+    const push = await import('../lib/push');
+    const sent: string[][] = [];
+    vi.spyOn(push, 'pushToPersons').mockImplementation(async (ids: string[]) => {
+      sent.push(ids);
+      return undefined as never;
+    });
+    // The member has the room open; the other does not.
+    await prisma.gatheringPresence.create({ data: { eventId: e.id, personId: member.person.id, minutes: 3, lastPingAt: new Date() } });
+    await send(founder, 'put', `${url}/step`, { step: 'SHARING' });
+    await send(founder, 'put', `${url}/topics/open`, { open: true });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(sent.flat()).toEqual([]);
+    expect((await send(founder, 'post', `${url}/rounds`, { title: 'For the nations', minutes: 2 })).status).toBeLessThan(300);
+    await vi.waitFor(() => expect(sent.flat()).toContain(outside.person.id));
+    expect(sent.flat()).not.toContain(member.person.id);
+    vi.restoreAllMocks();
+  });
+
   it('starts as a quiet welcome; members cannot contribute or give prayer requests until the leader opens them', async () => {
     const { c, founder, member, e, url } = await evening();
     const view = (await member.agent.get(url)).body;
