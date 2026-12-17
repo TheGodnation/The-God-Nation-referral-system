@@ -850,6 +850,31 @@ describe('The leader runs the evening', () => {
     expect((await member.agent.get(`${url}/words/${room.welcome.id}/url?lang=en`)).status).toBe(200);
   });
 
+  it('the Headquarters room lists directions and teachings first to last, numbered only when there are several of a kind', async () => {
+    const { c, founder, member, url } = await evening();
+    // Not the Headquarters room: the ordered words are refused (the other groups keep the room as it is).
+    expect((await send(founder, 'post', `${url}/words`, { kind: 'DIRECTION', en: clip(c.id, 15_000) })).status).toBe(403);
+    expect((await member.agent.get(url)).body.room).toMatchObject({ ordered: false, leaderWords: [] });
+    await prisma.settings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', headquartersCommunityId: c.id } as any, update: { headquartersCommunityId: c.id } });
+    expect((await send(member, 'post', `${url}/words`, { kind: 'DIRECTION', en: clip(c.id, 15_000) })).status).toBe(403);
+    await send(founder, 'post', `${url}/words`, { kind: 'DIRECTION', en: clip(c.id, 15_000) });
+    const one = (await member.agent.get(url)).body.room;
+    expect(one.ordered).toBe(true);
+    expect(one.leaderWords).toHaveLength(1);
+    expect(one.leaderWords[0]).toMatchObject({ kind: 'DIRECTION', seq: 1, of: 1 });
+    await send(founder, 'post', `${url}/words`, { kind: 'DIRECTION', en: clip(c.id, 12_000) });
+    await send(founder, 'post', `${url}/words`, { kind: 'TEACHING', fr: clip(c.id, 90_000) });
+    // A teaching with written words only is allowed too.
+    const written = await send(founder, 'post', `${url}/words`, { kind: 'TEACHING', note: 'Part two, in words.' });
+    expect(written.status, JSON.stringify(written.body)).toBeLessThan(300);
+    const room = (await member.agent.get(url)).body.room;
+    expect(room.leaderWords.map((w: { kind: string; seq: number; of: number }) => `${w.kind}:${w.seq}/${w.of}`)).toEqual(['DIRECTION:1/2', 'DIRECTION:2/2', 'TEACHING:1/2', 'TEACHING:2/2']);
+    // They are not in the line of voices, and the leader's own "word" stays empty.
+    expect(room.queue.items).toHaveLength(0);
+    expect(room.myWord).toBeNull();
+    expect((await member.agent.get(`${url}/words/${room.leaderWords[0].id}/url?lang=en`)).status).toBe(200);
+  });
+
   it('starts as a quiet welcome; members cannot contribute or give prayer requests until the leader opens them', async () => {
     const { c, founder, member, e, url } = await evening();
     const view = (await member.agent.get(url)).body;

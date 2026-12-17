@@ -1,0 +1,71 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import i18n from '../i18n';
+import { roomWordLabel } from '../lib/roomWordLabel';
+import { GatheringRoom } from '../components/chat/GatheringRoom';
+import type { GatheringInfo, LeaderWord, RoomInfo } from '../components/chat/GatheringCard';
+
+// The Headquarters room's ordered words (the founder, 17 December 2026): the leader's directions and teachings are listed first to
+// last, so someone who comes in late follows from the first one; one teaching is "My teaching for tonight", more become Part 1, Part 2.
+
+afterEach(() => vi.unstubAllGlobals());
+
+const word = (id: string, kind: 'DIRECTION' | 'TEACHING', seq: number, of: number): LeaderWord => ({
+  id, kind, seq, of, personId: 'f', name: 'Evangelist Stanley', photoUrl: null, isFounder: true, createdAt: new Date().toISOString(), en: { durationMs: 15_000 }, fr: null, note: null,
+});
+const room = (over: Partial<RoomInfo> = {}): RoomInfo => ({
+  step: 'MEDITATE', stepAt: null, closedAt: null, serverNow: new Date().toISOString(), sharingsOn: true, topicsOn: false, listening: 5,
+  contributionsOpen: false, topicsOpen: false, meditationEndsAt: null, reactions: { AMEN: 0, POWER: 0, GLORY: 0, LOVE: 0 }, recentReactions: [], comments: [],
+  myWord: null, closingWord: null, ordered: true, leaderWords: [], me: { minutes: 1, required: 30, counted: false, amen: false, reacted: false }, canLead: false,
+  queue: { paused: false, heads: { en: null, fr: null }, items: [], suspended: [] }, ...over,
+});
+const info = (r: RoomInfo): GatheringInfo => ({ eventId: 'e1', startsAt: new Date(Date.now() - 600_000).toISOString(), endsAt: new Date(Date.now() + 3_600_000).toISOString(), rounds: [], topics: [], leaders: [], room: r, canLead: r.canLead } as unknown as GatheringInfo);
+const props = { onInfo: () => {}, onRefresh: async () => {}, onClose: () => {}, canRemoveAll: false };
+const view = (r: RoomInfo) => <MemoryRouter><GatheringRoom info={info(r)} {...props} /></MemoryRouter>;
+
+describe('Ordered words in the room', () => {
+  it('names them: only one of a kind has no number; several are first, second… and Part 1, Part 2', () => {
+    const t = i18n.getFixedT('en');
+    expect(roomWordLabel(t, { kind: 'DIRECTION', seq: 1, of: 1 })).toBe('Direction for tonight');
+    expect(roomWordLabel(t, { kind: 'DIRECTION', seq: 1, of: 3 })).toBe('First direction');
+    expect(roomWordLabel(t, { kind: 'DIRECTION', seq: 3, of: 3 })).toBe('Third direction');
+    expect(roomWordLabel(t, { kind: 'TEACHING', seq: 1, of: 1 })).toBe('My teaching for tonight');
+    expect(roomWordLabel(t, { kind: 'TEACHING', seq: 2, of: 2 })).toBe('Teaching · Part 2');
+    const fr = i18n.getFixedT('fr');
+    expect(roomWordLabel(fr, { kind: 'DIRECTION', seq: 2, of: 2 })).toBe('Deuxième consigne');
+    expect(roomWordLabel(fr, { kind: 'TEACHING', seq: 1, of: 1 })).toBe('Mon enseignement de ce soir');
+  });
+
+  it('lists them first to last, and someone who comes in late gets no pop-up for what was already there', () => {
+    render(view(room({ leaderWords: [word('a', 'DIRECTION', 1, 2), word('b', 'DIRECTION', 2, 2), word('c', 'TEACHING', 1, 1)] })));
+    const list = screen.getByTestId('leader-words');
+    expect(within(list).getByTestId('leader-word-1')).toHaveTextContent('1 · First direction');
+    expect(within(list).getByTestId('leader-word-2')).toHaveTextContent('2 · Second direction');
+    expect(within(list).getByTestId('leader-word-3')).toHaveTextContent('3 · My teaching for tonight');
+    expect(screen.queryByTestId('leader-popup')).toBeNull();
+  });
+
+  it('a new word comes as a pop-up for the members, not for the leader who sent it', () => {
+    const first = room({ leaderWords: [word('a', 'DIRECTION', 1, 1)] });
+    const { rerender } = render(view(first));
+    expect(screen.queryByTestId('leader-popup')).toBeNull();
+    rerender(view(room({ leaderWords: [word('a', 'DIRECTION', 1, 2), word('b', 'DIRECTION', 2, 2)] })));
+    expect(screen.getByTestId('popup-label')).toHaveTextContent('Second direction');
+    // The leader's own screen: no pop-up.
+  });
+
+  it('the leader records a direction or a teaching, with the next name shown; other groups keep "My word"', () => {
+    render(view(room({ canLead: true, leaderWords: [word('a', 'DIRECTION', 1, 1)] })));
+    expect(screen.getByTestId('leader-direction')).toHaveTextContent('Second direction');
+    expect(screen.getByTestId('leader-teaching')).toHaveTextContent('My teaching for tonight');
+    expect(screen.queryByTestId('leader-word')).toBeNull();
+  });
+
+  it('in a room that is not the Headquarters one nothing changes', () => {
+    render(view(room({ ordered: false, canLead: true, leaderWords: [] })));
+    expect(screen.getByTestId('leader-word')).toBeInTheDocument();
+    expect(screen.queryByTestId('leader-words')).toBeNull();
+    expect(screen.queryByTestId('leader-direction')).toBeNull();
+  });
+});

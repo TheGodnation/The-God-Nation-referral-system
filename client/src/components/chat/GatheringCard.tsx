@@ -70,7 +70,7 @@ export interface RoomWord {
   /** What was given to this word (the closing word included). */
   reactions?: Record<ReactionKind, number>;
   myReactions?: ReactionKind[];
-  kind: 'WORD' | 'CLOSING' | 'WELCOME' | 'GUIDE';
+  kind: 'WORD' | 'CLOSING' | 'WELCOME' | 'GUIDE' | 'DIRECTION' | 'TEACHING';
   personId: string;
   name: string;
   photoUrl: string | null;
@@ -80,6 +80,13 @@ export interface RoomWord {
   fr: { durationMs: number } | null;
   note: string | null;
   translation?: VoiceTranslation | null;
+}
+
+/** A leader's direction or teaching in the Headquarters room: its place among its kind (seq) and how many of that kind there are (of). */
+export interface LeaderWord extends RoomWord {
+  kind: 'DIRECTION' | 'TEACHING';
+  seq: number;
+  of: number;
 }
 
 export type QueueKind = 'SHARING' | 'WORD' | 'LIGHT' | 'CORRECTION';
@@ -155,6 +162,9 @@ export interface RoomInfo {
   /** The leader's welcome and instructions for the night, and his instruction for the meditation (each heard in its own player). */
   welcome?: RoomWord | null;
   guide?: RoomWord | null;
+  /** The Headquarters room lists the leader's directions and teachings first to last (see wordLabel). */
+  ordered?: boolean;
+  leaderWords?: LeaderWord[];
   me: { minutes: number; required: number; counted: boolean; amen: boolean; reacted: boolean; suspended?: boolean };
   canLead: boolean;
   /** The live line of voices, with what each language list is playing now. */
