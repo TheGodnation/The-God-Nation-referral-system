@@ -875,6 +875,30 @@ describe('The leader runs the evening', () => {
     expect((await member.agent.get(`${url}/words/${room.leaderWords[0].id}/url?lang=en`)).status).toBe(200);
   });
 
+  it('the call for prayer topics takes the Headquarters room to the Prayer topics step and opens the topics; it is listed in order', async () => {
+    const { c, founder, member, url } = await evening();
+    // Not the Headquarters room: refused, and the step cannot be chosen.
+    expect((await send(founder, 'post', `${url}/words`, { kind: 'PRAYER_CALL', en: clip(c.id, 10_000) })).status).toBe(403);
+    expect((await send(founder, 'put', `${url}/step`, { step: 'TOPICS' })).status).toBe(403);
+    await prisma.settings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', headquartersCommunityId: c.id } as any, update: { headquartersCommunityId: c.id } });
+    await prisma.assemblyEvent.update({ where: { id: (await prisma.assemblyEvent.findFirstOrThrow({ where: { communityId: c.id } })).id }, data: { topicsOpenedAt: null } });
+    expect((await member.agent.get(url)).body.room).toMatchObject({ topicsOpen: false });
+    expect((await send(member, 'post', `${url}/topics`, { text: 'Too early' })).status).toBe(409);
+    await send(founder, 'post', `${url}/words`, { kind: 'DIRECTION', en: clip(c.id, 10_000) });
+    const call = await send(founder, 'post', `${url}/words`, { kind: 'PRAYER_CALL', en: clip(c.id, 10_000) });
+    expect(call.status, JSON.stringify(call.body)).toBeLessThan(300);
+    const room = (await member.agent.get(url)).body.room;
+    expect(room.step).toBe('TOPICS');
+    expect(room.topicsOpen).toBe(true);
+    expect(room.leaderWords.map((w: { kind: string; seq: number; of: number }) => `${w.kind}:${w.seq}/${w.of}`)).toEqual(['DIRECTION:1/1', 'PRAYER_CALL:1/1']);
+    expect(room.queue.items).toHaveLength(0);
+    expect((await send(member, 'post', `${url}/topics`, { text: 'Please pray for my exams' })).status).toBe(201);
+    // The leader can also take the room to that step by hand.
+    await send(founder, 'put', `${url}/step`, { step: 'SHARING' });
+    expect((await send(founder, 'put', `${url}/step`, { step: 'TOPICS' })).status).toBeLessThan(300);
+    expect((await member.agent.get(url)).body.room.step).toBe('TOPICS');
+  });
+
   it('starts as a quiet welcome; members cannot contribute or give prayer requests until the leader opens them', async () => {
     const { c, founder, member, e, url } = await evening();
     const view = (await member.agent.get(url)).body;

@@ -11,7 +11,7 @@ import type { GatheringInfo, LeaderWord, RoomInfo } from '../components/chat/Gat
 
 afterEach(() => vi.unstubAllGlobals());
 
-const word = (id: string, kind: 'DIRECTION' | 'TEACHING', seq: number, of: number): LeaderWord => ({
+const word = (id: string, kind: 'DIRECTION' | 'TEACHING' | 'PRAYER_CALL', seq: number, of: number): LeaderWord => ({
   id, kind, seq, of, personId: 'f', name: 'Evangelist Stanley', photoUrl: null, isFounder: true, createdAt: new Date().toISOString(), en: { durationMs: 15_000 }, fr: null, note: null,
 });
 const room = (over: Partial<RoomInfo> = {}): RoomInfo => ({
@@ -67,5 +67,27 @@ describe('Ordered words in the room', () => {
     expect(screen.getByTestId('leader-word')).toBeInTheDocument();
     expect(screen.queryByTestId('leader-words')).toBeNull();
     expect(screen.queryByTestId('leader-direction')).toBeNull();
+  });
+
+  it('the Prayer topics step: a sixth step on the bar, the call comes as a numbered pop-up, members are told they agree to share their topic', () => {
+    const t = i18n.getFixedT('en');
+    expect(roomWordLabel(t, { kind: 'PRAYER_CALL', seq: 1, of: 1 })).toBe('Prayer topics: send yours');
+    expect(roomWordLabel(t, { kind: 'PRAYER_CALL', seq: 2, of: 2 })).toBe('Prayer topics · Call 2');
+    const { rerender } = render(view(room({ step: 'SHARING', leaderWords: [word('a', 'DIRECTION', 1, 1)] })));
+    expect(screen.getByTestId('room-step-topics')).toBeInTheDocument();
+    expect(screen.getByTestId('room-step-listen')).toHaveTextContent('Share');
+    rerender(view(room({ step: 'TOPICS', topicsOpen: true, leaderWords: [word('a', 'DIRECTION', 1, 1), word('c', 'PRAYER_CALL', 1, 1)] })));
+    expect(screen.getByTestId('room-step-topics')).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByTestId('popup-label')).toHaveTextContent('Prayer topics: send yours');
+    expect(screen.getByTestId('now-line')).toHaveTextContent('you agree that the leader may read it or play it');
+  });
+
+  it('the leader has the Prayer topics step button and the call; other groups do not', () => {
+    const { rerender } = render(view(room({ canLead: true })));
+    expect(screen.getByTestId('leader-topics-step')).toBeInTheDocument();
+    expect(screen.getByTestId('leader-call')).toHaveTextContent('Prayer topics: send yours');
+    rerender(view(room({ canLead: true, ordered: false })));
+    expect(screen.queryByTestId('leader-topics-step')).toBeNull();
+    expect(screen.queryByTestId('room-step-topics')).toBeNull();
   });
 });

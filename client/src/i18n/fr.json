@@ -7658,7 +7658,17 @@
     "ord_8": "Huitième",
     "ord_9": "Neuvième",
     "ord_10": "Dixième",
-    "ord_n": "N° {{n}}"
+    "ord_n": "N° {{n}}",
+    "step_share": "Partage",
+    "step_topics": "Sujets",
+    "status_topics": "📝 Envoyez-nous vos sujets de prière",
+    "topic_consent": "En l’envoyant, vous acceptez que le responsable le lise ou le fasse écouter à toute la salle.",
+    "call_title": "Demander des sujets de prière",
+    "call_sub": "Tout le monde la voit en fenêtre, et la salle passe à l’étape des sujets de prière. Enregistrez en anglais et/ou en français.",
+    "leader_topics_step": "Étape des sujets de prière",
+    "leader_call": "Demander des sujets",
+    "label_call_one": "Sujets de prière : envoyez les vôtres",
+    "label_call_n": "Sujets de prière · Appel {{n}}"
   },
   "player": {
     "badge": "🙏 Prié ensemble",

@@ -3963,6 +3963,8 @@ enum RoomStep {
   MEDITATE
   WORD
   SHARING
+  // The Headquarters room's step between the sharings and the prayer: people send their prayer topics (17 December 2026).
+  TOPICS
   PRAYER
   CLOSED
 }
@@ -3979,6 +3981,8 @@ enum GatheringWordKind {
   // who comes in late follows from the first one. One teaching is "my teaching for tonight"; more become Part 1, Part 2 ...
   DIRECTION
   TEACHING
+  // The leader's call, between the sharings and the prayer: "send me your prayer topics".
+  PRAYER_CALL
 }
 
 enum SuspensionScope {

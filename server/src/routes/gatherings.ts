@@ -173,7 +173,7 @@ router.get('/:eventId/audio', asyncHandler(async (req, res) => {
 
 // ---- The room: steering, words, presence by itself, reactions, comments ----
 
-const stepSchema = z.object({ step: z.enum(['WELCOME', 'MEDITATE', 'WORD', 'SHARING', 'PRAYER']) });
+const stepSchema = z.object({ step: z.enum(['WELCOME', 'MEDITATE', 'WORD', 'SHARING', 'TOPICS', 'PRAYER']) });
 router.put('/:eventId/step', socialMutationLimiter, requireCsrf, action((req, personId) => setStep(personId, req.params.eventId, stepSchema.parse(req.body).step)));
 
 // The meditation countdown, and the opening of the prayer requests: all the leader's.
@@ -183,7 +183,7 @@ router.post('/:eventId/meditation/finish', socialMutationLimiter, requireCsrf, a
 router.put('/:eventId/topics/open', socialMutationLimiter, requireCsrf, action((req, personId) => setTopicsOpen(personId, req.params.eventId, z.object({ open: z.boolean() }).parse(req.body).open)));
 
 const wordSchema = z.object({
-  kind: z.enum(['WORD', 'CLOSING', 'LIGHT', 'CORRECTION', 'WELCOME', 'GUIDE', 'DIRECTION', 'TEACHING']),
+  kind: z.enum(['WORD', 'CLOSING', 'LIGHT', 'CORRECTION', 'WELCOME', 'GUIDE', 'DIRECTION', 'TEACHING', 'PRAYER_CALL']),
   en: clipSchema.nullable().optional(),
   fr: clipSchema.nullable().optional(),
   note: z.string().max(4000).nullable().optional(),

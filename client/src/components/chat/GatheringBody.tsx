@@ -17,7 +17,7 @@ export function GatheringBody({ info, onInfo, now, canRemoveAll, onRecord, onRea
   const longScripture = scripture.length > LONG_SCRIPTURE;
   const prayer = info.kind === 'PRAYER';
   const showSharings = info.room.sharingsOn;
-  const showPrayer = info.room.topicsOn || info.canLead || info.rounds.length > 0;
+  const showPrayer = info.room.topicsOn || info.canLead || info.rounds.length > 0 || (Boolean(info.room.ordered) && (info.room.step === 'TOPICS' || info.room.step === 'PRAYER'));
 
   return (
     <div className="overflow-hidden rounded-[18px] bg-white text-sm text-slate-900 shadow-[0_4px_14px_rgba(0,0,0,0.25)]" data-testid="gathering-body">

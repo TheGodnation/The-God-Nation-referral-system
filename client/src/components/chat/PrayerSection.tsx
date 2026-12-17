@@ -421,6 +421,8 @@ export function PrayerSection({ info, onInfo, now }: { info: GatheringInfo; onIn
     ...info.topics.map((x) => ({ at: x.createdAt, topic: x as PrayerTopicItem | null, round: null as PrayerRoundItem | null })),
     ...loose.map((r) => ({ at: r.startedAt, topic: null, round: r })),
   ].sort((a, b) => a.at.localeCompare(b.at));
+  // The Headquarters leader's inbox of topics: newest on top.
+  if (info.room.ordered && info.canLead) entries.reverse();
   const left = active ? Math.max(0, new Date(active.endsAt).getTime() - clock) : 0;
   const progress = active ? Math.min(1, 1 - left / active.plannedMs) : 0;
   const leads = info.leaders.filter((l) => l.role === 'LEAD');
@@ -725,6 +727,7 @@ function TopicSheet({ info, onClose, onDone }: { info: GatheringInfo; onClose: (
   return (
     <Sheet title={t('gathering.give_topic')} onClose={onClose} busy={busy}>
       <p className="mt-0.5 text-center text-[12.5px] text-slate-500">{t('gathering.topic_sub')}</p>
+      {info.room.ordered && <p className="mt-1 rounded-xl bg-amber-50 px-3 py-2 text-center text-[12.5px] font-semibold text-amber-900" data-testid="topic-consent">{t('room.topic_consent')}</p>}
       <textarea className="mt-3 w-full rounded-xl border border-slate-300 px-3 py-2 text-[14.5px]" rows={3} maxLength={1000} placeholder={t('gathering.topic_ph')} value={text} onChange={(e) => setText(e.target.value)} data-testid="topic-text" />
       <VoicePart maxMs={TOPIC_MAX_MS} label={t('gathering.topic_voice')} value={voice} onChange={setVoice} disabled={busy} />
       {error && <p role="alert" className="mt-2 text-[12.5px] text-red-700">{error}</p>}
