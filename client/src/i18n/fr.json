@@ -7670,7 +7670,52 @@
     "label_call_one": "Sujets de prière : envoyez les vôtres",
     "label_call_n": "Sujets de prière · Appel {{n}}",
     "label_prayer_n": "{{ord}} prière",
-    "prayer_two_min": "Chaque prière dure 2 minutes au plus. Vous pouvez dire Amen plus tôt."
+    "prayer_two_min": "Chaque prière dure 2 minutes au plus. Vous pouvez dire Amen plus tôt.",
+    "ostep": {
+      "WELCOME": {
+        "title": "Bienvenue",
+        "how": "Le responsable accueille tout le monde. Écoutez ses paroles ci-dessous, dans l’ordre. On n’attend encore rien de vous."
+      },
+      "MEDITATE": {
+        "title": "Nous méditons",
+        "how": "Méditez en silence la Parole. Écoutez les consignes et l’enseignement du responsable dans l’ordre, depuis le haut. Une cloche sonne à la fin du temps."
+      },
+      "SHARING": {
+        "title": "Partage",
+        "how": "En 3 à 5 minutes au plus, dites ce qui vous a touché dans la méditation. Touchez pour partager, attendez votre tour et écoutez les autres."
+      },
+      "TOPICS": {
+        "title": "Sujets de prière",
+        "how": "Écrivez, ou enregistrez 30 secondes, ce pour quoi vous voulez qu’on prie. En l’envoyant, vous acceptez que le responsable le lise ou le fasse écouter à tous."
+      },
+      "PRAYER": {
+        "title": "Prière",
+        "how": "Écoutez d’abord le sujet. Quand le responsable commence, touchez et priez à haute voix ensemble. Chaque prière dure 2 minutes au plus."
+      },
+      "CLOSED": {
+        "title": "Clôture",
+        "how": "Le responsable clôture la soirée. Écoutez la parole de clôture, puis touchez Amen."
+      }
+    },
+    "alert_now": "MAINTENANT",
+    "alert_ok": "OK, j’ai compris",
+    "how_title": "Comment ça marche",
+    "welcome_private_title": "Bienvenue, {{name}} 👋",
+    "welcome_private_sub": "Nous sommes à : {{step}}",
+    "only_you": "Vous seul(e) voyez ceci",
+    "joined_some": "{{names}} est arrivé(e)",
+    "joined_more": "{{names}} et {{count}} autres sont arrivés",
+    "desk_now": "MAINTENANT (tout le monde le voit)",
+    "desk_next_meditate": "Suite : Méditation · {{min}} min →",
+    "desk_next_sharing": "Suite : Partage →",
+    "desk_next_topics": "Suite : Sujets de prière →",
+    "desk_next_prayer": "Suite : Prière →",
+    "desk_next_close": "Clôturer la soirée avec ma parole",
+    "desk_minutes": "Combien de temps dure la méditation ?",
+    "desk_say": "Dire quelque chose : choisissez le type",
+    "desk_sent": "Ce que j’ai envoyé (dans le même ordre que les participants)",
+    "desk_sent_none": "Rien d’envoyé pour l’instant.",
+    "desk_more": "Plus d’outils"
   },
   "player": {
     "badge": "🙏 Prié ensemble",

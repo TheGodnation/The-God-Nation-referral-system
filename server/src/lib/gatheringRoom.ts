@@ -46,6 +46,8 @@ export const AUTO_CLOSE_AFTER_MS = 30 * MIN;
 export const COMMENT_MAX = 300;
 const COMMENTS_SHOWN = 40;
 const REACTIONS_RECENT_MS = 20 * 1000;
+/** The Headquarters room shows "X joined" for this long after someone comes in. */
+const RECENT_JOIN_MS = 90 * 1000;
 const ORDERED_KINDS: readonly string[] = ['DIRECTION', 'TEACHING', 'PRAYER_CALL'];
 const STEPS_BY_HAND = ['WELCOME', 'MEDITATE', 'WORD', 'SHARING', 'TOPICS', 'PRAYER'] as const;
 
@@ -398,13 +400,31 @@ export async function roomInfo(event: Event, viewerId: string, canLead: boolean,
     note: w.note,
     translation: translationView(w, t),
   });
+  const ordered = (await getHeadquartersCommunityId()) === event.communityId;
+  // Headquarters room: who came in a moment ago (shown for a short while as "Joseph, Marie and 3 more joined") and the viewer's own name for the
+  // private welcome on their screen.
+  let recentJoins: { names: string[]; more: number } | null = null;
+  let meName: string | null = null;
+  if (ordered) {
+    const [joined, me] = await Promise.all([
+      prisma.gatheringPresence.findMany({
+        where: { eventId: event.id, createdAt: { gt: new Date(t - RECENT_JOIN_MS) }, personId: { not: viewerId } },
+        orderBy: { createdAt: 'desc' },
+        select: { person: { select: { name: true } } },
+        take: 30,
+      }),
+      prisma.person.findUnique({ where: { id: viewerId }, select: { name: true } }),
+    ]);
+    meName = me?.name ?? null;
+    const first = (n: string) => n.trim().split(/\s+/)[0] || n;
+    if (joined.length) recentJoins = { names: joined.slice(0, 2).map((j) => first(j.person.name)), more: Math.max(0, joined.length - 2) };
+  }
   const required = requiredMinutes(event);
   const myMinutes = mine?.minutes ?? 0;
   const counted = mine ? await presenceEligible(mine) : false;
   const all = words.map(wordItem);
   // The Headquarters room lists the leader's directions and teachings first to last, each with its place (1st, 2nd ...) and how many
   // there are of its kind, so the screen can say "first direction" / "my teaching for tonight" / "Part 2".
-  const ordered = (await getHeadquartersCommunityId()) === event.communityId;
   const leaderWords = ordered
     ? all
         .filter((w) => w.kind === 'DIRECTION' || w.kind === 'TEACHING' || w.kind === 'PRAYER_CALL')
@@ -438,6 +458,8 @@ export async function roomInfo(event: Event, viewerId: string, canLead: boolean,
     guide: all.filter((w) => w.kind === 'GUIDE').slice(-1)[0] ?? null,
     ordered,
     leaderWords,
+    recentJoins,
+    meName,
     me: { minutes: myMinutes, required, counted, amen: Boolean(mine?.amenAt), reacted: reacted > 0, suspended: Boolean(mySuspension?.told) },
     canLead,
   };

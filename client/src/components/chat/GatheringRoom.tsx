@@ -23,6 +23,9 @@ const REFRESH_MS = 4_000;
 const FLOAT_MS = 3_200;
 
 type Step = 'welcome' | 'meditate' | 'listen' | 'topics' | 'pray' | 'amen';
+type OStep = 'WELCOME' | 'MEDITATE' | 'SHARING' | 'TOPICS' | 'PRAYER' | 'CLOSED';
+const OSTEP_ICON: Record<OStep, string> = { WELCOME: '👋', MEDITATE: '📖', SHARING: '🎙', TOPICS: '📝', PRAYER: '🙏', CLOSED: '✝' };
+const toOStep = (step: string): OStep => (step === 'WORD' ? 'SHARING' : step === 'BEFORE' ? 'WELCOME' : (step as OStep));
 
 export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }: { info: GatheringInfo; onInfo: (next: GatheringInfo) => void; onRefresh: () => Promise<void>; onClose: () => void; canRemoveAll: boolean }) {
   const { t, i18n } = useTranslation();
@@ -46,6 +49,10 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
   const leaderWords = room.leaderWords ?? [];
   const seenLeaderWords = useRef<Set<string>>(new Set(leaderWords.map((w) => w.id)));
   const [popup, setPopup] = useState<LeaderWord | null>(null);
+  // Headquarters room: an alert on the screen at every new step (with a soft bell), and a private welcome for whoever comes in.
+  const prevStep = useRef(room.step);
+  const [stepAlert, setStepAlert] = useState<OStep | null>(null);
+  const [welcomePop, setWelcomePop] = useState(() => Boolean(room.ordered && !room.canLead && room.meName && room.step !== 'CLOSED' && room.step !== 'BEFORE'));
 
   // The room refreshes every few seconds, and counts the clock.
   useEffect(() => {
@@ -155,6 +162,26 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
     // The leader who sent it does not need the pop-up.
     if (!room.canLead) setPopup(fresh[fresh.length - 1]);
   }, [leaderWords, room.canLead]);
+
+  useEffect(() => {
+    if (prevStep.current === room.step) return;
+    prevStep.current = room.step;
+    if (room.ordered && !room.canLead) {
+      setStepAlert(toOStep(room.step));
+      setWelcomePop(false);
+      ringBell();
+    }
+  }, [room.step, room.ordered, room.canLead]);
+  useEffect(() => {
+    if (!stepAlert) return;
+    const id = setTimeout(() => setStepAlert(null), 10_000);
+    return () => clearTimeout(id);
+  }, [stepAlert]);
+  useEffect(() => {
+    if (!welcomePop) return;
+    const id = setTimeout(() => setWelcomePop(false), 14_000);
+    return () => clearTimeout(id);
+  }, [welcomePop]);
 
   useEffect(() => {
     commentsEnd.current?.scrollIntoView?.({ block: 'nearest' });
@@ -299,6 +326,28 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
       </div>
     ) : null;
 
+  const ostep = toOStep(step);
+  const ostepTitle = (k: OStep) => t(`room.ostep.${k}.title`);
+  const ostepHow = (k: OStep) => t(`room.ostep.${k}.how`);
+  const joinedLine = room.recentJoins
+    ? room.recentJoins.more > 0
+      ? t('room.joined_more', { names: room.recentJoins.names.join(', '), count: room.recentJoins.more })
+      : t('room.joined_some', { names: room.recentJoins.names.join(', ') })
+    : null;
+  // The leader's desk (Headquarters room): what is on now, one big button for the next step, what to say, what was sent.
+  const nextStep: { label: string; run: () => void } | null =
+    ostep === 'WELCOME'
+      ? { label: t('room.desk_next_meditate', { min: medMinutes }), run: () => void act(`${base}/meditation`, 'post', { minutes: medMinutes }) }
+      : ostep === 'MEDITATE'
+      ? { label: t('room.desk_next_sharing'), run: () => void act(`${base}/step`, 'put', { step: 'SHARING' }) }
+      : ostep === 'SHARING'
+      ? { label: t('room.desk_next_topics'), run: () => void act(`${base}/step`, 'put', { step: 'TOPICS' }) }
+      : ostep === 'TOPICS'
+      ? { label: t('room.desk_next_prayer'), run: () => void act(`${base}/step`, 'put', { step: 'PRAYER' }) }
+      : ostep === 'PRAYER'
+      ? { label: t('room.desk_next_close'), run: () => setRecording({ mode: 'closing' }) }
+      : null;
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[radial-gradient(130%_80%_at_50%_0%,#1d2e78_0%,#0b1640_55%,#060c26_100%)] text-white" role="dialog" aria-modal="true" aria-label={t('room.title')} data-testid="gathering-room">
       <style>{`@keyframes gr-float{from{transform:translateY(0) scale(1);opacity:1}to{transform:translateY(-260px) scale(1.4);opacity:0}}`}</style>
@@ -320,6 +369,11 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
         </div>
 
         <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-24 pt-3">
+          {joinedLine && (
+            <p className="rounded-full bg-white/10 px-3 py-1.5 text-center text-[12.5px] font-bold text-indigo-100" data-testid="room-joined">
+              👋 {joinedLine}
+            </p>
+          )}
           <div className="flex gap-1.5" data-testid="room-steps">
             {steps.map((s, i) => {
               const on = i === atIndex;
@@ -337,6 +391,19 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
             {status}
           </p>
 
+          {room.ordered && !leader && !closed && now >= startsAt && (
+            <>
+              <div className="rounded-3xl bg-gradient-to-b from-[#2d49d6] to-[#16227a] px-4 py-3 text-center shadow-[0_0_34px_rgba(70,100,255,0.5)] ring-1 ring-white/25" data-testid="room-banner">
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-gold-400">{t('room.alert_now')}</p>
+                <p className="text-[26px] font-black leading-tight">
+                  {OSTEP_ICON[ostep]} {ostepTitle(ostep)}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-dashed border-white/30 bg-white/[0.06] px-3 py-2.5 text-[13.5px] leading-relaxed text-indigo-50" data-testid="room-how">
+                <b className="text-gold-400">{t('room.how_title')}:</b> {ostepHow(ostep)}
+              </div>
+            </>
+          )}
           {nowText && (
             <div className="rounded-2xl bg-gold-400 px-3.5 py-2.5 text-center text-brand-900" data-testid="now-line">
               <p className="text-[15.5px] font-black">👉 {t('room.now_label')}: {nowText.text}</p>
@@ -425,7 +492,97 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
             </p>
           )}
 
-          {leader && !closed && (
+          {leader && !closed && room.ordered && (
+            <div className="rounded-2xl border border-gold-400/40 bg-gold-400/[0.08] p-3" data-testid="room-desk">
+              <p className="mb-2 text-[11px] font-extrabold uppercase tracking-[0.12em] text-gold-400">{t('room.leader_title')}</p>
+              <div className="rounded-2xl bg-white/[0.08] p-3" data-testid="desk-now">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-gold-400">{t('room.desk_now')}</p>
+                <p className="text-[24px] font-black leading-tight">
+                  {OSTEP_ICON[ostep]} {ostepTitle(ostep)}
+                </p>
+                {ostep === 'MEDITATE' && countdownLeft !== null && countdownLeft > 0 && <p className="text-[13px] font-bold text-indigo-100">{clockText(countdownLeft)} {t('room.leader_minutes_left')}</p>}
+              </div>
+              {timeUp && (
+                <p className="mt-2 rounded-xl bg-amber-100 p-2.5 text-[13px] font-extrabold text-amber-900" data-testid="time-up">
+                  {t('room.leader_time_up')}
+                </p>
+              )}
+              {ostep === 'WELCOME' && (
+                <div className="mt-2" data-testid="desk-minutes">
+                  <p className="text-[11.5px] font-bold text-indigo-200">{t('room.desk_minutes')}</p>
+                  <span className="mt-1 flex gap-1.5" role="radiogroup">
+                    {[10, 15, 20, 30, 45].map((m) => (
+                      <button key={m} type="button" role="radio" aria-checked={medMinutes === m} className={`flex-1 rounded-lg px-1 py-1.5 text-[13px] font-extrabold ${medMinutes === m ? 'bg-gold-400 text-brand-900' : 'bg-white/10'}`} onClick={() => setMedMinutes(m)}>
+                        {m}
+                      </button>
+                    ))}
+                  </span>
+                </div>
+              )}
+              {ostep === 'MEDITATE' && room.meditationEndsAt && (
+                <span className="mt-2 flex gap-1.5 text-[13px] font-extrabold">
+                  <button type="button" className="flex-1 rounded-lg bg-white/15 px-1 py-2" onClick={() => void act(`${base}/meditation/adjust`, 'post', { delta: -5 })} data-testid="leader-minus5">{t('room.leader_minus5')}</button>
+                  <button type="button" className="flex-1 rounded-lg bg-white/15 px-1 py-2" onClick={() => void act(`${base}/meditation/adjust`, 'post', { delta: 5 })} data-testid="leader-plus5">{t('room.leader_plus5')}</button>
+                  <button type="button" className="flex-1 rounded-lg bg-white/15 px-1 py-2" onClick={() => void act(`${base}/meditation/finish`, 'post')} data-testid="leader-finish">{t('room.leader_finish_now')}</button>
+                </span>
+              )}
+              {nextStep && (
+                <button type="button" className="mt-3 w-full rounded-2xl bg-gold-400 px-3 py-4 text-[18px] font-black text-brand-900 shadow-[0_8px_24px_rgba(245,197,66,0.25)] active:scale-[0.99]" onClick={nextStep.run} data-testid="desk-next">
+                  {nextStep.label}
+                </button>
+              )}
+              <p className="mb-1.5 mt-4 text-[11px] font-extrabold uppercase tracking-[0.12em] text-gold-400">{t('room.desk_say')}</p>
+              <div className="grid grid-cols-3 gap-1.5 text-[12.5px] font-extrabold">
+                <button type="button" className="rounded-xl bg-white/10 px-1 py-2.5" onClick={() => setRecording({ mode: 'direction' })} data-testid="leader-direction">
+                  🎙 {t('room.leader_direction')}
+                  <small className="mt-0.5 block text-[10.5px] font-bold opacity-70">{t('room.leader_next_is', { label: roomWordLabel(t, { kind: 'DIRECTION', seq: leaderWords.filter((w) => w.kind === 'DIRECTION').length + 1, of: leaderWords.filter((w) => w.kind === 'DIRECTION').length + 1 }) })}</small>
+                </button>
+                <button type="button" className="rounded-xl bg-white/10 px-1 py-2.5" onClick={() => setRecording({ mode: 'teaching' })} data-testid="leader-teaching">
+                  🎙 {t('room.leader_teaching')}
+                  <small className="mt-0.5 block text-[10.5px] font-bold opacity-70">{t('room.leader_next_is', { label: roomWordLabel(t, { kind: 'TEACHING', seq: leaderWords.filter((w) => w.kind === 'TEACHING').length + 1, of: leaderWords.filter((w) => w.kind === 'TEACHING').length + 1 }) })}</small>
+                </button>
+                <button type="button" className="rounded-xl bg-white/10 px-1 py-2.5" onClick={() => setRecording({ mode: 'prayercall' })} data-testid="leader-call">
+                  📣 {t('room.leader_call')}
+                  <small className="mt-0.5 block text-[10.5px] font-bold opacity-70">{t('room.leader_next_is', { label: roomWordLabel(t, { kind: 'PRAYER_CALL', seq: leaderWords.filter((w) => w.kind === 'PRAYER_CALL').length + 1, of: leaderWords.filter((w) => w.kind === 'PRAYER_CALL').length + 1 }) })}</small>
+                </button>
+              </div>
+              <p className="mb-1 mt-4 text-[11px] font-extrabold uppercase tracking-[0.12em] text-gold-400">{t('room.desk_sent')}</p>
+              {leaderWords.length === 0 ? (
+                <p className="text-[12.5px] text-indigo-200">{t('room.desk_sent_none')}</p>
+              ) : (
+                <ul className="space-y-1" data-testid="desk-sent">
+                  {leaderWords.map((w, i) => (
+                    <li key={w.id} className="flex items-center justify-between rounded-xl bg-white/[0.08] px-2.5 py-2 text-[12.5px] font-bold">
+                      <span>{i + 1} · {roomWordLabel(t, w)}</span>
+                      <span className="text-emerald-300">✓ {new Date(w.createdAt).toLocaleTimeString(lang === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' })}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <details className="mt-4 rounded-xl bg-white/[0.06] p-2" data-testid="desk-more">
+                <summary className="cursor-pointer text-[12.5px] font-extrabold text-indigo-100">{t('room.desk_more')}</summary>
+                <div className="mt-2 space-y-1.5 text-[12.5px] font-extrabold">
+                  <button type="button" className={`w-full rounded-xl px-2 py-2.5 ${room.welcome ? 'bg-emerald-600/60' : 'bg-white/10'}`} onClick={() => setRecording({ mode: 'welcome' })} data-testid="leader-welcome-record">🎙 {t('room.leader_record_welcome')} {room.welcome && `✓ ${t('room.leader_recorded')}`}</button>
+                  <button type="button" className={`w-full rounded-xl px-2 py-2.5 ${room.guide ? 'bg-emerald-600/60' : 'bg-white/10'}`} onClick={() => setRecording({ mode: 'guide' })} data-testid="leader-guide-record">🎙 {t('room.leader_record_guide')} {room.guide && `✓ ${t('room.leader_recorded')}`}</button>
+                  <button type="button" className="w-full rounded-xl bg-white/10 px-2 py-2.5" onClick={() => void act(`${base}/step`, 'put', { step: 'WELCOME' })} data-testid="leader-welcome">👋 {t('room.leader_welcome')}</button>
+                  <button type="button" className="w-full rounded-xl bg-white/10 px-2 py-2.5" onClick={() => void act(`${base}/step`, 'put', { step: 'SHARING' })} data-testid="leader-sharings">🎙 {t('room.leader_open_contrib')}</button>
+                  <button type="button" className="w-full rounded-xl bg-white/10 px-2 py-2.5" onClick={() => void act(`${base}/step`, 'put', { step: 'TOPICS' })} data-testid="leader-topics-step">📝 {t('room.leader_topics_step')}</button>
+                  <button type="button" className="w-full rounded-xl bg-white/10 px-2 py-2.5" onClick={() => void act(`${base}/step`, 'put', { step: 'PRAYER' })} data-testid="leader-prayer">🙏 {t('room.leader_prayer')}</button>
+                  <button
+                    type="button"
+                    className="w-full py-1 text-[12px] font-semibold text-indigo-200 underline"
+                    onClick={() => {
+                      if (window.confirm(t('room.close_plain_confirm'))) void act(`${base}/close`, 'post');
+                    }}
+                  >
+                    {t('room.leader_close_plain')}
+                  </button>
+                </div>
+              </details>
+            </div>
+          )}
+
+          {leader && !closed && !room.ordered && (
             <div className="rounded-2xl border border-gold-400/40 bg-gold-400/[0.08] p-3" data-testid="room-leader">
               <p className="mb-2 text-[11px] font-extrabold uppercase tracking-[0.12em] text-gold-400">{t('room.leader_title')}</p>
               {timeUp && (
@@ -610,6 +767,35 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
                 setReactSheet(false);
               }}
             />
+          </div>
+        </div>
+      )}
+
+      {stepAlert && (
+        <div className="fixed inset-0 z-[75] flex items-center justify-center px-5" role="alertdialog" aria-modal="true" data-testid="step-alert">
+          <button type="button" aria-label={t('gathering.close')} className="absolute inset-0 bg-black/70" onClick={() => setStepAlert(null)} />
+          <div className="relative w-full max-w-sm rounded-[28px] bg-gradient-to-b from-[#2d49d6] to-[#16227a] p-5 text-center text-white shadow-[0_0_60px_rgba(80,110,255,0.6)] ring-1 ring-white/30">
+            <p className="text-[12px] font-extrabold uppercase tracking-[0.25em] text-gold-400">{t('room.alert_now')}</p>
+            <p className="mt-1 text-[56px] leading-none">{OSTEP_ICON[stepAlert]}</p>
+            <p className="mt-1 text-[30px] font-black leading-tight" data-testid="step-alert-title">{ostepTitle(stepAlert)}</p>
+            <p className="mt-2 text-[14.5px] leading-relaxed text-indigo-50">{ostepHow(stepAlert)}</p>
+            <button type="button" onClick={() => setStepAlert(null)} className="mt-4 w-full rounded-2xl bg-gold-400 py-3 text-[16px] font-black text-brand-900" data-testid="step-alert-ok">
+              {t('room.alert_ok')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {welcomePop && !stepAlert && room.meName && (
+        <div className="fixed inset-x-0 top-14 z-[74] flex justify-center px-4" data-testid="welcome-pop">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-4 text-slate-900 shadow-[0_20px_60px_rgba(0,0,0,0.55)]">
+            <span className="rounded-full bg-brand-900 px-2.5 py-1 text-[10.5px] font-extrabold uppercase tracking-wider text-white">{t('room.only_you')}</span>
+            <p className="mt-2 text-[21px] font-black leading-tight text-brand-900">{t('room.welcome_private_title', { name: room.meName.trim().split(/\s+/)[0] })}</p>
+            <p className="mt-0.5 text-[14px] font-bold text-slate-700">{t('room.welcome_private_sub', { step: `${OSTEP_ICON[ostep]} ${ostepTitle(ostep)}` })}</p>
+            <p className="mt-1.5 text-[13.5px] leading-relaxed text-slate-600">{ostepHow(ostep)}</p>
+            <button type="button" onClick={() => setWelcomePop(false)} className="mt-3 w-full rounded-xl bg-gold-400 py-2.5 text-[15px] font-black text-brand-900" data-testid="welcome-ok">
+              {t('room.popup_ok')}
+            </button>
           </div>
         </div>
       )}

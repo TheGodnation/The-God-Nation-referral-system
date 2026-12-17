@@ -933,6 +933,21 @@ describe('The leader runs the evening', () => {
     vi.restoreAllMocks();
   });
 
+  it('the Headquarters room tells who just joined (first names, a few, then "and N more") and gives each person their own name for the private welcome', async () => {
+    const { c, member, helper, e, url } = await evening();
+    await prisma.settings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', headquartersCommunityId: c.id } as any, update: { headquartersCommunityId: c.id } });
+    const others = [await signedIn('Joseph Kamga', { communityId: c.id }), await signedIn('Marie Biya', { communityId: c.id }), await signedIn('Paul Ndi', { communityId: c.id })];
+    for (const o of others) await prisma.gatheringPresence.create({ data: { eventId: e.id, personId: o.person.id, minutes: 1, lastPingAt: new Date() } });
+    const room = (await member.agent.get(url)).body.room;
+    expect(room.meName).toMatch(/^Member/);
+    expect(room.recentJoins.more).toBe(1);
+    expect(room.recentJoins.names).toHaveLength(2);
+    expect(['Joseph', 'Marie', 'Paul']).toEqual(expect.arrayContaining(room.recentJoins.names));
+    // Joined long ago: no longer shown.
+    await prisma.gatheringPresence.updateMany({ where: { eventId: e.id }, data: { createdAt: new Date(Date.now() - 10 * MIN) } });
+    expect((await helper.agent.get(url)).body.room.recentJoins).toBeNull();
+  });
+
   it('starts as a quiet welcome; members cannot contribute or give prayer requests until the leader opens them', async () => {
     const { c, founder, member, e, url } = await evening();
     const view = (await member.agent.get(url)).body;
