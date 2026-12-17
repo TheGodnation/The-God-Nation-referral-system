@@ -70,7 +70,7 @@ export interface RoomWord {
   /** What was given to this word (the closing word included). */
   reactions?: Record<ReactionKind, number>;
   myReactions?: ReactionKind[];
-  kind: 'WORD' | 'CLOSING' | 'WELCOME' | 'GUIDE' | 'DIRECTION' | 'TEACHING';
+  kind: 'WORD' | 'CLOSING' | 'WELCOME' | 'GUIDE' | 'DIRECTION' | 'TEACHING' | 'PRAYER_CALL';
   personId: string;
   name: string;
   photoUrl: string | null;
@@ -84,7 +84,7 @@ export interface RoomWord {
 
 /** A leader's direction or teaching in the Headquarters room: its place among its kind (seq) and how many of that kind there are (of). */
 export interface LeaderWord extends RoomWord {
-  kind: 'DIRECTION' | 'TEACHING';
+  kind: 'DIRECTION' | 'TEACHING' | 'PRAYER_CALL';
   seq: number;
   of: number;
 }
@@ -142,7 +142,7 @@ export interface RoomQueue {
 export type ReactionKind = 'AMEN' | 'POWER' | 'GLORY' | 'LOVE';
 
 export interface RoomInfo {
-  step: 'BEFORE' | 'WELCOME' | 'MEDITATE' | 'WORD' | 'SHARING' | 'PRAYER' | 'CLOSED';
+  step: 'BEFORE' | 'WELCOME' | 'MEDITATE' | 'WORD' | 'SHARING' | 'TOPICS' | 'PRAYER' | 'CLOSED';
   stepAt: string | null;
   closedAt: string | null;
   serverNow: string;

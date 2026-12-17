@@ -22,14 +22,14 @@ const HEARTBEAT_MS = 60_000;
 const REFRESH_MS = 4_000;
 const FLOAT_MS = 3_200;
 
-type Step = 'welcome' | 'meditate' | 'listen' | 'pray' | 'amen';
+type Step = 'welcome' | 'meditate' | 'listen' | 'topics' | 'pray' | 'amen';
 
 export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }: { info: GatheringInfo; onInfo: (next: GatheringInfo) => void; onRefresh: () => Promise<void>; onClose: () => void; canRemoveAll: boolean }) {
   const { t, i18n } = useTranslation();
   const lang: 'en' | 'fr' = i18n.language.startsWith('fr') ? 'fr' : 'en';
   const room = info.room;
   const [now, setNow] = useState(() => Date.now());
-  const [recording, setRecording] = useState<null | { mode: 'sharing' | 'word' | 'closing' | 'light' | 'correction' | 'welcome' | 'guide' | 'direction' | 'teaching'; target?: { id: string; name: string } }>(null);
+  const [recording, setRecording] = useState<null | { mode: 'sharing' | 'word' | 'closing' | 'light' | 'correction' | 'welcome' | 'guide' | 'direction' | 'teaching' | 'prayercall'; target?: { id: string; name: string } }>(null);
   const [text, setText] = useState('');
   // Who the reaction buttons are for right now (the voice playing, else the whole room); the floating button uses it.
   const [aim, setAim] = useState<ReactionAim | null>(null);
@@ -193,11 +193,12 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
   const steps: { key: Step; icon: string; label: string }[] = [
     { key: 'welcome', icon: '👋', label: t('room.step_welcome') },
     { key: 'meditate', icon: '📖', label: t('room.step_meditate') },
-    ...(room.sharingsOn || room.myWord ? [{ key: 'listen' as Step, icon: '🎧', label: t('room.step_listen') }] : []),
+    ...(room.sharingsOn || room.myWord ? [{ key: 'listen' as Step, icon: room.ordered ? '🎙' : '🎧', label: t(room.ordered ? 'room.step_share' : 'room.step_listen') }] : []),
+    ...(room.ordered ? [{ key: 'topics' as Step, icon: '📝', label: t('room.step_topics') }] : []),
     ...(prayerUsed ? [{ key: 'pray' as Step, icon: '🙏', label: t('room.step_pray') }] : []),
     { key: 'amen', icon: '🙏', label: t('room.step_amen') },
   ];
-  const at: Step | null = step === 'WELCOME' ? 'welcome' : step === 'MEDITATE' ? 'meditate' : step === 'WORD' || step === 'SHARING' ? 'listen' : step === 'PRAYER' ? 'pray' : step === 'CLOSED' ? 'amen' : null;
+  const at: Step | null = step === 'WELCOME' ? 'welcome' : step === 'MEDITATE' ? 'meditate' : step === 'WORD' || step === 'SHARING' ? 'listen' : step === 'TOPICS' ? 'topics' : step === 'PRAYER' ? 'pray' : step === 'CLOSED' ? 'amen' : null;
   const order = steps.map((s) => s.key);
   const atIndex = at ? order.indexOf(at === 'listen' && !order.includes('listen') ? 'meditate' : at) : -1;
   const active = info.rounds.find((r) => r.id === info.activeRoundId) ?? null;
@@ -230,6 +231,8 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
         : left > 0 && !room.myWord
         ? t('room.status_meditate_left', { min: Math.ceil(left / 60_000) })
         : t('room.status_meditate')
+      : step === 'TOPICS'
+      ? t('room.status_topics')
       : step === 'WORD'
       ? t('room.status_word', { name: room.myWord?.name ?? '' })
       : step === 'PRAYER'
@@ -247,6 +250,8 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
     ? null
     : active
     ? { text: roundMine ? t('room.now_praying') : t('room.now_join'), sub: roundMine ? t('room.now_praying_sub') : t('room.now_join_sub') }
+    : step === 'TOPICS' && !leader
+    ? { text: t('room.now_topics'), sub: t('room.topic_consent') }
     : step === 'WELCOME'
     ? { text: room.welcome ? t('room.now_welcome') : t('room.now_welcome_wait') }
     : step === 'MEDITATE'
@@ -500,6 +505,17 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
                   🎧 {t('room.leader_open_contrib')}
                   {room.contributionsOpen && <span className="ml-1.5 text-[11px] opacity-80">✓ {t('room.leader_now')}</span>}
                 </button>
+                {room.ordered && (
+                  <span className="flex gap-1.5">
+                    <button type="button" className={`flex-1 rounded-xl px-2 py-2.5 ${step === 'TOPICS' ? 'bg-gold-400 text-brand-900' : 'bg-white/10'}`} onClick={() => void act(`${base}/step`, 'put', { step: 'TOPICS' })} data-testid="leader-topics-step">
+                      📝 {t('room.leader_topics_step')}
+                    </button>
+                    <button type="button" className="flex-1 rounded-xl bg-white/10 px-2 py-2.5" onClick={() => setRecording({ mode: 'prayercall' })} data-testid="leader-call">
+                      📣 {t('room.leader_call')}
+                      <small className="block text-[11px] font-bold opacity-70">{t('room.leader_next_is', { label: roomWordLabel(t, { kind: 'PRAYER_CALL', seq: leaderWords.filter((w) => w.kind === 'PRAYER_CALL').length + 1, of: leaderWords.filter((w) => w.kind === 'PRAYER_CALL').length + 1 }) })}</small>
+                    </button>
+                  </span>
+                )}
                 <button type="button" className={`w-full rounded-xl px-2 py-2.5 ${room.topicsOpen ? 'bg-emerald-600/80' : 'bg-white/10'}`} onClick={() => void act(`${base}/topics/open`, 'put', { open: !room.topicsOpen })} data-testid="leader-topics">
                   🙏 {room.topicsOpen ? t('room.leader_close_topics') : t('room.leader_open_topics')}
                 </button>

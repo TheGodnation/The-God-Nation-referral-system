@@ -7658,7 +7658,17 @@
     "ord_8": "Eighth",
     "ord_9": "Ninth",
     "ord_10": "Tenth",
-    "ord_n": "No. {{n}}"
+    "ord_n": "No. {{n}}",
+    "step_share": "Share",
+    "step_topics": "Topics",
+    "status_topics": "📝 Send us your prayer topics",
+    "topic_consent": "When you send it, you agree that the leader may read it or play it to everybody in the room.",
+    "call_title": "Ask for prayer topics",
+    "call_sub": "Everyone sees it as a pop-up, and the room moves to the Prayer topics step. Record in English and/or French.",
+    "leader_topics_step": "Prayer topics step",
+    "leader_call": "Ask for topics",
+    "label_call_one": "Prayer topics: send yours",
+    "label_call_n": "Prayer topics · Call {{n}}"
   },
   "player": {
     "badge": "🙏 Prayed together",
