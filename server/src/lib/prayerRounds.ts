@@ -6,6 +6,7 @@ import { communityAudience } from './presence';
 import { mixIfComplete, mixRoundOnServer } from './prayerMixServer';
 import { reactionTallies } from './reactionTally';
 import { getHeadquartersCommunityId } from './tree';
+import { inRoomIds } from './roomPresence';
 import { topicsOpen, assertNotPaused, awardPresenceFor, GatheringError, loadGathering, verifyClip, type ClipIn } from './gatherings';
 
 // The prayer card (decided by the founder on 6 December 2026). Members give prayer topics (written, or a short voice note; private
@@ -167,7 +168,9 @@ export async function startRound(personId: string, eventId: string, input: { top
   });
   // Starting a prayer takes the room to the prayer.
   await prisma.assemblyEvent.updateMany({ where: { id: eventId, closedAt: null }, data: { roomStep: 'PRAYER', roomStepAt: now } });
-  const audience = await communityAudience(event.communityId);
+  // The Headquarters room alerts by phone only those who are outside the room (the others see the prayer start on the screen).
+  const insideNow = hq ? await inRoomIds(eventId, now) : new Set<string>();
+  const audience = (await communityAudience(event.communityId)).filter((a) => !insideNow.has(a.personId));
   const what = (french: boolean) => title ?? (topicLabel ? (french ? `Pour ${topicLabel}` : `For ${topicLabel}`) : french ? 'Un sujet de prière' : 'A prayer topic');
   void pushToPersonsLocalized(
     audience.map((a) => a.personId).filter((id) => id !== personId),
