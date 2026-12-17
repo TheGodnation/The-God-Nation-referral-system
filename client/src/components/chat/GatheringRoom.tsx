@@ -5,8 +5,9 @@ import { formatDuration } from '../../lib/chatMedia';
 import { ringBell } from '../../lib/bell';
 import { Avatar } from '../Avatar';
 import { GatheringBody } from './GatheringBody';
+import { roomWordLabel } from '../../lib/roomWordLabel';
 import { GatheringRecorder } from './GatheringRecorder';
-import { REACTION_EMOJI, type GatheringInfo, type ReactionKind, type RoomWord } from './GatheringCard';
+import { REACTION_EMOJI, type GatheringInfo, type LeaderWord, type ReactionKind, type RoomWord } from './GatheringCard';
 import { ReactionPanel } from './ReactionPanel';
 import { RoomTranslation } from './RoomTranslation';
 import type { ReactionAim, ReactionTarget } from './RoomQueue';
@@ -28,7 +29,7 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
   const lang: 'en' | 'fr' = i18n.language.startsWith('fr') ? 'fr' : 'en';
   const room = info.room;
   const [now, setNow] = useState(() => Date.now());
-  const [recording, setRecording] = useState<null | { mode: 'sharing' | 'word' | 'closing' | 'light' | 'correction' | 'welcome' | 'guide'; target?: { id: string; name: string } }>(null);
+  const [recording, setRecording] = useState<null | { mode: 'sharing' | 'word' | 'closing' | 'light' | 'correction' | 'welcome' | 'guide' | 'direction' | 'teaching'; target?: { id: string; name: string } }>(null);
   const [text, setText] = useState('');
   // Who the reaction buttons are for right now (the voice playing, else the whole room); the floating button uses it.
   const [aim, setAim] = useState<ReactionAim | null>(null);
@@ -41,6 +42,10 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
   const seenReactions = useRef<Set<string>>(new Set(room.recentReactions.map((r) => r.id)));
   const seenWords = useRef<Set<string>>(new Set([room.closingWord?.id].filter(Boolean) as string[]));
   const commentsEnd = useRef<HTMLDivElement>(null);
+  // The leader's directions and teachings (Headquarters room): each new one comes as a pop-up; what was there when the room opened is only in the list.
+  const leaderWords = room.leaderWords ?? [];
+  const seenLeaderWords = useRef<Set<string>>(new Set(leaderWords.map((w) => w.id)));
+  const [popup, setPopup] = useState<LeaderWord | null>(null);
 
   // The room refreshes every few seconds, and counts the clock.
   useEffect(() => {
@@ -142,6 +147,14 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
       void playWord(w, true);
     }
   }, [room.closingWord, playWord]);
+
+  useEffect(() => {
+    const fresh = leaderWords.filter((w) => !seenLeaderWords.current.has(w.id));
+    if (fresh.length === 0) return;
+    fresh.forEach((w) => seenLeaderWords.current.add(w.id));
+    // The leader who sent it does not need the pop-up.
+    if (!room.canLead) setPopup(fresh[fresh.length - 1]);
+  }, [leaderWords, room.canLead]);
 
   useEffect(() => {
     commentsEnd.current?.scrollIntoView?.({ block: 'nearest' });
@@ -325,6 +338,26 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
               {nowText.sub && <p className="text-[12px] font-bold opacity-75">{nowText.sub}</p>}
             </div>
           )}
+          {room.ordered && leaderWords.length > 0 && (
+            <div data-testid="leader-words">
+              <div className="flex items-center justify-between rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 px-3.5 py-2 text-[13.5px] font-black uppercase tracking-wide shadow-[0_6px_18px_rgba(220,38,38,0.35)]">
+                <span>🎧 {t('room.words_title')}</span>
+                <span>{leaderWords.length}</span>
+              </div>
+              <p className="mt-1 flex justify-between px-1 text-[11.5px] font-extrabold text-gold-400">
+                <span>▼ {t('room.words_follow')}</span>
+                <span className="text-indigo-200">{t('room.words_newest_last')}</span>
+              </p>
+              <div className="mt-1.5 space-y-2">
+                {leaderWords.map((w, i) => (
+                  <div key={w.id} className={i === leaderWords.length - 1 && leaderWords.length > 1 ? 'rounded-2xl ring-2 ring-red-500/70' : ''}>
+                    {wordPanel(w, `${i + 1} · ${roomWordLabel(t, w)}`, `leader-word-${i + 1}`)}
+                  </div>
+                ))}
+              </div>
+              <p className="mt-1.5 rounded-xl bg-white/[0.06] px-3 py-2 text-[12.5px] text-indigo-100">{t('room.words_how')}</p>
+            </div>
+          )}
           {step === 'WELCOME' && !room.welcome && <p className="text-center text-[13px] text-indigo-200" data-testid="welcome-hint">{t('room.welcome_hint')}</p>}
           {(step === 'WELCOME' || step === 'MEDITATE') && wordPanel(room.welcome ?? null, t('room.the_welcome'), 'room-welcome')}
           {step === 'MEDITATE' && wordPanel(room.guide ?? null, t('room.the_guide'), 'room-guide')}
@@ -444,9 +477,25 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
                     </button>
                   </div>
                 )}
-                <button type="button" className="w-full rounded-xl bg-white/10 px-2 py-2.5" onClick={() => setRecording({ mode: 'word' })} data-testid="leader-word">
-                  🎙 {t('room.leader_word')}
-                </button>
+                {room.ordered ? (
+                  <span className="flex gap-1.5">
+                    {(['direction', 'teaching'] as const).map((m) => {
+                      const kind = m === 'direction' ? 'DIRECTION' : 'TEACHING';
+                      const count = leaderWords.filter((w) => w.kind === kind).length;
+                      const next = roomWordLabel(t, { kind, seq: count + 1, of: count + 1 });
+                      return (
+                        <button key={m} type="button" className="flex-1 rounded-xl bg-white/10 px-2 py-2.5" onClick={() => setRecording({ mode: m })} data-testid={`leader-${m}`}>
+                          🎙 {t(`room.leader_${m}`)}
+                          <small className="block text-[11px] font-bold opacity-70">{t('room.leader_next_is', { label: next })}</small>
+                        </button>
+                      );
+                    })}
+                  </span>
+                ) : (
+                  <button type="button" className="w-full rounded-xl bg-white/10 px-2 py-2.5" onClick={() => setRecording({ mode: 'word' })} data-testid="leader-word">
+                    🎙 {t('room.leader_word')}
+                  </button>
+                )}
                 <button type="button" className={`w-full rounded-xl px-2 py-2.5 ${step === 'SHARING' ? 'bg-gold-400 text-brand-900' : 'bg-white/10'}`} onClick={() => void act(`${base}/step`, 'put', { step: 'SHARING' })} data-testid="leader-sharings">
                   🎧 {t('room.leader_open_contrib')}
                   {room.contributionsOpen && <span className="ml-1.5 text-[11px] opacity-80">✓ {t('room.leader_now')}</span>}
@@ -545,6 +594,31 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
                 setReactSheet(false);
               }}
             />
+          </div>
+        </div>
+      )}
+
+      {popup && (
+        <div className="fixed inset-0 z-[70] flex items-start justify-center px-4 pt-16" role="dialog" aria-modal="true" data-testid="leader-popup">
+          <button type="button" aria-label={t('gathering.close')} className="absolute inset-0 bg-black/55" onClick={() => setPopup(null)} />
+          <div className="relative w-full max-w-md rounded-3xl bg-white p-4 text-slate-900 shadow-[0_20px_60px_rgba(0,0,0,0.6)]">
+            <p className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-red-600">🎧 {t('room.popup_new')}</p>
+            <p className="mt-1 text-[21px] font-black leading-tight text-brand-900" data-testid="popup-label">{roomWordLabel(t, popup)}</p>
+            <div className="mt-2 flex items-center gap-2.5">
+              <span className="rounded-full ring-2 ring-gold-400">
+                <Avatar name={popup.name} photoUrl={popup.photoUrl} size={40} personId={popup.personId} />
+              </span>
+              <span className="min-w-0 flex-1 text-[14px] font-bold">{popup.name}</span>
+              {(popup.en || popup.fr) && (
+                <button type="button" onClick={() => void playWord(popup)} className="rounded-full bg-brand-700 px-4 py-2.5 text-[14px] font-extrabold text-white" data-testid="popup-play">
+                  {playingWord === popup.id ? '❚❚' : '▶'} {formatDuration((popup[lang] ?? popup.en ?? popup.fr)?.durationMs ?? 0)}
+                </button>
+              )}
+            </div>
+            {popup.note && <p className="mt-2 whitespace-pre-line text-[14px] leading-relaxed">{popup.note}</p>}
+            <button type="button" onClick={() => setPopup(null)} className="mt-3 w-full rounded-xl bg-gold-400 py-2.5 text-[15px] font-black text-brand-900" data-testid="popup-ok">
+              {t('room.popup_ok')}
+            </button>
           </div>
         </div>
       )}
