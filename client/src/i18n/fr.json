@@ -8274,5 +8274,46 @@
         ]
       }
     ]
+  },
+  "childSafety": {
+    "title": "Normes de protection des enfants : The God Nation",
+    "updated": "Dernière mise à jour : 17 décembre 2026",
+    "intro": "The God Nation est une application communautaire réservée aux adultes de 18 ans et plus. Cette page présente nos normes contre l’abus et l’exploitation sexuels d’enfants (CSAE), y compris le matériel d’abus sexuel d’enfants (CSAM), et ce que nous faisons à ce sujet.",
+    "sections": [
+      {
+        "h": "1. Notre norme : tolérance zéro",
+        "p": [
+          "Nous n’autorisons l’abus ni l’exploitation sexuels d’enfants, sous aucune forme. Cela comprend tout contenu sexuel impliquant une personne de moins de 18 ans, le grooming (manipulation d’un enfant), les propos sexuels avec un enfant ou à son sujet, ainsi que le fait de partager, de demander ou de relayer du matériel d’abus sexuel d’enfants (CSAM).",
+          "L’application est réservée aux adultes de 18 ans et plus. Chaque personne le confirme en s’inscrivant. Si nous apprenons qu’un membre a moins de 18 ans, nous fermons son compte."
+        ]
+      },
+      {
+        "h": "2. Comment les membres signalent un problème",
+        "p": [
+          "Dans l’application, un membre peut signaler un autre membre, un message privé, une publication ou un commentaire, et peut bloquer une personne depuis son profil.",
+          "Toute personne, membre ou non, peut aussi nous écrire à contact@thegodnationacademy.org ou par la page de contact du site."
+        ]
+      },
+      {
+        "h": "3. Ce que nous faisons après un signalement",
+        "p": [
+          "L’équipe centrale et les responsables concernés examinent les signalements. Nous supprimons le contenu, et nous suspendons ou fermons le compte de la personne responsable. Une personne exclue n’est pas réadmise.",
+          "Nous traitons comme urgent tout ce qui concerne un enfant."
+        ]
+      },
+      {
+        "h": "4. Signalement aux autorités",
+        "p": [
+          "Nous ne conservons ni ne partageons de matériel d’abus sexuel d’enfants, sauf pour le signaler. Lorsque nous découvrons du CSAM, ou un enfant qui peut être en danger, nous le signalons aux autorités compétentes et nous coopérons avec les forces de l’ordre.",
+          "Nous respectons les lois de protection de l’enfance qui s’appliquent là où vivent nos membres."
+        ]
+      },
+      {
+        "h": "5. Qui contacter",
+        "p": [
+          "Contact pour la protection des enfants : le bureau du Coordinateur national, contact@thegodnationacademy.org."
+        ]
+      }
+    ]
   }
 }
