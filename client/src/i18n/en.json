@@ -2630,7 +2630,17 @@
     "pr_last_read_other": "Last read {{count}} days ago",
     "pr_score": "Last exam (Book {{n}}): {{score}}%",
     "pr_reminded_one": "reminder sent {{count}} day ago",
-    "pr_reminded_other": "reminder sent {{count}} days ago"
+    "pr_reminded_other": "reminder sent {{count}} days ago",
+    "tab_waiting": "Waiting for me",
+    "tab_students": "Students",
+    "tab_books": "Books & exams",
+    "tab_money": "Money",
+    "tab_certificates": "Certificates",
+    "tabs_label": "Library sections",
+    "approve_start": "Approve",
+    "tab_students_help": "Everything about the people who study: who asked to start, how far each one has gone, exam retries, and books finished on WhatsApp.",
+    "tab_money_help": "Payments to confirm, the book price, payment agents, free-will offerings and referral payouts.",
+    "tab_certificates_help": "All certificate requests. “Issue it” gives the certificate its number and date and tells the student: they then see it in their app. A student who chose email saves it themselves. For post or collect, mark it “Delivered” once you have handed it over."
   },
   "memberCode": {
     "sent_to": "We sent a 6-digit code to {{email}}. Type it below.",
@@ -8434,6 +8444,9 @@
     "cert_incomplete": "This person has passed only {{passed}} of {{total}} books. Give the certificate anyway?",
     "cert_no_confirm": "Cancel this certificate request?",
     "done_yes": "Saved: yes for {{name}}.",
-    "done_no": "Saved: no for {{name}}."
+    "done_no": "Saved: no for {{name}}.",
+    "cert_email": "Will save it from the app (email / download). Nothing to send.",
+    "cert_post": "Wants it posted to: {{address}}",
+    "cert_collect": "Will come to collect it."
   }
 }

@@ -33,11 +33,11 @@ afterEach(() => {
 
 function routes(state: { start: boolean; pay: boolean; grace: boolean; retake: boolean; cert: boolean }) {
   return {
-    'GET /api/admin/library/trainees': () => ({ body: { items: state.start ? [{ personId: 'p1', name: 'Anna Start', whatsappNumber: '+1', requestedAt: '2026-12-01T10:00:00Z' }] : [] } }),
+    'GET /api/admin/library/trainees': () => ({ body: { items: state.start ? [{ personId: 'p1', name: 'Anna Start', whatsappNumber: '+1', status: 'REQUESTED', requestedAt: '2026-12-01T10:00:00Z' }] : [] } }),
     'GET /api/admin/library/payments': () => ({ body: { items: state.pay ? [{ id: 'pay1', person: { name: 'Paul Payer' }, bookNumber: 2, amount: 1200, reference: 'MP123', createdAt: '2026-12-02T10:00:00Z' }] : [] } }),
     'GET /api/admin/library/grace': () => ({ body: { items: state.grace ? [{ id: 'g1', person: { name: 'Grace Reader' }, books: 2, requestedAt: '2026-12-03T10:00:00Z' }] : [] } }),
     'GET /api/admin/library/retakes': () => ({ body: { items: state.retake ? [{ id: 'r1', requestedAt: '2026-12-04T10:00:00Z', person: { name: 'Rita Retake' }, bookNumber: 3, bookTitleEn: 'Servant heart', unusedSets: 1 }] : [] } }),
-    'GET /api/admin/certificates': () => ({ body: { open: 1, items: state.cert ? [{ id: 'c1', accountName: 'Michel Wangba', nameOnCertificate: 'Michel W.', status: 'REQUESTED', requestedAt: '2026-12-05T10:00:00Z', progress: { eligible: true, passed: 10, total: 10 } }, { id: 'c2', accountName: 'Done Person', nameOnCertificate: 'Done', status: 'ISSUED', requestedAt: '2026-11-05T10:00:00Z' }] : [] } }),
+    'GET /api/admin/certificates': () => ({ body: { open: 1, items: state.cert ? [{ id: 'c1', accountName: 'Michel Wangba', nameOnCertificate: 'Michel W.', status: 'REQUESTED', delivery: 'POST', address: 'Yaoundé, rue 1', requestedAt: '2026-12-05T10:00:00Z', progress: { eligible: true, passed: 10, total: 10 } }, { id: 'c2', accountName: 'Done Person', nameOnCertificate: 'Done', status: 'ISSUED', requestedAt: '2026-11-05T10:00:00Z' }] : [] } }),
     'POST /api/admin/library/trainees': () => { state.start = false; return { body: { status: 'ACTIVE' } }; },
     'POST /api/admin/library/payments/pay1': () => { state.pay = false; return { body: { status: 'CONFIRMED' } }; },
     'POST /api/admin/library/grace/g1': () => { state.grace = false; return { body: {} }; },
@@ -59,6 +59,12 @@ describe('Approvals inbox (admin)', () => {
     expect(screen.queryByText('Done Person')).toBeNull();
     expect(screen.getByTestId('approvals-count')).toHaveTextContent('5');
     expect(screen.getByText(/Says they paid for Book 2 · 1.200 FCFA/)).toBeInTheDocument();
+  });
+
+  it('tells the admin how the student wants the certificate', async () => {
+    mockFetch(routes({ start: false, pay: false, grace: false, retake: false, cert: true }));
+    render(<ApprovalsInbox />);
+    expect(await screen.findByText('Wants it posted to: Yaoundé, rue 1')).toBeInTheDocument();
   });
 
   it('says yes with one button for each kind', async () => {
@@ -103,5 +109,20 @@ describe('Approvals inbox (admin)', () => {
     mockFetch(routes({ start: false, pay: false, grace: false, retake: false, cert: false }));
     render(<ApprovalsInbox />);
     expect(await screen.findByTestId('approvals-empty')).toBeInTheDocument();
+  });
+});
+
+describe('Library page sections', () => {
+  it('shows five big buttons, one short page at a time, with the waiting count on the first', async () => {
+    const { LibraryTab } = await import('../components/admin/LibraryTab');
+    mockFetch({ ...routes({ start: true, pay: true, grace: false, retake: false, cert: false }), 'GET /api/admin/library/payments/summary': () => ({ body: { confirmed: { count: 0, amount: 0 }, thisMonth: { count: 0, amount: 0 }, waiting: 0 } }), 'GET /api/admin/library/training-settings': () => ({ body: { price: 1100, instructionsEn: '', instructionsFr: '', automaticProvider: null } }), 'GET /api/admin/library/offering-settings': () => ({ body: { instructionsEn: '', instructionsFr: '' } }), 'GET /api/admin/library/books': () => ({ body: { items: [] } }), 'GET /api/admin/library/devotionals': () => ({ body: { items: [] } }) });
+    render(<LibraryTab />);
+    expect((await screen.findAllByText('Anna Start')).length).toBeGreaterThan(0);
+    for (const id of ['waiting', 'students', 'books', 'money', 'certificates']) expect(screen.getByTestId(`library-tab-${id}`)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('library-tab-waiting')).toHaveTextContent('2'));
+    expect(screen.getByTestId('library-tab-waiting')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('library-tab-money'));
+    expect(screen.getByTestId('library-tab-money')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('library-tab-waiting')).toHaveAttribute('aria-pressed', 'false');
   });
 });

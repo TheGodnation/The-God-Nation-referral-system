@@ -2630,7 +2630,17 @@
     "pr_last_read_other": "Dernière lecture il y a {{count}} jours",
     "pr_score": "Dernier examen (Livre {{n}}) : {{score}} %",
     "pr_reminded_one": "rappel envoyé il y a {{count}} jour",
-    "pr_reminded_other": "rappel envoyé il y a {{count}} jours"
+    "pr_reminded_other": "rappel envoyé il y a {{count}} jours",
+    "tab_waiting": "En attente de moi",
+    "tab_students": "Étudiants",
+    "tab_books": "Livres et examens",
+    "tab_money": "Argent",
+    "tab_certificates": "Certificats",
+    "tabs_label": "Sections de la bibliothèque",
+    "approve_start": "Approuver",
+    "tab_students_help": "Tout sur ceux qui étudient : qui a demandé à commencer, où en est chacun, nouveaux essais d’examen et livres terminés sur WhatsApp.",
+    "tab_money_help": "Paiements à confirmer, prix du livre, agents de paiement, offrandes libres et commissions de parrainage.",
+    "tab_certificates_help": "Toutes les demandes de certificat. « Délivrer » donne au certificat son numéro et sa date et prévient l’étudiant : il le voit alors dans son application. Celui qui a choisi l’e-mail l’enregistre lui-même. Pour l’envoi postal ou le retrait, marquez « Remis » une fois remis."
   },
   "memberCode": {
     "sent_to": "Nous avons envoyé un code à 6 chiffres à {{email}}. Tapez-le ci-dessous.",
@@ -8434,6 +8444,9 @@
     "cert_incomplete": "Cette personne n’a réussi que {{passed}} livres sur {{total}}. Donner quand même le certificat ?",
     "cert_no_confirm": "Annuler cette demande de certificat ?",
     "done_yes": "Enregistré : oui pour {{name}}.",
-    "done_no": "Enregistré : non pour {{name}}."
+    "done_no": "Enregistré : non pour {{name}}.",
+    "cert_email": "L’enregistrera lui-même depuis l’application (e-mail / téléchargement). Rien à envoyer.",
+    "cert_post": "Souhaite le recevoir par la poste : {{address}}",
+    "cert_collect": "Viendra le chercher."
   }
 }

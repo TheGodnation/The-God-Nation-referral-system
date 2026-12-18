@@ -40,6 +40,8 @@ interface CertRow {
   id: string;
   accountName: string;
   nameOnCertificate: string;
+  delivery?: 'POST' | 'EMAIL' | 'COLLECT';
+  address?: string | null;
   status: string;
   requestedAt: string;
   progress?: { eligible: boolean; passed: number; total: number } | null;
@@ -53,7 +55,7 @@ async function listOf<T>(path: string): Promise<T[]> {
   }
 }
 
-export function ApprovalsInbox({ onChanged }: { onChanged?: () => void }) {
+export function ApprovalsInbox({ onChanged, onCount }: { onChanged?: () => void; onCount?: (n: number) => void }) {
   const { t } = useTranslation();
   const [cards, setCards] = useState<Card[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -121,7 +123,10 @@ export function ApprovalsInbox({ onChanged }: { onChanged?: () => void }) {
         kind: 'CERTIFICATE',
         name: c.accountName,
         at: c.requestedAt,
-        lines: [t('approvals.cert_line', { name: c.nameOnCertificate })],
+        lines: [
+          t('approvals.cert_line', { name: c.nameOnCertificate }),
+          c.delivery === 'POST' ? t('approvals.cert_post', { address: c.address ?? '—' }) : c.delivery === 'COLLECT' ? t('approvals.cert_collect') : t('approvals.cert_email'),
+        ],
         warn: c.progress && !c.progress.eligible ? (t('approvals.cert_not_ready', { passed: c.progress.passed, total: c.progress.total }) ?? undefined) : undefined,
         yes: async () => {
           if (!window.confirm(t('approvals.cert_confirm', { name: c.nameOnCertificate }) ?? '')) throw new Cancelled();
@@ -141,7 +146,8 @@ export function ApprovalsInbox({ onChanged }: { onChanged?: () => void }) {
     }
     next.sort((a, b) => (a.at || '9').localeCompare(b.at || '9'));
     setCards(next);
-  }, [t]);
+    onCount?.(next.length);
+  }, [t, onCount]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, []);
