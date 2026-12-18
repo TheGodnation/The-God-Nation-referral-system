@@ -7715,7 +7715,9 @@
     "desk_say": "Say something: pick the type",
     "desk_sent": "What I have sent (same order as the people)",
     "desk_sent_none": "Nothing sent yet.",
-    "desk_more": "More tools"
+    "desk_more": "More tools",
+    "card_remove": "Remove this card",
+    "card_remove_confirm": "Remove this card for everyone and cancel this meditation or prayer? It will not come back."
   },
   "player": {
     "badge": "🙏 Prayed together",
