@@ -1114,6 +1114,11 @@ router.delete(
         where: { id: messageId },
         data: { deletedAt: new Date(), deletedByPersonId: personId },
       });
+      // Removing a meditation or prayer card also cancels the gathering behind it (no more reminders, the room closes).
+      if (message.kind === 'GATHERING') {
+        const cancelled = await prisma.assemblyEvent.updateMany({ where: { gatheringMessageId: messageId, cancelledAt: null }, data: { cancelledAt: new Date() } });
+        if (cancelled.count > 0) await recordAudit({ actorId: req.user?.id ?? null, actorEmail: req.user?.email ?? null, action: 'EVENT_CANCELLED', targetType: 'Message', targetId: messageId, metadata: { communityId, reason: 'card removed' } });
+      }
 
       await recordAudit({
         actorId: req.user?.id ?? null,

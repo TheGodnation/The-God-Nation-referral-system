@@ -114,6 +114,25 @@ describe('The card in the chat', () => {
     expect(item.gathering).toEqual({ eventId: soon.id });
   });
 
+  it('the central admin removes a card posted by mistake: it disappears from the chat and the gathering is cancelled (no more reminders); others cannot', async () => {
+    const c = await prisma.community.create({ data: { name: `HQ ${n++}` } });
+    const admin = await signedIn('Founder', { admin: true });
+    const member = await signedIn('Member', { communityId: c.id });
+    const soon = await gathering(c.id, new Date(Date.now() + 4 * MIN));
+    expect(await postDueGatheringCards()).toBe(1);
+    const card = await prisma.assemblyEvent.findUniqueOrThrow({ where: { id: soon.id } });
+    const url = `/api/communities/${c.id}/conversation/messages/${card.gatheringMessageId}`;
+    expect((await send(member, 'delete', url)).status).toBeGreaterThanOrEqual(403);
+    expect((await prisma.assemblyEvent.findUniqueOrThrow({ where: { id: soon.id } })).cancelledAt).toBeNull();
+    const removed = await send(admin, 'delete', url);
+    expect(removed.status, JSON.stringify(removed.body)).toBe(200);
+    expect((await prisma.assemblyEvent.findUniqueOrThrow({ where: { id: soon.id } })).cancelledAt).not.toBeNull();
+    const chat = await member.agent.get(`/api/communities/${c.id}/conversation/messages`);
+    expect(chat.body.items.find((m: { id: string }) => m.id === card.gatheringMessageId).deleted).toBe(true);
+    // It is not posted again.
+    expect(await postDueGatheringCards()).toBe(0);
+  });
+
   it('shows the scripture in the reader’s language; only members of the assembly can see it', async () => {
     const c = await prisma.community.create({ data: { name: `HQ ${n++}` } });
     const member = await signedIn('Member', { communityId: c.id });

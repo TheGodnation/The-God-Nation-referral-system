@@ -729,9 +729,9 @@ export function MemberGroupChatPage() {
     }
   }
 
-  async function removeForAll(m: ChatMessage, ratingCard = false) {
+  async function removeForAll(m: ChatMessage, ratingCard: boolean | 'gathering' = false) {
     setMenuFor(null);
-    if (!window.confirm((ratingCard ? t('teachingRota.card_remove_confirm') : t('groupChat.remove_confirm')) ?? '')) return;
+    if (!window.confirm((ratingCard === 'gathering' ? t('room.card_remove_confirm') : ratingCard ? t('teachingRota.card_remove_confirm') : t('groupChat.remove_confirm')) ?? '')) return;
     try {
       await api.delete(`/api/communities/${communityId}/conversation/messages/${m.id}`);
       setMessages((prev) =>
@@ -944,7 +944,7 @@ export function MemberGroupChatPage() {
                   </div>
                 ) : m.kind === 'GATHERING' ? (
                   // A meditation or prayer card: loaded and kept fresh by itself. A removed card leaves no trace.
-                  m.deleted || !m.gathering ? null : <GatheringCard eventId={m.gathering.eventId} canRemoveAll={Boolean(member?.isCentralAdmin)} />
+                  m.deleted || !m.gathering ? null : <GatheringCard eventId={m.gathering.eventId} canRemoveAll={Boolean(member?.isCentralAdmin)} onRemove={member?.isCentralAdmin ? () => void removeForAll(m, 'gathering') : undefined} />
                 ) : m.kind === 'DAILY_READING' ? (
                   m.deleted ? null : <DailyReadingCard messageId={m.id} initial={m.dailyCard} />
                 ) : m.kind === 'TEACHING_RATING' ? (

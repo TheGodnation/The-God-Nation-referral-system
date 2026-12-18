@@ -924,6 +924,20 @@ describe('Translation in the room', () => {
   });
 });
 
+describe('Removing a card posted by mistake', () => {
+  it('only the central admin gets a button to remove it, and it asks first', async () => {
+    mockFetch({ 'GET /api/gatherings/e1': () => ({ body: info() }), ...HERE });
+    const onRemove = vi.fn();
+    const first = render(<MemoryRouter><GatheringCard eventId="e1" /></MemoryRouter>);
+    await screen.findByTestId('gathering-enter');
+    expect(screen.queryByTestId('gathering-remove')).toBeNull();
+    first.unmount();
+    render(<MemoryRouter><GatheringCard eventId="e1" onRemove={onRemove} /></MemoryRouter>);
+    fireEvent.click(await screen.findByTestId('gathering-remove'));
+    expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('Subtitles', () => {
   it('show a little already said, what is being said now, and a little to come', async () => {
     const { subtitleWindow } = await import('../components/chat/RoomTranslation');

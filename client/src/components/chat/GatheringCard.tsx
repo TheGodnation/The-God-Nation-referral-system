@@ -220,7 +220,8 @@ const clock = (iso: string, lang: string) => new Date(iso).toLocaleTimeString(la
 const tokenText = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, ''));
 export const REACTION_EMOJI: Record<ReactionKind, string> = { AMEN: '🙏', POWER: '🔥', GLORY: '🙌', LOVE: '❤️' };
 
-export function GatheringCard({ eventId, canRemoveAll = false }: { eventId: string; canRemoveAll?: boolean }) {
+/** onRemove: only the central admin gets it, to remove the card (and cancel the gathering) when it was posted by mistake. */
+export function GatheringCard({ eventId, canRemoveAll = false, onRemove }: { eventId: string; canRemoveAll?: boolean; onRemove?: () => void }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const [info, setInfo] = useState<GatheringInfo | null>(null);
@@ -331,6 +332,14 @@ export function GatheringCard({ eventId, canRemoveAll = false }: { eventId: stri
         ) : null}
         {!info.cancelled && <GatheringShare eventId={info.eventId} title={info.scriptureRef ? `${info.title} · ${info.scriptureRef}` : info.title} when={`${when} · ${clock(info.startsAt, lang)}`} />}
       </div>
+
+      {onRemove && (
+        <div className="border-t border-slate-100 px-3.5 py-2 text-right">
+          <button type="button" onClick={onRemove} className="text-[12.5px] font-bold text-red-700 underline" data-testid="gathering-remove">
+            🗑️ {t('room.card_remove')}
+          </button>
+        </div>
+      )}
 
       {inRoom && <GatheringRoom info={info} onInfo={setInfo} onRefresh={load} onClose={() => setInRoom(false)} canRemoveAll={canRemoveAll} />}
     </div>
