@@ -8402,5 +8402,38 @@
         ]
       }
     ]
+  },
+  "approvals": {
+    "title": "Waiting for your yes",
+    "help": "Everyone who is waiting for you is here. Press the big green button to say yes.",
+    "none": "Nobody is waiting. All done!",
+    "failed": "Could not save. Please try again.",
+    "no": "No, not now",
+    "kind_start": "Wants to start studying",
+    "kind_payment": "Payment to check",
+    "kind_grace": "Wants to continue before paying",
+    "kind_retake": "Wants to try an exam again",
+    "kind_certificate": "Certificate",
+    "yes_start": "Yes, let them start",
+    "yes_payment": "Yes, I received the money",
+    "yes_grace": "Yes, let them continue",
+    "yes_retake": "Yes, allow another try",
+    "yes_certificate": "Yes, give the certificate",
+    "start_line": "Asked to start the leadership books.",
+    "book_one": "Book {{number}}",
+    "books_many": "Books {{numbers}}",
+    "payment_line": "Says they paid for {{books}} · {{amount}}",
+    "payment_ref": "Payment code: {{ref}}",
+    "payment_no_confirm": "Say that the money was not received?",
+    "grace_line": "Asks to read {{count}} more book(s) now and pay later.",
+    "retake_line": "Asks to take the Book {{number}} exam again ({{title}}).",
+    "retake_no_sets": "There is no unused exam left for this book.",
+    "cert_line": "Name to print: {{name}}",
+    "cert_not_ready": "Not finished yet: {{passed}} of {{total}} books passed.",
+    "cert_confirm": "Give the certificate to “{{name}}”? It gets its number and date now.",
+    "cert_incomplete": "This person has passed only {{passed}} of {{total}} books. Give the certificate anyway?",
+    "cert_no_confirm": "Cancel this certificate request?",
+    "done_yes": "Saved: yes for {{name}}.",
+    "done_no": "Saved: no for {{name}}."
   }
 }

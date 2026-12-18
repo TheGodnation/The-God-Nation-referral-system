@@ -8402,5 +8402,38 @@
         ]
       }
     ]
+  },
+  "approvals": {
+    "title": "En attente de votre accord",
+    "help": "Tous ceux qui vous attendent sont ici. Appuyez sur le gros bouton vert pour dire oui.",
+    "none": "Personne n’attend. Tout est fait !",
+    "failed": "Enregistrement impossible. Réessayez.",
+    "no": "Non, pas maintenant",
+    "kind_start": "Veut commencer à étudier",
+    "kind_payment": "Paiement à vérifier",
+    "kind_grace": "Veut continuer avant de payer",
+    "kind_retake": "Veut repasser un examen",
+    "kind_certificate": "Certificat",
+    "yes_start": "Oui, qu’il/elle commence",
+    "yes_payment": "Oui, j’ai reçu l’argent",
+    "yes_grace": "Oui, qu’il/elle continue",
+    "yes_retake": "Oui, autoriser un nouvel essai",
+    "yes_certificate": "Oui, donner le certificat",
+    "start_line": "A demandé à commencer les livres de leadership.",
+    "book_one": "Livre {{number}}",
+    "books_many": "Livres {{numbers}}",
+    "payment_line": "Dit avoir payé {{books}} · {{amount}}",
+    "payment_ref": "Code du paiement : {{ref}}",
+    "payment_no_confirm": "Dire que l’argent n’a pas été reçu ?",
+    "grace_line": "Demande à lire {{count}} livre(s) de plus maintenant et à payer plus tard.",
+    "retake_line": "Demande à repasser l’examen du Livre {{number}} ({{title}}).",
+    "retake_no_sets": "Il ne reste aucun examen inutilisé pour ce livre.",
+    "cert_line": "Nom à imprimer : {{name}}",
+    "cert_not_ready": "Pas encore terminé : {{passed}} livres réussis sur {{total}}.",
+    "cert_confirm": "Donner le certificat à « {{name}} » ? Il reçoit son numéro et sa date maintenant.",
+    "cert_incomplete": "Cette personne n’a réussi que {{passed}} livres sur {{total}}. Donner quand même le certificat ?",
+    "cert_no_confirm": "Annuler cette demande de certificat ?",
+    "done_yes": "Enregistré : oui pour {{name}}.",
+    "done_no": "Enregistré : non pour {{name}}."
   }
 }
