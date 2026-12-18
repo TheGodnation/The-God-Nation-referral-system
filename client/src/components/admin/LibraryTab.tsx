@@ -276,7 +276,9 @@ function Offerings({ devotionalId }: { devotionalId: string }) {
   );
 }
 
-// Admin "Library & training" tab for Exam World.
+type Tab = 'waiting' | 'students' | 'books' | 'money' | 'certificates';
+
+// Admin "Library & training" tab for Exam World: five big buttons, one short page each.
 export function LibraryTab() {
   const { t } = useTranslation();
   const [books, setBooks] = useState<BookRow[]>([]);
@@ -292,6 +294,8 @@ export function LibraryTab() {
   const [messageOpen, setMessageOpen] = useState<string | null>(null);
   const [messageText, setMessageText] = useState('');
   const [messageNote, setMessageNote] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>('waiting');
+  const [waiting, setWaiting] = useState(0);
 
   const trainingBooks = books.filter((b) => b.kind === 'TRAINING');
 
@@ -357,108 +361,40 @@ export function LibraryTab() {
   const examLabel = (exam: { status: string; questionCount: number }) =>
     exam.status === 'DRAFT' ? t('library.exam_draft', { count: exam.questionCount }) : t('library.exam_open', { count: exam.questionCount });
 
+  const tabs: { id: Tab; icon: string; label: string; count?: number }[] = [
+    { id: 'waiting', icon: '✅', label: t('library.tab_waiting'), count: waiting },
+    { id: 'students', icon: '👥', label: t('library.tab_students') },
+    { id: 'books', icon: '📚', label: t('library.tab_books') },
+    { id: 'money', icon: '💰', label: t('library.tab_money') },
+    { id: 'certificates', icon: '🎓', label: t('library.tab_certificates') },
+  ];
+
   return (
-    <div className="space-y-6">
-      <ApprovalsInbox onChanged={load} />
-      <p className="text-sm text-slate-600">{t('library.intro')}</p>
+    <div className="space-y-4">
+      <nav className="grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label={t('library.tabs_label') ?? ''} data-testid="library-tabs">
+        {tabs.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            onClick={() => setTab(x.id)}
+            aria-pressed={tab === x.id}
+            data-testid={`library-tab-${x.id}`}
+            className={`relative rounded-xl border-2 px-2 py-3 text-center text-sm font-bold ${tab === x.id ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-200 bg-white text-slate-800 hover:border-brand-300'}`}
+          >
+            <span className="block text-2xl">{x.icon}</span>
+            {x.label}
+            {x.count ? <span className="absolute right-1 top-1 rounded-full bg-amber-400 px-2 text-xs text-amber-950">{x.count}</span> : null}
+          </button>
+        ))}
+      </nav>
       {error && <p className="text-sm text-red-700">{error}</p>}
 
-      <section className="card space-y-3">
-        <h3 className="font-semibold text-brand-900">📖 {t('library.devotionals_heading')}</h3>
-        {devotionals.length === 0 && <p className="text-sm text-slate-500">{t('library.no_devotionals')}</p>}
-        <ul className="divide-y divide-slate-100">
-          {devotionals.map((d) => {
-            const nextWeek = d.weeklyExams.reduce((max, w) => Math.max(max, w.weekNumber), 0) + 1;
-            return (
-              <li key={d.id} className="space-y-2 py-3 text-sm">
-                <p className="font-semibold text-slate-800">
-                  {d.titleEn} <span className="font-normal text-slate-400">({d.status})</span>
-                </p>
-                <div>
-                  {d.book ? (
-                    <span className="flex flex-wrap items-center gap-3">
-                      <PdfUpload bookId={d.book.id} hasFile={d.book.hasFile} language="en" onDone={load} />
-                      <PdfUpload bookId={d.book.id} hasFile={Boolean(d.book.hasFileFr)} language="fr" onDone={load} />
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn-secondary px-2 py-1 text-xs"
-                      onClick={() => act(() => api.post('/api/admin/library/books', { kind: 'DEVOTIONAL', titleEn: d.titleEn, devotionalId: d.id }))}
-                    >
-                      ＋ {t('library.add_devotional_book')}
-                    </button>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {d.weeklyExams.map((w) => (
-                    <span key={w.id} className="rounded bg-slate-100 px-2 py-1 text-xs">
-                      {t('library.week', { number: w.weekNumber })}: {examLabel(w)}
-                    </span>
-                  ))}
-                  {nextWeek <= 6 && (
-                    <button
-                      type="button"
-                      className="btn-secondary px-2 py-1 text-xs"
-                      onClick={() => act(() => api.post(`/api/admin/library/devotionals/${d.id}/weekly-exams`, { weekNumber: nextWeek }))}
-                    >
-                      ＋ {t('library.add_week_exam', { number: nextWeek })}
-                    </button>
-                  )}
-                </div>
-                <button type="button" className="text-xs text-brand-700 underline" onClick={() => setOpenOfferings(openOfferings === d.id ? null : d.id)}>
-                  {t('library.offerings_link', { count: d.offeringCount })}
-                </button>
-                {openOfferings === d.id && <Offerings devotionalId={d.id} />}
-              </li>
-            );
-          })}
-        </ul>
-        <p className="text-xs text-slate-500">{t('library.questions_hint')}</p>
-      </section>
+      <div hidden={tab !== 'waiting'} className="space-y-6">
+        <ApprovalsInbox key={`inbox-${tab === 'waiting'}`} onChanged={load} onCount={setWaiting} />
+      </div>
 
-      <OfferingSettings />
-
-      <CertificatesAdmin />
-
-      <section className="card space-y-3">
-        <h3 className="font-semibold text-brand-900">🎓 {t('library.training_heading')}</h3>
-        <TrainingOrganizer onChanged={load} />
-        <ul className="divide-y divide-slate-100">
-          {trainingBooks.map((b) => (
-            <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-              <span className="min-w-0">
-                <span className="block font-semibold text-slate-800">
-                  {t('library.book', { number: b.trainingOrder })}: {b.titleEn}
-                </span>
-                <span className="block text-xs text-slate-500">
-                  {[b.pageCount ? t('school.pages', { count: b.pageCount }) : null, t('school.chapters', { count: b.chapterCount ?? 0 }), b.coverUrl ? t('library.has_cover') : null]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-                <button type="button" className="text-xs text-brand-700 underline" onClick={() => setOpenDetails(openDetails === b.id ? null : b.id)}>
-                  {openDetails === b.id ? t('library.details_close') : t('library.details_open')}
-                </button>
-              </span>
-              <span className="flex flex-wrap items-center gap-3">
-                <PdfUpload bookId={b.id} hasFile={b.hasFile} language="en" onDone={load} />
-                <PdfUpload bookId={b.id} hasFile={Boolean(b.hasFileFr)} language="fr" onDone={load} />
-                {b.exam && (
-                  <span className="text-xs text-slate-600">
-                    {examLabel(b.exam)} · {t('library.pass_mark', { mark: b.exam.passMark })}
-                    {b.exam.sets && b.exam.sets.length > 0 && (
-                      <> · {b.exam.sets.map((x) => t('library.set_short', { number: x.setNumber, count: x.questions })).join(', ')}</>
-                    )}
-                  </span>
-                )}
-              </span>
-              {openDetails === b.id && <BookDetailsAdmin book={b} onChanged={load} />}
-            </li>
-          ))}
-        </ul>
-        <p className="text-xs text-slate-500">{t('library.questions_hint')}</p>
-      </section>
-
+      <div hidden={tab !== 'students'} className="space-y-6">
+        <p className="text-sm text-slate-600">{t('library.tab_students_help')}</p>
       <section className="card space-y-3">
         <h3 className="font-semibold text-brand-900">
           {t('library.retakes_heading')} {retakes.length > 0 && <span className="ml-1 rounded-full bg-amber-100 px-2 text-sm text-amber-800">{retakes.length}</span>}
@@ -492,16 +428,9 @@ export function LibraryTab() {
         )}
       </section>
 
-      <TrainingPaymentSettings />
-      <PaymentAgentsAdmin />
-      <PaymentsAndGrace books={trainingBooks} onChanged={load} />
-      <ReferralPayoutsAdmin />
-
-      <WhatsAppCredit onChanged={load} />
-      <CreditTokensPanel />
-
-      <WalkTodayPanel />
-
+        <WhatsAppCredit onChanged={load} />
+        <CreditTokensPanel />
+        <WalkTodayPanel />
       <section className="card space-y-3">
         <h3 className="font-semibold text-brand-900">{t('library.trainees_heading')}</h3>
         <p className="text-sm text-slate-600">{t('library.trainees_help')}</p>
@@ -565,7 +494,7 @@ export function LibraryTab() {
                 </span>
               ) : (
                 <button type="button" className="btn-primary px-3 py-1 text-xs" onClick={() => act(() => api.post('/api/admin/library/trainees', { personId: tr.personId }))}>
-                  {t('library.mark_paid')}
+                  {tr.status === 'REQUESTED' ? t('library.approve_start') : t('library.mark_paid')}
                 </button>
               )}
               <span className="flex w-full flex-wrap items-center gap-2">
@@ -594,6 +523,117 @@ export function LibraryTab() {
           ))}
         </ul>
       </section>
+      </div>
+
+      <div hidden={tab !== 'books'} className="space-y-6">
+        <p className="text-sm text-slate-600">{t('library.intro')}</p>
+      <section className="card space-y-3">
+        <h3 className="font-semibold text-brand-900">🎓 {t('library.training_heading')}</h3>
+        <TrainingOrganizer onChanged={load} />
+        <ul className="divide-y divide-slate-100">
+          {trainingBooks.map((b) => (
+            <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              <span className="min-w-0">
+                <span className="block font-semibold text-slate-800">
+                  {t('library.book', { number: b.trainingOrder })}: {b.titleEn}
+                </span>
+                <span className="block text-xs text-slate-500">
+                  {[b.pageCount ? t('school.pages', { count: b.pageCount }) : null, t('school.chapters', { count: b.chapterCount ?? 0 }), b.coverUrl ? t('library.has_cover') : null]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+                <button type="button" className="text-xs text-brand-700 underline" onClick={() => setOpenDetails(openDetails === b.id ? null : b.id)}>
+                  {openDetails === b.id ? t('library.details_close') : t('library.details_open')}
+                </button>
+              </span>
+              <span className="flex flex-wrap items-center gap-3">
+                <PdfUpload bookId={b.id} hasFile={b.hasFile} language="en" onDone={load} />
+                <PdfUpload bookId={b.id} hasFile={Boolean(b.hasFileFr)} language="fr" onDone={load} />
+                {b.exam && (
+                  <span className="text-xs text-slate-600">
+                    {examLabel(b.exam)} · {t('library.pass_mark', { mark: b.exam.passMark })}
+                    {b.exam.sets && b.exam.sets.length > 0 && (
+                      <> · {b.exam.sets.map((x) => t('library.set_short', { number: x.setNumber, count: x.questions })).join(', ')}</>
+                    )}
+                  </span>
+                )}
+              </span>
+              {openDetails === b.id && <BookDetailsAdmin book={b} onChanged={load} />}
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-slate-500">{t('library.questions_hint')}</p>
+      </section>
+
+      <section className="card space-y-3">
+        <h3 className="font-semibold text-brand-900">📖 {t('library.devotionals_heading')}</h3>
+        {devotionals.length === 0 && <p className="text-sm text-slate-500">{t('library.no_devotionals')}</p>}
+        <ul className="divide-y divide-slate-100">
+          {devotionals.map((d) => {
+            const nextWeek = d.weeklyExams.reduce((max, w) => Math.max(max, w.weekNumber), 0) + 1;
+            return (
+              <li key={d.id} className="space-y-2 py-3 text-sm">
+                <p className="font-semibold text-slate-800">
+                  {d.titleEn} <span className="font-normal text-slate-400">({d.status})</span>
+                </p>
+                <div>
+                  {d.book ? (
+                    <span className="flex flex-wrap items-center gap-3">
+                      <PdfUpload bookId={d.book.id} hasFile={d.book.hasFile} language="en" onDone={load} />
+                      <PdfUpload bookId={d.book.id} hasFile={Boolean(d.book.hasFileFr)} language="fr" onDone={load} />
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-secondary px-2 py-1 text-xs"
+                      onClick={() => act(() => api.post('/api/admin/library/books', { kind: 'DEVOTIONAL', titleEn: d.titleEn, devotionalId: d.id }))}
+                    >
+                      ＋ {t('library.add_devotional_book')}
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {d.weeklyExams.map((w) => (
+                    <span key={w.id} className="rounded bg-slate-100 px-2 py-1 text-xs">
+                      {t('library.week', { number: w.weekNumber })}: {examLabel(w)}
+                    </span>
+                  ))}
+                  {nextWeek <= 6 && (
+                    <button
+                      type="button"
+                      className="btn-secondary px-2 py-1 text-xs"
+                      onClick={() => act(() => api.post(`/api/admin/library/devotionals/${d.id}/weekly-exams`, { weekNumber: nextWeek }))}
+                    >
+                      ＋ {t('library.add_week_exam', { number: nextWeek })}
+                    </button>
+                  )}
+                </div>
+                <button type="button" className="text-xs text-brand-700 underline" onClick={() => setOpenOfferings(openOfferings === d.id ? null : d.id)}>
+                  {t('library.offerings_link', { count: d.offeringCount })}
+                </button>
+                {openOfferings === d.id && <Offerings devotionalId={d.id} />}
+              </li>
+            );
+          })}
+        </ul>
+        <p className="text-xs text-slate-500">{t('library.questions_hint')}</p>
+      </section>
+
+      </div>
+
+      <div hidden={tab !== 'money'} className="space-y-6">
+        <p className="text-sm text-slate-600">{t('library.tab_money_help')}</p>
+        <PaymentsAndGrace key={`pay-${tab === 'money'}`} books={trainingBooks} onChanged={load} />
+        <TrainingPaymentSettings />
+        <PaymentAgentsAdmin />
+        <OfferingSettings />
+        <ReferralPayoutsAdmin />
+      </div>
+
+      <div hidden={tab !== 'certificates'} className="space-y-6">
+        <p className="text-sm text-slate-600">{t('library.tab_certificates_help')}</p>
+        <CertificatesAdmin key={`cert-${tab === 'certificates'}`} />
+      </div>
     </div>
   );
 }
