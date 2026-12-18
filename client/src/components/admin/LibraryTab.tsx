@@ -9,6 +9,7 @@ import { ReferralPayoutsAdmin } from './ReferralPayoutsAdmin';
 import { BookDetailsAdmin } from './BookDetailsAdmin';
 import { TrainingOrganizer } from './TrainingOrganizer';
 import { CertificatesAdmin } from './CertificatesAdmin';
+import { ApprovalsInbox } from './ApprovalsInbox';
 import { WalkTodayPanel } from './WalkTodayPanel';
 import { CreditTokensPanel, WhatsAppCredit } from './WhatsAppCredit';
 import { putPdf, type PutResult } from '../../lib/libraryUpload';
@@ -358,6 +359,7 @@ export function LibraryTab() {
 
   return (
     <div className="space-y-6">
+      <ApprovalsInbox onChanged={load} />
       <p className="text-sm text-slate-600">{t('library.intro')}</p>
       {error && <p className="text-sm text-red-700">{error}</p>}
 
