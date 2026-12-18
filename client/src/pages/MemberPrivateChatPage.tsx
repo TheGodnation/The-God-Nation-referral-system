@@ -24,6 +24,7 @@ import { REACTIONS, canEditMessage, canUnsendMessage, type ChatAttachment, type 
 import { ChatSearch, DeleteSelectedSheet, EditSheet, ForwardSheet, SelectionBar, copyableText, findAndJump } from '../components/chat/ChatActions';
 import { draftKeyFor, saveDraft } from '../lib/drafts';
 import { QuickAsk, WalkingStrip } from '../components/chat/FounderChatExtras';
+import { bodyAsShown } from '../lib/shownBody';
 
 interface PrivateRow {
   id: string;
@@ -492,7 +493,7 @@ export function MemberPrivateChatPage() {
   async function copy(m: ChatMessage) {
     setMenuFor(null);
     try {
-      await navigator.clipboard.writeText(m.body ?? '');
+      await navigator.clipboard.writeText(bodyAsShown(m) ?? '');
       showToast(t('groupChat.copied'));
     } catch {
       /* clipboard not available */
