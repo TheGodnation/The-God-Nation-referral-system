@@ -20,6 +20,7 @@ import { VoiceNotePlayer } from './VoiceNotePlayer';
 import { TeachingCard } from '../teaching/TeachingCard';
 import { mediaKind, type ChatAttachment, type ChatMessage, type ChatReplyPreview } from './types';
 import { RichText, plainPreview } from '../../lib/richText';
+import { markOriginalShown } from '../../lib/shownBody';
 
 const NAME_COLORS = ['text-rose-700', 'text-emerald-700', 'text-violet-700', 'text-amber-700', 'text-sky-700', 'text-fuchsia-700', 'text-teal-700', 'text-orange-700'];
 
@@ -619,7 +620,11 @@ export function MessageBubble({ m, mediaBase, showSender: showSenderProp, highli
                       </button>
                     )}
                     {m.translation && (
-                      <TranslationNote sourceLanguage={m.translation.sourceLanguage} showingOriginal={showOriginal} onToggle={() => setShowOriginal((v) => !v)} />
+                      <TranslationNote sourceLanguage={m.translation.sourceLanguage} showingOriginal={showOriginal} onToggle={() => {
+                        const next = !showOriginal;
+                        markOriginalShown(m.id, next);
+                        setShowOriginal(next);
+                      }} />
                     )}
                     {onTranslate && !m.isOwn && m.body && !m.translation && !m.translationChecked && !m.pending && (
                       <div className="mt-0.5">

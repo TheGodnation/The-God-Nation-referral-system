@@ -30,6 +30,7 @@ import { AssemblyAgreementCard } from '../components/chat/AssemblyAgreementCard'
 import { TeachingFinishButton, TeachingRatingCard } from '../components/chat/TeachingRatingCard';
 import { GatheringCard } from '../components/chat/GatheringCard';
 import { DailyReadingCard, DailyReadingPostButton } from '../components/chat/DailyReadingCard';
+import { bodyAsShown } from '../lib/shownBody';
 
 interface MessagesResponse {
   items: ChatMessage[];
@@ -698,7 +699,7 @@ export function MemberGroupChatPage() {
   async function copy(m: ChatMessage) {
     setMenuFor(null);
     try {
-      await navigator.clipboard.writeText(m.body ?? '');
+      await navigator.clipboard.writeText(bodyAsShown(m) ?? '');
       showToast(t('groupChat.copied'));
     } catch {
       /* clipboard not available */

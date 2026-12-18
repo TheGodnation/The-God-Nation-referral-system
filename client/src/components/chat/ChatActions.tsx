@@ -6,6 +6,7 @@ import { api, ApiError } from '../../lib/api';
 import { Avatar } from '../Avatar';
 import type { ChatMessage } from './types';
 import { FormattedTextarea } from '../FormattedTextarea';
+import { bodyAsShown } from '../../lib/shownBody';
 
 // WhatsApp actions shared by the group and private chat screens:
 // edit a message, forward it, and search inside the chat.
@@ -78,7 +79,7 @@ export function copyableText(messages: ChatMessage[], locale: string): string {
     .map((m) => {
       const d = new Date(m.createdAt);
       const stamp = `${d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}, ${d.toLocaleDateString(locale)}`;
-      return `[${stamp}] ${m.senderName}: ${m.body}`;
+      return `[${stamp}] ${m.senderName}: ${bodyAsShown(m)}`;
     })
     .join('\n');
 }
