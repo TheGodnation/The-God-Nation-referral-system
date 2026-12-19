@@ -10,13 +10,16 @@ export type LivePoke = { k: 'g' | 'p' | '*'; id: string };
 const HEARTBEAT_MS = 30_000;
 const SILENT_LIMIT_MS = 70_000;
 const CLOSE_AFTER_UNUSED_MS = 20_000;
+// After a drop (for example a server update that disconnects everyone at once) each phone waits a random time up to this long,
+// doubling each try, so thousands of phones do not come back in the same second.
+const RECONNECT_BASE_MS = 3000;
 
 let socket: WebSocket | null = null;
 let connected = false;
 let users = 0;
 let failures = 0;
 let pausedUntil = 0;
-let backoffMs = 1000;
+let backoffMs = RECONNECT_BASE_MS;
 let lastHeard = 0;
 let reconnectTimer: number | null = null;
 let heartbeatTimer: number | null = null;
@@ -50,7 +53,7 @@ function clearTimers() {
 
 function scheduleReconnect() {
   if (users === 0 || reconnectTimer) return;
-  const wait = Math.max(backoffMs, pausedUntil - Date.now());
+  const wait = Math.max(Math.random() * backoffMs, pausedUntil - Date.now());
   reconnectTimer = window.setTimeout(() => {
     reconnectTimer = null;
     open();
@@ -83,7 +86,7 @@ function open() {
     if (m.t === 'hello') {
       greeted = true;
       failures = 0;
-      backoffMs = 1000;
+      backoffMs = RECONNECT_BASE_MS;
       setConnected(true);
       // After a gap, every open screen catches up once.
       if (wasDown) emit({ k: '*', id: '' });
@@ -158,7 +161,7 @@ if (typeof document !== 'undefined') {
     if (users > 0 && !socket) {
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       reconnectTimer = null;
-      backoffMs = 1000;
+      backoffMs = RECONNECT_BASE_MS;
       pausedUntil = 0;
       failures = 0;
       open();
@@ -204,7 +207,7 @@ export function resetLiveLineForTests(): void {
   users = 0;
   failures = 0;
   pausedUntil = 0;
-  backoffMs = 1000;
+  backoffMs = RECONNECT_BASE_MS;
   wasDown = false;
   pokeListeners.clear();
   statusListeners.clear();

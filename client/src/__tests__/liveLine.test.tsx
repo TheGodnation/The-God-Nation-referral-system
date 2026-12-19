@@ -65,7 +65,7 @@ describe('The live line (phone side)', () => {
     act(() => FakeSocket.all[0].close());
     expect(screen.getByTestId('status')).toHaveTextContent('quiet');
     act(() => {
-      vi.advanceTimersByTime(1500);
+      vi.advanceTimersByTime(3100);
     });
     expect(FakeSocket.all).toHaveLength(2);
     act(() => FakeSocket.all[1].say({ t: 'hello' }));
