@@ -90,6 +90,7 @@ import communityConversationsRoutes from './routes/communityConversations';
 import followUpConversationsRoutes from './routes/followUpConversations';
 import announcementsRoutes from './routes/announcements';
 import adminAnnouncementsRoutes from './routes/adminAnnouncements';
+import { adminAlertsRoutes, memberCentralAlertsRoutes } from './routes/adminAlerts';
 import adminConversationOversightRoutes from './routes/adminConversationOversight';
 import leaderLeadershipCollaborationRoutes from './routes/leaderLeadershipCollaboration';
 import adminLocationsRoutes from './routes/adminLocations';
@@ -378,6 +379,8 @@ export function createApp() {
   // announcements.ts), plus the separate Admin management surface.
   app.use('/api/me/announcements', announcementsRoutes);
   app.use('/api/admin/announcements', adminAnnouncementsRoutes);
+  app.use('/api/admin/alerts', adminAlertsRoutes);
+  app.use('/api/member/central-alerts', memberCentralAlertsRoutes);
   // Phase 3M.8B: Central Authority (Admin) read-only conversation oversight
   // — defines '/communities/:communityId/conversation/messages' and
   // '/follow-ups/:followUpAssignmentId/conversation/messages', so it mounts

@@ -427,7 +427,8 @@
       "instructions": "Instructions",
       "leaderRooms": "Leaders' rooms",
       "teachingDone": "Who did the teachings",
-      "refReport": "Leaders' referral report"
+      "refReport": "Leaders' referral report",
+      "alerts": "Send an alert"
     },
     "overview": {
       "total_visits": "Total Visits",
@@ -7967,7 +7968,8 @@
       "account": "Your email and password",
       "audit": "Who changed what",
       "peopleSex": "Set who is male or female",
-      "joinedToday": "Who came in today, how, and who invited them"
+      "joinedToday": "Who came in today, how, and who invited them",
+      "alerts": "Send a phone alert to everyone, leaders, a group or students"
     }
   },
   "sexChoice": {
@@ -8448,5 +8450,54 @@
     "cert_email": "Will save it from the app (email / download). Nothing to send.",
     "cert_post": "Wants it posted to: {{address}}",
     "cert_collect": "Will come to collect it."
+  },
+  "alerts": {
+    "title": "Send an alert",
+    "help": "A short phone alert (push notification). It reaches only people who turned notifications on. Nothing is sent until you press the green button and confirm.",
+    "step_who": "Who gets it?",
+    "step_write": "Write it",
+    "step_check": "Check it, then send",
+    "who_everyone": "Everyone",
+    "who_leaders": "All leaders",
+    "who_group": "One group",
+    "who_students": "Students",
+    "pick_group": "Choose the group",
+    "title_label": "Title (short)",
+    "title_placeholder": "Tonight: Meditation at 8",
+    "body_label": "Message",
+    "body_placeholder": "Join us in the room tonight. Come as you are.",
+    "link_label": "When they tap it, open…",
+    "link_chats": "My chats",
+    "link_updates": "Updates",
+    "link_learn": "Learn (the books)",
+    "link_me": "My profile",
+    "check": "Preview and count the people",
+    "now": "now",
+    "french_version": "French readers will see",
+    "not_translated": "The French translation could not be made now: French readers will see your text as written.",
+    "reach": "It will reach {{reachable}} people (out of {{people}} in this group)",
+    "reach_help": "Only people who turned notifications on can receive it.",
+    "when_now": "Send now",
+    "when_later": "Send later",
+    "test_me": "Send a test to me only",
+    "test_sent": "Test sent. Look at your phone.",
+    "test_none": "Your phone is not connected for alerts. Turn on notifications first (Me page).",
+    "send_now_button": "Send now to {{count}} people",
+    "send_later_button": "Keep it and send later to {{count}} people",
+    "confirm_now": "Send this alert now to {{count}} people?",
+    "confirm_later": "Send this alert to {{count}} people on {{when}}?",
+    "sent_now": "Sent to {{count}} people.",
+    "saved_later": "Saved. It will be sent at the time you chose.",
+    "pick_time": "Choose the day and time.",
+    "nobody": "Nobody here has notifications on yet, so nothing can be sent.",
+    "history": "Sent and waiting",
+    "history_none": "No alert yet.",
+    "status_scheduled": "waiting for {{when}}",
+    "status_sending": "sending…",
+    "status_sent": "sent {{when}} · {{reachable}} people, {{delivered}} phones",
+    "status_cancelled": "cancelled",
+    "cancel": "Cancel this alert",
+    "cancel_confirm": "Cancel this alert? It will not be sent.",
+    "failed": "Could not do that. Please try again."
   }
 }

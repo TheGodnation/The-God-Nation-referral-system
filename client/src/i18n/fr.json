@@ -427,7 +427,8 @@
       "instructions": "Instructions",
       "leaderRooms": "Salles des responsables",
       "teachingDone": "Qui a fait les enseignements",
-      "refReport": "Rapport de parrainage des responsables"
+      "refReport": "Rapport de parrainage des responsables",
+      "alerts": "Envoyer une alerte"
     },
     "overview": {
       "total_visits": "Visites totales",
@@ -7967,7 +7968,8 @@
       "account": "Votre e-mail et mot de passe",
       "audit": "Qui a changé quoi",
       "peopleSex": "Indiquer qui est homme ou femme",
-      "joinedToday": "Qui est entré aujourd’hui, comment, et qui l’a invité"
+      "joinedToday": "Qui est entré aujourd’hui, comment, et qui l’a invité",
+      "alerts": "Envoyer une alerte sur les téléphones : tous, leaders, un groupe ou étudiants"
     }
   },
   "sexChoice": {
@@ -8448,5 +8450,54 @@
     "cert_email": "L’enregistrera lui-même depuis l’application (e-mail / téléchargement). Rien à envoyer.",
     "cert_post": "Souhaite le recevoir par la poste : {{address}}",
     "cert_collect": "Viendra le chercher."
+  },
+  "alerts": {
+    "title": "Envoyer une alerte",
+    "help": "Une courte alerte sur le téléphone (notification push). Elle n’atteint que les personnes qui ont activé les notifications. Rien n’est envoyé avant que vous appuyiez sur le bouton vert et confirmiez.",
+    "step_who": "Qui la reçoit ?",
+    "step_write": "Écrivez-la",
+    "step_check": "Vérifiez, puis envoyez",
+    "who_everyone": "Tout le monde",
+    "who_leaders": "Tous les leaders",
+    "who_group": "Un groupe",
+    "who_students": "Les étudiants",
+    "pick_group": "Choisissez le groupe",
+    "title_label": "Titre (court)",
+    "title_placeholder": "Ce soir : méditation à 20 h",
+    "body_label": "Message",
+    "body_placeholder": "Rejoignez-nous dans la salle ce soir. Venez comme vous êtes.",
+    "link_label": "Quand on appuie dessus, ouvrir…",
+    "link_chats": "Mes discussions",
+    "link_updates": "Actualités",
+    "link_learn": "Apprendre (les livres)",
+    "link_me": "Mon profil",
+    "check": "Aperçu et nombre de personnes",
+    "now": "maintenant",
+    "french_version": "Les lecteurs français verront",
+    "not_translated": "La traduction française n’a pas pu être faite maintenant : les lecteurs français verront votre texte tel quel.",
+    "reach": "Elle atteindra {{reachable}} personnes (sur {{people}} dans ce groupe)",
+    "reach_help": "Seules les personnes qui ont activé les notifications peuvent la recevoir.",
+    "when_now": "Envoyer maintenant",
+    "when_later": "Envoyer plus tard",
+    "test_me": "M’envoyer un essai, à moi seul",
+    "test_sent": "Essai envoyé. Regardez votre téléphone.",
+    "test_none": "Votre téléphone n’est pas relié aux alertes. Activez d’abord les notifications (page Moi).",
+    "send_now_button": "Envoyer maintenant à {{count}} personnes",
+    "send_later_button": "Garder et envoyer plus tard à {{count}} personnes",
+    "confirm_now": "Envoyer cette alerte maintenant à {{count}} personnes ?",
+    "confirm_later": "Envoyer cette alerte à {{count}} personnes le {{when}} ?",
+    "sent_now": "Envoyée à {{count}} personnes.",
+    "saved_later": "Enregistrée. Elle sera envoyée à l’heure choisie.",
+    "pick_time": "Choisissez le jour et l’heure.",
+    "nobody": "Personne ici n’a encore activé les notifications : rien ne peut être envoyé.",
+    "history": "Envoyées et en attente",
+    "history_none": "Aucune alerte pour l’instant.",
+    "status_scheduled": "en attente du {{when}}",
+    "status_sending": "envoi en cours…",
+    "status_sent": "envoyée {{when}} · {{reachable}} personnes, {{delivered}} téléphones",
+    "status_cancelled": "annulée",
+    "cancel": "Annuler cette alerte",
+    "cancel_confirm": "Annuler cette alerte ? Elle ne sera pas envoyée.",
+    "failed": "Impossible. Réessayez."
   }
 }

@@ -29,6 +29,7 @@ import { TeachingCompletionPanel } from './TeachingCompletionPanel';
 import { LeaderReferralReportPanel } from './LeaderReferralReportPanel';
 import { PeopleSexPanel } from './PeopleSexPanel';
 import { JoinedTodayPanel } from './JoinedTodayPanel';
+import { AlertsPanel } from './AlertsPanel';
 
 // The central admin's tools in the app (his own profile, "Admin" side), behind six doors.
 
@@ -148,6 +149,7 @@ export function CentralAdminHub({ name, needs, initialTool }: { name?: string | 
     tool('dailyRecords', 'teaching', '📅', t('dailyRecords.tab')),
     tool('knowledge', 'teaching', '💡', t('knowledgeAdmin.tab')),
     tool('hqPosts', 'messages', '📰', t('admin.headquartersPosts.title')),
+    tool('alerts', 'messages', '🔔', t('alerts.title')),
     tool('broadcastLog', 'messages', '📣', t('broadcast.tab')),
     tool('celebration', 'messages', '🎉', t('celebration.tab')),
     ...(needs?.visitors !== null && needs?.visitors !== undefined
@@ -206,6 +208,7 @@ export function CentralAdminHub({ name, needs, initialTool }: { name?: string | 
           {id === 'giving' && <GivingPanel base="/api/member/central-giving" />}
           {id === 'growth' && <GrowthPanel base="/api/member/central-growth" />}
           {id === 'knowledge' && <KnowledgePanel base="/api/member/central-knowledge" />}
+          {id === 'alerts' && <AlertsPanel base="/api/member/central-alerts" />}
           {id === 'hqPosts' && <HeadquartersPostsTab base="/api/member/central-headquarters-posts" />}
         </>
       )}
