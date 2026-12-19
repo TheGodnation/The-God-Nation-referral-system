@@ -4689,6 +4689,7 @@
           "Payment representatives, who are people the ministry has appointed, can see an order you open with them: your name, the amount, and the transaction ID and screenshot you send.",
           "Your King's Tokens balance and history are seen by you and by the central administration. Leaders and other members cannot see them.",
           "Messages sent in a chat can be seen by the people in that chat. We ask leaders and administrators to use member information only for the work of the ministry.",
+          "For the safety of our community, the central administration may review conversations when a report is made or when there is a safety concern.",
           "Follow-up conversations between a leader and a member may be reviewed by the central administration for care and quality.",
           "If you give, we keep the amount, the date, the transaction ID you give us and the assembly you belong to. Gifts are seen only by the central administration; leaders and other members never see who gave. A help-one-another campaign publishes the names and amounts of its givers, unless you choose to appear as Anonymous."
         ]
@@ -8337,7 +8338,8 @@
       {
         "h": "3. Who can see it",
         "p": [
-          "Other members and leaders see what you choose to show on your profile and where you post. The leaders of your assembly and the central administrators can see your member details to care for you and manage the community. Messages can be seen by the people in that chat."
+          "Other members and leaders see what you choose to show on your profile and where you post. The leaders of your assembly and the central administrators can see your member details to care for you and manage the community. Messages can be seen by the people in that chat.",
+          "For the safety of our community, the central administration may review conversations when a report is made or when there is a safety concern."
         ]
       },
       {

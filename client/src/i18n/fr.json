@@ -4689,6 +4689,7 @@
           "Les représentants de paiement, des personnes nommées par le ministère, peuvent voir une commande que vous ouvrez avec eux : votre nom, le montant, ainsi que l'identifiant de transaction et la capture d'écran que vous envoyez.",
           "Le solde et l'historique de vos Jetons du Roi sont visibles par vous et par l'administration centrale. Les responsables et les autres membres ne les voient pas.",
           "Les messages envoyés dans une conversation peuvent être vus par les personnes de cette conversation. Nous demandons aux responsables et aux administrateurs de n'utiliser les informations des membres que pour le travail du ministère.",
+          "Pour la sécurité de notre communauté, l’administration centrale peut consulter des conversations lorsqu’un signalement est fait ou en cas de préoccupation de sécurité.",
           "Les conversations de suivi entre un responsable et un membre peuvent être consultées par l'administration centrale afin de veiller au soin des personnes et à la qualité du suivi.",
           "Si vous donnez, nous gardons le montant, la date, l'identifiant de transaction que vous nous donnez et l'assemblée à laquelle vous appartenez. Les dons ne sont vus que par l'administration centrale ; les responsables et les autres membres ne voient jamais qui a donné. Une campagne d'entraide publie les noms et les montants de ses donateurs, sauf si vous choisissez d'apparaître comme Anonyme."
         ]
@@ -8337,7 +8338,8 @@
       {
         "h": "3. Qui peut le voir",
         "p": [
-          "Les autres membres et les responsables voient ce que vous choisissez de montrer sur votre profil et là où vous publiez. Les responsables de votre assemblée et les administrateurs centraux peuvent voir vos informations de membre pour prendre soin de vous et gérer la communauté. Les messages peuvent être vus par les personnes de cette discussion."
+          "Les autres membres et les responsables voient ce que vous choisissez de montrer sur votre profil et là où vous publiez. Les responsables de votre assemblée et les administrateurs centraux peuvent voir vos informations de membre pour prendre soin de vous et gérer la communauté. Les messages peuvent être vus par les personnes de cette discussion.",
+          "Pour la sécurité de notre communauté, l’administration centrale peut consulter des conversations lorsqu’un signalement est fait ou en cas de préoccupation de sécurité."
         ]
       },
       {
