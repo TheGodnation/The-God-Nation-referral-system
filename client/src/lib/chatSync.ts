@@ -306,3 +306,13 @@ export function useOutbox(
 
   return { queued, enqueue, cancel };
 }
+
+/** A fresh ID for one outgoing message. It stays with the message through every retry, so a send that is repeated is never a copy. */
+export function newClientId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  } catch {
+    // fall through
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}

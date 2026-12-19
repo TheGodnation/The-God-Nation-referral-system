@@ -11,7 +11,7 @@ import { AUTO_OLDER_RETRY_MS, nearTop, notFilled } from '../lib/autoOlder';
 import { refreshAfterSend } from '../lib/chatRefresh';
 import { KEPT_WAIT_MS, loadThread, saveThread } from '../lib/chatCache';
 import { isOfflineError } from '../lib/offlineStore';
-import { appendNew, applyRecent, lastServerId, useAdaptivePoll, useOutbox, type RecentChange } from '../lib/chatSync';
+import { appendNew, applyRecent, lastServerId, newClientId, useAdaptivePoll, useOutbox, type RecentChange } from '../lib/chatSync';
 import { useLivePoke } from '../lib/liveLine';
 import { Avatar } from '../components/Avatar';
 import { MessageBubble } from '../components/chat/MessageBubble';
@@ -579,7 +579,9 @@ export function MemberGroupChatPage() {
       window.alert(e instanceof ApiError ? e.message : t('groupChat.writing_failed'));
     }
   }
-  async function send(out: OutgoingMessage): Promise<boolean> {
+  async function send(outgoing: OutgoingMessage): Promise<boolean> {
+    // The same ID goes with every try of this message (also the ones made later from the waiting list).
+    const out: OutgoingMessage = outgoing.clientId ? outgoing : { ...outgoing, clientId: newClientId() };
     const tempId = `pending-${Date.now()}`;
     const reply = replyTo;
     const temp: ChatMessage = {

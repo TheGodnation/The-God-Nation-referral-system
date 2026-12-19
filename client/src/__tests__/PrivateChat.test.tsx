@@ -91,7 +91,7 @@ describe('Private chat screen (WhatsApp style)', () => {
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'See you there' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() =>
-      expect(calls.find((c) => c.method === 'POST' && c.url === `${BASE}/messages`)?.body).toEqual({ body: 'See you there', replyToMessageId: 'm2' }),
+      expect(calls.find((c) => c.method === 'POST' && c.url === `${BASE}/messages`)?.body).toEqual({ body: 'See you there', replyToMessageId: 'm2', clientId: expect.stringMatching(/^[A-Za-z0-9_-]{8,64}$/) }),
     );
   });
 
