@@ -27,7 +27,24 @@ Two-way live audio and video in the app (LiveKit). YouTube live card (LV1) stays
 
 ## Switch-over
 The website is never switched off (public pages, API, admin dashboard, fallback for phones that cannot install the app).
-The member web app stops being the primary app only after the parity and quality criteria are met (about week 44).
+The member web app stops being the primary app only after the parity and quality criteria are met (about week 70).
 
 Full plan for audit: the shared document "The God Nation: plan to move from the wrapped web app to a true native app"
-(about 44 weeks, estimates not promises).
+(about 60 to 70 weeks after the audit, estimates not promises).
+
+## Audit outcome (19 December 2026)
+The direction was confirmed (native shell around the site, live connection first). Changes accepted:
+- Schedule 60 to 70 weeks, re-planned at every exit gate. Phase 1 (live line) is shipped and measured on its own before native work is committed.
+- iPhone: native push only (WebViews on iPhone have no Web Push).
+- Auth bridge: own token plus refresh token in secure phone storage; the WebView gets a normal cookie through a single-use code
+  (no cookie injection); the WebView may open only our own domains; tokens revoked on logout; no endpoint accepts both cookie and token.
+- Live line hardening: random reconnect delay (done), phone-made message IDs so a retry never duplicates, resume from the last
+  message (the fetch already asks only for what is after the last message), monitoring of connections and delivery time.
+- Apple 1.2 (user content): Report (a member-report feature exists), Block, filtering, contact route, fast removal before iPhone.
+  Apple 5.1: privacy labels, in-app account deletion (exists). Apple 3.1.1: prices, tokens and giving stay hidden on iPhone.
+- Phone security and privacy: tokens in secure storage, encrypted and versioned SQLite, excluded from backups, wiped on logout;
+  GDPR (religion is special-category data) and Cameroon data-protection checks; a plain statement to members about who can read chats
+  (founder decision needed before native chat).
+- Release practice: staged rollout, remote feature switches (the live line already has a server off switch), minimum app version with
+  forced update, server stays compatible with older apps; backups with a restore test; accessibility and low-data mode.
+- Rooms and live programmes stay in the WebView unless there is a clear gain (Phase 6 optional).
