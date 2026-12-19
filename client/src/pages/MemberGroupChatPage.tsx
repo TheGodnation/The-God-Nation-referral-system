@@ -1046,7 +1046,7 @@ export function MemberGroupChatPage() {
               setReplyTo(null);
             }}
             onTyping={(typing) => void api.post(`/api/communities/${communityId}/conversation/typing`, { typing }).catch(() => {})}
-            onRecording={canPostTeaching ? (on, live) => void api.post(`/api/communities/${communityId}/conversation/typing`, on ? { recording: true, live } : { typing: false }).catch(() => {}) : undefined}
+            onRecording={(on, live) => void api.post(`/api/communities/${communityId}/conversation/typing`, on ? { recording: true, live } : { typing: false }).catch(() => {})}
             bilingual={canPostTeaching}
             communityId={communityId}
             onSchedule={canPostTeaching ? schedule : undefined}

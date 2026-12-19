@@ -109,10 +109,12 @@ describe('The live line (phone side)', () => {
 });
 
 let checks = 0;
+// Whether the check found something going on (new messages, someone typing or recording).
+let somethingGoingOn = true;
 function Chat() {
   const poke = useAdaptivePoll(async () => {
     checks += 1;
-    return true;
+    return somethingGoingOn;
   }, 5000);
   useLivePoke((p) => p.k === 'g' && poke());
   return null;
@@ -121,12 +123,14 @@ function Chat() {
 describe('A chat with the live line', () => {
   it('asks every few seconds without the line, and only as a safety net with it; a signal asks at once', async () => {
     checks = 0;
+    somethingGoingOn = true;
     render(<Chat />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(11_000);
     });
     expect(checks).toBeGreaterThanOrEqual(2);
-    // The line comes up: one look at once (nothing may have been missed), then the slow pace.
+    // The line comes up: one look at once (nothing may have been missed), then the slow pace once things are quiet.
+    somethingGoingOn = false;
     const before = checks;
     await act(async () => FakeSocket.all[0].say({ t: 'hello' }));
     await act(async () => {
@@ -146,6 +150,14 @@ describe('A chat with the live line', () => {
       await vi.advanceTimersByTimeAsync(31_000);
     });
     expect(checks).toBeGreaterThanOrEqual(before + 3);
+    // While someone is typing or recording the checks keep the usual pace, so the sign goes away soon after they stop.
+    somethingGoingOn = true;
+    await act(async () => FakeSocket.all[0].say({ t: 'poke', k: 'g', id: 'c1' }));
+    const during = checks;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(16_000);
+    });
+    expect(checks).toBeGreaterThanOrEqual(during + 3);
   });
 });
 

@@ -33,6 +33,7 @@ import {
 } from '../lib/attachmentPolicy';
 import { profilePhotoPath } from '../lib/profilePhoto';
 import { isCentralAdminPerson } from '../lib/centralAdmin';
+import { pokePrivateConversation } from '../lib/liveLine';
 import { isOnline, setTyping, clearTyping, whoIsTyping, whoIsRecording, type TickStatus } from '../lib/presence';
 import { parsePagination, paginatedResult } from '../lib/pagination';
 import { notifyPrivateMessageReceived } from '../lib/notifications';
@@ -776,12 +777,12 @@ router.post(
     if (!loaded) return;
     const actor = req.privateMessagingActor!;
     const key = typingKey(loaded.conversation.id);
-    if (req.body?.typing === false) clearTyping(key, actorKey(actor));
-    else if (req.body?.recording === true) {
-      // "Recording…" is shown for the central admin only (their staff account, or the member profile that carries it).
-      const isCentralAdmin = actor.type === 'USER' || (await isCentralAdminPerson(actor.personId));
-      if (isCentralAdmin) setTyping(key, actorKey(actor), '', { recording: true });
-    } else setTyping(key, actorKey(actor), '');
+    let changed = false;
+    if (req.body?.typing === false) changed = clearTyping(key, actorKey(actor));
+    else if (req.body?.recording === true) changed = setTyping(key, actorKey(actor), '', { recording: true });
+    else changed = setTyping(key, actorKey(actor), '');
+    // The other person sees "typing…" / "recording…" (or its end) at once.
+    if (changed) void pokePrivateConversation(loaded.conversation.id).catch(() => {});
     res.json({ ok: true });
   }),
 );

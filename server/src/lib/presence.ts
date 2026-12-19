@@ -32,18 +32,27 @@ const TYPING_FOR_MS = 6 * 1000;
 type Activity = { name: string; until: number; kind: 'typing' | 'recording'; live: boolean };
 const typing = new Map<string, Map<string, Activity>>();
 
-/** Marks someone as typing (or recording a voice message) in this chat for the next few seconds. */
-export function setTyping(chatKey: string, personId: string, name: string, opts: { recording?: boolean; live?: boolean } = {}): void {
+/** Marks someone as typing (or recording a voice message) in this chat for the next few seconds.
+ * Returns true when this is news to the others (they were not already shown as doing the same), so the live line can tell them now. */
+export function setTyping(chatKey: string, personId: string, name: string, opts: { recording?: boolean; live?: boolean } = {}): boolean {
   let chat = typing.get(chatKey);
   if (!chat) {
     chat = new Map();
     typing.set(chatKey, chat);
   }
-  chat.set(personId, { name, until: Date.now() + TYPING_FOR_MS, kind: opts.recording ? 'recording' : 'typing', live: Boolean(opts.recording && opts.live) });
+  const kind = opts.recording ? 'recording' : 'typing';
+  const before = chat.get(personId);
+  const changed = !before || before.until < Date.now() || before.kind !== kind;
+  chat.set(personId, { name, until: Date.now() + TYPING_FOR_MS, kind, live: Boolean(opts.recording && opts.live) });
+  return changed;
 }
 
-export function clearTyping(chatKey: string, personId: string): void {
-  typing.get(chatKey)?.delete(personId);
+/** Stops showing someone as typing or recording. Returns true when they were being shown. */
+export function clearTyping(chatKey: string, personId: string): boolean {
+  const chat = typing.get(chatKey);
+  const was = Boolean(chat?.get(personId) && (chat.get(personId) as Activity).until >= Date.now());
+  chat?.delete(personId);
+  return was;
 }
 
 function activeIn(chatKey: string, viewerPersonId: string | null, kind: Activity['kind']): Activity[] {

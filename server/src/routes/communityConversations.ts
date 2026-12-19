@@ -52,6 +52,7 @@ import {
 import { isStorageConfigured, createUploadUrl, createDownloadUrl, headObject } from '../lib/storage';
 import { profilePhotoPath, groupPhotoPath } from '../lib/profilePhoto';
 import { notifyPostLiked, notifyPostReplied } from '../lib/notifications';
+import { pokeCommunity } from '../lib/liveLine';
 import { communityAudience, groupFaces, groupMessageReceipt, isOnline, setTyping, clearTyping, whoIsTyping, whoIsRecording } from '../lib/presence';
 import { EDIT_WINDOW_MS, UNSEND_WINDOW_MS, editMessageSchema, searchQuerySchema } from '../lib/chatActions';
 import { pushToPerson, pushToPersons } from '../lib/push';
@@ -1395,18 +1396,22 @@ router.post(
     }
     const conversation = await getOrCreateConversation(communityId);
     const key = `group:${conversation.id}`;
+    let changed = false;
     if (req.body?.typing === false) {
-      clearTyping(key, personId);
+      changed = clearTyping(key, personId);
     } else {
       const me = await prisma.person.findUnique({ where: { id: personId }, select: { name: true } });
-      // { recording: true } = "is recording a voice message…". Shown for the central admin only
-      // (and "live" with it): anyone else's recording is not announced at all.
+      // { recording: true } = "is recording a voice message…", shown to everyone in the group. "live" (a live teaching) is only
+      // kept for the people who can teach here.
       if (req.body?.recording === true) {
-        if (await canTeachIn(personId, communityId)) setTyping(key, personId, me?.name ?? '', { recording: true, live: req.body?.live === true });
+        const live = req.body?.live === true && (await canTeachIn(personId, communityId));
+        changed = setTyping(key, personId, me?.name ?? '', { recording: true, live });
       } else {
-        setTyping(key, personId, me?.name ?? '');
+        changed = setTyping(key, personId, me?.name ?? '');
       }
     }
+    // The others see "is typing…" / "is recording…" (or its end) at once, not at their next check.
+    if (changed) pokeCommunity(communityId);
     res.json({ ok: true });
   }),
 );

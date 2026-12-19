@@ -38,10 +38,11 @@ async function member(name: string) {
   await prisma.memberAccount.create({ data: { personId: person.id, email, passwordHash: await bcrypt.hash(PASSWORD, 4) } });
   const raw = request.agent(app);
   const ip = `10.181.${Math.floor(n / 256)}.${n % 256}`;
-  const { csrf } = await bootstrap({ get: (p: string) => raw.get(p).set('X-Forwarded-For', ip), post: (p: string) => raw.post(p).set('X-Forwarded-For', ip), agent: raw } as any);
+  const { csrf, visitorId } = await bootstrap({ get: (p: string) => raw.get(p).set('X-Forwarded-For', ip), post: (p: string) => raw.post(p).set('X-Forwarded-For', ip), agent: raw } as any);
   const res = await raw.post('/api/member/auth/login').set('X-Forwarded-For', ip).set('X-CSRF-Token', csrf).send({ email, password: PASSWORD });
-  const cookie = (res.headers['set-cookie'] as unknown as string[] | undefined)?.map((c) => c.split(';')[0]).join('; ') ?? '';
-  return { person, cookie };
+  const login = (res.headers['set-cookie'] as unknown as string[] | undefined)?.map((c) => c.split(';')[0]) ?? [];
+  const cookie = [...login, `csrf_token=${csrf}`, `visitor_id=${visitorId}`].join('; ');
+  return { person, cookie, csrf };
 }
 
 function connect(cookie: string | null, origin?: string) {
@@ -145,5 +146,27 @@ describe('The live line', () => {
     await until(() => ca.got.some((m) => m.t === 'poke'));
     await new Promise((r) => setTimeout(r, 300));
     expect(ca.got.filter((m) => m.t === 'poke').length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('"typing" and "recording" signs reach the others at once', () => {
+  it('a group member starting to record gives the others one signal, and the end of it another', async () => {
+    const [a, b] = [await member('Voice A'), await member('Voice B')];
+    const community = await prisma.community.create({ data: { name: 'Live recording group' } });
+    for (const p of [a, b]) await prisma.communityMembership.create({ data: { personId: p.person.id, communityId: community.id, status: 'ACTIVE' } });
+    const cb = connect(b.cookie);
+    await cb.opened;
+    await until(() => cb.got.length > 0);
+    cb.got.length = 0;
+    const ping = (body: object) => request(app).post(`/api/communities/${community.id}/conversation/typing`).set('Cookie', a.cookie).set('X-CSRF-Token', a.csrf).set('X-Forwarded-For', '10.181.9.9').send(body);
+    expect((await ping({ recording: true })).status).toBe(200);
+    expect(await until(() => cb.got.some((m) => m.t === 'poke' && m.id === community.id))).toBe(true);
+    // Kept alive every few seconds: the same state is not news again.
+    cb.got.length = 0;
+    await ping({ recording: true });
+    await new Promise((r) => setTimeout(r, 250));
+    expect(cb.got.filter((m) => m.t === 'poke')).toHaveLength(0);
+    await ping({ typing: false });
+    expect(await until(() => cb.got.some((m) => m.t === 'poke'))).toBe(true);
   });
 });
