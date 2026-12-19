@@ -118,11 +118,21 @@ export function topicsOpen(e: Running, now: Date | number): boolean {
 const sharingOpen = (e: Times, now: number) => now >= e.startsAt.getTime() - START_OPENS_BEFORE_MS && now < e.endsAt.getTime() + SHARING_CLOSES_AFTER_MS;
 
 /** Posts the card of every gathering about to start (once each). Returns how many were posted. */
+/** The days (Cameroon time, YYYY-MM-DD, comma separated in NO_GATHERING_CARD_DATES) on which no gathering card is posted: the event stays
+ * on the calendar and is not cancelled, the group simply does not get a card (the founder chooses this for an evening held another way). */
+export function cardSkippedOn(startsAt: Date, setting = process.env.NO_GATHERING_CARD_DATES): boolean {
+  const days = String(setting ?? '').split(',').map((d) => d.trim()).filter(Boolean);
+  if (days.length === 0) return false;
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Douala', year: 'numeric', month: '2-digit', day: '2-digit' }).format(startsAt);
+  return days.includes(day);
+}
+
 export async function postDueGatheringCards(now = Date.now()): Promise<number> {
-  const due = await prisma.assemblyEvent.findMany({
+  const waiting = await prisma.assemblyEvent.findMany({
     where: { gatheringKind: { not: null }, cancelledAt: null, gatheringMessageId: null, startsAt: { lte: new Date(now + CARD_POST_BEFORE_MS) }, endsAt: { gt: new Date(now) } },
-    select: { id: true, communityId: true, createdByPersonId: true, title: true, titleFr: true },
+    select: { id: true, communityId: true, createdByPersonId: true, title: true, titleFr: true, startsAt: true },
   });
+  const due = waiting.filter((e) => !cardSkippedOn(e.startsAt));
   if (due.length === 0) return 0;
   const founder = (await centralAdminPerson())?.id ?? null;
   let posted = 0;
