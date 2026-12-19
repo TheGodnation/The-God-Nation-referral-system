@@ -5651,3 +5651,43 @@ model GatheringSuspension {
   @@index([personId, liftedAt])
   @@index([eventId, liftedAt])
 }
+
+
+// A phone alert (push notification) written and sent by the National Coordinator: to everyone, to the leaders, to one group
+// or to the students. Sent at once or at a chosen time. `reachable` / `delivered` are filled when it is sent.
+enum AdminAlertAudience {
+  EVERYONE
+  LEADERS
+  GROUP
+  STUDENTS
+}
+
+enum AdminAlertStatus {
+  SCHEDULED
+  SENDING
+  SENT
+  CANCELLED
+}
+
+model AdminAlert {
+  id              String             @id @default(uuid())
+  titleEn         String
+  titleFr         String
+  bodyEn          String
+  bodyFr          String
+  url             String?
+  audience        AdminAlertAudience
+  communityId     String?
+  groupName       String?
+  status          AdminAlertStatus   @default(SCHEDULED)
+  scheduledFor    DateTime?
+  sentAt          DateTime?
+  // People with notifications on who were sent it, and phones that accepted it.
+  reachable       Int                @default(0)
+  delivered       Int                @default(0)
+  createdByUserId String
+  createdAt       DateTime           @default(now())
+
+  @@index([status, scheduledFor])
+  @@index([createdAt])
+}

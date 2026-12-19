@@ -4,6 +4,7 @@ import { extendSeries } from './eventSeries';
 import { postDueGatheringCards } from './gatherings';
 import { closeStaleRooms, processMeditationAlerts } from './gatheringRoom';
 import { processPrayerMixes } from './prayerMixServer';
+import { processDueAlerts } from './adminAlerts';
 
 // Reminders before an event, to every member of its assembly, by phone alert and in the bell (each once):
 //   - the evening before at 18:00 Cameroon time ("Tomorrow at 20:00") — not for events that repeat every day;
@@ -93,6 +94,8 @@ export function startEventReminderLoop(): void {
     try {
       await extendSeries();
       await processEventReminders();
+      // Phone alerts the National Coordinator scheduled for now.
+      await processDueAlerts();
       // The card of a meditation or prayer is posted in the chat a few minutes before it starts.
       await postDueGatheringCards();
       // A room still open 30 minutes after its planned end closes by itself.

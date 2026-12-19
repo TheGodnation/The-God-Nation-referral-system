@@ -41,6 +41,7 @@ import { HeadquartersPostsTab } from '../components/admin/HeadquartersPostsTab';
 import { PrayerRequests } from '../components/PrayerRequests';
 import { ReportsList } from '../components/ReportsList';
 import { LibraryTab } from '../components/admin/LibraryTab';
+import { AlertsPanel } from '../components/admin/AlertsPanel';
 import { MemberMapTab } from '../components/admin/MemberMapTab';
 import { AdminLiveControl } from '../components/updates/AdminLiveControl';
 import { UpdatesFeed } from '../components/updates/UpdatesFeed';
@@ -1780,6 +1781,7 @@ export function AdminDashboardPage() {
     { id: 'devotionals', door: 'teaching', icon: '📖', label: t('admin.tabs.devotionals'), hint: t('hub.hint.devotionals') },
     { id: 'knowledge', door: 'teaching', icon: '💡', label: t('admin.tabs.knowledge'), hint: t('hub.hint.knowledge') },
     { id: 'headquartersPosts', door: 'messages', icon: '📰', label: t('admin.tabs.headquartersPosts'), hint: t('hub.hint.hqPosts') },
+    { id: 'alerts', door: 'messages', icon: '🔔', label: t('alerts.title'), hint: t('hub.hint.alerts') },
     { id: 'announcements', door: 'messages', icon: '📢', label: t('admin.tabs.announcements'), hint: t('hub.hint.announcements') },
     { id: 'updates', door: 'messages', icon: '🏠', label: t('admin.tabs.updates'), hint: t('hub.hint.updates') },
     { id: 'broadcastLog', door: 'messages', icon: '📣', label: t('broadcast.tab'), hint: t('hub.hint.broadcastLog') },
@@ -1876,6 +1878,7 @@ export function AdminDashboardPage() {
             {id === 'geographicAreas' && <GeographicAreasTab />}
             {id === 'areaRepresentationRequests' && <AreaRepresentationRequestsTab />}
             {id === 'followUps' && <FollowUpsTab />}
+            {id === 'alerts' && <AlertsPanel />}
             {id === 'announcements' && <AnnouncementsTab />}
             {id === 'headquartersPosts' && <HeadquartersPostsTab />}
             {id === 'prayerRequests' && <PrayerRequests />}
