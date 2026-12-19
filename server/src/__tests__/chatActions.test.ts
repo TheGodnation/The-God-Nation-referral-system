@@ -493,7 +493,7 @@ describe('Two-language voice message, live teaching and "recording…"', () => {
     expect(copy.liveTeaching).toBeUndefined();
   });
 
-  it('shows others "is recording" (live only for the central admin) until it stops', async () => {
+  it('shows others "is recording" for anyone (live only for the teacher) until it stops', async () => {
     const { g1, boss, ada } = await setup();
     const ping = (who: M, body: object) => who.agent.post(`${g(g1.id)}/typing`).set('X-CSRF-Token', who.csrf).send(body);
     const recordingFor = async (who: M) => (await who.agent.get(`${g(g1.id)}/messages`)).body.recording;
@@ -508,26 +508,28 @@ describe('Two-language voice message, live teaching and "recording…"', () => {
     await ping(boss, { typing: false });
     expect(await recordingFor(ada)).toEqual([]);
 
-    // Only the central admin's recording is announced: anyone else's is not shown, live or not.
+    // Anyone's recording is announced to the group; "live" is kept only for the people who can teach here, so an ordinary member's is plain.
     await ping(ada, { recording: true, live: true });
+    expect(await recordingFor(boss)).toEqual([{ name: ada.person.name, live: false }]);
+    await ping(ada, { typing: false });
     expect(await recordingFor(boss)).toEqual([]);
     expect((await ping(ada, { recording: true })).status).toBe(200);
-    expect(await recordingFor(boss)).toEqual([]);
+    expect(await recordingFor(boss)).toEqual([{ name: ada.person.name, live: false }]);
   });
 
-  it('in a private chat "recording" is shown for the central admin only', async () => {
+  it('in a private chat "recording" is shown to the other person, whoever records', async () => {
     const a = await member('Rec A');
     const b = await member('Rec B');
     const conv = await privateChat(a, b);
-    // An ordinary member recording: nothing shown.
-    await a.agent.post(`${p(conv)}/typing`).set('X-CSRF-Token', a.csrf).send({ recording: true });
-    expect((await b.agent.get(`${p(conv)}/messages`)).body.recording).toBe(false);
-    // The central admin's member profile: shown, and it is not "typing".
-    await prisma.user.create({ data: { name: 'Central Admin', email: `rec-admin-${n}@test.local`, passwordHash: 'x', role: 'ADMIN', personId: a.person.id } });
+    // An ordinary member recording: the other person sees it, and it is not "typing".
     await a.agent.post(`${p(conv)}/typing`).set('X-CSRF-Token', a.csrf).send({ recording: true });
     const seen = (await b.agent.get(`${p(conv)}/messages`)).body;
     expect(seen.recording).toBe(true);
     expect(seen.typing).toBe(false);
+    // Never shown to the person recording, and it ends when they stop.
+    expect((await a.agent.get(`${p(conv)}/messages`)).body.recording).toBe(false);
+    await a.agent.post(`${p(conv)}/typing`).set('X-CSRF-Token', a.csrf).send({ typing: false });
+    expect((await b.agent.get(`${p(conv)}/messages`)).body.recording).toBe(false);
   });
 });
 

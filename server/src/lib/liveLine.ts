@@ -98,6 +98,12 @@ async function peopleFor(conversationId: string): Promise<string[]> {
   return remember(peopleOfPrivate, conversationId, [...new Set(people)]);
 }
 
+/** Tells both people of a private chat that something changed there (for example "is recording…"). */
+export async function pokePrivateConversation(conversationId: string): Promise<void> {
+  const people = await peopleFor(conversationId);
+  if (people.length) pokePersons(people, conversationId);
+}
+
 // ---- Sending a signal when a message or what belongs to it is written (every writer is covered at once) ----
 
 const pending = new Map<string, ReturnType<typeof setTimeout>>();

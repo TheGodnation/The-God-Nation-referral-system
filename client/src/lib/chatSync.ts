@@ -121,7 +121,9 @@ export function useAdaptivePoll(poll: () => Promise<boolean>, baseMs: number, en
       active = false;
     }
     running.current = false;
-    delay.current = liveRef.current ? 30000 : active ? baseMs : Math.min(30000, Math.round(delay.current * 1.6));
+    // With the live line open the check is only a safety net (30 s), except while someone is typing or recording: then it keeps
+    // the usual pace, so the sign goes away soon after they stop.
+    delay.current = liveRef.current ? (active ? baseMs : 30000) : active ? baseMs : Math.min(30000, Math.round(delay.current * 1.6));
     if (again.current) {
       again.current = false;
       void tick();
