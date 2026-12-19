@@ -12,6 +12,7 @@ import { KEPT_WAIT_MS, loadThread, saveThread } from '../lib/chatCache';
 import { isOfflineError } from '../lib/offlineStore';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { appendNew, applyRecent, lastServerId, useAdaptivePoll, useOutbox, type RecentChange } from '../lib/chatSync';
+import { useLivePoke } from '../lib/liveLine';
 import { Avatar } from '../components/Avatar';
 import { MessageBubble } from '../components/chat/MessageBubble';
 import { resolveWallpaperStyle } from '../lib/wallpaper';
@@ -279,6 +280,10 @@ export function MemberPrivateChatPage() {
   // Checks every few seconds while chatting, up to every 30 s when quiet.
   const poke = useAdaptivePoll(() => fetchLatest(false), POLL_MS, loaded && !notFound);
   pokeRef.current = poke;
+  // The live line: news in this chat is fetched at once.
+  useLivePoke((p) => {
+    if (p.k === '*' || (p.k === 'p' && p.id === conversationId)) poke();
+  });
 
   // Keep the latest messages on the phone (a moment after they change), so this chat opens without internet.
   useEffect(() => {

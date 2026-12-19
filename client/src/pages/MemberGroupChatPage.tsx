@@ -12,6 +12,7 @@ import { refreshAfterSend } from '../lib/chatRefresh';
 import { KEPT_WAIT_MS, loadThread, saveThread } from '../lib/chatCache';
 import { isOfflineError } from '../lib/offlineStore';
 import { appendNew, applyRecent, lastServerId, useAdaptivePoll, useOutbox, type RecentChange } from '../lib/chatSync';
+import { useLivePoke } from '../lib/liveLine';
 import { Avatar } from '../components/Avatar';
 import { MessageBubble } from '../components/chat/MessageBubble';
 import { resolveWallpaperStyle } from '../lib/wallpaper';
@@ -416,6 +417,10 @@ export function MemberGroupChatPage() {
   // Checks every few seconds while the chat is busy, up to every 30 s when quiet.
   const poke = useAdaptivePoll(() => fetchLatest(false), POLL_MS, loaded && !notAllowed);
   pokeRef.current = poke;
+  // The live line: news in this chat is fetched at once.
+  useLivePoke((p) => {
+    if (p.k === '*' || (p.k === 'g' && p.id === communityId)) poke();
+  });
 
   // Photos/videos/documents show in the chat at once with a progress
   // circle (UploadingBubble) and are posted when every file is up.

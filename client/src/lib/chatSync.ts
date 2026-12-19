@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, NetworkError, RequestCancelled } from './api';
+import { useLiveConnected } from './liveLine';
 import type { ChatMessage, ChatReaction, ChatTranslation, ChatTranscript } from '../components/chat/types';
 import type { OutgoingMessage } from '../components/chat/ChatComposer';
 
@@ -90,6 +91,12 @@ export function useAdaptivePoll(poll: () => Promise<boolean>, baseMs: number, en
   const delay = useRef(baseMs);
   const timer = useRef<number | null>(null);
   const running = useRef(false);
+  // A signal that arrives while a check is under way: one more check follows at once, so nothing is missed.
+  const again = useRef(false);
+  // While the live line is open the server tells us about news, so this check is only a safety net, every 30 s.
+  const live = useLiveConnected();
+  const liveRef = useRef(live);
+  liveRef.current = live;
 
   const schedule = useCallback(() => {
     if (timer.current) window.clearTimeout(timer.current);
@@ -98,7 +105,10 @@ export function useAdaptivePoll(poll: () => Promise<boolean>, baseMs: number, en
   }, []);
 
   const tick = useCallback(async () => {
-    if (running.current) return;
+    if (running.current) {
+      again.current = true;
+      return;
+    }
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
       schedule();
       return;
@@ -111,7 +121,12 @@ export function useAdaptivePoll(poll: () => Promise<boolean>, baseMs: number, en
       active = false;
     }
     running.current = false;
-    delay.current = active ? baseMs : Math.min(30000, Math.round(delay.current * 1.6));
+    delay.current = liveRef.current ? 30000 : active ? baseMs : Math.min(30000, Math.round(delay.current * 1.6));
+    if (again.current) {
+      again.current = false;
+      void tick();
+      return;
+    }
     schedule();
   }, [baseMs, schedule]);
 
@@ -131,6 +146,13 @@ export function useAdaptivePoll(poll: () => Promise<boolean>, baseMs: number, en
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [enabled, baseMs, schedule, poke]);
+
+  // The line opening (or coming back) means we may have missed something: look now, then settle to the slow pace.
+  const wasLive = useRef(live);
+  useEffect(() => {
+    if (enabled && live && !wasLive.current) poke();
+    wasLive.current = live;
+  }, [live, enabled, poke]);
 
   return poke;
 }
