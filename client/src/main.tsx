@@ -3,7 +3,6 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import './i18n';
 import '@fontsource/playfair-display/latin-700.css';
 import '@fontsource/lora/latin-400-italic.css';
 import './index.css';
@@ -13,7 +12,7 @@ import { captureInstallPrompt } from './lib/installPrompt';
 import { startBlankWatchdog } from './lib/blankWatchdog';
 import { installDomGuard, syncPageLanguage } from './lib/domGuard';
 import { installOneSoundAtATime } from './lib/oneAtATime';
-import i18n from './i18n';
+import i18n, { i18nReady, loadOtherLanguageLater } from './i18n';
 
 // Notice the Play Store version at the very start (see lib/storeApp.ts).
 isStoreApp();
@@ -22,18 +21,23 @@ startBlankWatchdog();
 // Before anything is shown: never let a page translator or extension knock the screen over, and keep the page's language right.
 installDomGuard();
 installOneSoundAtATime();
-syncPageLanguage(i18n.language);
-i18n.on('languageChanged', syncPageLanguage);
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-    </ErrorBoundary>
-  </React.StrictMode>,
-);
+// The screen is drawn as soon as the reader's own language has arrived (see i18n/index.ts).
+function start() {
+  syncPageLanguage(i18n.language);
+  i18n.on('languageChanged', syncPageLanguage);
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <ErrorBoundary>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </ErrorBoundary>
+    </React.StrictMode>,
+  );
+  loadOtherLanguageLater();
+}
+void i18nReady.then(start, start);
 
 // The app was updated while this page was open, so one of its files is gone:
 // load the page again (once) instead of leaving a broken screen.
