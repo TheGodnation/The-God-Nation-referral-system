@@ -21,8 +21,29 @@ function assetList(): Plugin {
   };
 }
 
+// The phone's own language file is asked for in the same moment as the main file (not after it): a tiny script in the page
+// works out the language the same way the app does (?lang=, the saved choice, the phone's language) and preloads that file.
+function preloadLanguage(): Plugin {
+  return {
+    name: 'preload-language',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        const chunks = Object.values(ctx.bundle ?? {}).filter((o) => o.type === 'chunk') as { fileName: string; facadeModuleId?: string | null }[];
+        const find = (code: string) => chunks.find((c) => (c.facadeModuleId ?? '').replace(/\\/g, '/').endsWith(`/i18n/${code}.json`));
+        const en = find('en');
+        const fr = find('fr');
+        if (!en || !fr) return html;
+        const script = `<script>(function(){try{var q=new URLSearchParams(location.search).get('lang');var s=localStorage.getItem('i18nextLng');var l=String(q||s||navigator.language||'en').slice(0,2)==='fr'?'fr':'en';var f={en:'/${en.fileName}',fr:'/${fr.fileName}'}[l];var a=document.createElement('link');a.rel='modulepreload';a.href=f;document.head.appendChild(a)}catch(e){}})()</script>`;
+        return html.replace('</head>', `${script}</head>`);
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), assetList()],
+  plugins: [react(), assetList(), preloadLanguage()],
   server: {
     port: 5173,
     proxy: {
