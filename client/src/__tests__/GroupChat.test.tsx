@@ -377,7 +377,7 @@ describe('WhatsApp-style group chat', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => {
       const sent = calls.find((c) => c.method === 'POST' && c.url.endsWith('/conversation/messages'));
-      expect(sent?.body).toEqual({ body: 'Me too!', replyToMessageId: 'm1' });
+      expect(sent?.body).toEqual({ body: 'Me too!', replyToMessageId: 'm1', clientId: expect.stringMatching(/^[A-Za-z0-9_-]{8,64}$/) });
     });
     await waitFor(() => expect(screen.queryByText('Replying to Ada Nkem')).not.toBeInTheDocument());
   });

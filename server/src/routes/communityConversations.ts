@@ -577,6 +577,8 @@ const sendMessageSchema = z
     replyToMessageId: z.string().min(1).optional(),
     // Only honoured for the central admin: this message is a live teaching.
     liveTeaching: z.boolean().optional(),
+    // Made by the sender's phone: sending the same one twice gives the same message, never a copy.
+    clientId: z.string().trim().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/).optional(),
   })
   .refine((d) => Boolean(d.body && d.body.length > 0) || Boolean(d.attachments && d.attachments.length > 0), {
     message: 'A message must include text or at least one attachment.',
@@ -613,6 +615,18 @@ router.post(
     const parsed = sendMessageSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid message.' });
+    }
+    // The same message sent again (the answer to the first try was lost on a bad network): give back the one already saved.
+    // Kept with the sender's own id in front, so another person's ID can never collide with it.
+    const clientId = parsed.data.clientId ? `${personId}.${parsed.data.clientId}` : null;
+    if (clientId) {
+      const already = await prisma.message.findFirst({
+        where: { clientId, senderPersonId: personId, conversation: { communityId } },
+        include: { attachments: { select: { id: true, originalFilename: true, mimeType: true, byteSize: true } }, replyTo: replyToInclude },
+      });
+      if (already) {
+        return res.status(201).json({ id: already.id, body: already.body, createdAt: already.createdAt, attachments: already.attachments, replyTo: replyPreview(already.replyTo) });
+      }
     }
     // "Voice notes only": a message with text, a photo or a file does not go through (a voice note alone does).
     const onlyVoice = !(parsed.data.body ?? '').trim() && (parsed.data.attachments ?? []).length > 0 && (parsed.data.attachments ?? []).every((a) => a.mimeType.startsWith('audio/'));
@@ -686,11 +700,13 @@ router.post(
       repliedToPersonId = original.senderPersonId;
     }
 
-    const created = await prisma.message.create({
+    const make = () =>
+      prisma.message.create({
       data: {
         conversationId: conversation.id,
         senderPersonId: personId,
         replyToMessageId,
+        clientId,
         body: parsed.data.body && parsed.data.body.length > 0 ? parsed.data.body : null,
         liveTeaching,
         attachments: attachmentDescriptors.length
@@ -714,6 +730,20 @@ router.post(
         replyTo: replyToInclude,
       },
     });
+    let created: Awaited<ReturnType<typeof make>>;
+    try {
+      created = await make();
+    } catch (err) {
+      // Two sends of the same message at the very same moment: the second gets the message the first saved.
+      if (clientId && (err as { code?: string })?.code === 'P2002') {
+        const dup = await prisma.message.findFirst({
+          where: { clientId, senderPersonId: personId, conversationId: conversation.id },
+          include: { attachments: { select: { id: true, originalFilename: true, mimeType: true, byteSize: true } }, replyTo: replyToInclude },
+        });
+        if (dup) return res.status(201).json({ id: dup.id, body: dup.body, createdAt: dup.createdAt, attachments: dup.attachments, replyTo: replyPreview(dup.replyTo) });
+      }
+      throw err;
+    }
 
     // Phase 5 — best-effort push to every other ACTIVE member of this
     // group, so the message reaches a closed app, not just an open one.

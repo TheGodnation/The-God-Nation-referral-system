@@ -458,6 +458,8 @@ const sendMessageSchema = z
     body: z.string().trim().max(MAX_MESSAGE_CHARS).optional(),
     attachments: z.array(attachmentDescriptorSchema).max(MAX_ATTACHMENTS_PER_MESSAGE).optional(),
     replyToMessageId: z.string().min(1).optional(),
+    // Made by the sender's phone: sending the same one twice gives the same message, never a copy.
+    clientId: z.string().trim().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/).optional(),
   })
   .refine((d) => Boolean(d.body && d.body.length > 0) || Boolean(d.attachments && d.attachments.length > 0), {
     message: 'Write a message or add a file.',
@@ -481,6 +483,27 @@ router.post(
     const parsed = sendMessageSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid message.' });
+    }
+
+    // The same message sent again (the answer to the first try was lost on a bad network): give back the one already saved.
+    // Kept with the sender's own id in front, so another person's ID can never collide with it.
+    const senderKey = actor.type === 'PERSON' ? actor.personId : actor.userId;
+    const clientId = parsed.data.clientId ? `${senderKey}.${parsed.data.clientId}` : null;
+    const mineOnly = actor.type === 'PERSON' ? { senderPersonId: actor.personId } : { senderUserId: actor.userId };
+    const sameAnswer = (m: { id: string; body: string; createdAt: Date; attachments: unknown; replyToMessageId: string | null }) => ({
+      id: m.id,
+      isOwn: true,
+      body: m.body,
+      createdAt: m.createdAt,
+      attachments: m.attachments,
+      replyToMessageId: m.replyToMessageId,
+    });
+    if (clientId) {
+      const already = await prisma.privateMessage.findFirst({
+        where: { conversationId: conversation.id, clientId, ...mineOnly },
+        include: { attachments: { select: { id: true, originalFilename: true, mimeType: true, byteSize: true } } },
+      });
+      if (already) return res.status(201).json(sameAnswer(already));
     }
 
     // The other side no longer has an account: the chat stays, but can't be
@@ -531,11 +554,13 @@ router.post(
       }
     }
 
-    const created = await prisma.privateMessage.create({
+    const make = () =>
+      prisma.privateMessage.create({
       data: {
         conversationId: conversation.id,
         body: parsed.data.body ?? '',
         replyToMessageId,
+        clientId,
         ...(actor.type === 'PERSON' ? { senderPersonId: actor.personId } : { senderUserId: actor.userId }),
         attachments: attachments.length
           ? {
@@ -553,6 +578,20 @@ router.post(
       },
       include: { attachments: { select: { id: true, originalFilename: true, mimeType: true, byteSize: true } } },
     });
+    let created: Awaited<ReturnType<typeof make>>;
+    try {
+      created = await make();
+    } catch (err) {
+      // Two sends of the same message at the very same moment: the second gets the message the first saved.
+      if (clientId && (err as { code?: string })?.code === 'P2002') {
+        const dup = await prisma.privateMessage.findFirst({
+          where: { conversationId: conversation.id, clientId, ...mineOnly },
+          include: { attachments: { select: { id: true, originalFilename: true, mimeType: true, byteSize: true } } },
+        });
+        if (dup) return res.status(201).json(sameAnswer(dup));
+      }
+      throw err;
+    }
 
     await notifyPrivateMessageReceived(conversation, actor);
 

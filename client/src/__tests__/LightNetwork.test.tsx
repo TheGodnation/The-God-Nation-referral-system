@@ -174,6 +174,10 @@ describe('Weak network', () => {
     });
     await waitFor(() => expect(calls.filter((c) => c.method === 'POST' && c.url === `${BASE}/messages`).length).toBe(2));
     await waitFor(() => expect(localStorage.getItem('outbox:me:private:c1')).toBeNull());
+    // Both tries carry the same ID made on the phone, so the server can never save the message twice.
+    const tries = calls.filter((c) => c.method === 'POST' && c.url === `${BASE}/messages`);
+    expect(tries[0].body.clientId).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+    expect(tries[1].body.clientId).toBe(tries[0].body.clientId);
   });
 
   it('lets the person delete a message that is waiting for the network: it is never sent', async () => {

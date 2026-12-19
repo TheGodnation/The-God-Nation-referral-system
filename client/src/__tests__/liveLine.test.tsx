@@ -148,3 +148,12 @@ describe('A chat with the live line', () => {
     expect(checks).toBeGreaterThanOrEqual(before + 3);
   });
 });
+
+describe('Message IDs made on the phone', () => {
+  it('are unique, and accepted by the server rule (8 to 64 letters, digits, dash, underscore)', async () => {
+    const { newClientId } = await import('../lib/chatSync');
+    const ids = new Set(Array.from({ length: 50 }, () => newClientId()));
+    expect(ids.size).toBe(50);
+    for (const id of ids) expect(id).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+  });
+});

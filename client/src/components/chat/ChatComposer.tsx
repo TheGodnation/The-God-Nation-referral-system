@@ -36,6 +36,8 @@ export interface OutgoingMessage {
   replyToMessageId?: string;
   /** The central admin marked this message as a live teaching. */
   liveTeaching?: boolean;
+  /** Made when the message is first sent and kept for every retry (see lib/chatSync.ts newClientId). */
+  clientId?: string;
 }
 
 // One recording of the central admin's two-language voice message.
