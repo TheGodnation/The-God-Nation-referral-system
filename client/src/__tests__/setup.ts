@@ -1,6 +1,12 @@
 import { afterEach } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import '../i18n';
+import i18n, { i18nReady } from '../i18n';
+import en from '../i18n/en.json';
+import fr from '../i18n/fr.json';
+// Both languages are there from the start in the tests (the app itself loads one, then the other).
+await i18nReady;
+i18n.addResourceBundle('en', 'translation', en, true, true);
+i18n.addResourceBundle('fr', 'translation', fr, true, true);
 import { resetPublicSettingsCacheForTests } from '../lib/usePublicSettings';
 
 // usePublicSettings caches its one real network call at module scope for
