@@ -47,6 +47,8 @@ describe('Group chat: the same message sent twice is saved once', () => {
     const a = await member('Racer');
     const community = await prisma.community.create({ data: { name: 'Client id race' } });
     await prisma.communityMembership.create({ data: { personId: a.person.id, communityId: community.id, status: 'ACTIVE' } });
+    // The chat itself already exists (it is made when the first message is sent; the race tested here is about the message).
+    await prisma.conversation.create({ data: { communityId: community.id } });
     const url = `/api/communities/${community.id}/conversation/messages`;
     const [x, y] = await Promise.all([a.post(url, { body: 'Race', clientId: 'phone-made-id-race1' }), a.post(url, { body: 'Race', clientId: 'phone-made-id-race1' })]);
     expect([x.status, y.status]).toEqual([201, 201]);
