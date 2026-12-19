@@ -1,6 +1,7 @@
 import { useMyLeader } from '../../lib/useMyLeader';
 import { YourLeaderBadge } from '../member/YourLeaderBadge';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLivePoke } from '../../lib/liveLine';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
@@ -69,6 +70,11 @@ export function PrivateChatList({ onUnread, onRows, limit }: { onUnread?: (total
   // With a limit, only the newest few show until the member asks for all of them.
   const [showAll, setShowAll] = useState(false);
 
+  const reloadRef = useRef<() => void>(() => {});
+  // The live line: a new private message shows in the list at once.
+  useLivePoke((p) => {
+    if (p.k === '*' || p.k === 'p') reloadRef.current();
+  });
   useEffect(() => {
     let alive = true;
     function load() {
@@ -83,6 +89,7 @@ export function PrivateChatList({ onUnread, onRows, limit }: { onUnread?: (total
         .catch(() => alive && setItems((prev) => prev ?? []));
     }
     load();
+    reloadRef.current = load;
     const timer = window.setInterval(() => document.visibilityState === 'visible' && load(), 30000);
     return () => {
       alive = false;

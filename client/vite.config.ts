@@ -29,6 +29,8 @@ export default defineConfig({
       '/api': {
         target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:4000',
         changeOrigin: true,
+        // The live line (WebSocket) goes through the same address.
+        ws: true,
       },
     },
   },

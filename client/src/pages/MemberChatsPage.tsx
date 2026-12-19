@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLivePoke } from '../lib/liveLine';
 import { Link, useNavigate } from 'react-router-dom';
 import { ClayIcon } from '../components/avatar3d';
 import { useTranslation } from 'react-i18next';
@@ -78,6 +79,11 @@ function GroupRow({
   const { member } = useMemberAuth();
   const ownerId = member?.personId;
   const [meta, setMeta] = useState<GroupMeta | null>(null);
+  const reloadRef = useRef<() => void>(() => {});
+  // The live line: this row's preview and number change as soon as a message comes.
+  useLivePoke((p) => {
+    if (p.k === '*' || (p.k === 'g' && p.id === m.communityId)) reloadRef.current();
+  });
   useEffect(() => {
     let alive = true;
     // The row is kept on the phone, so the Chats page still shows the group's name and last message without internet.
@@ -86,6 +92,7 @@ function GroupRow({
         .then((r) => alive && setMeta(r))
         .catch(() => {});
     load();
+    reloadRef.current = load;
     // New messages show up without reopening the page (rows never move; only the preview and number change).
     const timer = window.setInterval(() => document.visibilityState === 'visible' && load(), 60000);
     return () => {

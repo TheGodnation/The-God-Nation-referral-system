@@ -28,6 +28,7 @@ import { startTokenAnchorLoop } from './lib/tokenAnchor';
 import { ensureCentralAdminRepresentative } from './lib/giftOrders';
 import { logRecentCards, repairCardOrder } from './lib/teachingCards';
 import { startScheduledTeachingLoop } from './lib/scheduledTeachings';
+import { attachLiveLine } from './lib/liveLine';
 
 // Last-resort safety net. Every route handler is wrapped in asyncHandler
 // (see lib/asyncHandler.ts) specifically so a failed database call — the
@@ -48,9 +49,11 @@ process.on('uncaughtException', (err) => {
 
 const app = createApp();
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`The God Nation Referral System API listening on port ${PORT}`);
 });
+// The live line (WebSocket): a new message is known at once. See lib/liveLine.ts.
+attachLiveLine(server);
 
 startTranslationRetryLoop();
 startLeaderAlertLoop();

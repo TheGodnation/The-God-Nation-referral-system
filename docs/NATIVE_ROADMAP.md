@@ -13,14 +13,21 @@ There is no live connection. A native app that still asks every few seconds woul
 - **1b. The live line:** a live connection (WebSocket or server-sent events) so messages arrive in under a second, with proper
   ticks (sent / delivered / read), falling back to the present 5–6 second check on bad networks. Design is shown to the founder first.
 
-## Step 2 — a real app shell (Capacitor), Android and iPhone
-Native push that arrives reliably, a database on the phone (chats open instantly and fully offline), lock-screen audio controls,
-unread number on the app icon, background voice-note upload. Needs an Apple developer account (about 99 US dollars a year).
+## Step 2 — a React Native (Expo) app shell (revised 19 December)
+Capacitor was proposed first, but it cannot grow into native screens, so it would be thrown away. Instead: an Expo / React Native
+app, same Google Play package (existing users get it as an update), that first hosts the current website in a WebView, with native
+push (FCM and APNs), token sign-in plus a session bridge for the WebView, and a shared package for types and the two language files.
 
-## Step 3 — native screens, one at a time (React Native)
-Chat list and the chat itself first, then the voice player, then Home. Screens not yet rebuilt keep working inside the app.
+## Step 3 — native screens, one at a time
+Chat first (phone database with SQLite, outbox, ticks, native push opens the chat), then the voice player, Home, Me, Learn,
+the meditation and prayer room. The WebView shrinks with each screen. iPhone is submitted to Apple only after native chat exists.
 
-## Step 4 — live programs inside the app
+## Step 4 — live programmes inside the app
 Two-way live audio and video in the app (LiveKit). YouTube live card (LV1) stays an option until then.
 
-Estimates (not promises): Step 1 about 2–3 weeks, Step 2 about 1 month, Step 3 about 3–6 months. Each step ships in small releases.
+## Switch-over
+The website is never switched off (public pages, API, admin dashboard, fallback for phones that cannot install the app).
+The member web app stops being the primary app only after the parity and quality criteria are met (about week 44).
+
+Full plan for audit: the shared document "The God Nation: plan to move from the wrapped web app to a true native app"
+(about 44 weeks, estimates not promises).
