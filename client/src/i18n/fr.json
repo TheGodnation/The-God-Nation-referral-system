@@ -5010,11 +5010,6 @@
     "close": "Retour à l’application",
     "new_tab": "Ouvrir dans un nouvel onglet"
   },
-  "afterInstall": {
-    "title": "L’application est installée. Une dernière étape.",
-    "body": "Activez les notifications et soyez le premier informé :",
-    "later": "Pas maintenant"
-  },
   "contactPrefs": {
     "title": "Comment nous pouvons vous contacter",
     "help": "Choisissez comment The God Nation peut vous envoyer des nouvelles et des encouragements. Vous pouvez changer cela à tout moment.",

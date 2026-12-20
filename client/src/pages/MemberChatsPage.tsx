@@ -7,7 +7,6 @@ import { PageShell } from '../components/PageShell';
 import { MemberNav } from '../components/member/MemberNav';
 import { AssistanceButton } from '../components/member/AssistanceButton';
 import { InstallOrNotifyBar } from '../components/member/InstallOrNotifyBar';
-import { AfterInstallPushAsk } from '../components/member/AfterInstallPushAsk';
 import { Avatar } from '../components/Avatar';
 import { ChatsHero } from '../components/chat/ChatsHero';
 import { FacesRow, MessageLine, MessageRow, TagPill, UnreadPill, cardClass, type Face } from '../components/chat/ChatCards';
@@ -316,7 +315,6 @@ export function MemberChatsPage() {
     <PageShell minimal>
       <section className="mx-auto max-w-2xl px-4 pb-16 pt-0">
         <ChatsHero firstName={(member?.name ?? '').split(' ')[0] || ''} familyCount={familyCount} isNew={isNewMember} faces={family.faces} onlineCount={family.online} message={founderMsg} />
-        <AfterInstallPushAsk />
         {/* Only the notifications bar is shown here. The steps (install, notifications, joining us elsewhere) open from the link
             in the founder's welcome message, so a new member's first screen is not crowded. */}
         <InstallOrNotifyBar compact className="mb-3" />
