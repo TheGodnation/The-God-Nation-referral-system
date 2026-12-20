@@ -8,7 +8,6 @@ import { MemberNav } from '../components/member/MemberNav';
 import { AssistanceButton } from '../components/member/AssistanceButton';
 import { EnableNotificationsBanner } from '../components/member/EnableNotificationsBanner';
 import { AfterInstallPushAsk } from '../components/member/AfterInstallPushAsk';
-import { NotificationsAskScreen } from '../components/member/NotificationsAskScreen';
 import { Avatar } from '../components/Avatar';
 import { ChatsHero } from '../components/chat/ChatsHero';
 import { FacesRow, MessageLine, MessageRow, TagPill, UnreadPill, cardClass, type Face } from '../components/chat/ChatCards';
@@ -317,8 +316,6 @@ export function MemberChatsPage() {
     <PageShell minimal>
       <section className="mx-auto max-w-2xl px-4 pb-16 pt-0">
         <ChatsHero firstName={(member?.name ?? '').split(' ')[0] || ''} familyCount={familyCount} isNew={isNewMember} faces={family.faces} onlineCount={family.online} message={founderMsg} />
-        {/* A full screen asking to turn on notifications: on arrival (right after registering), then at most once a week until on. */}
-        <NotificationsAskScreen />
         <AfterInstallPushAsk />
         {/* Only the notifications bar is shown here. The steps (install, notifications, joining us elsewhere) open from the link
             in the founder's welcome message, so a new member's first screen is not crowded. */}

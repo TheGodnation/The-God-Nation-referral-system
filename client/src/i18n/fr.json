@@ -2946,17 +2946,10 @@
     "test_failed": "Envoi impossible. Réessayez."
   },
   "notifyAsk": {
-    "title": "Restez connecté à votre famille",
-    "messages_t": "Messages",
-    "messages_b": "Vos assemblées, groupes et messages privés",
-    "teachings_t": "Enseignements",
-    "teachings_b": "Quand un enseignant enseigne maintenant, et les nouveaux enseignements",
-    "reminders_t": "Rappels",
-    "reminders_b": "Programmes",
-    "yes": "Oui, activer les notifications",
-    "then_allow": "Puis touchez « Autoriser »",
-    "look_for_question": "Vous ne voyez pas la question ? Sur un ordinateur, regardez en haut de votre navigateur, à côté de l’adresse du site : cliquez sur la cloche 🔔 et choisissez « Autoriser ». Ou touchez « Pas maintenant » et activez-les plus tard.",
-    "not_now": "Pas maintenant"
+    "title": "Ne manquez aucune actualité de la communauté",
+    "yes": "Activer les notifications",
+    "look_for_question": "Vous ne voyez pas la question ? Sur un ordinateur, regardez en haut de votre navigateur, à côté de l’adresse du site : cliquez sur la cloche 🔔 et choisissez « Autoriser ».",
+    "body": "Sans les notifications, vous ne saurez pas quand quelqu’un vous écrit, quand un enseignement commence ou quand votre groupe se réunit. Activez-les pour rester connecté."
   },
   "groupInfo": {
     "back": "Retour à la discussion",

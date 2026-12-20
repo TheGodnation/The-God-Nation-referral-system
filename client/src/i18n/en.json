@@ -2946,17 +2946,10 @@
     "test_failed": "Could not send. Try again."
   },
   "notifyAsk": {
-    "title": "Stay connected to your family",
-    "messages_t": "Messages",
-    "messages_b": "Your assemblies, groups and private messages",
-    "teachings_t": "Teachings",
-    "teachings_b": "When a teacher is teaching now, and new teachings",
-    "reminders_t": "Reminders",
-    "reminders_b": "Programs",
-    "yes": "Yes, turn on notifications",
-    "then_allow": "Then tap “Allow”",
-    "look_for_question": "Don’t see the question? On a computer, look at the top of your browser, next to the web address: click the bell 🔔 there and choose “Allow”. Or tap “Not now” and turn them on later.",
-    "not_now": "Not now"
+    "title": "Don't miss any updates in the community",
+    "yes": "Turn on notifications",
+    "look_for_question": "Don’t see the question? On a computer, look at the top of your browser, next to the web address: click the bell 🔔 there and choose “Allow”.",
+    "body": "Without notifications, you will not hear when someone writes to you, when a teaching starts, or when your group meets. Turn them on to stay connected."
   },
   "groupInfo": {
     "back": "Back to the chat",

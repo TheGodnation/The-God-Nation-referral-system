@@ -4,6 +4,7 @@ import { useMemberAuth } from '../lib/MemberAuthContext';
 import { PresencePing } from './member/PresencePing';
 import { ConnectionBar } from './member/ConnectionBar';
 import { OfflinePrefetch } from './member/OfflinePrefetch';
+import { NotificationsAskScreen } from './member/NotificationsAskScreen';
 import { WelcomeBackBanner } from './member/WelcomeBackBanner';
 import { AcceptTermsScreen } from './member/AcceptTermsScreen';
 
@@ -38,6 +39,8 @@ export function RequireMember({ children }: { children: ReactNode }) {
       <PresencePing />
       <ConnectionBar />
       <OfflinePrefetch />
+      {/* A few seconds after the member is inside the community: the full-screen request to turn on notifications. */}
+      <NotificationsAskScreen />
       <WelcomeBackBanner />
     </>
   );
