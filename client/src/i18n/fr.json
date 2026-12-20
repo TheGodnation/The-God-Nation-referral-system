@@ -8494,5 +8494,26 @@
     "cancel": "Annuler cette alerte",
     "cancel_confirm": "Annuler cette alerte ? Elle ne sera pas envoyée.",
     "failed": "Impossible. Réessayez."
+  },
+  "installStrip": {
+    "text": "Installez l’application pour recevoir les actualités de la communauté",
+    "button": "Installer",
+    "close": "Fermer"
+  },
+  "installIos": {
+    "title": "Installez The God Nation sur votre iPhone pour recevoir les actualités de la communauté",
+    "intro": "Sur iPhone, les notifications ne fonctionnent que depuis l’application installée. Cela se fait en 3 étapes.",
+    "step1": "Touchez le bouton bleu ci-dessous pour ouvrir le menu Partager.",
+    "step1_manual": "Touchez le bouton Partager en bas de Safari.",
+    "step2": "Dans le menu, trouvez cette ligne :",
+    "line": "Sur l’écran d’accueil",
+    "this_one": "celle-ci",
+    "step3_before": "Touchez-la, puis touchez ",
+    "step3_add": "Ajouter",
+    "step3_after": ". C’est fait.",
+    "button": "Ouvrir le menu Partager",
+    "after": "C’est fait ? Ouvrez l’icône God Nation sur votre écran d’accueil.",
+    "later": "Plus tard",
+    "share_label": "Partager"
   }
 }

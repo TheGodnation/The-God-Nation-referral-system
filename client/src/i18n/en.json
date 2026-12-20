@@ -8494,5 +8494,26 @@
     "cancel": "Cancel this alert",
     "cancel_confirm": "Cancel this alert? It will not be sent.",
     "failed": "Could not do that. Please try again."
+  },
+  "installStrip": {
+    "text": "Install the app to get community updates",
+    "button": "Install",
+    "close": "Close"
+  },
+  "installIos": {
+    "title": "Install The God Nation on your iPhone to get community updates",
+    "intro": "On iPhone, notifications work only from the installed app. It takes 3 steps.",
+    "step1": "Tap the blue button below to open the Share menu.",
+    "step1_manual": "Tap the Share button at the bottom of Safari.",
+    "step2": "In the menu, find this line:",
+    "line": "Add to Home Screen",
+    "this_one": "this one",
+    "step3_before": "Tap it, then tap ",
+    "step3_add": "Add",
+    "step3_after": ". Done.",
+    "button": "Open the Share menu",
+    "after": "Added it? Open the God Nation icon on your Home Screen.",
+    "later": "Do it later",
+    "share_label": "Share"
   }
 }
