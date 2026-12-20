@@ -2,6 +2,7 @@ import https from 'node:https';
 import webpush from 'web-push';
 import { prisma } from './prisma';
 import { notePush } from './healthCounters';
+import { nativeDevicesOf, sendNativePush } from './nativePush';
 
 // Web Push — background/closed-app delivery. This is an enhancement layer
 // on top of the existing in-app Notification table, never a replacement
@@ -121,16 +122,22 @@ async function pushToWhere(where: { personId?: string; personId_in?: string[]; u
       else failures.set(String(r.status ?? 'network'), (failures.get(String(r.status ?? 'network')) ?? 0) + 1);
     }
   }
-  const failed = [...failures.values()].reduce((a, b) => a + b, 0);
+  let failed = [...failures.values()].reduce((a, b) => a + b, 0);
+  // The same people's phone apps (real push through Firebase), when the app and its settings exist. Nothing happens otherwise.
+  const personIds = where.personId_in ?? (where.personId ? [where.personId] : []);
+  const native = await sendNativePush(await nativeDevicesOf(personIds), payload);
+  sent += native.sent;
+  gone += native.expired;
+  failed += native.failed;
   notePush(sent, failed);
   const ms = Date.now() - started;
   // One plain line for every send, so it can always be seen afterwards who was reached: how many phones had notifications on
   // ("devices", 0 when nobody does), how many got it, how many were no longer valid. A problem gets the louder line.
-  console.log(`[push] sent ${JSON.stringify({ tag: payload.tag ?? null, devices: subs.length, sent, expired: gone, failed, ms })}`);
+  console.log(`[push] sent ${JSON.stringify({ tag: payload.tag ?? null, devices: subs.length + native.devices, sent, expired: gone, failed, ms })}`);
   if (failed > 0 || retried > 0 || ms > 5000) {
-    console.warn('[push] delivery problem', { devices: subs.length, sent, expired: gone, failed, retried, recovered, failedByStatus: Object.fromEntries(failures), ms });
+    console.warn('[push] delivery problem', { devices: subs.length + native.devices, sent, expired: gone, failed, retried, recovered, failedByStatus: Object.fromEntries(failures), ms });
   }
-  return { devices: subs.length, sent, expired: gone, failed };
+  return { devices: subs.length + native.devices, sent, expired: gone, failed };
 }
 
 /** Best-effort push to every device a Person has subscribed from. */

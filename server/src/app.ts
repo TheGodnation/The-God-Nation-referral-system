@@ -45,6 +45,7 @@ import adminResultsRoutes from './routes/adminResults';
 import clientErrorsRoutes from './routes/clientErrors';
 import adminAttemptsRoutes from './routes/adminAttempts';
 import memberAuthRoutes from './routes/memberAuth';
+import mobileAuthRoutes from './routes/mobileAuth';
 import memberAssessmentsRoutes from './routes/memberAssessments';
 import memberGivingRoutes from './routes/memberGiving';
 import { adminGivingRoutes, memberCentralGivingRoutes } from './routes/adminGiving';
@@ -274,6 +275,8 @@ export function createApp() {
   // adminPeopleRoutes above.
   app.use('/api/admin', adminAttemptsRoutes);
   app.use('/api/member/auth', memberAuthRoutes);
+  // The phone app's own sign-in (tokens, one-time web code, notification address). Never shares a sign-in with the website.
+  app.use('/api/mobile', mobileAuthRoutes);
   app.use('/api/member/account', accountDeletionMemberRoutes);
   app.use('/api/account-deletion', accountDeletionPublicRoutes);
   app.use('/api/admin/account-deletions', accountDeletionAdminRoutes);

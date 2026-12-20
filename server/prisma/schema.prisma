@@ -1043,6 +1043,7 @@ model Person {
   resourceAccessGrants                     ResourceAccessGrant[]
   notifications                            Notification[]
   pushSubscriptions                        PushSubscription[]
+  mobileDevices                            MobileDevice[]
   updatePosts                              UpdatePost[]                              @relation("UpdatePostAuthor")
   updatePostsDeleted                       UpdatePost[]                              @relation("UpdatePostDeletedByPerson")
   updateComments                           UpdateComment[]                           @relation("UpdateCommentAuthor")
@@ -1504,6 +1505,8 @@ model MemberAccount {
 
   person         Person                   @relation(fields: [personId], references: [id], onDelete: Cascade)
   loginTokens    MemberLoginToken[]
+  mobileSessions MobileSession[]
+  mobileWebCodes MobileWebCode[]
   sessions       MemberSession[]
   trustedDevices TrustedMemberDevice[]
   passwordHelp   MemberPasswordHelpLink[]
@@ -5710,4 +5713,67 @@ model HealthEvent {
   createdAt DateTime @default(now())
 
   @@index([kind, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// The native app shell (Phase 2): its own sign-in, separate from the website's cookie. Nothing here is read by the website's
+// routes, and the website's cookie is never accepted by /api/mobile (see routes/mobileAuth.ts).
+// ---------------------------------------------------------------------------
+
+// One signed-in phone app. Access and refresh tokens are random and only their hashes are kept. The refresh token is replaced
+// every time it is used; showing an old one again (a copied token) ends the whole session.
+model MobileSession {
+  id              String    @id @default(uuid())
+  memberAccountId String
+  deviceName      String?
+  platform        String?
+  accessHash      String    @unique
+  accessExpiresAt DateTime
+  refreshHash     String    @unique
+  prevRefreshHash String?
+  // When the refresh token was last replaced (a retry of the same replacement within a minute is allowed: the first answer may have been lost on a weak network).
+  rotatedAt       DateTime  @default(now())
+  expiresAt       DateTime
+  createdAt       DateTime  @default(now())
+  lastUsedAt      DateTime  @default(now())
+  revokedAt       DateTime?
+
+  memberAccount MemberAccount @relation(fields: [memberAccountId], references: [id], onDelete: Cascade)
+  devices       MobileDevice[]
+
+  @@index([memberAccountId])
+  @@index([prevRefreshHash])
+  @@index([expiresAt])
+}
+
+// A one-time code (valid for a minute) with which the app opens its web view already signed in.
+model MobileWebCode {
+  id              String    @id @default(uuid())
+  memberAccountId String
+  codeHash        String    @unique
+  expiresAt       DateTime
+  usedAt          DateTime?
+  createdAt       DateTime  @default(now())
+
+  memberAccount MemberAccount @relation(fields: [memberAccountId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+// The phone app's notification address (Firebase for Android, Apple for iPhone), used to send real push notifications.
+model MobileDevice {
+  id              String   @id @default(uuid())
+  personId        String
+  mobileSessionId String?
+  platform        String
+  pushToken       String   @unique
+  appVersion      String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  person  Person         @relation(fields: [personId], references: [id], onDelete: Cascade)
+  session MobileSession? @relation(fields: [mobileSessionId], references: [id], onDelete: SetNull)
+
+  @@index([personId])
+  @@index([mobileSessionId])
 }

@@ -18,6 +18,22 @@ Capacitor was proposed first, but it cannot grow into native screens, so it woul
 app, same Google Play package (existing users get it as an update), that first hosts the current website in a WebView, with native
 push (FCM and APNs), token sign-in plus a session bridge for the WebView, and a shared package for types and the two language files.
 
+### Step 2, Part A — the server side (built 20 December 2026, invisible to members)
+Routes under `/api/mobile` (server/src/routes/mobileAuth.ts, lib/mobileAuth.ts, lib/nativePush.ts):
+- `POST /auth/from-session`: the member signs in the usual way in the web view (any method); the app then asks for its own tokens
+  (cookie + CSRF required). Access token 15 minutes, refresh token 90 days, both random, only hashes stored; the refresh token is
+  replaced at every use; an old one shown again after a minute ends that sign-in (a retry within a minute is allowed for weak networks).
+- `POST /auth/refresh`, `POST /auth/logout`, `GET /me`: Bearer header only. The website cookie is never accepted here and these tokens
+  are never accepted by any other route (tested).
+- `POST /auth/web-code` then `GET /enter?code=...&to=/member/...`: one-time code (60 seconds, single use) that gives the web view the
+  normal website cookie; the landing page must be a `/member/` page.
+- `POST` and `DELETE /devices`: the app's notification address (Firebase for Android and iPhone).
+- Real push: `lib/nativePush.ts` sends through Firebase Cloud Messaging (HTTP v1) when `FCM_SERVICE_ACCOUNT_JSON` is set in the host's
+  settings (a secret); until then it does nothing. Every web push to a person also goes to their phone app.
+- Sign-ins end when the account deletion is requested or the password is set again. Up to 10 phone sign-ins per account.
+- Not built yet (Part B and later): a password sign-in for the phone app itself (the central admin's emailed code on a new phone must be
+  handled there), the shell app, de-duplicating web and native push on the same phone.
+
 ## Step 3 — native screens, one at a time
 Chat first (phone database with SQLite, outbox, ticks, native push opens the chat), then the voice player, Home, Me, Learn,
 the meditation and prayer room. The WebView shrinks with each screen. iPhone is submitted to Apple only after native chat exists.
