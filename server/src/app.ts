@@ -138,6 +138,7 @@ import { markActivity } from './lib/activity';
 import { APP_URL } from './lib/env';
 import { assetLinksHandler } from './lib/assetLinks';
 import { reachDatabaseOnce } from './lib/health';
+import { recordServerError } from './lib/healthWatch';
 
 /** Headers for the app's own files (see the notes inside). Shared by the early and the late static steps. */
 function staticHeaders(res: express.Response, filePath: string) {
@@ -228,6 +229,14 @@ export function createApp() {
   app.use('/api', generalApiLimiter);
   app.use('/api', (req, _res, next) => {
     if (req.path !== '/health') markActivity();
+    next();
+  });
+  // A server error (5xx) is noted for the National Coordinator's health alerts and morning note: only the kind of route and the
+  // kind of error, never the address with its ids or anything a member wrote (see lib/healthWatch.ts).
+  app.use('/api', (req, res, next) => {
+    res.on('finish', () => {
+      if (res.statusCode >= 500 && req.path !== '/health') recordServerError(`${req.method} ${req.route?.path ?? 'unmatched'}`, res.locals.healthError);
+    });
     next();
   });
 
@@ -563,6 +572,7 @@ export function createApp() {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error('[unhandled error]', err);
+    res.locals.healthError = err;
     if (res.headersSent) return;
     res.status(500).json({ error: 'An unexpected error occurred. Please try again.' });
   });

@@ -5698,3 +5698,16 @@ model AdminAlert {
   @@index([status, scheduledFor])
   @@index([createdAt])
 }
+
+// What the server notices about its own health, for the National Coordinator's alerts and the morning health note
+// (lib/healthWatch.ts). Kinds: error (a server error, text scrubbed), boot (the server started; detail = which version),
+// hour (counters of one hour), alert (an alert was sent; key = which), note (the morning note was sent; key = the date).
+model HealthEvent {
+  id        String   @id @default(uuid())
+  kind      String
+  key       String?
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([kind, createdAt])
+}
