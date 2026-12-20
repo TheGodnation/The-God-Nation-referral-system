@@ -49,7 +49,7 @@ Status: **assessment only. No code written, no WordPress installed, nothing chan
 - **One web service on Render, in Frankfurt**, 0.5 CPU and 512 MB of memory, **one instance**. It serves *both* the API and the built app, from the same address.
 - Every change pushed to the working branch is built and deployed automatically; database changes are applied during the build.
 - The domain thegodnationacademy.org points at that service (plus one more domain name).
-- The Neon database is on the **free plan** (its own history window is only 6 hours; our nightly backup covers the gap). Free Neon databases go to sleep when idle, which adds a delay to the first request after a quiet period.
+- The Neon database was on the free plan when this was written and is now on a paid plan (about $5 a month). On the free plan its own history window was only 6 hours and it slept when idle; check the current history window and sleep setting in the Neon console. Our nightly backup remains the main safety net.
 - **Not yet backed up:** the uploaded files in R2 (photos, PDFs, covers). A publishing system's media library would live there, so this must be fixed *before* we rely on it (risk G6).
 
 ### A3. How sign-in works
@@ -283,7 +283,7 @@ Once you approve the direction, I will produce full-fidelity designs for the rem
 | G2 | **Installed phones' service worker** (the offline helper) serving a stale or wrong page for the new area | Medium / Medium | Exclude the public area from its page cache (same technique used for the guide folders); test with an installed app. |
 | G3 | **Private content leaking** into public pages or the sitemap | Low / Very high | Separate tables; field allow-lists; never reusing `LibraryBook`; automated test that crawls the public area and fails if any private marker appears; `noindex` headers on private routes. |
 | G4 | **Server too small** (0.5 CPU, 512 MB, one instance): a viral article could slow the *member app* | Medium / High | Cache public pages in memory and at a free CDN (Cloudflare) so most requests never reach the server; likely upgrade of the Render plan (indicative extra cost below). |
-| G5 | **Sleeping free database** adds delay to the first visit after quiet periods; crawlers dislike slow pages | Medium / Medium | Cached pages; consider upgrading Neon when traffic grows; keep public pages independent of live database calls where possible. |
+| G5 | **A sleeping database** (it was on the free plan when written; now paid, check its sleep setting) adds delay to the first visit after quiet periods; crawlers dislike slow pages | Medium / Medium | Cached pages; consider upgrading Neon when traffic grows; keep public pages independent of live database calls where possible. |
 | G6 | **Media files not backed up** (R2) | High today / Medium | Add file backup before the media library opens (Phase 2). |
 | G7 | **Poor French translations** damaging credibility | Medium / High | Glossary; "Reviewed" gate before a French page is indexed; reviewer sees both versions side by side. |
 | G8 | **AI-generated errors** (wrong scripture, invented facts) | Medium / High | No auto-publish (enforced); source preserved; verify-list for references; human approver recorded. |

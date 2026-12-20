@@ -8,7 +8,7 @@ Prepared 3 November 2026 for the Knowledge Centre project. Everything here was r
 |---|---|---|
 | The app people see | React 18 + Vite + Tailwind, English and French (i18next), installable as a Progressive Web App | Built into `client/dist`, served by the same server |
 | The server | Node.js 22 + Express (TypeScript). About 89 API mount points, 77 route files | One Render web service, Frankfurt, 0.5 CPU and 512 MB, one instance, deploys automatically from the working branch |
-| The database | PostgreSQL on Neon (free plan), through Prisma. 112 tables, 115 recorded database changes | Neon |
+| The database | PostgreSQL on Neon (paid plan, about $5 a month, upgraded from the free plan; confirmed by the founder on 20 December 2026), through Prisma. 112 tables, 115 recorded database changes | Neon |
 | Files | Cloudflare R2: photos, voice notes, PDFs, book covers, chat attachments | R2 buckets (private; opened by short-lived signed links) |
 | Email | Resend | — |
 | Phone notifications | Web Push (VAPID keys set) | Browser and phone push services |
@@ -100,7 +100,7 @@ Both `visitor_id` and `csrf_token` are set by steps that run before every route.
 | Public pages are built in the browser; the server only fills in the title, description and preview picture | Crawlers that do not run JavaScript see an empty page (demonstrated) |
 | Language is chosen in the browser, not in the address | No separate indexable English and French addresses exist yet |
 | `robots.txt` allows everything; `sitemap.xml` lists only home, join and `/page/…` | Needs rewriting; private areas are protected by sign-in, not by robots.txt |
-| Database connections sometimes close (Neon free plan sleeps) | Seen in the live logs on 3 November; see the package, section 2 |
+| Database connections sometimes close (seen when the database was on Neon's free plan, which sleeps; the database is now on a paid plan, so check whether it still sleeps when idle) | Seen in the live logs on 3 November; see the package, section 2 |
 | Free-tier Gemini key used for translation | Policy text is disclosed in the privacy page; the free tier's terms are weaker than a paid tier (package, section 7) |
 
 ## 8. Integrations and secrets (names only; values are in Render and GitHub)

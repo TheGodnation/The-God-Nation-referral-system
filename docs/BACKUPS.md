@@ -7,7 +7,7 @@
 | Members, messages, quizzes, teachings, payments… (the database) | Neon | **Nightly encrypted backup** to a private Cloudflare R2 bucket (this guide) |
 | Photos, voice notes, videos, PDFs, book covers | Cloudflare R2 | Not backed up yet (see "Files" at the end) |
 
-Neon's own safety net on the free plan is only a **6-hour** history
+Neon's own safety net on the free plan was only a **6-hour** history (the database is now on a paid plan, so its own history window is longer; check the exact length in the Neon console)
 (<https://neon.com/docs/introduction/history-window>): enough to undo a
 mistake made this morning, not one found next week. The nightly backup is
 what covers that.

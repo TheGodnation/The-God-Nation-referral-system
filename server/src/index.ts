@@ -7,6 +7,7 @@ import { startTranslationRetryLoop } from './lib/translationRetry';
 import { startLeaderAlertLoop } from './lib/leaderAlertLoop';
 import { startPaymentReminderLoop } from './lib/paymentReminders';
 import { startEventReminderLoop } from './lib/eventReminders';
+import { startHealthWatch, recordServerError } from './lib/healthWatch';
 import { seedHqProgramme } from './lib/hqProgramme';
 import { startEscalationLoop } from './lib/escalations';
 import { startSchoolProgressLoop } from './lib/schoolProgressPost';
@@ -42,9 +43,11 @@ import { attachLiveLine } from './lib/liveLine';
 // log it loudly instead and keep serving everyone else.
 process.on('unhandledRejection', (reason) => {
   console.error('[unhandledRejection] — process kept alive; this indicates a bug to fix', reason);
+  recordServerError('process unhandledRejection', reason);
 });
 process.on('uncaughtException', (err) => {
   console.error('[uncaughtException] — process kept alive; this indicates a bug to fix', err);
+  recordServerError('process uncaughtException', err);
 });
 
 const app = createApp();
@@ -59,6 +62,8 @@ startTranslationRetryLoop();
 startLeaderAlertLoop();
 startPaymentReminderLoop();
 startEventReminderLoop();
+// The server watching itself: alerts and the morning health note for the National Coordinator only.
+startHealthWatch();
 // The founder's HQ programme (Monday meditation, Saturday prayer): added once.
 void seedHqProgramme();
 startEscalationLoop();

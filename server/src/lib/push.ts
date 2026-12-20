@@ -1,6 +1,7 @@
 import https from 'node:https';
 import webpush from 'web-push';
 import { prisma } from './prisma';
+import { notePush } from './healthCounters';
 
 // Web Push — background/closed-app delivery. This is an enhancement layer
 // on top of the existing in-app Notification table, never a replacement
@@ -121,6 +122,7 @@ async function pushToWhere(where: { personId?: string; personId_in?: string[]; u
     }
   }
   const failed = [...failures.values()].reduce((a, b) => a + b, 0);
+  notePush(sent, failed);
   const ms = Date.now() - started;
   // One plain line for every send, so it can always be seen afterwards who was reached: how many phones had notifications on
   // ("devices", 0 when nobody does), how many got it, how many were no longer valid. A problem gets the louder line.
@@ -147,3 +149,22 @@ export async function pushToPersons(personIds: string[], payload: PushPayload): 
   if (personIds.length === 0) return NOTHING;
   return pushToWhere({ personId_in: personIds }, payload);
 }
+
+/** Sends to subscriptions that were already read (used by the health alerts, which must still work when the database cannot be reached). */
+export async function pushToSubscriptions(subs: SubscriptionRow[], payload: PushPayload): Promise<PushResult> {
+  if (!configured || subs.length === 0) return NOTHING;
+  let sent = 0;
+  let gone = 0;
+  let failed = 0;
+  for (let i = 0; i < subs.length; i += SEND_AT_ONCE) {
+    const results = await Promise.all(subs.slice(i, i + SEND_AT_ONCE).map((s) => sendToSubscription(s, payload)));
+    for (const r of results) {
+      if (r.result === 'sent') sent++;
+      else if (r.result === 'gone') gone++;
+      else failed++;
+    }
+  }
+  notePush(sent, failed);
+  return { devices: subs.length, sent, expired: gone, failed };
+}
+export type { SubscriptionRow };
