@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { PageShell } from '../components/PageShell';
 import { NotificationBell } from '../components/NotificationBell';
 import { MemberNav } from '../components/member/MemberNav';
-import { EnableNotificationsBanner } from '../components/member/EnableNotificationsBanner';
+import { InstallOrNotifyBar } from '../components/member/InstallOrNotifyBar';
 import { MemberPhotoSlider } from '../components/member/MemberPhotoSlider';
 import { HomeAboutTabs } from '../components/member/HomeAboutTabs';
 import { EventsCard } from '../components/member/EventsCard';
@@ -31,7 +31,7 @@ export function MemberUpdatesPage() {
           <div className="space-y-2 sm:mt-4 sm:space-y-4">
             <HomeAboutTabs active="home" trailing={<NotificationBell />} />
             <div className="px-4 empty:hidden sm:px-0">
-              <EnableNotificationsBanner className="" />
+              <InstallOrNotifyBar className="" />
             </div>
             <EventsCard />
             <MemberPhotoSlider />

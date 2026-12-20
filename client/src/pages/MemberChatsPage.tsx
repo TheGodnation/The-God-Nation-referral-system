@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { MemberNav } from '../components/member/MemberNav';
 import { AssistanceButton } from '../components/member/AssistanceButton';
-import { EnableNotificationsBanner } from '../components/member/EnableNotificationsBanner';
+import { InstallOrNotifyBar } from '../components/member/InstallOrNotifyBar';
 import { AfterInstallPushAsk } from '../components/member/AfterInstallPushAsk';
 import { Avatar } from '../components/Avatar';
 import { ChatsHero } from '../components/chat/ChatsHero';
@@ -319,7 +319,7 @@ export function MemberChatsPage() {
         <AfterInstallPushAsk />
         {/* Only the notifications bar is shown here. The steps (install, notifications, joining us elsewhere) open from the link
             in the founder's welcome message, so a new member's first screen is not crowded. */}
-        <EnableNotificationsBanner compact className="mb-3" />
+        <InstallOrNotifyBar compact className="mb-3" />
         <GiftDeskCard />
         <div className="space-y-8">
           <section id="assemblies-section" className="scroll-mt-3" data-testid="assemblies-section">
