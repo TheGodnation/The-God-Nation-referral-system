@@ -35,7 +35,8 @@ function iphone(status = 'ios_needs_home_screen') {
 }
 
 describe('Install strip (Chats / Updates)', () => {
-  it('Android with the browser install prompt: one thin strip, the button opens the browser install question', async () => {
+  it('Android with the browser install prompt and notifications already on: one thin strip, the button opens the browser install question', async () => {
+    state.status = 'subscribed';
     state.install = { ...state.install, canPrompt: true, android: true };
     render(<InstallOrNotifyBar compact />);
     expect(await screen.findByTestId('install-strip')).toHaveTextContent('Install the app to get community updatesKnow when someone writes to you, when a teaching starts or when your group meets.');
@@ -43,6 +44,21 @@ describe('Install strip (Chats / Updates)', () => {
     fireEvent.click(screen.getByTestId('install-strip-button'));
     expect(state.install.install).toHaveBeenCalled();
     expect(screen.queryByTestId('ios-install')).toBeNull();
+  });
+
+  it('Android with notifications still off: notifications come first, the usual bar stays and there is no install strip', async () => {
+    state.status = 'not_subscribed';
+    state.install = { ...state.install, canPrompt: true, android: true };
+    render(<InstallOrNotifyBar compact />);
+    expect(await screen.findByTestId('old-notify-bar')).toBeInTheDocument();
+    expect(screen.queryByTestId('install-strip')).toBeNull();
+  });
+
+  it('Android where notifications are blocked: the usual bar (with its guidance) stays', async () => {
+    state.status = 'denied';
+    state.install = { ...state.install, canPrompt: true, android: true };
+    render(<InstallOrNotifyBar compact />);
+    expect(await screen.findByTestId('old-notify-bar')).toBeInTheDocument();
   });
 
   it('already installed (or in the Play app): the notifications bar stays as it was', () => {
@@ -67,6 +83,7 @@ describe('Install strip (Chats / Updates)', () => {
   });
 
   it('has no ✕: the strip stays until the app is installed', async () => {
+    state.status = 'subscribed';
     state.install = { ...state.install, canPrompt: true };
     render(<InstallOrNotifyBar />);
     await screen.findByTestId('install-strip');

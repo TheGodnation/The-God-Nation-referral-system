@@ -7,31 +7,34 @@ import { EnableNotificationsBanner } from './EnableNotificationsBanner';
 const isIphone = () => typeof navigator !== 'undefined' && /iPhone|iPod/i.test(navigator.userAgent);
 
 // The thin bar at the top of Chats and Updates. Where the app can be installed right now (Android with the browser's install
-// prompt, or an iPhone in Safari) it says "Install the app" (it stays until the app is installed: there is no ✕), on the same place the notifications bar used. Everywhere
-// else (already installed, the Play app, a browser that cannot install) the notifications bar stays exactly as it was.
+// prompt once notifications are already on, or an iPhone in Safari) it says "Install the app" (it stays until the app is installed:
+// there is no ✕), in the same place the notifications bar used. Everywhere else (notifications still off on Android, already
+// installed, the Play app, a browser that cannot install) the notifications bar stays exactly as it was.
 // On Android the button opens the browser's own install question. On iPhone nothing can be installed from a website, so the button
 // opens the 3-step card below; it is only ever opened by the member (never by itself, because installing there means leaving and
 // signing in again, and that is better done once the member is settled in the community).
 export function InstallOrNotifyBar(props: { className?: string; compact?: boolean }) {
   const { t } = useTranslation();
   const { installed, canPrompt, ios, inAppBrowser, install } = useInstallPrompt();
-  const [iosStatus, setIosStatus] = useState<PushDeviceStatus | null>(null);
+  const [status, setStatus] = useState<PushDeviceStatus | null>(null);
   const [cardOpen, setCardOpen] = useState(false);
 
   useEffect(() => {
-    if (!ios) return;
     let cancelled = false;
     void checkPushOnThisDevice().then((s) => {
-      if (!cancelled) setIosStatus(s);
+      if (!cancelled) setStatus(s);
     });
     return () => {
       cancelled = true;
     };
-  }, [ios]);
+  }, []);
 
-  // An iPhone: wait for the check, so the old bar does not flash before this one.
-  if (ios && !installed && !inAppBrowser && iosStatus === null) return null;
-  const canInstall = !installed && !inAppBrowser && (ios ? iosStatus === 'ios_needs_home_screen' : canPrompt);
+  // One thing at a time. Android: notifications first (the usual bar asks for them), and the install strip only once they are on.
+  // iPhone in Safari: nothing else can be done before installing, so the strip comes straight away.
+  const mayInstall = !installed && !inAppBrowser && (ios || canPrompt);
+  // Wait for the check, so the other bar does not flash before this one.
+  if (mayInstall && status === null) return null;
+  const canInstall = mayInstall && (ios ? status === 'ios_needs_home_screen' : status === 'subscribed');
   if (!canInstall) return <EnableNotificationsBanner {...props} />;
 
   const compact = !!props.compact;
