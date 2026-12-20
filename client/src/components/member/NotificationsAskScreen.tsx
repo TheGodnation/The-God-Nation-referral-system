@@ -57,7 +57,7 @@ function busyNow(lastInputAt: number): boolean {
   return Date.now() - lastInputAt < 6000;
 }
 
-// A card (over the page, which stays visible and dimmed behind it) that asks, simply and warmly, to turn on notifications: the first thing to do, before even installing the app.
+// A card (over the page, which stays clearly visible behind it, only lightly dimmed and softly blurred) that asks, simply and warmly, to turn on notifications: the first thing to do, before even installing the app.
 // It comes a few seconds after the member is inside the community (they are looking around: the best moment), on any page, and
 // waits while they type or record. There is no "Not now", Back or close button: a tap outside the card (or the phone's Back gesture,
 // or Esc) closes it, so nobody is ever stuck. If it is closed it comes back after 1 day, 3 days and 7 days, and then once a week until notifications are on. It is only shown when turning on is possible
@@ -169,8 +169,8 @@ export function NotificationsAskScreen() {
   }
 
   return (
-    // The page stays visible behind (dimmed); a tap outside the card closes it. No Back or close button is drawn.
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-5 backdrop-blur-[1px]" onClick={(e) => e.target === e.currentTarget && closeScreen()} role="dialog" aria-modal="true" aria-labelledby="notify-ask-title" data-testid="notify-ask">
+    // The page stays clearly visible behind (lightly dimmed and softly blurred); a tap outside the card closes it. No Back or close button is drawn.
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/20 p-5 backdrop-blur-[2px]" onClick={(e) => e.target === e.currentTarget && closeScreen()} role="dialog" aria-modal="true" aria-labelledby="notify-ask-title" data-testid="notify-ask">
       <div className="max-h-full w-full max-w-sm overflow-y-auto rounded-3xl bg-gradient-to-b from-white via-brand-50 to-white px-6 pb-6 pt-6 shadow-2xl" data-testid="notify-ask-card">
         <div className="flex justify-center" aria-hidden>
           <svg width="190" height="190" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
