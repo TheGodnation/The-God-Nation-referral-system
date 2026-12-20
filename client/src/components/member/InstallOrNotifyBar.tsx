@@ -4,20 +4,10 @@ import { checkPushOnThisDevice, type PushDeviceStatus } from '../../lib/push';
 import { useInstallPrompt } from '../../lib/installPrompt';
 import { EnableNotificationsBanner } from './EnableNotificationsBanner';
 
-const HIDDEN_KEY = 'installStripHidden'; // sessionStorage: hidden (✕) for the rest of this visit
-
-function readHidden(): boolean {
-  try {
-    return sessionStorage.getItem(HIDDEN_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
 const isIphone = () => typeof navigator !== 'undefined' && /iPhone|iPod/i.test(navigator.userAgent);
 
 // The thin bar at the top of Chats and Updates. Where the app can be installed right now (Android with the browser's install
-// prompt, or an iPhone in Safari) it says "Install the app", on the same single line the notifications bar used. Everywhere
+// prompt, or an iPhone in Safari) it says "Install the app" (it stays until the app is installed: there is no ✕), on the same place the notifications bar used. Everywhere
 // else (already installed, the Play app, a browser that cannot install) the notifications bar stays exactly as it was.
 // On Android the button opens the browser's own install question. On iPhone nothing can be installed from a website, so the button
 // opens the 3-step card below; it is only ever opened by the member (never by itself, because installing there means leaving and
@@ -26,7 +16,6 @@ export function InstallOrNotifyBar(props: { className?: string; compact?: boolea
   const { t } = useTranslation();
   const { installed, canPrompt, ios, inAppBrowser, install } = useInstallPrompt();
   const [iosStatus, setIosStatus] = useState<PushDeviceStatus | null>(null);
-  const [hidden, setHidden] = useState(readHidden);
   const [cardOpen, setCardOpen] = useState(false);
 
   useEffect(() => {
@@ -44,23 +33,16 @@ export function InstallOrNotifyBar(props: { className?: string; compact?: boolea
   if (ios && !installed && !inAppBrowser && iosStatus === null) return null;
   const canInstall = !installed && !inAppBrowser && (ios ? iosStatus === 'ios_needs_home_screen' : canPrompt);
   if (!canInstall) return <EnableNotificationsBanner {...props} />;
-  if (hidden) return null;
-
-  function close() {
-    setHidden(true);
-    try {
-      sessionStorage.setItem(HIDDEN_KEY, '1');
-    } catch {
-      /* private mode */
-    }
-  }
 
   const compact = !!props.compact;
   return (
     <>
       <div className={`${props.className ?? 'mb-4'} flex items-start gap-2 rounded-lg bg-brand-50 px-3 ${compact ? 'py-1' : 'py-1.5'} text-sm text-brand-900`} data-testid="install-strip">
         <img src="/icons/icon-192.png" alt="" className={`${compact ? 'mt-0.5 h-5 w-5' : 'mt-0.5 h-6 w-6'} rounded`} />
-        <p className={`min-w-0 flex-1 self-center font-semibold text-brand-900 ${compact ? 'line-clamp-2 text-xs leading-4' : 'text-sm leading-[1.1rem]'}`}>{t('installStrip.text')}</p>
+        <div className="min-w-0 flex-1 self-center">
+          <p className={`font-semibold text-brand-900 ${compact ? 'text-xs leading-4' : 'text-sm leading-[1.1rem]'}`}>{t('installStrip.text')}</p>
+          <p className={`text-brand-800 ${compact ? 'line-clamp-2 text-[11.5px] leading-4' : 'text-xs leading-4'}`}>{t('installStrip.line')}</p>
+        </div>
         <button
           type="button"
           className={`btn-primary self-center whitespace-nowrap ${compact ? 'min-h-0 px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-sm'}`}
@@ -68,9 +50,6 @@ export function InstallOrNotifyBar(props: { className?: string; compact?: boolea
           onClick={() => (ios ? setCardOpen(true) : void install())}
         >
           {t('installStrip.button')}
-        </button>
-        <button type="button" aria-label={t('installStrip.close') ?? ''} className="self-center px-1 leading-6 text-brand-700" onClick={close}>
-          ✕
         </button>
       </div>
       {cardOpen && <IosInstallCard onClose={() => setCardOpen(false)} />}
@@ -80,7 +59,7 @@ export function InstallOrNotifyBar(props: { className?: string; compact?: boolea
 
 /** The iPhone card: three numbered steps. One tap on the big button opens the iPhone's own Share menu (where "Add to Home Screen" is);
  * a bouncing arrow points at Safari's Share button for anyone who prefers it. The card stays open whatever happens in the Share menu
- * (cancelled, or left for another app), so the member comes back to exactly where they were. A tap outside, Back or Esc closes it. */
+ * (cancelled, or left for another app), so the member comes back to exactly where they were. There is no "later" button (the member chose to install): a tap outside, Back or Esc closes it. */
 export function IosInstallCard({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const [shared, setShared] = useState(false);
@@ -178,9 +157,6 @@ export function IosInstallCard({ onClose }: { onClose: () => void }) {
             {t('installIos.after')}
           </p>
         )}
-        <button type="button" className="mt-2 block w-full py-1.5 text-center text-sm font-semibold text-slate-500" onClick={close} data-testid="ios-install-later">
-          {t('installIos.later')}
-        </button>
       </div>
       {isIphone() && (
         <div className="pointer-events-none fixed inset-x-0 bottom-0 flex flex-col items-center" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 12px)' }} aria-hidden data-testid="ios-install-arrow">

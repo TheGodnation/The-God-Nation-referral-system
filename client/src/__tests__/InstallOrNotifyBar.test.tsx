@@ -38,7 +38,7 @@ describe('Install strip (Chats / Updates)', () => {
   it('Android with the browser install prompt: one thin strip, the button opens the browser install question', async () => {
     state.install = { ...state.install, canPrompt: true, android: true };
     render(<InstallOrNotifyBar compact />);
-    expect(await screen.findByTestId('install-strip')).toHaveTextContent('Install the app to get community updates');
+    expect(await screen.findByTestId('install-strip')).toHaveTextContent('Install the app to get community updatesKnow when someone writes to you, when a teaching starts or when your group meets.');
     expect(screen.queryByTestId('old-notify-bar')).toBeNull();
     fireEvent.click(screen.getByTestId('install-strip-button'));
     expect(state.install.install).toHaveBeenCalled();
@@ -66,15 +66,12 @@ describe('Install strip (Chats / Updates)', () => {
     expect(screen.getByTestId('old-notify-bar')).toBeInTheDocument();
   });
 
-  it('✕ hides the strip for the rest of the visit', async () => {
+  it('has no ✕: the strip stays until the app is installed', async () => {
     state.install = { ...state.install, canPrompt: true };
-    const { unmount } = render(<InstallOrNotifyBar />);
-    fireEvent.click(await screen.findByLabelText('Close'));
-    expect(screen.queryByTestId('install-strip')).toBeNull();
-    expect(screen.queryByTestId('old-notify-bar')).toBeNull();
-    unmount();
     render(<InstallOrNotifyBar />);
-    expect(screen.queryByTestId('install-strip')).toBeNull();
+    await screen.findByTestId('install-strip');
+    expect(screen.queryByLabelText('Close')).toBeNull();
+    expect(screen.getByTestId('install-strip')).not.toHaveTextContent('✕');
   });
 });
 
@@ -113,12 +110,13 @@ describe('iPhone in Safari', () => {
     fireEvent.click(await screen.findByTestId('install-strip-button'));
     const card = screen.getByTestId('ios-install-card');
     expect(card).toHaveTextContent('Install The God Nation on your iPhone to get community updates');
-    expect(card).toHaveTextContent('Know when someone writes to you, when a teaching starts or when your group meets. On iPhone, this works only from the installed app. It takes 3 steps.');
+    expect(card).toHaveTextContent('On iPhone, notifications work only from the installed app. It takes 3 steps.');
     expect(card).toHaveTextContent('Tap the blue button below to open the Share menu.');
     expect(screen.getByTestId('ios-install-line')).toHaveTextContent('Add to Home Screen');
     expect(card).toHaveTextContent('Tap it, then tap Add. Done.');
     expect(screen.getByTestId('ios-install-share')).toHaveTextContent(/open the share menu/i);
-    expect(screen.getByTestId('ios-install-later')).toHaveTextContent('Do it later');
+    expect(screen.queryByTestId('ios-install-later')).toBeNull();
+    expect(card).not.toHaveTextContent('Do it later');
     expect(screen.getByTestId('ios-install-arrow')).toBeInTheDocument();
     expect(screen.queryByTestId('ios-install-after')).toBeNull();
   });
@@ -149,13 +147,10 @@ describe('iPhone in Safari', () => {
     expect(screen.getByTestId('ios-install-card')).toHaveTextContent('Tap the Share button at the bottom of Safari.');
   });
 
-  it('"Do it later", a tap outside the card and Esc close it; the strip stays', async () => {
+  it('a tap outside the card and Esc close it; the strip stays (there is no "later" button)', async () => {
     iphone();
     render(<InstallOrNotifyBar compact />);
     const open = async () => fireEvent.click(await screen.findByTestId('install-strip-button'));
-    await open();
-    fireEvent.click(screen.getByTestId('ios-install-later'));
-    await waitFor(() => expect(screen.queryByTestId('ios-install')).toBeNull());
     await open();
     fireEvent.click(screen.getByTestId('ios-install-card'));
     expect(screen.getByTestId('ios-install')).toBeInTheDocument();
@@ -189,6 +184,6 @@ describe('iPhone in Safari', () => {
     const card = screen.getByTestId('ios-install-card');
     expect(card).toHaveTextContent('Installez The God Nation sur votre iPhone pour recevoir les actualités de la communauté');
     expect(card).toHaveTextContent('Touchez-la, puis touchez Ajouter. C’est fait.');
-    expect(screen.getByTestId('ios-install-later')).toHaveTextContent('Plus tard');
+    expect(card).not.toHaveTextContent('Plus tard');
   });
 });
