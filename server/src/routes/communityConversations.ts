@@ -560,8 +560,8 @@ const attachmentDescriptorSchema = z.object({
   // photo downloads — see lib/attachmentPolicy.ts THUMB_DATA_URL_PATTERN.
   thumb: z.string().max(MAX_THUMB_DATA_URL_LENGTH).regex(THUMB_DATA_URL_PATTERN).optional(),
   pageCount: z.number().int().min(1).max(MAX_PDF_PAGE_COUNT).optional(),
-  // A voice note's length in milliseconds (at most an hour), so it can be shown before the audio downloads.
-  durationMs: z.number().int().min(0).max(3_600_000).optional(),
+  // A voice note's length in milliseconds (a little over an hour at most), so it can be shown before the audio downloads.
+  durationMs: z.number().int().min(0).max(3_900_000).optional(),
   // Only the central admin's two-language voice message uses this (anyone else's is ignored).
   language: z.enum(['en', 'fr']).optional(),
 });

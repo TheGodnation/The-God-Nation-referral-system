@@ -53,7 +53,8 @@ type ClipLanguage = 'en' | 'fr';
 // The emoji list is only downloaded the first time someone opens the panel.
 const EmojiPanel = lazy(() => import('./EmojiPanel').then((m) => m ?? waitForReload()));
 
-const MAX_VOICE_MS = 5 * 60 * 1000;
+// A voice note stops by itself after an hour (64 kbps is about 29 MB; the server accepts up to 32 MB and 65 minutes).
+const MAX_VOICE_MS = 60 * 60 * 1000;
 // How many bars the live waveform shows while recording (newest on the right).
 const LIVE_BARS = 40;
 const MIN_VOICE_MS = 700;
