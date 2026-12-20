@@ -155,9 +155,9 @@ describe('Group chat: only new messages', () => {
     vi.mocked(storage.headObject).mockResolvedValue({ contentLength: 48_000, contentType: 'audio/mp4' } as any);
     const voice = { storageKey: key, originalFilename: 'voice-note.m4a', mimeType: 'audio/mp4', byteSize: 48_000 };
 
-    // A length that is negative or longer than an hour is refused.
+    // A length that is negative or longer than the recorder's hour (with a little room) is refused.
     expect((await ada.agent.post(`${base}/messages`).set('X-CSRF-Token', ada.csrf).send({ attachments: [{ ...voice, durationMs: -5 }] })).status).toBe(400);
-    expect((await ada.agent.post(`${base}/messages`).set('X-CSRF-Token', ada.csrf).send({ attachments: [{ ...voice, durationMs: 3_600_001 }] })).status).toBe(400);
+    expect((await ada.agent.post(`${base}/messages`).set('X-CSRF-Token', ada.csrf).send({ attachments: [{ ...voice, durationMs: 3_900_001 }] })).status).toBe(400);
 
     expect((await ada.agent.post(`${base}/messages`).set('X-CSRF-Token', ada.csrf).send({ attachments: [{ ...voice, durationMs: 7_250 }] })).status).toBe(201);
     // A voice note sent by an older app (no length) still works, and shows no length.
@@ -173,6 +173,9 @@ describe('Group chat: only new messages', () => {
     expect(items[0].attachments[0].durationMs).toBe(7_250);
     expect(items[1].attachments[0].durationMs).toBeUndefined();
     expect(items[2].attachments[0].durationMs).toBeUndefined();
+    // A voice note of an hour (the recorder's limit) is accepted.
+    vi.mocked(storage.headObject).mockResolvedValue({ contentLength: 48_000, contentType: 'audio/mp4' } as any);
+    expect((await ada.agent.post(`${base}/messages`).set('X-CSRF-Token', ada.csrf).send({ attachments: [{ ...voice, storageKey: `communities/${g.id}/attachments/${crypto.randomUUID()}`, durationMs: 3_600_000 }] })).status).toBe(201);
   });
 });
 
