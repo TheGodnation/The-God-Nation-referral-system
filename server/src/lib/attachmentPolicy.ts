@@ -15,12 +15,11 @@ export const ATTACHMENT_MIME_LIMITS: Record<string, number> = {
   'image/png': 8 * 1024 * 1024,
   'image/webp': 8 * 1024 * 1024,
   'application/pdf': 15 * 1024 * 1024,
-  // Voice notes can last up to an hour (64 kbps is about 29 MB an hour), so a voice note may be up to 32 MB.
-  'audio/mpeg': 32 * 1024 * 1024,
-  'audio/ogg': 32 * 1024 * 1024,
-  'audio/mp4': 32 * 1024 * 1024,
+  'audio/mpeg': 20 * 1024 * 1024,
+  'audio/ogg': 20 * 1024 * 1024,
+  'audio/mp4': 20 * 1024 * 1024,
   // Voice notes recorded in the browser (Chrome/Android record WebM).
-  'audio/webm': 32 * 1024 * 1024,
+  'audio/webm': 20 * 1024 * 1024,
   // The joined recording of a time of praying together (made on the leader's phone: plain sound, see GatheringCard).
   'audio/wav': 20 * 1024 * 1024,
   'video/mp4': 60 * 1024 * 1024,
