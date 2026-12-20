@@ -113,7 +113,7 @@ describe('iPhone in Safari', () => {
     fireEvent.click(await screen.findByTestId('install-strip-button'));
     const card = screen.getByTestId('ios-install-card');
     expect(card).toHaveTextContent('Install The God Nation on your iPhone to get community updates');
-    expect(card).toHaveTextContent('On iPhone, notifications work only from the installed app. It takes 3 steps.');
+    expect(card).toHaveTextContent('Know when someone writes to you, when a teaching starts or when your group meets. On iPhone, this works only from the installed app. It takes 3 steps.');
     expect(card).toHaveTextContent('Tap the blue button below to open the Share menu.');
     expect(screen.getByTestId('ios-install-line')).toHaveTextContent('Add to Home Screen');
     expect(card).toHaveTextContent('Tap it, then tap Add. Done.');
