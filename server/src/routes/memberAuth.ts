@@ -14,6 +14,7 @@ import { prisma } from '../lib/prisma';
 import { hashToken, autoPairLeaderSession, destroySession, SESSION_COOKIE_NAME } from '../lib/auth';
 import { markFirstLogin, sendFounderWelcome } from '../lib/memberOnboarding';
 import { createMemberSession, destroyMemberSession, requireMember, MEMBER_SESSION_COOKIE_NAME } from '../lib/memberAuth';
+import { endAllMobileSessions } from '../lib/mobileAuth';
 import { catchAllPersonId as resolveCatchAllPersonId } from '../lib/catchAll';
 import { normalizeToE164 } from '../lib/phone';
 import { recordAudit, isBruteForced, recordLoginAttempt } from '../lib/audit';
@@ -830,6 +831,8 @@ router.post('/verify-code', memberLoginConsumeLimiter, requireCsrf, asyncHandler
     where: { id: account.id },
     data: { lastLoginAt: new Date(), ...(newPasswordHash ? { passwordHash: newPasswordHash } : {}) },
   });
+  // A new password signs the phone app out (it must sign in again).
+  if (newPasswordHash) await endAllMobileSessions(account.id);
   await markFirstLogin(account.id);
   await createMemberSession(account.id, res);
   await trustThisDevice(account.id, account.personId, res);
@@ -973,6 +976,9 @@ router.post('/password-help', memberPasswordHelpLimiter, requireCsrf, asyncHandl
     prisma.memberAccount.update({ where: { id: account.id }, data: { passwordHash, lastLoginAt: new Date() } }),
     prisma.memberAccount.updateMany({ where: { id: account.id, firstLoginAt: null }, data: { firstLoginAt: new Date() } }),
     prisma.memberSession.deleteMany({ where: { memberAccountId: account.id } }),
+    // The phone app is signed out too.
+    prisma.mobileDevice.deleteMany({ where: { session: { memberAccountId: account.id } } }),
+    prisma.mobileSession.deleteMany({ where: { memberAccountId: account.id } }),
     // Any other help link sent to them stops working now.
     prisma.memberPasswordHelpLink.updateMany({ where: { memberAccountId: account.id, usedAt: null }, data: { usedAt: new Date() } }),
     // Codes still waiting in their mailbox are no longer needed.

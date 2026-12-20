@@ -98,6 +98,8 @@ export async function requestAccountDeletion(personId: string, source: 'APP' | '
     ...(leaderUser ? [prisma.user.update({ where: { id: leaderUser.id }, data: { active: false } }), prisma.session.deleteMany({ where: { userId: leaderUser.id } })] : []),
     // Signed out everywhere, and no more notifications on their phones.
     prisma.memberSession.deleteMany({ where: { memberAccount: { personId } } }),
+    prisma.mobileDevice.deleteMany({ where: { personId } }),
+    prisma.mobileSession.deleteMany({ where: { memberAccount: { personId } } }),
     prisma.pushSubscription.deleteMany({ where: { personId } }),
   ]);
   await recordAudit({ action: 'ACCOUNT_DELETION_REQUESTED', targetType: 'Person', targetId: personId, metadata: { source, returned: returned.summary } });
