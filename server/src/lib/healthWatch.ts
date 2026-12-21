@@ -243,7 +243,7 @@ export async function buildDailyNote(now: number): Promise<{ title: string; body
   const lines = [
     `${status}. Restarts: ${restarts} (${versions.size} version${versions.size === 1 ? '' : 's'}). Errors: ${n(errors)}${top ? ` (most: ${top})` : ''}.`,
     `Members active: ${n(active)}. New members: ${n(joined)}. Messages: ${n(groupMessages + privateMessages)}.`,
-    `Notifications sent: ${n(pushSent)}, failed: ${n(pushFailed)}. Most phones on the live line at once: ${n(livePeak)}. Database reply: ${dbMs} ms.`,
+    `Notifications sent: ${n(pushSent)}${active > 0 ? ` (about ${(pushSent / active).toFixed(1)} per active member)` : ''}, failed: ${n(pushFailed)}. Most phones on the live line at once: ${n(livePeak)}. Database reply: ${dbMs} ms.`,
   ];
   const { date } = cameroonParts(now);
   return { title: `Health note, ${date}`, body: lines.join('\n') };

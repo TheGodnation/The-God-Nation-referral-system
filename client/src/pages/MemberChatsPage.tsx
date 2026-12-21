@@ -7,6 +7,7 @@ import { PageShell } from '../components/PageShell';
 import { MemberNav } from '../components/member/MemberNav';
 import { AssistanceButton } from '../components/member/AssistanceButton';
 import { InstallOrNotifyBar } from '../components/member/InstallOrNotifyBar';
+import { MarkAllReadButton } from '../components/member/MarkAllReadButton';
 import { Avatar } from '../components/Avatar';
 import { ChatsHero } from '../components/chat/ChatsHero';
 import { FacesRow, MessageLine, MessageRow, TagPill, UnreadPill, cardClass, type Face } from '../components/chat/ChatCards';
@@ -318,6 +319,7 @@ export function MemberChatsPage() {
         {/* Only the notifications bar is shown here. The steps (install, notifications, joining us elsewhere) open from the link
             in the founder's welcome message, so a new member's first screen is not crowded. */}
         <InstallOrNotifyBar compact className="mb-3" />
+        <MarkAllReadButton />
         <GiftDeskCard />
         <div className="space-y-8">
           <section id="assemblies-section" className="scroll-mt-3" data-testid="assemblies-section">

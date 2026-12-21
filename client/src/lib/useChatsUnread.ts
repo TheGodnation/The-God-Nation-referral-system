@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { setAppBadgeCount } from './appBadge';
+import { UNREAD_REFRESH_EVENT } from './markAllRead';
 import { api } from './api';
 
 // How many messages are waiting for the member across ALL their assemblies and private chats, for the red number on the
@@ -22,10 +23,12 @@ export function useChatsUnread(refreshKey?: string): number {
     const timer = window.setInterval(() => document.visibilityState !== 'hidden' && void load(), 60000);
     const onVisible = () => document.visibilityState === 'visible' && void load();
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener(UNREAD_REFRESH_EVENT, load);
     return () => {
       alive = false;
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener(UNREAD_REFRESH_EVENT, load);
     };
   }, [refreshKey]);
   return total;

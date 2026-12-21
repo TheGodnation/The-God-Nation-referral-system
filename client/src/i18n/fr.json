@@ -8509,5 +8509,13 @@
     "button": "Ouvrir le menu Partager",
     "after": "C’est fait ? Ouvrez l’icône God Nation sur votre écran d’accueil.",
     "share_label": "Partager"
+  },
+  "markAllRead": {
+    "button": "Tout marquer comme lu",
+    "ask": "Marquer toutes les discussions comme lues ?",
+    "hint": "Toutes les assemblées et discussions privées sont marquées comme lues. Rien n’est supprimé.",
+    "yes": "Oui, tout marquer",
+    "no": "Non",
+    "failed": "Impossible pour le moment. Veuillez réessayer."
   }
 }

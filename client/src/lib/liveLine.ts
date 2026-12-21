@@ -172,6 +172,11 @@ if (typeof document !== 'undefined') {
 }
 
 /** Calls `onPoke` whenever the server says something changed; keeps the line open while the screen is on. */
+/** Asks every list and number that listens to the live line to load again (after "Mark all as read"). */
+export function refreshEverythingNow(): void {
+  emit({ k: '*', id: '' });
+}
+
 export function useLivePoke(onPoke: (p: LivePoke) => void): void {
   const ref = useRef(onPoke);
   ref.current = onPoke;

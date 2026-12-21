@@ -176,7 +176,7 @@ describe('the morning note', () => {
     expect(note.body).toContain('Restarts: 2 (2 versions)');
     expect(note.body).toContain('Errors: 1 (most: GET /:id)');
     expect(note.body).toMatch(/Members active: [1-9]/);
-    expect(note.body).toContain('Notifications sent: 120, failed: 5');
+    expect(note.body).toContain('Notifications sent: 120 (about 120.0 per active member), failed: 5');
     expect(note.body).toContain('Most phones on the live line at once: 70');
     expect(note.body).toMatch(/Database reply: \d+ ms/);
     await prisma.person.delete({ where: { id: person.id } });

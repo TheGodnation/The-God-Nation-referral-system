@@ -3,7 +3,7 @@ import { reactorList } from '../lib/reactionList';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
-import { getCommunityConversationUnreadCount } from '../lib/communityConversation';
+import { getCommunityConversationUnreadCount, markCommunityConversationRead } from '../lib/communityConversation';
 import { prisma } from '../lib/prisma';
 import { badgeOf, centralAdminAmong } from '../lib/centralAdmin';
 import { asyncHandler } from '../lib/asyncHandler';
@@ -36,7 +36,7 @@ import { isCentralAdminPerson } from '../lib/centralAdmin';
 import { pokePrivateConversation } from '../lib/liveLine';
 import { isOnline, setTyping, clearTyping, whoIsTyping, whoIsRecording, type TickStatus } from '../lib/presence';
 import { parsePagination, paginatedResult } from '../lib/pagination';
-import { notifyPrivateMessageReceived } from '../lib/notifications';
+import { notifyPrivateMessageReceived, notifyPostLiked } from '../lib/notifications';
 import {
   resolvePrivateMessagingActor,
   resolvePrivateConversationRole,
@@ -211,6 +211,30 @@ router.get('/unread-summary', asyncHandler(async (req, res) => {
   // "chats": how many chats (assemblies and private chats) have something new. This is the number on the app's icon (like WhatsApp:
   // chats with news, never the count of messages, which can be hundreds).
   res.json({ groups, groupsTotal, privateTotal, total: groupsTotal + privateTotal, chats: Object.keys(groups).length + privateChats });
+}));
+
+// POST /api/private-messages/read-all — "Mark all as read": every assembly chat and every private chat of the caller is read up to now.
+// Only the caller's own read marks change; nothing is deleted or sent.
+router.post('/read-all', communityConversationReadLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const actor = req.privateMessagingActor!;
+  const now = new Date();
+  const where =
+    actor.type === 'PERSON'
+      ? { OR: [{ memberPersonId: actor.personId }, { initiatorPersonId: actor.personId }] }
+      : { initiatorUserId: actor.userId };
+  const chats = await prisma.privateConversation.findMany({ where, select: { id: true }, take: 1000 });
+  for (const c of chats) await markPrivateConversationRead(actor, c.id, now);
+  let groups = 0;
+  if (actor.type === 'PERSON') {
+    const memberships = await prisma.communityMembership.findMany({ where: { personId: actor.personId, status: 'ACTIVE' }, select: { communityId: true } });
+    for (const m of memberships) {
+      const conv = await prisma.conversation.findUnique({ where: { communityId: m.communityId }, select: { id: true } });
+      if (!conv) continue;
+      await markCommunityConversationRead(actor.personId, conv.id, now);
+      groups += 1;
+    }
+  }
+  res.json({ ok: true, privateChats: chats.length, groups });
 }));
 
 // GET /api/private-messages/conversations — every PrivateConversation the
@@ -754,6 +778,26 @@ router.put(
       await prisma.privateMessageReaction.update({ where: { id: existing.id }, data: { emoji: parsed.data.emoji } });
     } else {
       await prisma.privateMessageReaction.create({ data: { messageId: message.id, emoji: parsed.data.emoji, ...who } });
+      // A new reaction on someone's message rings them (changing it later does not ring again), like a reaction in an assembly.
+      void (async () => {
+        const [row, reactor] = await Promise.all([
+          prisma.privateMessage.findUnique({ where: { id: message.id }, select: { senderPersonId: true } }),
+          actor.type === 'PERSON'
+            ? prisma.person.findUnique({ where: { id: actor.personId }, select: { id: true, name: true } })
+            : prisma.user.findUnique({ where: { id: actor.userId }, select: { id: true, name: true } }),
+        ]);
+        if (row?.senderPersonId && reactor) {
+          await notifyPostLiked({
+            recipientPersonId: row.senderPersonId,
+            actor: { id: reactor.id, name: reactor.name ?? 'Someone' },
+            kind: 'MESSAGE',
+            targetType: 'PrivateMessage',
+            targetId: message.id,
+            url: `/member/chats/private/${req.params.id}`,
+            emoji: parsed.data.emoji,
+          });
+        }
+      })().catch(() => {});
     }
     res.json({ reactions: await reactionsFor(message.id, actor) });
   }),
