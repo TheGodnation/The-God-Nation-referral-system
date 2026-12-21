@@ -1,0 +1,190 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type Ref } from 'react';
+import { ActivityIndicator, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as SecureStore from 'expo-secure-store';
+import Constants from 'expo-constants';
+import { WebView as RNWebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
+import { ALLOWED_HOSTS, ORIGIN, START_PATH, USER_AGENT_APP_NAME } from './src/config';
+import { decide, memberPath } from './src/core/urlGuard';
+import { parseFromWeb, stateScript, type NativeState, type PushPermission } from './src/core/bridge';
+import { TokenStore, type SecureStorage } from './src/core/tokens';
+import { MobileApi, enterUrl } from './src/core/api';
+import * as push from './src/notifications';
+
+// The God Nation phone app (shell). It shows the website inside a web view, signs the member in with a one-time code (no typing
+// again), turns the website's notification screens into real phone notifications, and keeps the red number on the icon.
+// Everything else is the website, which keeps updating by itself.
+
+// The library's own type for the web view does not accept its props with the current TypeScript (a known typing quirk), so the
+// few methods used here are named explicitly.
+type WebHandle = { goBack(): void; reload(): void; injectJavaScript(script: string): void };
+const Web = RNWebView as unknown as ComponentType<WebViewProps & { ref?: Ref<WebHandle> }>;
+
+const GUARD = { allowedHosts: ALLOWED_HOSTS };
+const VERSION = Constants.expoConfig?.version ?? '2.0.0';
+const PLATFORM: 'android' | 'ios' = Platform.OS === 'ios' ? 'ios' : 'android';
+
+const secureStorage: SecureStorage = {
+  get: (k) => SecureStore.getItemAsync(k),
+  set: (k, v) => SecureStore.setItemAsync(k, v),
+  remove: (k) => SecureStore.deleteItemAsync(k),
+};
+
+function Shell() {
+  const insets = useSafeAreaInsets();
+  const web = useRef<WebHandle>(null);
+  const canGoBack = useRef(false);
+  const store = useMemo(() => new TokenStore(secureStorage, ORIGIN, (u, i) => fetch(u, i) as never), []);
+  const api = useMemo(() => new MobileApi(store, ORIGIN, (u, i) => fetch(u, i) as never), [store]);
+  const [source, setSource] = useState<{ uri: string } | null>(null);
+  const [permission, setPermission] = useState<PushPermission>('undetermined');
+  const [hasSession, setHasSession] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const lastToken = useRef<string | null>(null);
+
+  const nativeState: NativeState = useMemo(() => ({ push: permission, hasSession, version: VERSION, platform: PLATFORM }), [permission, hasSession]);
+
+  // Gives the website the app's state now (and again whenever it changes).
+  useEffect(() => {
+    web.current?.injectJavaScript(stateScript(nativeState));
+  }, [nativeState]);
+
+  /** Sends this phone's notification address to the server (only when there is a sign-in and permission). */
+  const registerAddress = useCallback(async () => {
+    if ((await push.pushPermission()) !== 'granted') return;
+    const a = await push.deviceAddress();
+    if (!a) return;
+    if (await api.registerDevice(a.platform, a.token, VERSION)) lastToken.current = a.token;
+  }, [api]);
+
+  // Start: notification settings, then open the website signed in (one-time code) when there is a sign-in on this phone.
+  useEffect(() => {
+    let alive = true;
+    push.configureForeground();
+    void push.ensureAndroidChannel();
+    (async () => {
+      setPermission(await push.pushPermission());
+      setHasSession((await store.load()) !== null);
+      const landing = push.tapThatOpenedTheApp(GUARD) ?? START_PATH;
+      const code = await api.webCode(); // null when signed out, offline or the sign-in ended
+      if (!alive) return;
+      setSource({ uri: code ? enterUrl(ORIGIN, code, memberPath(landing, GUARD)) : `${ORIGIN}${memberPath(landing, GUARD)}` });
+      if (code) void registerAddress();
+    })();
+    const stopTap = push.onNotificationTap(GUARD, (path) => {
+      web.current?.injectJavaScript(`window.location.assign(${JSON.stringify(path)});true;`);
+    });
+    const stopToken = push.onAddressChanged((a) => void api.registerDevice(a.platform, a.token, VERSION).then((ok) => ok && (lastToken.current = a.token)));
+    return () => {
+      alive = false;
+      stopTap();
+      stopToken();
+    };
+  }, [api, store, registerAddress]);
+
+  // Android's Back button goes back inside the website first.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (canGoBack.current) {
+        web.current?.goBack();
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, []);
+
+  const onMessage = useCallback(
+    async (e: WebViewMessageEvent) => {
+      const m = parseFromWeb(e.nativeEvent.data);
+      if (!m) return;
+      if (m.type === 'gn-session') {
+        await store.save(m);
+        setHasSession(true);
+        void registerAddress();
+      } else if (m.type === 'gn-signed-out') {
+        if (lastToken.current) await api.unregisterDevice(lastToken.current);
+        lastToken.current = null;
+        await api.signOut();
+        setHasSession(false);
+        void push.setBadge(0);
+      } else if (m.type === 'gn-badge') {
+        void push.setBadge(m.count);
+      } else if (m.type === 'gn-request-push') {
+        const result = await push.requestPushPermission();
+        setPermission(result);
+        if (result === 'granted') void registerAddress();
+      }
+    },
+    [api, store, registerAddress],
+  );
+
+  if (!source) return <View style={styles.center}><ActivityIndicator size="large" color="#16349a" /></View>;
+
+  return (
+    <View style={[styles.fill, { paddingTop: insets.top, backgroundColor: '#ffffff' }]}>
+      <StatusBar style="dark" />
+      <Web
+        ref={web}
+        source={source}
+        style={styles.fill}
+        originWhitelist={['https://*']}
+        applicationNameForUserAgent={USER_AGENT_APP_NAME}
+        injectedJavaScriptBeforeContentLoaded={stateScript(nativeState)}
+        onMessage={onMessage}
+        onNavigationStateChange={(s: { canGoBack: boolean }) => {
+          canGoBack.current = s.canGoBack;
+        }}
+        onShouldStartLoadWithRequest={(req: { url: string }) => {
+          const d = decide(req.url, GUARD);
+          if (d === 'open-outside') void Linking.openURL(req.url).catch(() => {});
+          return d === 'load-in-app';
+        }}
+        onLoadEnd={() => setLoading(false)}
+        onError={() => setOffline(true)}
+        onHttpError={() => {}}
+        onLoad={() => setOffline(false)}
+        setSupportMultipleWindows={false}
+        javaScriptEnabled
+        domStorageEnabled
+        sharedCookiesEnabled
+        allowsInlineMediaPlayback
+        mediaPlaybackRequiresUserAction={false}
+        allowsBackForwardNavigationGestures
+        pullToRefreshEnabled
+        geolocationEnabled={false}
+        allowFileAccess={false}
+        mixedContentMode="never"
+      />
+      {loading && <View style={styles.overlay}><ActivityIndicator size="large" color="#16349a" /></View>}
+      {offline && (
+        <View style={styles.overlay}>
+          <Text style={styles.offlineText}>No connection. Please check your internet.</Text>
+          <Pressable style={styles.retry} onPress={() => { setOffline(false); web.current?.reload(); }} accessibilityRole="button">
+            <Text style={styles.retryText}>Try again</Text>
+          </Pressable>
+        </View>
+      )}
+    </View>
+  );
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <Shell />
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff' },
+  overlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff' },
+  offlineText: { fontSize: 16, color: '#334155', marginBottom: 16, textAlign: 'center', paddingHorizontal: 24 },
+  retry: { backgroundColor: '#16349a', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12 },
+  retryText: { color: '#ffffff', fontWeight: '700', fontSize: 16 },
+});

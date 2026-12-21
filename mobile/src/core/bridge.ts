@@ -1,0 +1,61 @@
+// The two-way message line between the website (inside the web view) and the app. The website only ever talks to the app through
+// these few messages, each checked strictly; anything else is ignored.
+
+export type FromWeb =
+  | { type: 'gn-session'; accessToken: string; refreshToken: string; expiresIn: number }
+  | { type: 'gn-signed-out' }
+  | { type: 'gn-badge'; count: number }
+  | { type: 'gn-request-push' };
+
+const TOKEN = /^[A-Za-z0-9_-]{20,200}$/;
+
+/** Reads a message the web view sent; null when it is not one of ours. */
+export function parseFromWeb(raw: unknown): FromWeb | null {
+  let data: unknown = raw;
+  if (typeof raw === 'string') {
+    if (raw.length > 2000) return null;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!data || typeof data !== 'object') return null;
+  const m = data as Record<string, unknown>;
+  switch (m.type) {
+    case 'gn-session': {
+      const { accessToken, refreshToken, expiresIn } = m;
+      if (typeof accessToken !== 'string' || typeof refreshToken !== 'string' || !TOKEN.test(accessToken) || !TOKEN.test(refreshToken)) return null;
+      if (typeof expiresIn !== 'number' || !Number.isFinite(expiresIn) || expiresIn <= 0 || expiresIn > 24 * 3600) return null;
+      return { type: 'gn-session', accessToken, refreshToken, expiresIn };
+    }
+    case 'gn-signed-out':
+      return { type: 'gn-signed-out' };
+    case 'gn-badge': {
+      const c = m.count;
+      if (typeof c !== 'number' || !Number.isFinite(c)) return null;
+      return { type: 'gn-badge', count: Math.max(0, Math.min(9999, Math.floor(c))) };
+    }
+    case 'gn-request-push':
+      return { type: 'gn-request-push' };
+    default:
+      return null;
+  }
+}
+
+export type PushPermission = 'granted' | 'denied' | 'undetermined';
+
+/** What the website knows about the app: set before the page loads, and again whenever it changes. */
+export interface NativeState {
+  push: PushPermission;
+  /** The app already holds its own sign-in tokens (the website then does not hand over new ones). */
+  hasSession: boolean;
+  version: string;
+  platform: 'android' | 'ios';
+}
+
+/** The script that gives the website the app's state (it also tells the page to look again). */
+export function stateScript(state: NativeState): string {
+  const json = JSON.stringify(state).replace(/</g, '\\u003c');
+  return `(function(){try{window.__GN_NATIVE=${json};window.dispatchEvent(new Event('gn-native-state'));}catch(e){}})();true;`;
+}

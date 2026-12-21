@@ -34,6 +34,11 @@ Routes under `/api/mobile` (server/src/routes/mobileAuth.ts, lib/mobileAuth.ts, 
 - Not built yet (Part B and later): a password sign-in for the phone app itself (the central admin's emailed code on a new phone must be
   handled there), the shell app, de-duplicating web and native push on the same phone.
 
+### Step 2, Part B-1 — the shell app's code (written 21 December 2026, not yet run on a phone)
+`/mobile` (Expo SDK 58, outside the npm workspaces; see `mobile/README.md`): the web view host, secure token store, bridge, notification
+wiring and the website's side of the bridge (`client/src/lib/nativeShell.ts`, `NativeSessionHandOver`). The logic is tested (18 tests);
+the app bundles for Android. Next, Part B-2: the founder's Expo and Firebase accounts, a first test build, real-phone checks, then Play.
+
 ## Step 3 — native screens, one at a time
 Chat first (phone database with SQLite, outbox, ticks, native push opens the chat), then the voice player, Home, Me, Learn,
 the meditation and prayer room. The WebView shrinks with each screen. iPhone is submitted to Apple only after native chat exists.

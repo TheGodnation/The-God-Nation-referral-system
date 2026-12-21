@@ -1,0 +1,69 @@
+// The phone app (the "shell") shows this website inside a web view. These helpers let the website notice that, tell the app a few
+// things (signed in, signed out, the red number, "ask for notifications") and read what the app knows. On the web they do nothing.
+// The messages are the ones the app accepts (mobile/src/core/bridge.ts); anything else it ignores.
+
+type NativeWindow = Window & {
+  ReactNativeWebView?: { postMessage: (message: string) => void };
+  __GN_NATIVE?: { push?: 'granted' | 'denied' | 'undetermined'; hasSession?: boolean; version?: string; platform?: string };
+};
+const w = (): NativeWindow | null => (typeof window === 'undefined' ? null : (window as NativeWindow));
+
+/** True inside the phone app. */
+export function isNativeShell(): boolean {
+  const win = w();
+  if (!win) return false;
+  if (typeof win.ReactNativeWebView?.postMessage === 'function') return true;
+  return typeof navigator !== 'undefined' && /GodNationApp\//.test(navigator.userAgent);
+}
+
+export function postToNative(message: object): void {
+  try {
+    w()?.ReactNativeWebView?.postMessage(JSON.stringify(message));
+  } catch {
+    /* not in the app */
+  }
+}
+
+export type NativePush = 'granted' | 'denied' | 'undetermined';
+
+/** What the app says about notifications on this phone (the app sets it before the page loads, and again when it changes). */
+export function nativePushState(): NativePush {
+  const p = w()?.__GN_NATIVE?.push;
+  return p === 'granted' || p === 'denied' ? p : 'undetermined';
+}
+
+export function nativePlatform(): 'android' | 'ios' | undefined {
+  const p = w()?.__GN_NATIVE?.platform;
+  return p === 'android' || p === 'ios' ? p : undefined;
+}
+
+export function nativeHasSession(): boolean {
+  return w()?.__GN_NATIVE?.hasSession === true;
+}
+
+/** Calls back whenever the app changes what it knows. Returns how to stop. */
+export function onNativeState(cb: () => void): () => void {
+  const win = w();
+  if (!win) return () => {};
+  win.addEventListener('gn-native-state', cb);
+  return () => win.removeEventListener('gn-native-state', cb);
+}
+
+/** Asks the app to show the phone's notification question; resolves with the answer (or "undetermined" if it never came). */
+export function requestNativePush(timeoutMs = 60000): Promise<NativePush> {
+  return new Promise((resolve) => {
+    const before = nativePushState();
+    if (before === 'granted') return resolve('granted');
+    const finish = (v: NativePush) => {
+      stop();
+      clearTimeout(timer);
+      resolve(v);
+    };
+    const stop = onNativeState(() => {
+      const now = nativePushState();
+      if (now !== 'undetermined') finish(now);
+    });
+    const timer = setTimeout(() => finish(nativePushState()), timeoutMs);
+    postToNative({ type: 'gn-request-push' });
+  });
+}
