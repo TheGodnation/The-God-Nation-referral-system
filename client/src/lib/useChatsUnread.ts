@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { setAppBadgeCount } from './appBadge';
 import { api } from './api';
 
 // How many messages are waiting for the member across ALL their assemblies and private chats, for the red number on the
@@ -10,8 +11,12 @@ export function useChatsUnread(refreshKey?: string): number {
     let alive = true;
     const load = () =>
       api
-        .get<{ total?: number }>('/api/private-messages/unread-summary')
-        .then((r) => alive && setTotal(Math.max(0, Number(r?.total) || 0)))
+        .get<{ total?: number; chats?: number }>('/api/private-messages/unread-summary')
+        .then((r) => {
+          // The icon's red number follows the real count whenever the app learns it (even if this screen is gone).
+          setAppBadgeCount(r?.chats ?? r?.total ?? 0);
+          if (alive) setTotal(Math.max(0, Number(r?.total) || 0));
+        })
         .catch(() => {});
     void load();
     const timer = window.setInterval(() => document.visibilityState !== 'hidden' && void load(), 60000);

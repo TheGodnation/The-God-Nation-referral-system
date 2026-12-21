@@ -310,6 +310,28 @@ async function cacheFirst(request) {
 // file — a malformed or missing payload shows nothing rather than crashing
 // the worker, and notificationclick falls back to opening a fresh window if
 // focusing an existing one isn't possible.
+// The red number on the app's icon while the app is closed: how many chats have a notification waiting (a newer notification of the
+// same chat replaces the older one, so this is "chats with news"). When the app is open it sets the exact number itself, so this
+// stays out of its way. Never throws; phones without the Badging API simply do nothing.
+async function updateAppBadge() {
+  try {
+    const nav = self.navigator;
+    if (!nav || typeof nav.setAppBadge !== 'function') return;
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (open.some((c) => c.visibilityState === 'visible')) return;
+    const shown = await self.registration.getNotifications();
+    if (shown.length > 0) await nav.setAppBadge(shown.length);
+    else if (typeof nav.clearAppBadge === 'function') await nav.clearAppBadge();
+  } catch {
+    // ignore
+  }
+}
+
+self.addEventListener('notificationclose', (event) => {
+  // Dismissed from the notification shade: the number goes down.
+  event.waitUntil(updateAppBadge());
+});
+
 self.addEventListener('push', (event) => {
   let data = {};
   try {
@@ -347,6 +369,7 @@ self.addEventListener('push', (event) => {
       } catch {
         // ignore
       }
+      await updateAppBadge();
     })(),
   );
 });
