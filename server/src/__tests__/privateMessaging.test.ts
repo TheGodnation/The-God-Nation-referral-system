@@ -663,11 +663,14 @@ describe('Private Messaging — unread summary for the Assembly chat tab', () =>
     expect(before.body.groupsTotal).toBe(2);
     expect(before.body.privateTotal).toBe(1);
     expect(before.body.total).toBe(3);
+    // The icon's red number counts chats with news (one group with 2 messages + one private chat = 2), never the messages.
+    expect(before.body.chats).toBe(2);
 
     await agent.post(`/api/communities/${c1.id}/conversation/read`).set('X-CSRF-Token', memberCsrf).send({ messageId: last.id });
     const after = await agent.get('/api/private-messages/unread-summary');
     expect(after.body.groups[c1.id]).toBeUndefined();
     expect(after.body.total).toBe(1);
+    expect(after.body.chats).toBe(1);
   });
 });
 

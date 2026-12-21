@@ -191,7 +191,12 @@ router.get('/unread-summary', asyncHandler(async (req, res) => {
       : { initiatorUserId: actor.userId };
   const chats = await prisma.privateConversation.findMany({ where, orderBy: { createdAt: 'desc' }, take: 300 });
   let privateTotal = 0;
-  for (const c of chats) privateTotal += await getPrivateConversationUnreadCount(actor, c);
+  let privateChats = 0;
+  for (const c of chats) {
+    const n = await getPrivateConversationUnreadCount(actor, c);
+    privateTotal += n;
+    if (n > 0) privateChats += 1;
+  }
   const groups: Record<string, number> = {};
   if (actor.type === 'PERSON') {
     const memberships = await prisma.communityMembership.findMany({ where: { personId: actor.personId, status: 'ACTIVE' }, select: { communityId: true } });
@@ -203,7 +208,9 @@ router.get('/unread-summary', asyncHandler(async (req, res) => {
     }
   }
   const groupsTotal = Object.values(groups).reduce((a, b) => a + b, 0);
-  res.json({ groups, groupsTotal, privateTotal, total: groupsTotal + privateTotal });
+  // "chats": how many chats (assemblies and private chats) have something new. This is the number on the app's icon (like WhatsApp:
+  // chats with news, never the count of messages, which can be hundreds).
+  res.json({ groups, groupsTotal, privateTotal, total: groupsTotal + privateTotal, chats: Object.keys(groups).length + privateChats });
 }));
 
 // GET /api/private-messages/conversations — every PrivateConversation the

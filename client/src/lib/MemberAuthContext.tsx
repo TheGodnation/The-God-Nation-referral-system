@@ -1,3 +1,4 @@
+import { setAppBadgeCount } from './appBadge';
 import { rememberSex } from './personSex';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, NetworkError } from './api';
@@ -154,6 +155,8 @@ export function MemberAuthProvider({ children }: { children: ReactNode }) {
   async function logout() {
     signOuts.current += 1;
     await api.post('/api/member/auth/logout');
+    // The next person must not see this member's red number on the icon.
+    setAppBadgeCount(0);
     const personId = member?.personId;
     setMember(null);
     remember(null);
