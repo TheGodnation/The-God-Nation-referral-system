@@ -8509,5 +8509,13 @@
     "button": "Open the Share menu",
     "after": "Added it? Open the God Nation icon on your Home Screen.",
     "share_label": "Share"
+  },
+  "markAllRead": {
+    "button": "Mark all as read",
+    "ask": "Mark all chats as read?",
+    "hint": "Every assembly and private chat is marked as read. Nothing is deleted.",
+    "yes": "Yes, mark all",
+    "no": "No",
+    "failed": "It could not be done now. Please try again."
   }
 }

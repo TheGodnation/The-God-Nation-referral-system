@@ -674,6 +674,63 @@ describe('Private Messaging — unread summary for the Assembly chat tab', () =>
   });
 });
 
+describe('Private Messaging — a reaction rings the author, and "Mark all as read"', () => {
+  async function twoPeopleChat(suffix: string) {
+    const a = await loginAsMember(`+2376949${suffix}1`, `pm-react-a${suffix}@example.com`, 'Author Person');
+    const b = await loginAsMember(`+2376949${suffix}2`, `pm-react-b${suffix}@example.com`, 'Reactor Person');
+    const convo = await getOrCreatePrivateConversation(b.person.id, { type: 'PERSON', personId: a.person.id });
+    const message = await prisma.privateMessage.create({ data: { conversationId: convo.id, senderPersonId: a.person.id, body: 'Peace be with you' } });
+    return { a, b, convo, message };
+  }
+
+  it('a new reaction in a private chat notifies the author once; a changed reaction, or the author reacting to their own message, does not', async () => {
+    const { a, b, convo, message } = await twoPeopleChat('5100');
+    const url = `/api/private-messages/conversations/${convo.id}/messages/${message.id}/reaction`;
+    const first = await b.agent.put(url).set('X-CSRF-Token', b.csrf).send({ emoji: '👍' });
+    expect(first.status).toBe(200);
+    await new Promise((r) => setTimeout(r, 400));
+    const rows = await prisma.notification.findMany({ where: { recipientPersonId: a.person.id, type: 'POST_LIKED', targetId: message.id } });
+    expect(rows).toHaveLength(1);
+    expect((rows[0].metadata as any).actorName).toBe('Reactor Person');
+    // Changing the reaction is not told again.
+    await b.agent.put(url).set('X-CSRF-Token', b.csrf).send({ emoji: '❤️' });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await prisma.notification.count({ where: { recipientPersonId: a.person.id, type: 'POST_LIKED', targetId: message.id } })).toBe(1);
+    // The author reacting to their own message tells nobody.
+    await a.agent.put(url).set('X-CSRF-Token', a.csrf).send({ emoji: '🙏' });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await prisma.notification.count({ where: { recipientPersonId: b.person.id, type: 'POST_LIKED' } })).toBe(0);
+    expect(await prisma.notification.count({ where: { recipientPersonId: a.person.id, type: 'POST_LIKED', targetId: message.id } })).toBe(1);
+  });
+
+  it('"Mark all as read" reads every assembly and private chat of the caller, and only theirs', async () => {
+    const { a, b, convo } = await twoPeopleChat('5200');
+    const group = await makeCommunity('Mark all group');
+    await makeMembership(a.person.id, group.id);
+    await makeMembership(b.person.id, group.id);
+    const conv = await prisma.conversation.create({ data: { communityId: group.id } });
+    await prisma.message.create({ data: { conversationId: conv.id, senderPersonId: b.person.id, body: 'Hello group' } });
+    await prisma.privateMessage.create({ data: { conversationId: convo.id, senderPersonId: b.person.id, body: 'Hello you' } });
+
+    const before = await a.agent.get('/api/private-messages/unread-summary');
+    expect(before.body.total).toBe(2); // one in the group, one in the private chat (her own message never counts)
+    expect(before.body.chats).toBe(2);
+    // Needs the CSRF token.
+    expect((await a.agent.post('/api/private-messages/read-all').send({})).status).toBe(403);
+    const done = await a.agent.post('/api/private-messages/read-all').set('X-CSRF-Token', a.csrf).send({});
+    expect(done.status).toBe(200);
+    const after = await a.agent.get('/api/private-messages/unread-summary');
+    expect(after.body.total).toBe(0);
+    expect(after.body.chats).toBe(0);
+    // The other person's unread messages are untouched (their own copy of the group message is their own; here b has something from a).
+    await prisma.message.create({ data: { conversationId: conv.id, senderPersonId: a.person.id, body: 'A replies' } });
+    const bAfter = await b.agent.get('/api/private-messages/unread-summary');
+    expect(bAfter.body.groups[group.id]).toBe(1);
+    // A signed-out caller is refused.
+    expect((await agentWithUniqueIp().post('/api/private-messages/read-all').send({})).status).toBe(401);
+  });
+});
+
 describe('Private Messaging — one chat per pair of people, whoever starts it', () => {
   it('two people who write to each other from different doors share ONE chat, not two', async () => {
     const a = await makePerson('+237694900901', 'Dir A');
