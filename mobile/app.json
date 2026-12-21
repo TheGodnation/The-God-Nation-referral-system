@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "The God Nation",
+    "slug": "the-god-nation",
+    "version": "2.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "org.thegodnationacademy.app",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Used to record voice messages in your chats.",
+        "NSCameraUsageDescription": "Used to take photos to share in your chats.",
+        "NSPhotoLibraryUsageDescription": "Used to choose photos to share in your chats."
+      }
+    },
+    "android": {
+      "package": "org.thegodnationacademy.org",
+      "versionCode": 100,
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "RECORD_AUDIO",
+        "CAMERA",
+        "POST_NOTIFICATIONS",
+        "VIBRATE",
+        "MODIFY_AUDIO_SETTINGS"
+      ]
+    },
+    "scheme": "godnation",
+    "plugins": [
+      "expo-secure-store",
+      "expo-notifications"
+    ]
+  }
+}

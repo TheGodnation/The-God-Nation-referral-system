@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { PresencePing } from './member/PresencePing';
+import { NativeSessionHandOver } from './member/NativeSessionHandOver';
 import { ConnectionBar } from './member/ConnectionBar';
 import { OfflinePrefetch } from './member/OfflinePrefetch';
 import { NotificationsAskScreen } from './member/NotificationsAskScreen';
@@ -36,6 +37,7 @@ export function RequireMember({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
+      <NativeSessionHandOver />
       <PresencePing />
       <ConnectionBar />
       <OfflinePrefetch />

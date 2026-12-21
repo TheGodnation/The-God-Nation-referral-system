@@ -1,4 +1,5 @@
 import { api } from './api';
+import { isNativeShell, nativePushState, requestNativePush } from './nativeShell';
 
 // Web Push subscription — the client half of lib/push.ts on the server.
 // Subscribing only ever happens after the member explicitly asks (the
@@ -32,6 +33,8 @@ let vapidKeyRequest: Promise<{ configured: boolean; publicKey: string | null }> 
 
 /** Fetches the server's public key ahead of time (one request, kept), so tapping "Turn on" never waits for it. */
 export function prefetchPushKey(): Promise<{ configured: boolean; publicKey: string | null }> {
+  // In the phone app notifications are real phone notifications handled by the app: there is no browser key to fetch.
+  if (isNativeShell()) return Promise.resolve({ configured: true, publicKey: null });
   if (!vapidKeyRequest) {
     vapidKeyRequest = api
       .get<{ configured: boolean; publicKey: string | null }>('/api/notifications/push/vapid-public-key')
@@ -73,6 +76,15 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 export const CONNECT_LIMIT_MS = 30000;
 
 export async function enablePushNotifications(opts: { onGranted?: () => void } = {}): Promise<EnablePushResult> {
+  // In the phone app the app itself asks the phone (and registers it with the server).
+  if (isNativeShell()) {
+    const answer = await requestNativePush();
+    if (answer === 'granted') {
+      opts.onGranted?.();
+      return { ok: true };
+    }
+    return { ok: false, reason: answer === 'denied' ? 'denied' : 'failed' };
+  }
   if (!pushSupported()) return { ok: false, reason: 'unsupported' };
 
   // Started now, in parallel with the permission dialog.
@@ -128,6 +140,8 @@ export function isIos(): boolean {
 }
 
 export function isStandalone(): boolean {
+  // The phone app counts as installed.
+  if (isNativeShell()) return true;
   return (
     typeof window !== 'undefined' &&
     (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone === true)
@@ -175,6 +189,10 @@ export function resetPushVisitForTests(): void {
  * visit — an idempotent upsert — so a subscription the server lost or never
  * got is repaired without the member doing anything. */
 export async function checkPushOnThisDevice(): Promise<PushDeviceStatus> {
+  if (isNativeShell()) {
+    const p = nativePushState();
+    return p === 'granted' ? 'subscribed' : p === 'denied' ? 'denied' : 'not_subscribed';
+  }
   if (!pushSupported()) {
     if (isIos()) return isStandalone() ? 'ios_too_old' : 'ios_needs_home_screen';
     return 'unsupported';
