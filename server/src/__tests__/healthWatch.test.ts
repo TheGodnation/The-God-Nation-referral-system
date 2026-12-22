@@ -181,4 +181,13 @@ describe('the morning note', () => {
     expect(note.body).toMatch(/Database reply: \d+ ms/);
     await prisma.person.delete({ where: { id: person.id } });
   });
+
+  it('adds a line about people who started joining and did not finish, only when there are some', async () => {
+    const stuck = await prisma.person.create({ data: { name: 'Stuck Joiner', whatsappNumber: '+23760000077' } });
+    const account = await prisma.memberAccount.create({ data: { personId: stuck.id, email: 'stuck-joiner@example.com' } });
+    const note = await buildDailyNote(MORNING);
+    expect(note.body).toMatch(/Started joining but not finished: [1-9]\d* \(\d+ for over a day\)\. See Admin, People, Unfinished joining\./);
+    await prisma.memberAccount.delete({ where: { id: account.id } });
+    await prisma.person.delete({ where: { id: stuck.id } });
+  });
 });

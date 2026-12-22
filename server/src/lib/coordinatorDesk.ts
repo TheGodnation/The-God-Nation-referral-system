@@ -31,8 +31,8 @@ export function inviteeStatusOf(
   return last < quietBefore ? 'QUIET' : 'ACTIVE';
 }
 
-export type DeskFilter = 'today' | 'needs' | 'all' | 'not_confirmed' | 'profile_incomplete' | 'never_back' | 'quiet' | 'no_leader' | 'leader_silent' | 'not_in_group' | 'mine';
-export const DESK_FILTERS: DeskFilter[] = ['today', 'needs', 'all', 'not_confirmed', 'profile_incomplete', 'never_back', 'quiet', 'no_leader', 'leader_silent', 'not_in_group', 'mine'];
+export type DeskFilter = 'today' | 'needs' | 'all' | 'unfinished' | 'not_confirmed' | 'profile_incomplete' | 'never_back' | 'quiet' | 'no_leader' | 'leader_silent' | 'not_in_group' | 'mine';
+export const DESK_FILTERS: DeskFilter[] = ['today', 'needs', 'all', 'unfinished', 'not_confirmed', 'profile_incomplete', 'never_back', 'quiet', 'no_leader', 'leader_silent', 'not_in_group', 'mine'];
 
 export interface DeskQuery {
   filter?: DeskFilter;
@@ -75,6 +75,8 @@ const needsMe = (p: DeskPerson) => p.status !== 'ACTIVE' || p.noLeader || p.lead
 const FILTERS: Record<Exclude<DeskFilter, 'today'>, (p: DeskPerson) => boolean> = {
   all: () => true,
   needs: (p) => !p.mine && needsMe(p),
+  // Started joining and stopped on the way: made the account but never signed in, or signed in but did not finish the details.
+  unfinished: (p) => p.status === 'NOT_CONFIRMED' || p.status === 'PROFILE_INCOMPLETE',
   not_confirmed: (p) => p.status === 'NOT_CONFIRMED',
   profile_incomplete: (p) => p.status === 'PROFILE_INCOMPLETE',
   never_back: (p) => p.neverBack,
@@ -423,4 +425,22 @@ export async function takeOverLeader(adminPersonId: string, leaderPersonId: stri
 export async function withoutAdmin(personIds: string[]): Promise<string[]> {
   const admins = await centralAdminAmong(personIds);
   return personIds.filter((id) => !admins.has(id));
+}
+
+/**
+ * How many people started joining and have not finished (made the account but never signed in, or signed in and did not
+ * finish their details), and how many of them have waited more than a day. For the morning note and the admin badge.
+ */
+export async function unfinishedJoinCounts(now = Date.now()): Promise<{ total: number; overDay: number }> {
+  const where = {
+    erasedAt: null,
+    deletionRequestedAt: null,
+    users: { none: { role: 'ADMIN' as const } },
+    OR: [{ memberAccount: { is: { lastLoginAt: null } } }, { memberAccount: { is: { lastLoginAt: { not: null } } }, profileCompletedAt: null }],
+  };
+  const [total, overDay] = await Promise.all([
+    prisma.person.count({ where }),
+    prisma.person.count({ where: { ...where, createdAt: { lt: new Date(now - DAY) } } }),
+  ]);
+  return { total, overDay };
 }

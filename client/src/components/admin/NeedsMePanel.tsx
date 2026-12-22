@@ -11,7 +11,8 @@ import { WhatsAppQueue, type QueuePerson } from './WhatsAppQueue';
 import { LeaderAlerts } from './LeaderAlerts';
 import { TranslateToggle, useTranslationPreview, type SentTranslation } from '../BroadcastTranslation';
 
-type Filter = 'today' | 'needs' | 'all' | 'not_confirmed' | 'profile_incomplete' | 'never_back' | 'quiet' | 'no_leader' | 'leader_silent' | 'not_in_group' | 'mine';
+type Filter = 'today' | 'needs' | 'all' | 'unfinished' | 'not_confirmed' | 'profile_incomplete' | 'never_back' | 'quiet' | 'no_leader' | 'leader_silent' | 'not_in_group' | 'mine';
+const UNFINISHED_FILTERS: Filter[] = ['unfinished', 'not_confirmed', 'profile_incomplete'];
 const FILTERS: Filter[] = ['today', 'needs', 'not_confirmed', 'profile_incomplete', 'never_back', 'quiet', 'no_leader', 'leader_silent', 'not_in_group', 'mine', 'all'];
 type Wellbeing = 'GOOD' | 'NEEDS_ATTENTION' | 'EMERGENCY' | 'UNABLE_TO_REACH';
 
@@ -56,9 +57,9 @@ const daysAgo = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(i
  * their leader is and when anyone last contacted them. From here the coordinator can reach them on WhatsApp or in the
  * app, take a person over from a leader who is not following up, record a contact, and write to many at once.
  */
-export function NeedsMePanel({ base }: { base: string }) {
+export function NeedsMePanel({ base, focus }: { base: string; /** "unfinished": only the people who started joining and did not finish, with the step each one stopped at. */ focus?: 'unfinished' }) {
   const { t } = useTranslation();
-  const [filter, setFilter] = useState<Filter>('today');
+  const [filter, setFilter] = useState<Filter>(focus === 'unfinished' ? 'unfinished' : 'today');
   const [q, setQ] = useState('');
   const [language, setLanguage] = useState('');
   const [communityId, setCommunityId] = useState('');
@@ -232,21 +233,21 @@ export function NeedsMePanel({ base }: { base: string }) {
   return (
     <div className="space-y-4" data-testid="needs-me-panel">
       <div>
-        <h2 className="text-lg font-bold text-brand-900">{t('needsMe.title')}</h2>
-        <p className="text-sm text-slate-600">{t('needsMe.help')}</p>
+        <h2 className="text-lg font-bold text-brand-900">{focus ? t('unfinishedJoins.title') : t('needsMe.title')}</h2>
+        <p className="text-sm text-slate-600">{focus ? t('unfinishedJoins.help') : t('needsMe.help')}</p>
       </div>
 
       {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>}
       {note && <p className="rounded-lg bg-green-50 p-3 text-sm text-green-800" role="status">{note}</p>}
 
-      <LeaderAlerts base={base} onChanged={() => void load()} />
+      {!focus && <LeaderAlerts base={base} onChanged={() => void load()} />}
 
       {data && typeof data.contactedToday === 'number' && data.contactedToday > 0 && (
         <p className="text-sm font-medium text-green-800" data-testid="needs-today-done">{t('needsMe.today_done', { count: data.contactedToday })}</p>
       )}
 
       <div className="flex flex-wrap gap-2" role="group" aria-label={t('needsMe.filters') ?? ''}>
-        {FILTERS.map((f) => (
+        {(focus ? UNFINISHED_FILTERS : FILTERS).map((f) => (
           <button key={f} type="button" aria-pressed={filter === f} onClick={() => changeFilter(f)} data-testid={`needs-filter-${f}`}
             className={`rounded-full px-3 py-1 text-sm font-medium ${filter === f ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-700'}`}>
             {t(`needsMe.filter_${f}`)}{data ? ` (${data.counts[f]})` : ''}
@@ -313,7 +314,7 @@ export function NeedsMePanel({ base }: { base: string }) {
         </section>
       )}
 
-      {queueOpen && <WhatsAppQueue key={[...selected].join(',')} people={queuePeople} defaultKind={filter === 'not_confirmed' || filter === 'profile_incomplete' ? 'help' : 'nudge'} defaultTemplate={filter === 'not_confirmed' || filter === 'profile_incomplete' ? 'finish' : undefined} onStop={(p) => stopWhatsApp(p, true)} translateUrl={`${base}/translate-preview`} onClose={() => setQueueOpen(false)} recordContact={(p) => api.post(`${base}/contacted`, { personId: p.personId, wellbeing: 'GOOD', note: 'WhatsApp' })} />}
+      {queueOpen && <WhatsAppQueue key={[...selected].join(',')} people={queuePeople} defaultKind={filter === 'unfinished' || filter === 'not_confirmed' || filter === 'profile_incomplete' ? 'help' : 'nudge'} defaultTemplate={filter === 'unfinished' || filter === 'not_confirmed' || filter === 'profile_incomplete' ? 'finish' : undefined} onStop={(p) => stopWhatsApp(p, true)} translateUrl={`${base}/translate-preview`} onClose={() => setQueueOpen(false)} recordContact={(p) => api.post(`${base}/contacted`, { personId: p.personId, wellbeing: 'GOOD', note: 'WhatsApp' })} />}
 
       {data === null && !error && <p className="text-sm text-slate-400">{t('needsMe.loading')}</p>}
       {data && items.length === 0 && <p className="card text-sm text-slate-600">{t('needsMe.nobody')}</p>}
@@ -339,6 +340,13 @@ export function NeedsMePanel({ base }: { base: string }) {
               <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[p.status]}`}>{t(`myReferrals.status_${p.status}`, { count: p.daysQuiet ?? 0 })}</span>
             </div>
             <div className="space-y-2 pb-1 pl-9 pt-2">
+              {focus && (p.status === 'NOT_CONFIRMED' || p.status === 'PROFILE_INCOMPLETE') && (
+                <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-sm text-amber-900" data-testid={`needs-stage-${p.personId}`}>
+                  <span className="font-semibold">{t(`unfinishedJoins.stage_${p.status}`)}</span>
+                  {' · '}
+                  {daysAgo(p.joinedAt) === 0 ? t('unfinishedJoins.today') : t('unfinishedJoins.waiting', { count: daysAgo(p.joinedAt) })}
+                </p>
+              )}
               <p className="text-sm text-slate-700" data-testid={`needs-leader-${p.personId}`}>
                 {p.mine ? t('needsMe.i_follow') : p.leader ? t('needsMe.leader_is', { name: p.leader.name }) : t('needsMe.no_leader')}
                 {' · '}

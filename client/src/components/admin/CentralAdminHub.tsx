@@ -35,6 +35,8 @@ import { AlertsPanel } from './AlertsPanel';
 
 export interface CentralNeeds {
   needsMe: number;
+  /** People who started joining and did not finish. */
+  unfinished: number;
   lateReports: number;
   visitors: number | null;
   gifts: number | null;
@@ -48,7 +50,7 @@ export function useCentralNeeds(enabled: boolean): CentralNeeds | null {
     let alive = true;
     const quiet = <T,>(p: Promise<T>) => p.catch(() => null);
     void Promise.all([
-      quiet(api.get<{ counts?: { today?: number } }>('/api/member/central-needs-me')),
+      quiet(api.get<{ counts?: { today?: number; unfinished?: number } }>('/api/member/central-needs-me')),
       quiet(api.get<{ counts?: { RED?: number } }>('/api/member/central-weekly-reports/overview')),
       quiet(api.get<{ waiting?: unknown[] }>('/api/member/contact/messages')),
       quiet(api.get<{ isDesk?: boolean; open?: unknown[] }>('/api/member/gift-orders/desk')),
@@ -56,6 +58,7 @@ export function useCentralNeeds(enabled: boolean): CentralNeeds | null {
       if (!alive) return;
       setNeeds({
         needsMe: desk?.counts?.today ?? 0,
+        unfinished: desk?.counts?.unfinished ?? 0,
         lateReports: reports?.counts?.RED ?? 0,
         visitors: contact?.waiting ? contact.waiting.length : null,
         gifts: gifts?.isDesk ? (gifts.open?.length ?? 0) : null,
@@ -68,7 +71,7 @@ export function useCentralNeeds(enabled: boolean): CentralNeeds | null {
   return needs;
 }
 
-export const needsTotal = (n: CentralNeeds | null) => (n ? n.needsMe + n.lateReports + (n.visitors ?? 0) + (n.gifts ?? 0) : 0);
+export const needsTotal = (n: CentralNeeds | null) => (n ? n.needsMe + n.unfinished + n.lateReports + (n.visitors ?? 0) + (n.gifts ?? 0) : 0);
 
 interface EventItem {
   id: string;
@@ -132,6 +135,7 @@ export function CentralAdminHub({ name, needs, initialTool }: { name?: string | 
   const tool = (id: string, door: string, icon: string, label: string, extra: Partial<HubTool> = {}): HubTool => ({ id, door, icon, label, hint: t(`hub.hint.${id}`), ...extra });
   const tools: HubTool[] = [
     tool('needsMe', 'people', '🙋', t('needsMe.tab'), { badge: needs?.needsMe || undefined }),
+    tool('unfinished', 'people', '🚪', t('unfinishedJoins.tab'), { badge: needs?.unfinished || undefined }),
     tool('joinedToday', 'people', '🆕', t('joinedToday.tab')),
     tool('peopleSex', 'people', '🧑‍🤝‍🧑', t('peopleSex.title')),
     tool('bulk', 'people', '📋', t('bulkMembers.tab')),
@@ -164,6 +168,7 @@ export function CentralAdminHub({ name, needs, initialTool }: { name?: string | 
   const hubNeeds: HubNeed[] = needs
     ? [
         { key: 'needsMe', tool: 'needsMe', count: needs.needsMe, label: t('hub.need_needsMe') },
+        { key: 'unfinished', tool: 'unfinished', count: needs.unfinished, label: t('hub.need_unfinished') },
         { key: 'reports', tool: 'myLeaders', count: needs.lateReports, label: t('hub.need_reports') },
         { key: 'visitors', tool: 'visitors', count: needs.visitors ?? 0, label: t('hub.need_visitors') },
         { key: 'gifts', tool: 'giftDesk', count: needs.gifts ?? 0, label: t('hub.need_gifts') },
@@ -181,6 +186,7 @@ export function CentralAdminHub({ name, needs, initialTool }: { name?: string | 
       renderTool={(id) => (
         <>
           {id === 'needsMe' && <NeedsMePanel base="/api/member/central-needs-me" />}
+          {id === 'unfinished' && <NeedsMePanel base="/api/member/central-needs-me" focus="unfinished" />}
           {id === 'joinedToday' && <JoinedTodayPanel base="/api/member/central-joined-today" />}
           {id === 'peopleSex' && <PeopleSexPanel base="/api/member/central-people-sex" />}
           {id === 'instructions' && <InstructionsPanel base="/api/member/central-instructions" />}

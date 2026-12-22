@@ -3476,7 +3476,8 @@
     "previous": "Précédent",
     "next": "Suivant",
     "page_of": "Page {{page}} sur {{pages}}",
-    "capped": "Seules les 2 000 personnes les plus récentes sont affichées. Utilisez la recherche ou un filtre pour affiner."
+    "capped": "Seules les 2 000 personnes les plus récentes sont affichées. Utilisez la recherche ou un filtre pour affiner.",
+    "filter_unfinished": "Inscription non terminée"
   },
   "translatePreview": {
     "title": "Vérifiez avant d’envoyer",
@@ -7958,8 +7959,10 @@
       "audit": "Qui a changé quoi",
       "peopleSex": "Indiquer qui est homme ou femme",
       "joinedToday": "Qui est entré aujourd’hui, comment, et qui l’a invité",
-      "alerts": "Envoyer une alerte sur les téléphones : tous, leaders, un groupe ou étudiants"
-    }
+      "alerts": "Envoyer une alerte sur les téléphones : tous, leaders, un groupe ou étudiants",
+      "unfinished": "Qui s’est arrêté en chemin, et où"
+    },
+    "need_unfinished": "Inscriptions commencées, non terminées"
   },
   "sexChoice": {
     "label": "Sexe",
@@ -8517,5 +8520,15 @@
     "yes": "Oui, tout marquer",
     "no": "Non",
     "failed": "Impossible pour le moment. Veuillez réessayer."
+  },
+  "unfinishedJoins": {
+    "tab": "Inscriptions inachevées",
+    "title": "Personnes qui ont commencé à rejoindre sans terminer",
+    "help": "Toutes les personnes qui ont créé un compte mais se sont arrêtées en chemin. Chacune montre l’étape où elle s’est arrêtée et depuis combien de temps elle attend. Touchez WhatsApp sur une personne pour lui envoyer un lien personnel qui la ramène à l’étape où elle était, ou sélectionnez-en plusieurs et utilisez la file WhatsApp.",
+    "stage_NOT_CONFIRMED": "S’est arrêtée à : compte créé, jamais connectée",
+    "stage_PROFILE_INCOMPLETE": "S’est arrêtée à : connectée, informations non terminées (nom, lieu)",
+    "waiting_one": "attend depuis {{count}} jour",
+    "waiting_other": "attend depuis {{count}} jours",
+    "today": "inscrite aujourd’hui"
   }
 }

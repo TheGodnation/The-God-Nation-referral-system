@@ -3476,7 +3476,8 @@
     "previous": "Previous",
     "next": "Next",
     "page_of": "Page {{page}} of {{pages}}",
-    "capped": "Only the newest 2,000 people are shown. Use the search or a filter to narrow down."
+    "capped": "Only the newest 2,000 people are shown. Use the search or a filter to narrow down.",
+    "filter_unfinished": "Did not finish joining"
   },
   "translatePreview": {
     "title": "Check before sending",
@@ -7958,8 +7959,10 @@
       "audit": "Who changed what",
       "peopleSex": "Set who is male or female",
       "joinedToday": "Who came in today, how, and who invited them",
-      "alerts": "Send a phone alert to everyone, leaders, a group or students"
-    }
+      "alerts": "Send a phone alert to everyone, leaders, a group or students",
+      "unfinished": "Who stopped on the way, and where"
+    },
+    "need_unfinished": "Started joining, not finished"
   },
   "sexChoice": {
     "label": "Sex",
@@ -8517,5 +8520,15 @@
     "yes": "Yes, mark all",
     "no": "No",
     "failed": "It could not be done now. Please try again."
+  },
+  "unfinishedJoins": {
+    "tab": "Unfinished joining",
+    "title": "People who started joining and did not finish",
+    "help": "Everyone who made an account but stopped on the way. Each one shows the step where they stopped and how long they have waited. Tap WhatsApp on a person to send them a personal link that brings them back to the step they were on, or select several and use the WhatsApp queue.",
+    "stage_NOT_CONFIRMED": "Stopped at: made the account, never signed in",
+    "stage_PROFILE_INCOMPLETE": "Stopped at: signed in, did not finish their details (name, place)",
+    "waiting_one": "waiting {{count}} day",
+    "waiting_other": "waiting {{count}} days",
+    "today": "joined today"
   }
 }
