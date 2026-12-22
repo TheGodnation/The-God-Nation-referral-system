@@ -2,6 +2,7 @@ import { prisma } from './prisma';
 import { pushToSubscriptions, type SubscriptionRow } from './push';
 import { liveLineStats } from './liveLine';
 import { peekCounts, noteLiveConnections, takeCounts } from './healthCounters';
+import { unfinishedJoinCounts } from './coordinatorDesk';
 
 // The server watching itself, for the National Coordinator only (nobody else ever receives these):
 //  - an instant phone alert when something is wrong: server errors suddenly pile up, the database cannot be reached,
@@ -240,10 +241,12 @@ export async function buildDailyNote(now: number): Promise<{ title: string; body
   const versions = new Set(boots.map((b) => b.detail));
   const restarts = boots.length;
   const status = errors === 0 ? 'Server healthy' : errors < SPIKE_ERRORS ? 'Server fine, a few errors' : 'Server had many errors';
+  const unfinished = await unfinishedJoinCounts(now).catch(() => ({ total: 0, overDay: 0 }));
   const lines = [
     `${status}. Restarts: ${restarts} (${versions.size} version${versions.size === 1 ? '' : 's'}). Errors: ${n(errors)}${top ? ` (most: ${top})` : ''}.`,
     `Members active: ${n(active)}. New members: ${n(joined)}. Messages: ${n(groupMessages + privateMessages)}.`,
     `Notifications sent: ${n(pushSent)}${active > 0 ? ` (about ${(pushSent / active).toFixed(1)} per active member)` : ''}, failed: ${n(pushFailed)}. Most phones on the live line at once: ${n(livePeak)}. Database reply: ${dbMs} ms.`,
+    ...(unfinished.total > 0 ? [`Started joining but not finished: ${n(unfinished.total)} (${n(unfinished.overDay)} for over a day). See Admin, People, Unfinished joining.`] : []),
   ];
   const { date } = cameroonParts(now);
   return { title: `Health note, ${date}`, body: lines.join('\n') };

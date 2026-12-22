@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 const B = '/api/member/central-needs-me';
-const counts = { today: 2, needs: 2, all: 5, not_confirmed: 1, profile_incomplete: 0, never_back: 0, quiet: 0, no_leader: 1, leader_silent: 1, not_in_group: 0, mine: 0 };
+const counts = { unfinished: 1, today: 2, needs: 2, all: 5, not_confirmed: 1, profile_incomplete: 0, never_back: 0, quiet: 0, no_leader: 1, leader_silent: 1, not_in_group: 0, mine: 0 };
 const person = (over: Record<string, unknown>) => ({
   personId: 'p1', name: 'Ada Nkem', photoUrl: null, whatsapp: '+237600000001', language: 'en', joinedAt: '2026-11-01T10:00:00Z', status: 'ACTIVE', daysQuiet: null,
   leader: null, mine: false, lastContactAt: null, leaderSilent: false, noLeader: true, notInGroup: false, ...over,
@@ -270,5 +270,27 @@ describe('The National Coordinator label in a person\'s private chats', () => {
     render(<MemoryRouter><PrivateChatList /></MemoryRouter>);
     await screen.findByText('Stanley Ndoh');
     expect(await screen.findByText(/National Coordinator/i)).toBeInTheDocument();
+  });
+
+  it('the unfinished-joining view shows only the three joining filters and where each person stopped', async () => {
+    const stuck = [
+      person({ personId: 's1', name: 'Never Signed', status: 'NOT_CONFIRMED', joinedAt: new Date(Date.now() - 2 * 86400000).toISOString() }),
+      person({ personId: 's2', name: 'Half Done', status: 'PROFILE_INCOMPLETE', whatsapp: '+237600000009', joinedAt: new Date().toISOString() }),
+    ];
+    mockFetch({
+      [`GET ${B}/assemblies`]: () => ({ body: { items: [] } }),
+      [`GET ${B}?`]: () => ({ body: { items: stuck, total: 2, page: 1, pageSize: 30, capped: false, counts } }),
+    });
+    render(<MemoryRouter><NeedsMePanel base={B} focus="unfinished" /></MemoryRouter>);
+    expect(await screen.findByText('Never Signed')).toBeTruthy();
+    expect(calls.some((c) => c.url.includes('filter=unfinished'))).toBe(true);
+    expect(screen.getByTestId('needs-stage-s1').textContent).toContain('never signed in');
+    expect(screen.getByTestId('needs-stage-s1').textContent).toContain('waiting 2 days');
+    expect(screen.getByTestId('needs-stage-s2').textContent).toContain('did not finish their details');
+    expect(screen.getByTestId('needs-stage-s2').textContent).toContain('joined today');
+    expect(screen.getByTestId('needs-filter-unfinished')).toBeTruthy();
+    expect(screen.getByTestId('needs-filter-not_confirmed')).toBeTruthy();
+    expect(screen.queryByTestId('needs-filter-quiet')).toBeNull();
+    expect(screen.queryByTestId('needs-filter-today')).toBeNull();
   });
 });

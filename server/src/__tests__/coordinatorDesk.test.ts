@@ -6,7 +6,7 @@ import { prisma } from '../lib/prisma';
 import { EmailService } from '../lib/email';
 import { bootstrap } from './testUtils';
 import { runLeaderAlertCheck } from '../lib/leaderAlertLoop';
-import { todaysTwenty, urgencyOf, TODAY_SIZE } from '../lib/coordinatorDesk';
+import { todaysTwenty, urgencyOf, TODAY_SIZE, unfinishedJoinCounts } from '../lib/coordinatorDesk';
 
 // "People who need me": the National Coordinator's desk (list + filters, take over, mark contacted, message many)
 // and the WhatsApp number on the people who joined through the coordinator's link.
@@ -75,6 +75,27 @@ const list = async (w: Awaited<ReturnType<typeof world>>, qs = '') => (await w.a
 const day = 24 * 3600 * 1000;
 const names = (body: any) => body.items.map((i: any) => i.name);
 
+describe('People who need me — those who started joining and did not finish', () => {
+  it('lists both stages (never signed in, details not done), leaves out finished people and the admin, and counts who waited over a day', async () => {
+    const before = await unfinishedJoinCounts();
+    const w = await world();
+    const stoppedLate = await signedUp('StoppedAtDetails', { confirmed: true, complete: false });
+    await prisma.person.update({ where: { id: stoppedLate.id }, data: { createdAt: new Date(Date.now() - 3 * DAY) } });
+    const body = await list(w, `?filter=unfinished&communityId=${w.community.id}`);
+    expect(names(body)).toEqual([w.unconfirmed.name]);
+    const all = await list(w, '?filter=unfinished');
+    const got = names(all);
+    expect(got).toEqual(expect.arrayContaining([w.unconfirmed.name, stoppedLate.name]));
+    expect(got).not.toContain(w.cared.name);
+    expect(got).not.toContain(w.adminPerson.name);
+    expect(all.items.find((i: any) => i.personId === stoppedLate.id)).toMatchObject({ status: 'PROFILE_INCOMPLETE' });
+    expect(all.items.find((i: any) => i.personId === w.unconfirmed.id)).toMatchObject({ status: 'NOT_CONFIRMED' });
+    const after = await unfinishedJoinCounts();
+    expect(after.total - before.total).toBe(2);
+    expect(after.overDay - before.overDay).toBe(1);
+  });
+});
+
 describe('People who need me — the list', () => {
   it('puts the people nobody is looking after first, leaves out healthy ones and the central admin, and counts each kind', async () => {
     const w = await world();
@@ -84,7 +105,7 @@ describe('People who need me — the list', () => {
     expect(got).toEqual(expect.arrayContaining([w.unconfirmed.name, w.neglected.name, w.lonely.name, w.leader.name]));
     expect(got).not.toContain(w.cared.name);
     expect(got).not.toContain(w.adminPerson.name);
-    expect(body.counts).toMatchObject({ all: 5, needs: 4, today: 4, not_confirmed: 1, profile_incomplete: 0, no_leader: 3, leader_silent: 1, mine: 0 });
+    expect(body.counts).toMatchObject({ all: 5, needs: 4, today: 4, unfinished: 1, not_confirmed: 1, profile_incomplete: 0, no_leader: 3, leader_silent: 1, mine: 0 });
     // The leader shown for each, and the WhatsApp number (the desk is the coordinator's).
     const neglected = body.items.find((i: any) => i.personId === w.neglected.id);
     expect(neglected).toMatchObject({ status: 'ACTIVE', leaderSilent: true, noLeader: false, leader: { personId: w.leader.id }, whatsapp: expect.stringMatching(/^\+237/) });
@@ -96,6 +117,7 @@ describe('People who need me — the list', () => {
     const c = `communityId=${w.community.id}`;
     expect(names(await list(w, `?${c}&filter=leader_silent`))).toEqual([w.neglected.name]);
     expect(names(await list(w, `?${c}&filter=not_confirmed`))).toEqual([w.unconfirmed.name]);
+    expect(names(await list(w, `?${c}&filter=unfinished`))).toEqual([w.unconfirmed.name]);
     expect(names(await list(w, `?${c}&filter=all&q=Cared`))).toEqual([w.cared.name]);
     await prisma.person.update({ where: { id: w.lonely.id }, data: { preferredLanguage: 'fr' } });
     expect(names(await list(w, `?${c}&filter=all&language=fr`))).toEqual([w.lonely.name]);
