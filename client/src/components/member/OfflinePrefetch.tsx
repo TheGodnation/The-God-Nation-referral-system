@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useMemberAuth } from '../../lib/MemberAuthContext';
 import { listSaved } from '../../lib/offlineStore';
 import { loadPdfJs, PDFJS_WORKER_URL } from '../../lib/loadPdfJs';
-import { isDataSaverOn } from '../../lib/dataSaver';
+import { isDataSaverOn, onMobileData } from '../../lib/dataSaver';
 import { api } from '../../lib/api';
 
 // The main screens' data, read once per visit (a few small answers) so those screens open offline even when this phone
@@ -41,6 +41,45 @@ async function dropOldAppFiles(current: string[]): Promise<void> {
   }
 }
 
+/** After an update almost every file of the app has a new name (so each phone must fetch them again), about 650 KB. On mobile data only the
+ * main screens are kept straight away; the rest are kept on the next visit on Wi-Fi (or when a screen is first opened). */
+export const CORE_KEPT_KEY = 'offline:core-version';
+const CORE_SCREENS: (() => Promise<unknown>)[] = [
+  () => import('../../pages/MemberChatsPage'),
+  () => import('../../pages/MemberGroupChatPage'),
+  () => import('../../pages/MemberPrivateChatPage'),
+  () => import('../../pages/MemberMePage'),
+  () => import('../../pages/MemberUpdatesPage'),
+  () => import('../../pages/MemberLearnPage'),
+  () => import('../../pages/MemberPeoplePage'),
+  () => import('../../pages/MemberDownloadsPage'),
+];
+
+async function keepCoreScreens(version: string): Promise<number> {
+  try {
+    if (localStorage.getItem(CORE_KEPT_KEY) === version) return 0;
+  } catch {
+    /* no storage: it simply asks again */
+  }
+  let kept = 0;
+  // One after another, so mobile data and the network are never crowded while the member is using the app.
+  for (const load of CORE_SCREENS) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return kept;
+    try {
+      await load();
+      kept += 1;
+    } catch {
+      return kept;
+    }
+  }
+  try {
+    localStorage.setItem(CORE_KEPT_KEY, version);
+  } catch {
+    /* not remembered */
+  }
+  return kept;
+}
+
 /** Fetches every file of this build once (public/sw.js keeps each one), so every screen opens offline. Never throws. */
 export async function keepWholeApp(): Promise<number> {
   try {
@@ -53,6 +92,8 @@ export async function keepWholeApp(): Promise<number> {
     } catch {
       // No storage: fetch anyway (the phone's own cache makes repeats cheap).
     }
+    // On mobile data (it costs the member money) only the main screens are kept now; the whole app waits for Wi-Fi.
+    if (onMobileData()) return keepCoreScreens(list.version);
     // The dashboards of the admin and the leaders are not needed in the members' app.
     const files = list.files.filter((f) => !/^\/assets\/(Admin|Leader)/.test(f));
     let fetched = 0;

@@ -147,4 +147,30 @@ describe('the whole app kept on the phone', () => {
     expect(await keepWholeApp()).toBe(0);
     expect(got).toEqual(['/asset-list.json']);
   });
+
+  it('on mobile data only the main screens are kept now, once per update; the whole app waits for Wi-Fi', async () => {
+    const pages = ['MemberChatsPage', 'MemberGroupChatPage', 'MemberPrivateChatPage', 'MemberMePage', 'MemberUpdatesPage', 'MemberLearnPage', 'MemberPeoplePage', 'MemberDownloadsPage'];
+    const loaded: string[] = [];
+    for (const name of pages) vi.doMock(`../pages/${name}`, () => { loaded.push(name); return {}; });
+    Object.defineProperty(navigator, 'connection', { value: { type: 'cellular' }, configurable: true });
+    const { keepWholeApp, APP_KEPT_KEY, CORE_KEPT_KEY } = await import('../components/member/OfflinePrefetch');
+    const got: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      got.push(String(url));
+      return { ok: true, json: async () => ({ version: 'v2', files: ['/assets/A-1.js', '/assets/B-2.js'] }) };
+    }));
+    expect(await keepWholeApp()).toBe(8);
+    expect(got).toEqual(['/asset-list.json']); // no file of the list was fetched
+    expect(loaded.sort()).toEqual([...pages].sort());
+    expect(localStorage.getItem(CORE_KEPT_KEY)).toBe('v2');
+    expect(localStorage.getItem(APP_KEPT_KEY)).toBeNull(); // the whole app is still to come
+    expect(await keepWholeApp()).toBe(0); // not again on the next visit
+    // Then on Wi-Fi the whole app is kept.
+    Object.defineProperty(navigator, 'connection', { value: { type: 'wifi' }, configurable: true });
+    got.length = 0;
+    expect(await keepWholeApp()).toBe(2);
+    expect(got).toEqual(['/asset-list.json', '/assets/A-1.js', '/assets/B-2.js']);
+    expect(localStorage.getItem(APP_KEPT_KEY)).toBe('v2');
+    delete (navigator as unknown as { connection?: unknown }).connection;
+  });
 });

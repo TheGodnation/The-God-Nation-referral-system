@@ -33,6 +33,12 @@ function slowNetwork(): boolean {
   return Boolean(c.saveData) || /(^|-)2g$/.test(c.effectiveType ?? '');
 }
 
+/** The phone is on mobile data (it costs the member money), as opposed to Wi-Fi. Only some phones can say (Chrome on Android); the rest count as not mobile. */
+export function onMobileData(): boolean {
+  const c = (navigator as unknown as { connection?: { type?: string } }).connection;
+  return c?.type === 'cellular';
+}
+
 export function isDataSaverOn(): boolean {
   const s = getDataSaverSetting();
   return s === 'auto' && slowNetwork();
