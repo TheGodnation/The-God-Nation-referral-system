@@ -45,4 +45,9 @@ The screen (`App.tsx`) and the notification wiring have **not** been run on a ph
 - File and photo upload from the chat's + button.
 - Notification tap opening the right page from closed, from the background and while open.
 - The red number on the icon, and signing out clearing it.
-- Both a web push subscription (from Chrome) and the app's notifications on one phone would ring twice: not handled yet.
+- Ringing twice is handled on the server (`withoutBrowserCopiesOfApp` in server/src/lib/push.ts): for a person who has the app on an Android
+  phone, the browser notification subscriptions that come from an Android phone are left out (the same for iPhone); computers are kept.
+  Check on a phone that has both: one ring only. Needs `FCM_SERVICE_ACCOUNT_JSON`; without it nothing is left out.
+- Sign-in: Google refuses to open inside a web view, so in the app the sign-in and join pages show only the email form (and a note for people
+  who joined with Google: "Forgot your password, or never set one?" sends a code and they choose a password).
+- Everyone must sign in once again after the app replaces the old Play Store app: the old one was Chrome (its own cookies), the new one is a web view.

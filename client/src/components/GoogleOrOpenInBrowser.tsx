@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 import { GoogleAccess } from './GoogleAccess';
 import { isInAppBrowser } from '../lib/installPrompt';
+import { isNativeShell } from '../lib/nativeShell';
 
 // "Continue with Google" works only in a real browser: Google refuses it inside the browser built into Facebook, WhatsApp,
 // Instagram and the like. There, the button is not shown (it would only fail) and the page shows just the email form.
@@ -13,6 +14,7 @@ export function chromeIntentUrl(href: string): string {
 
 export function GoogleOrOpenInBrowser(props: ComponentProps<typeof GoogleAccess>) {
   // Inside Facebook, WhatsApp and the like Google refuses to work: only the form is shown there (no broken button, no note).
-  if (isInAppBrowser()) return <>{props.children}</>;
+  // The phone app shows the site in a web view, which Google refuses just the same: there too, only the form.
+  if (isInAppBrowser() || isNativeShell()) return <>{props.children}</>;
   return <GoogleAccess {...props} />;
 }

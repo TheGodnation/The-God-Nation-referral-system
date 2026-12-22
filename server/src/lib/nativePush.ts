@@ -64,6 +64,7 @@ export interface NativePayload {
 }
 export interface NativeDevice {
   id: string;
+  personId?: string;
   pushToken: string;
   platform: string;
 }
@@ -133,5 +134,5 @@ export async function sendNativePush(devices: NativeDevice[], payload: NativePay
 /** The phone apps of these people. */
 export async function nativeDevicesOf(personIds: string[]): Promise<NativeDevice[]> {
   if (personIds.length === 0 || !isNativePushConfigured()) return [];
-  return prisma.mobileDevice.findMany({ where: { personId: { in: personIds } }, select: { id: true, pushToken: true, platform: true } });
+  return prisma.mobileDevice.findMany({ where: { personId: { in: personIds } }, select: { id: true, personId: true, pushToken: true, platform: true } });
 }

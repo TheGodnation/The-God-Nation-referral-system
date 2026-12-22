@@ -58,7 +58,8 @@
     "forgot_password_link": "Mot de passe oublié, ou jamais défini ?",
     "back_to_password_link": "Retour à la connexion par mot de passe",
     "device_code_note": "Pour votre sécurité, ce compte demande une étape de plus sur un nouveau téléphone : nous avons envoyé un code à 6 chiffres à {{email}}. Tapez-le ci-dessous. Il ne vous sera plus demandé sur ce téléphone.",
-    "or_email": "ou avec votre e-mail"
+    "or_email": "ou avec votre e-mail",
+    "app_google_note": "Vous vous êtes inscrit avec Google ? Google ne s’ouvre pas dans cette application. Touchez « Mot de passe oublié, ou jamais défini ? », nous vous envoyons un code par e-mail et vous choisissez un mot de passe. Ensuite vous vous connectez ici avec votre e-mail et votre mot de passe."
   },
   "memberSignup": {
     "title": "Rejoindre la communauté",

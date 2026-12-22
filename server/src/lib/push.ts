@@ -99,12 +99,42 @@ export interface PushResult {
 }
 const NOTHING: PushResult = { devices: 0, sent: 0, expired: 0, failed: 0 };
 
+type PhoneKind = 'android' | 'ios';
+/** Which kind of phone a browser subscription came from (from the browser's own description), or null for a computer or when unknown. */
+export function phoneKindOfUserAgent(ua: string | null | undefined): PhoneKind | null {
+  if (!ua) return null;
+  if (/android/i.test(ua)) return 'android';
+  if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
+  return null;
+}
+
+/**
+ * Leaves out the browser subscriptions of a phone that also has the app, so one message makes one ring on that phone. Only the
+ * same kind of phone is matched (an Android app against Android browser subscriptions); computers, other kinds of phone and
+ * subscriptions whose kind is unknown are always kept. Without any registered app nothing is left out.
+ */
+export function withoutBrowserCopiesOfApp<T extends { personId: string | null; userAgent: string | null }>(subs: T[], devices: { personId?: string; platform: string }[]): T[] {
+  if (devices.length === 0) return subs;
+  const has = new Set(devices.filter((d) => d.personId && (d.platform === 'android' || d.platform === 'ios')).map((d) => `${d.personId}:${d.platform}`));
+  if (has.size === 0) return subs;
+  return subs.filter((s) => {
+    const kind = phoneKindOfUserAgent(s.userAgent);
+    return !(kind && s.personId && has.has(`${s.personId}:${kind}`));
+  });
+}
+
 async function pushToWhere(where: { personId?: string; personId_in?: string[]; userId?: string }, payload: PushPayload): Promise<PushResult> {
   if (!configured) return NOTHING;
   const started = Date.now();
-  const subs = await prisma.pushSubscription.findMany({
+  const allSubs = await prisma.pushSubscription.findMany({
     where: where.personId_in ? { personId: { in: where.personId_in } } : where.personId ? { personId: where.personId } : { userId: where.userId },
   });
+  // The same people's phone apps (real push through Firebase), when the app and its settings exist. Nothing happens otherwise.
+  const personIds = where.personId_in ?? (where.personId ? [where.personId] : []);
+  const nativeDevices = await nativeDevicesOf(personIds);
+  // A phone that has the app must not ring twice (once from the app, once from the browser it was using before): the browser
+  // subscriptions of the same kind of phone are left out for a person who has the app on that kind of phone.
+  const subs = withoutBrowserCopiesOfApp(allSubs, nativeDevices);
   const failures = new Map<string, number>();
   let sent = 0;
   let gone = 0;
@@ -124,8 +154,7 @@ async function pushToWhere(where: { personId?: string; personId_in?: string[]; u
   }
   let failed = [...failures.values()].reduce((a, b) => a + b, 0);
   // The same people's phone apps (real push through Firebase), when the app and its settings exist. Nothing happens otherwise.
-  const personIds = where.personId_in ?? (where.personId ? [where.personId] : []);
-  const native = await sendNativePush(await nativeDevicesOf(personIds), payload);
+  const native = await sendNativePush(nativeDevices, payload);
   sent += native.sent;
   gone += native.expired;
   failed += native.failed;
