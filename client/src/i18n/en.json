@@ -58,7 +58,8 @@
     "forgot_password_link": "Forgot your password, or never set one?",
     "back_to_password_link": "Back to password sign-in",
     "device_code_note": "For your safety, this account needs one more step on a new phone: we sent a 6-digit code to {{email}}. Type it below. You will not be asked again on this phone.",
-    "or_email": "or with your email"
+    "or_email": "or with your email",
+    "app_google_note": "Joined with Google before? Google does not open inside this app. Tap “Forgot your password, or never set one?”, we email you a code, and you choose a password. After that you sign in here with your email and password."
   },
   "memberSignup": {
     "title": "Join the community",

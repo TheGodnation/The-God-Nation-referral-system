@@ -1,3 +1,4 @@
+import { isNativeShell } from '../lib/nativeShell';
 import { noteSignIn } from '../lib/accountDeletion';
 import { useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
@@ -184,6 +185,12 @@ function MemberLoginPageInner() {
           </GoogleOrOpenInBrowser>
         ) : (
           emailForm
+        )}
+
+        {isNativeShell() && mode === 'password' && (
+          <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600" data-testid="app-google-note">
+            {t('memberLogin.app_google_note')}
+          </p>
         )}
 
         <p className="mt-3 text-center text-sm text-slate-500">

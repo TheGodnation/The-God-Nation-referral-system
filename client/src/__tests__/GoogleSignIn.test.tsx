@@ -73,6 +73,22 @@ describe('Continue with Google', () => {
     expect(screen.queryByTestId('google-signin')).toBeNull();
   });
 
+  it('inside the phone app Google is not offered (Google refuses web views): only the form, with a note for people who joined with Google', async () => {
+    (window as any).ReactNativeWebView = { postMessage: () => {} };
+    try {
+      show();
+      expect(await screen.findByTestId('app-google-note')).toHaveTextContent('Forgot your password, or never set one?');
+      expect(screen.queryByTestId('google-signin')).toBeNull();
+      expect(document.querySelector('form')).not.toBeNull();
+      // The note is only for the phone app.
+      delete (window as any).ReactNativeWebView;
+      const again = render(<MemoryRouter initialEntries={['/member/login']}><Routes><Route path="/member/login" element={<MemberLoginPage />} /></Routes></MemoryRouter>);
+      expect(again.container.querySelectorAll('[data-testid="app-google-note"]').length).toBe(0);
+    } finally {
+      delete (window as any).ReactNativeWebView;
+    }
+  });
+
   it('shows Google’s button once set up, and sends the signed token to the server when it is used', async () => {
     show();
     expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeInTheDocument();
