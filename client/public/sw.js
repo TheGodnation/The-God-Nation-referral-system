@@ -185,7 +185,10 @@ self.addEventListener('fetch', (event) => {
     (async () => {
       try {
         const cache = await caches.open(CACHE_VERSION);
-        const cached = await cache.match(request);
+        // ignoreVary: the server answers every file with "Vary: Origin", and a copy fetched ahead of time (no Origin) would never match the
+        // app's own script requests (which carry one): offline the app's files were then "missing" and the app could not start.
+        // The files are named by their content, so a copy is always the right one.
+        const cached = await cache.match(request, { ignoreVary: true });
         if (cached) return cached;
         const response = await fetch(request);
         // A file of the app that answers with a web page (the app's start page, sent when the file no longer exists)
@@ -289,7 +292,7 @@ async function networkFirstPage(request) {
 async function cacheFirst(request) {
   try {
     const cache = await caches.open(CACHE_VERSION);
-    const cached = await cache.match(request);
+    const cached = await cache.match(request, { ignoreVary: true });
     if (cached) return cached;
     const response = await fetch(request);
     if (response.ok || response.type === 'opaque') {
