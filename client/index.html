@@ -67,6 +67,8 @@
           }, 1000);
         }
         function rescue() {
+          // Without internet nothing is cleared: the saved copy is the only copy the phone has, and wiping it would leave "No internet".
+          if (navigator.onLine === false) { buttons(); return; }
           var last = 0;
           try { last = Number(sessionStorage.getItem(KEY)) || 0; } catch (e) {}
           if (Date.now() - last < 120000) { buttons(); return; }
