@@ -108,6 +108,22 @@ function SignOut() {
   );
 }
 
+describe('a check that answers after its screen has closed', () => {
+  it('does not save the member on the phone again', async () => {
+    let answerMe: (v: unknown) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => (answerMe = resolve))));
+    const shown = render(
+      <MemberAuthProvider>
+        <Who />
+      </MemberAuthProvider>,
+    );
+    shown.unmount();
+    answerMe({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ member: { name: 'Mary', email: 'm@x.com', preferredLanguage: 'en', personId: 'p-mary', locationCountry: null, locationCity: null, locationArea: null } }) });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(localStorage.getItem('member:last')).toBeNull();
+  });
+});
+
 describe('signing out while the app is still checking with the server', () => {
   it('stays signed out when the slow check answers afterwards', async () => {
     localStorage.setItem('member:last', JSON.stringify({ name: 'Mary', email: 'm@x.com', preferredLanguage: 'en', personId: 'p-mary', profileComplete: true }));
