@@ -31,13 +31,13 @@ The screen (`App.tsx`) and the notification wiring have **not** been run on a ph
 
 ## Before the first real build (needs the founder)
 
-- An Expo account (free) for EAS Build, and the app's Android signing key: the Play app uses the existing upload key (the keystore
+- See `B2_STEPS.md` for the exact order. An Expo account (free) for EAS Build, and the app's Android signing key: the Play app uses the existing upload key (the keystore
   password stays on the founder's machine and is never put in the repository or in chat).
 - A Firebase project with the Android app `org.thegodnationacademy.org`: put its `google-services.json` in this folder
   (`android.googleServicesFile` in `app.json`) and give the server the service-account key as `FCM_SERVICE_ACCOUNT_JSON` through the host's secure settings.
 - Check `android.versionCode` in `app.json` (100 now): it must be higher than the last version published in Google Play.
 - iPhone later: an Apple Developer account, the APNs key uploaded in Firebase, and the native-chat requirements of the roadmap (report/block) before submitting.
-- Replace the placeholder icons in `assets/` (the main icon is the website's 512 px icon; Expo wants 1024 px).
+- Icons are the God Nation logo at 1024 px (enlarged from the website's 512 px logo; swap in a sharper original when there is one).
 
 ## Things to check on a real phone (the risks)
 
