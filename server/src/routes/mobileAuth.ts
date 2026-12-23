@@ -105,6 +105,8 @@ router.post('/devices', limiter(60), requireMobile, asyncHandler(async (req, res
   });
   const extra = await prisma.mobileDevice.findMany({ where: { personId: m.personId }, orderBy: { updatedAt: 'desc' }, select: { id: true }, skip: MAX_DEVICES_PER_PERSON });
   if (extra.length) await prisma.mobileDevice.deleteMany({ where: { id: { in: extra.map((d) => d.id) } } });
+  // One plain line so it can be seen that a phone has registered (no address, no person).
+  console.log('[native-push] device registered', { platform, appVersion: appVersion ?? null });
   res.json({ ok: true });
 }));
 

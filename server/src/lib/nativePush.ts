@@ -92,11 +92,11 @@ async function sendOne(sa: ServiceAccount, token: string, device: NativeDevice, 
     });
     if (res.ok) return 'sent';
     // The address is no longer valid (app removed, token replaced): forget it. Anything else is passing and left for the next send.
+    // The reason Firebase gave is logged (never the address or any key), so a phone that gets nothing can be explained.
+    const text = await res.text().catch(() => '');
+    console.warn('[native-push] refused', { platform: device.platform, status: res.status, reason: text.replace(/\s+/g, ' ').slice(0, 200) });
     if (res.status === 404) return 'gone';
-    if (res.status === 400) {
-      const text = await res.text().catch(() => '');
-      return /UNREGISTERED|INVALID_ARGUMENT/.test(text) && /token/i.test(text) ? 'gone' : 'failed';
-    }
+    if (res.status === 400) return /UNREGISTERED|INVALID_ARGUMENT/.test(text) && /token/i.test(text) ? 'gone' : 'failed';
     return 'failed';
   } catch {
     return 'failed';
