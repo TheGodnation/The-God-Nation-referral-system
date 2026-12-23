@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { isIos, isStandalone } from './push';
+import { isNativeShell } from './nativeShell';
 
 // "Install the app" on Android/Chrome: the browser offers its install prompt only once per page load, early, so it is
 // caught at start-up (main.tsx) and kept here for whichever screen shows the install button later.
@@ -108,5 +109,5 @@ export function useInstallPrompt(): InstallState {
       return false;
     }
   }
-  return { installed: justInstalled || isStandalone() || installedFlag(), canPrompt: !!deferred, ios: isIos(), android: isAndroid(), inAppBrowser: isInAppBrowser(), install };
+  return { installed: justInstalled || isStandalone() || installedFlag() || isNativeShell(), canPrompt: !!deferred, ios: isIos(), android: isAndroid(), inAppBrowser: isInAppBrowser(), install };
 }

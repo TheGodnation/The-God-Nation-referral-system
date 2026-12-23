@@ -43,6 +43,9 @@ describe('Open in your browser notice', () => {
   it('recognises the built-in browsers of Facebook, Instagram and TikTok, and leaves real browsers alone', () => {
     expect(detectInAppBrowser(FB_ANDROID)).toMatchObject({ inApp: true, android: true });
     expect(detectInAppBrowser(IG_IPHONE)).toMatchObject({ inApp: true, ios: true });
+    // Our own phone app (an Android web view that names itself) is not another app's browser.
+    expect(detectInAppBrowser('Mozilla/5.0 (Linux; Android 13; SM-A15 Build/TP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120 Mobile Safari/537.36 GodNationApp/2.0')).toMatchObject({ inApp: false, android: true });
+    expect(detectInAppBrowser('Mozilla/5.0 (Linux; Android 13; SM-A15 Build/TP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120 Mobile Safari/537.36')).toMatchObject({ inApp: true });
     expect(detectInAppBrowser('Mozilla/5.0 (Linux; Android 12) TikTok 30.0 BytedanceWebview').inApp).toBe(true);
     expect(detectInAppBrowser(CHROME_ANDROID).inApp).toBe(false);
     expect(detectInAppBrowser(SAFARI_IPHONE).inApp).toBe(false);

@@ -11,6 +11,8 @@ const ANDROID_WEBVIEW = /; wv\)/;
 export function detectInAppBrowser(ua: string): { inApp: boolean; android: boolean; ios: boolean } {
   const android = /Android/i.test(ua);
   const ios = /iPhone|iPad|iPod/i.test(ua);
+  // Our own phone app shows the site in a web view too, but it is not another app's browser: never tell its people to leave it.
+  if (/GodNationApp\//.test(ua)) return { inApp: false, android, ios };
   return { inApp: IN_APP.test(ua) || (android && ANDROID_WEBVIEW.test(ua)), android, ios };
 }
 
