@@ -3,3 +3,5 @@ google-services.json
 *.keystore
 .expo/
 dist/
+node_modules/
+credentials.json

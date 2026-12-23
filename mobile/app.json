@@ -45,6 +45,12 @@
           "resizeMode": "contain"
         }
       ]
-    ]
+    ],
+    "owner": "the-god-nations",
+    "extra": {
+      "eas": {
+        "projectId": "87b773b7-af44-473f-b50f-4e07ba8d8715"
+      }
+    }
   }
 }
