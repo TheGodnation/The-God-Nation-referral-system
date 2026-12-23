@@ -112,6 +112,14 @@ export function MemberAuthProvider({ children }: { children: ReactNode }) {
 
   // Bumped on sign-out: a check with the server that started before it must not bring the member back when it answers.
   const signOuts = useRef(0);
+  // A check still running when this provider has gone (the screen closed) must not save anything afterwards.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   async function refresh() {
     const startedAt = signOuts.current;
@@ -137,7 +145,7 @@ export function MemberAuthProvider({ children }: { children: ReactNode }) {
       // failed) is a transient failure, never a real "you are logged out"
       // signal — it must not bounce an already-signed-in member to the
       // login screen and discard whatever they were in the middle of doing.
-      if (signOuts.current !== startedAt) return;
+      if (signOuts.current !== startedAt || !mounted.current) return;
       setMember(res.member);
       remember(res.member);
       setVerified(res.member !== null);
