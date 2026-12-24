@@ -1907,7 +1907,9 @@
     "writing_stops_open": "Voir qui",
     "notif_day_before": "Demain à {{time}} : {{title}} ({{community}}). Soyez présent(e) 🙏",
     "notif_morning": "Aujourd’hui à {{time}} : {{title}} ({{community}}). Ne manquez pas 🙏",
-    "notif_start": "Nous commençons maintenant : {{title}} ({{community}}). Rejoignez-nous 🙏"
+    "notif_start": "Nous commençons maintenant : {{title}} ({{community}}). Rejoignez-nous 🙏",
+    "app_connected": "L’application du téléphone est connectée au serveur.",
+    "app_not_connected": "L’application du téléphone n’est pas encore connectée au serveur : seul le navigateur peut alerter ce téléphone. Fermez l’application, rouvrez-la, puis réessayez."
   },
   "memberHome": {
     "title": "Accueil",

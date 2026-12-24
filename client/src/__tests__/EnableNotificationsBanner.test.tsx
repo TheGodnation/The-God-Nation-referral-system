@@ -98,6 +98,22 @@ describe('EnableNotificationsBanner', () => {
     expect(vi.mocked(fetch).mock.calls.some(([url, init]) => String(url).includes('/push/test') && init?.method === 'POST')).toBe(true);
   });
 
+  it('inside the phone app, the test alert also says whether the app is connected to the server', async () => {
+    (window as any).ReactNativeWebView = { postMessage: () => {} };
+    (window as any).__GN_NATIVE = { push: 'granted' };
+    try {
+      mockNotificationGlobal('granted', 'granted');
+      mockPushPlumbing({ alreadySubscribed: true });
+      mockFetch({ 'POST /push/test': { status: 200, body: { devices: 2, sent: 2, expired: 0, failed: 0, appDevices: 0 } } });
+      render(<EnableNotificationsBanner rule="always" />);
+      fireEvent.click(await screen.findByTestId('notifications-self-test'));
+      expect(await screen.findByTestId('notifications-app-known')).toHaveTextContent('not connected to the server yet');
+    } finally {
+      delete (window as any).ReactNativeWebView;
+      delete (window as any).__GN_NATIVE;
+    }
+  });
+
   it('keeps asking when "Allow" was granted but this device has no push subscription', async () => {
     mockNotificationGlobal('granted', 'granted');
     mockPushPlumbing({ alreadySubscribed: false });

@@ -182,7 +182,9 @@ router.post('/push/test', notificationReadLimiter, requireCsrf, asyncHandler(asy
     tag: 'test-alert-self',
   };
   const result = actor.type === 'PERSON' ? await pushToPerson(actor.personId, payload) : await pushToUser(actor.userId, payload);
-  res.json(result);
+  // How many phone apps of theirs are known to the server (so the phone app can say whether it is connected).
+  const appDevices = actor.type === 'PERSON' ? await prisma.mobileDevice.count({ where: { personId: actor.personId } }) : 0;
+  res.json({ ...result, appDevices });
 }));
 
 export default router;
