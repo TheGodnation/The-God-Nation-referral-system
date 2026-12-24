@@ -1907,7 +1907,9 @@
     "writing_stops_open": "See who",
     "notif_day_before": "Tomorrow at {{time}}: {{title}} ({{community}}). Be there 🙏",
     "notif_morning": "Today at {{time}}: {{title}} ({{community}}). Don’t miss it 🙏",
-    "notif_start": "We are starting now: {{title}} ({{community}}). Join us 🙏"
+    "notif_start": "We are starting now: {{title}} ({{community}}). Join us 🙏",
+    "app_connected": "The phone app is connected to the server.",
+    "app_not_connected": "The phone app is not connected to the server yet, so only the browser can alert this phone. Close the app and open it again, then try once more."
   },
   "memberHome": {
     "title": "Home",

@@ -163,7 +163,7 @@ describe('Who has notifications on in a group, and a test alert', () => {
     const agent = await signedIn(me.id, `self-test-${n}@example.com`);
     const res = await agent.post('/api/notifications/push/test', {});
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ devices: 1, sent: 1 });
+    expect(res.body).toMatchObject({ devices: 1, sent: 1, appDevices: 0 });
     expect(alerts.at(-1)).toMatchObject({ to: [me.id] });
   });
 });
