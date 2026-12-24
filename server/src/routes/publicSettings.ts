@@ -33,6 +33,8 @@ router.get('/public', asyncHandler(async (_req, res) => {
       googleLeadSendTo: settings?.googleLeadSendTo ?? null,
       googleSignupSendTo: settings?.googleSignupSendTo ?? null,
     },
+    // The switch for the phone app's own chat screen: set NATIVE_CHAT=off on the server to send everyone back to the website's chat.
+    nativeChat: String(process.env.NATIVE_CHAT ?? 'on').toLowerCase() !== 'off',
     content: (settings?.content as Record<string, string> | null) ?? {},
     // Home page / chat background — a preset name, an uploaded image URL
     // (viewing it needs sign-in), or both null (the

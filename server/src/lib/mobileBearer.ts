@@ -11,6 +11,8 @@ import { touchLastSeen } from './presence';
 const ALLOWED = [
   /^\/api\/communities\/[A-Za-z0-9-]+\/conversation(\/|$)/,
   /^\/api\/member\/me\/community-memberships$/,
+  // Pictures of people next to their messages (the route redirects to a short-lived signed link).
+  /^\/api\/people\/[A-Za-z0-9-]+\/photo$/,
 ];
 
 declare global {

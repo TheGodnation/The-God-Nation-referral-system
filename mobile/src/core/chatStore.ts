@@ -104,6 +104,26 @@ export class ChatStore {
     return this.db.all<{ id: string }>('SELECT id FROM messages WHERE community_id = ? ORDER BY created_at DESC, id DESC LIMIT 1', [communityId])[0]?.id ?? null;
   }
 
+  /** Changes one kept message (ticks, reactions, edit, removal) without touching the others; does nothing when it is not kept. */
+  patchMessage(id: string, change: (m: ServerMessage) => ServerMessage): void {
+    const row = this.db.all<{ json: string }>('SELECT json FROM messages WHERE id = ?', [id])[0];
+    if (!row) return;
+    try {
+      this.db.run('UPDATE messages SET json = ? WHERE id = ?', [JSON.stringify(change(JSON.parse(row.json))), id]);
+    } catch {
+      /* a damaged row is replaced at the next refresh */
+    }
+  }
+
+  /** Small things worth keeping between visits (for example a chat's name, to show before the network answers). */
+  setMeta(key: string, value: string): void {
+    this.db.run("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [`m:${key}`, value]);
+  }
+
+  getMeta(key: string): string | null {
+    return this.db.all<{ value: string }>('SELECT value FROM meta WHERE key = ?', [`m:${key}`])[0]?.value ?? null;
+  }
+
   removeMessage(id: string): void {
     this.db.run('DELETE FROM messages WHERE id = ?', [id]);
   }
@@ -164,7 +184,7 @@ export class ChatStore {
 
   /** Signing out wipes everything this phone kept (the next member must never see it). */
   wipe(): void {
-    this.db.exec('DELETE FROM messages; DELETE FROM outbox;');
+    this.db.exec("DELETE FROM messages; DELETE FROM outbox; DELETE FROM meta WHERE key LIKE 'm:%';");
   }
 }
 

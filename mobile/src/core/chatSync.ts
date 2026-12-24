@@ -1,4 +1,5 @@
 import type { ChatStore, ServerMessage } from './chatStore';
+import { applyChange, type RecentChange } from './chatView';
 
 // Talks to the assembly chat routes with the phone's token (no cookie, no CSRF token) and keeps ChatStore in step:
 // "refresh" loads what is new, "flush" sends the outbox in order and stops at the first network failure.
@@ -15,7 +16,7 @@ export interface ChatSyncDeps {
   onUnauthorized?: () => void;
 }
 
-export interface RefreshResult { ok: boolean; added: number; canPost?: boolean; hasMore?: boolean }
+export interface RefreshResult { ok: boolean; added: number; canPost?: boolean; hasMore?: boolean; agreementRequired?: boolean; muted?: boolean }
 export interface FlushResult { sent: number; failed: number; offline: boolean }
 
 export class ChatSync {
@@ -60,7 +61,28 @@ export class ChatSync {
       }
     }
     this.d.store.saveMessages(communityId, items);
-    return { ok: true, added: items.length, canPost: r.json.canPost, hasMore: r.json.hasMore };
+    // What changed on the latest messages meanwhile (ticks, reactions, edits, removals).
+    if (Array.isArray(r.json.recent)) for (const c of r.json.recent as RecentChange[]) if (c?.id) this.d.store.patchMessage(c.id, (m) => applyChange(m, c));
+    return { ok: true, added: items.length, canPost: r.json.canPost, hasMore: r.json.hasMore, agreementRequired: Boolean(r.json.agreementRequired), muted: Boolean(r.json.mute) };
+  }
+
+  /** Tells the server this member has read up to this message (the senders' ticks turn blue). Best effort. */
+  async markRead(communityId: string, messageId: string): Promise<void> {
+    await this.call('POST', `/api/communities/${encodeURIComponent(communityId)}/conversation/read`, { messageId });
+  }
+
+  /** The chat's name for its title (kept on the phone for next time); null when unknown. */
+  async title(communityId: string): Promise<string | null> {
+    const kept = this.d.store.getMeta(`title:${communityId}`);
+    const r = await this.call('GET', '/api/member/me/community-memberships');
+    if (r.kind === 'answer' && r.ok && Array.isArray(r.json?.items)) {
+      const hit = (r.json.items as { communityId?: string; communityName?: string }[]).find((i) => i.communityId === communityId);
+      if (hit?.communityName) {
+        this.d.store.setMeta(`title:${communityId}`, hit.communityName);
+        return hit.communityName;
+      }
+    }
+    return kept;
   }
 
   /** Sends the waiting messages one by one, oldest first. A message sent twice by mistake is still one (same clientId on the server). */

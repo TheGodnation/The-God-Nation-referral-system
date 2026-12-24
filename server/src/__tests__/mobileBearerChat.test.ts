@@ -62,6 +62,13 @@ describe('the phone token on the assembly chat', () => {
     expect((await anon.get(`/api/communities/${community.id}/conversation`)).status).toBe(401);
   });
 
+  it('lets the phone token fetch a person\'s picture (none set here: "no photo", not "sign in")', async () => {
+    const me = await phoneMember('p');
+    const anon = request(app);
+    expect((await anon.get(`/api/people/${me.person.id}/photo`).set(bearer(me.token))).status).toBe(404);
+    expect((await anon.get(`/api/people/${me.person.id}/photo`)).status).toBe(401);
+  });
+
   it('is accepted only on the chat paths: nothing else is reachable with the phone token this way', async () => {
     const me = await phoneMember('c');
     const anon = request(app);

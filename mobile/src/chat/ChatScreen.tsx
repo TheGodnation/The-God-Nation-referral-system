@@ -1,0 +1,337 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, FlatList, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { newClientId, type ChatStore, type OutboxItem, type ServerMessage } from '../core/chatStore';
+import type { ChatSync } from '../core/chatSync';
+import { buildRows, describe, initials, newestOthersId, tickOf, tickText, timeLabel, type Row } from '../core/chatView';
+import type { LiveLine } from '../core/liveLine';
+
+// The assembly chat on its own native screen: opens at once from the messages kept on the phone, shows ticks, writes while offline
+// (the message waits and goes by itself), and hands voice messages, photos and cards over to the website's chat, which can play and
+// show them. The rules (who can write, what is allowed) are the server's: this screen only shows what the server says.
+
+const BLUE = '#16349a';
+const GOLD = '#b8891b';
+
+interface Props {
+  communityId: string;
+  origin: string;
+  store: ChatStore;
+  sync: ChatSync;
+  live: LiveLine;
+  /** A current access token for pictures (they need the phone's sign-in). */
+  accessToken: () => Promise<string | null>;
+  onBack: () => void;
+  /** Leave this screen and open the same chat in the website (voice, photos, cards, or when writing is held back). */
+  onOpenWeb: () => void;
+}
+
+export function ChatScreen({ communityId, origin, store, sync, live, accessToken, onBack, onOpenWeb }: Props) {
+  const [messages, setMessages] = useState<ServerMessage[]>(() => store.messages(communityId, 100));
+  const [outbox, setOutbox] = useState<OutboxItem[]>(() => store.outbox(communityId));
+  const [title, setTitle] = useState<string>(() => store.getMeta(`title:${communityId}`) ?? 'Assembly chat');
+  const [canPost, setCanPost] = useState(true);
+  const [held, setHeld] = useState(false);
+  const [loaded, setLoaded] = useState(() => store.messages(communityId, 1).length > 0);
+  const [online, setOnline] = useState(true);
+  const [text, setText] = useState('');
+  const [reply, setReply] = useState<ServerMessage | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const lastRead = useRef<string | null>(null);
+  const busy = useRef(false);
+  const again = useRef(false);
+
+  const reload = useCallback(() => {
+    setMessages(store.messages(communityId, 100));
+    setOutbox(store.outbox(communityId));
+  }, [store, communityId]);
+
+  // One round: send what waits, bring what is new, tell the server what was read. If a signal comes during a round, another follows.
+  const tick = useCallback(async () => {
+    if (busy.current) {
+      again.current = true;
+      return;
+    }
+    busy.current = true;
+    try {
+      do {
+        again.current = false;
+        const sent = await sync.flush();
+        const r = await sync.refresh(communityId);
+        setOnline(r.ok || !sent.offline);
+        if (r.ok) {
+          setLoaded(true);
+          setCanPost(r.canPost !== false);
+          setHeld(Boolean(r.agreementRequired || r.muted));
+        }
+        reload();
+        const newest = newestOthersId(store.messages(communityId, 100));
+        if (r.ok && newest && newest !== lastRead.current) {
+          lastRead.current = newest;
+          void sync.markRead(communityId, newest);
+        }
+        setToken(await accessToken());
+      } while (again.current);
+    } finally {
+      busy.current = false;
+    }
+  }, [sync, communityId, reload, store, accessToken]);
+
+  useEffect(() => {
+    void sync.title(communityId).then((t) => t && setTitle(t));
+    void tick();
+    const stopPoke = live.onPoke((p) => {
+      if (p.k === '*' || (p.k === 'g' && p.id === communityId)) void tick();
+    });
+    live.start();
+    // The line brings news at once; this check is the safety net (more often when the line is down or something waits to be sent).
+    const timer = setInterval(() => {
+      if (!live.isConnected || store.outbox(communityId).some((o) => o.state === 'waiting')) void tick();
+    }, 6000);
+    const slow = setInterval(() => void tick(), 30000);
+    const appState = AppState.addEventListener('change', (s) => s === 'active' && void tick());
+    return () => {
+      stopPoke();
+      live.stop();
+      clearInterval(timer);
+      clearInterval(slow);
+      appState.remove();
+    };
+  }, [communityId, live, store, sync, tick]);
+
+  const rows = useMemo(() => buildRows(messages, outbox), [messages, outbox]);
+
+  const send = () => {
+    const body = text.trim();
+    if (!body || !canPost) return;
+    store.enqueue(communityId, body, reply?.id ?? null, newClientId());
+    setText('');
+    setReply(null);
+    reload();
+    void tick();
+  };
+
+  const retry = (o: OutboxItem) => {
+    store.retry(o.clientId);
+    reload();
+    void tick();
+  };
+  const discard = (o: OutboxItem) => {
+    store.discard(o.clientId);
+    reload();
+  };
+
+  return (
+    <View style={styles.screen}>
+      <View style={styles.header}>
+        <Pressable onPress={onBack} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={styles.back}>
+          <Text style={styles.backText}>←</Text>
+        </Pressable>
+        <View style={styles.titleBox}>
+          <Text style={styles.title} numberOfLines={1}>{title}</Text>
+          <Text style={styles.sub}>{online ? 'Assembly chat' : 'Offline — showing what is saved on this phone'}</Text>
+        </View>
+        <Pressable onPress={onOpenWeb} hitSlop={8} accessibilityRole="button" style={styles.webBtn}>
+          <Text style={styles.webBtnText}>Open in web</Text>
+        </Pressable>
+      </View>
+
+      {!loaded ? (
+        <View style={styles.centre}><ActivityIndicator size="large" color={BLUE} /></View>
+      ) : (
+        <FlatList
+          style={styles.list}
+          data={rows}
+          inverted
+          keyExtractor={(r) => r.key}
+          renderItem={({ item }) => <RowView row={item} origin={origin} token={token} onOpenWeb={onOpenWeb} onReply={setReply} onRetry={retry} onDiscard={discard} />}
+          contentContainerStyle={styles.listContent}
+          keyboardShouldPersistTaps="handled"
+          ListEmptyComponent={<Text style={styles.empty}>No messages yet.</Text>}
+        />
+      )}
+
+      {held || !canPost ? (
+        <View style={styles.notice}>
+          <Text style={styles.noticeText}>{held ? 'Please open the chat in the web view to continue (a step is waiting for you).' : 'Writing is not open for you in this chat right now.'}</Text>
+          <Pressable onPress={onOpenWeb} style={styles.noticeBtn} accessibilityRole="button"><Text style={styles.noticeBtnText}>Open in web</Text></Pressable>
+        </View>
+      ) : (
+        <View style={styles.composerWrap}>
+          {reply && (
+            <View style={styles.replyBar}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.replyName} numberOfLines={1}>Replying to {String((reply as Record<string, unknown>).senderName ?? '')}</Text>
+                <Text style={styles.replyText} numberOfLines={1}>{describe(reply).text}</Text>
+              </View>
+              <Pressable onPress={() => setReply(null)} hitSlop={10}><Text style={styles.replyClose}>✕</Text></Pressable>
+            </View>
+          )}
+          <View style={styles.composer}>
+            <Pressable onPress={onOpenWeb} hitSlop={6} style={styles.sideBtn} accessibilityRole="button" accessibilityLabel="Voice message or photo">
+              <Text style={styles.sideBtnText}>🎙️</Text>
+            </Pressable>
+            <TextInput
+              style={styles.input}
+              value={text}
+              onChangeText={setText}
+              placeholder="Message"
+              placeholderTextColor="#94a3b8"
+              multiline
+              maxLength={4000}
+            />
+            <Pressable onPress={send} disabled={!text.trim()} style={[styles.send, !text.trim() && styles.sendOff]} accessibilityRole="button" accessibilityLabel="Send">
+              <Text style={styles.sendText}>➤</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function Avatar({ name, url, origin, token }: { name: string; url: string | null; origin: string; token: string | null }) {
+  const [failed, setFailed] = useState(false);
+  if (url && token && !failed) {
+    return <Image source={{ uri: `${origin}${url}`, headers: { Authorization: `Bearer ${token}` } }} style={styles.avatar} onError={() => setFailed(true)} />;
+  }
+  return (
+    <View style={[styles.avatar, styles.avatarFallback]}>
+      <Text style={styles.avatarText}>{initials(name)}</Text>
+    </View>
+  );
+}
+
+function RowView({ row, origin, token, onOpenWeb, onReply, onRetry, onDiscard }: {
+  row: Row; origin: string; token: string | null; onOpenWeb: () => void; onReply: (m: ServerMessage) => void; onRetry: (o: OutboxItem) => void; onDiscard: (o: OutboxItem) => void;
+}) {
+  if (row.type === 'day') return <View style={styles.dayWrap}><Text style={styles.day}>{row.label}</Text></View>;
+
+  if (row.type === 'pending') {
+    const o = row.item;
+    return (
+      <View style={[styles.line, styles.lineOwn]}>
+        <View style={[styles.bubble, styles.bubbleOwn, o.state === 'failed' && styles.bubbleFailed]}>
+          <Text style={styles.body}>{o.body}</Text>
+          {o.state === 'failed' ? (
+            <View>
+              <Text style={styles.failedText}>Not sent{o.lastError ? `: ${o.lastError}` : ''}</Text>
+              <View style={styles.failedRow}>
+                <Pressable onPress={() => onRetry(o)}><Text style={styles.link}>Try again</Text></Pressable>
+                <Pressable onPress={() => onDiscard(o)}><Text style={[styles.link, { color: '#b91c1c' }]}>Delete</Text></Pressable>
+              </View>
+            </View>
+          ) : (
+            <Text style={styles.meta}>🕓 Waiting to send</Text>
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  const m = row.message as Record<string, any>;
+  const own = Boolean(m.isOwn);
+  const shown = describe(row.message);
+  const badge = m.senderBadge ? String(m.senderBadge) : m.senderLeader ? 'Leader' : '';
+  const kind = m.kind as string | undefined;
+  if (kind === 'JOINED') return <View style={styles.dayWrap}><Text style={styles.day}>{shown.text}</Text></View>;
+
+  return (
+    <View style={[styles.line, own ? styles.lineOwn : styles.lineOther]}>
+      {!own && <Avatar name={String(m.senderName ?? '')} url={m.senderPhotoUrl ?? null} origin={origin} token={token} />}
+      <Pressable
+        onLongPress={() => shown.kind !== 'deleted' && onReply(row.message)}
+        style={[styles.bubble, own ? styles.bubbleOwn : styles.bubbleOther, badge ? styles.bubbleLeader : null]}
+      >
+        {!own && (
+          <Text style={styles.sender} numberOfLines={1}>
+            {String(m.senderName ?? '')}
+            {badge ? <Text style={styles.badge}>{`  ★ ${badge}`}</Text> : null}
+          </Text>
+        )}
+        {m.replyTo ? (
+          <View style={styles.quote}>
+            <Text style={styles.quoteName} numberOfLines={1}>{String(m.replyTo.senderName ?? '')}</Text>
+            <Text style={styles.quoteText} numberOfLines={2}>{m.replyTo.deleted ? 'This message was deleted' : String(m.replyTo.body ?? (m.replyTo.attachmentMimeType ? 'Attachment' : ''))}</Text>
+          </View>
+        ) : null}
+        {shown.kind === 'deleted' ? (
+          <Text style={styles.deleted}>🚫 {shown.text}</Text>
+        ) : shown.kind === 'open' ? (
+          <Pressable onPress={onOpenWeb} style={styles.openBox} accessibilityRole="button">
+            <Text style={styles.openText}>{shown.text}</Text>
+            <Text style={styles.openHint}>{shown.why === 'voice' ? 'Tap to listen in the web view' : 'Tap to open in the web view'}</Text>
+          </Pressable>
+        ) : (
+          <Text style={styles.body}>{shown.text}</Text>
+        )}
+        <View style={styles.metaRow}>
+          {m.edited ? <Text style={styles.meta}>edited  </Text> : null}
+          <Text style={styles.meta}>{timeLabel(Date.parse(m.createdAt))}</Text>
+          {own ? <Text style={[styles.tick, tickOf(m.status) === 'read' && styles.tickRead]}>{`  ${tickText(tickOf(m.status))}`}</Text> : null}
+        </View>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#ece5dd' },
+  header: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ffffff', paddingHorizontal: 8, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#cbd5e1' },
+  back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  backText: { fontSize: 24, color: '#0f172a' },
+  titleBox: { flex: 1, paddingHorizontal: 4 },
+  title: { fontSize: 17, fontWeight: '700', color: '#0f172a' },
+  sub: { fontSize: 12, color: '#64748b' },
+  webBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: '#cbd5e1' },
+  webBtnText: { fontSize: 12, color: '#334155', fontWeight: '600' },
+  centre: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  list: { flex: 1 },
+  listContent: { paddingHorizontal: 8, paddingVertical: 8 },
+  empty: { textAlign: 'center', color: '#64748b', padding: 24, transform: [{ scaleY: -1 }] },
+  dayWrap: { alignItems: 'center', marginVertical: 8 },
+  day: { backgroundColor: '#ffffff', color: '#475569', fontSize: 12, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
+  line: { flexDirection: 'row', marginVertical: 3, alignItems: 'flex-end' },
+  lineOwn: { justifyContent: 'flex-end' },
+  lineOther: { justifyContent: 'flex-start' },
+  avatar: { width: 30, height: 30, borderRadius: 15, marginRight: 6 },
+  avatarFallback: { backgroundColor: '#dbe4ff', alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 11, fontWeight: '700', color: BLUE },
+  bubble: { maxWidth: '80%', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
+  bubbleOwn: { backgroundColor: '#d9fdd3' },
+  bubbleOther: { backgroundColor: '#ffffff' },
+  bubbleLeader: { borderLeftWidth: 3, borderLeftColor: GOLD },
+  bubbleFailed: { borderWidth: 1, borderColor: '#fca5a5' },
+  sender: { fontSize: 13, fontWeight: '700', color: BLUE, marginBottom: 2 },
+  badge: { color: GOLD, fontWeight: '700', fontSize: 12 },
+  body: { fontSize: 16, color: '#0f172a' },
+  deleted: { fontSize: 15, fontStyle: 'italic', color: '#64748b' },
+  quote: { borderLeftWidth: 3, borderLeftColor: BLUE, backgroundColor: 'rgba(0,0,0,0.05)', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, marginBottom: 4 },
+  quoteName: { fontSize: 12, fontWeight: '700', color: BLUE },
+  quoteText: { fontSize: 13, color: '#475569' },
+  openBox: { backgroundColor: '#eef2ff', borderRadius: 8, padding: 8 },
+  openText: { fontSize: 15, color: '#0f172a' },
+  openHint: { fontSize: 12, color: BLUE, marginTop: 2 },
+  metaRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 2 },
+  meta: { fontSize: 11, color: '#64748b' },
+  tick: { fontSize: 11, color: '#64748b', fontWeight: '700' },
+  tickRead: { color: '#2563eb' },
+  failedText: { fontSize: 12, color: '#b91c1c', marginTop: 2 },
+  failedRow: { flexDirection: 'row', gap: 18, marginTop: 4 },
+  link: { fontSize: 13, fontWeight: '700', color: BLUE },
+  composerWrap: { backgroundColor: '#f1f5f9' },
+  replyBar: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ffffff', paddingHorizontal: 12, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#cbd5e1' },
+  replyName: { fontSize: 12, fontWeight: '700', color: BLUE },
+  replyText: { fontSize: 13, color: '#475569' },
+  replyClose: { fontSize: 16, color: '#64748b', paddingHorizontal: 8 },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 8, paddingVertical: 6, gap: 6 },
+  sideBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
+  sideBtnText: { fontSize: 20 },
+  input: { flex: 1, minHeight: 42, maxHeight: 120, backgroundColor: '#ffffff', borderRadius: 21, paddingHorizontal: 14, paddingVertical: 8, fontSize: 16, color: '#0f172a' },
+  send: { width: 42, height: 42, borderRadius: 21, backgroundColor: BLUE, alignItems: 'center', justifyContent: 'center' },
+  sendOff: { backgroundColor: '#94a3b8' },
+  sendText: { color: '#ffffff', fontSize: 18 },
+  notice: { backgroundColor: '#fff7ed', padding: 12, borderTopWidth: 1, borderTopColor: '#fed7aa', flexDirection: 'row', alignItems: 'center', gap: 10 },
+  noticeText: { flex: 1, fontSize: 14, color: '#9a3412' },
+  noticeBtn: { backgroundColor: BLUE, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  noticeBtnText: { color: '#ffffff', fontWeight: '700', fontSize: 13 },
+});

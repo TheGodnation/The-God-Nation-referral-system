@@ -22,6 +22,8 @@ export interface PublicSettings {
     googleLeadSendTo: string | null;
     googleSignupSendTo: string | null;
   };
+  /** The switch for the phone app's own chat screen (false: the app uses the website's chat). Missing is treated as on. */
+  nativeChat?: boolean;
   content: Record<string, string>;
   homeWallpaper?: { preset: string | null; imageUrl: string | null };
   chatWallpaper?: { preset: string | null; imageUrl: string | null };
