@@ -134,7 +134,9 @@ async function pushToWhere(where: { personId?: string; personId_in?: string[]; u
   const nativeDevices = await nativeDevicesOf(personIds);
   // A phone that has the app must not ring twice (once from the app, once from the browser it was using before): the browser
   // subscriptions of the same kind of phone are left out for a person who has the app on that kind of phone.
-  const subs = withoutBrowserCopiesOfApp(allSubs, nativeDevices);
+  // Off until the app's own notifications are proven to arrive on real phones (NATIVE_PUSH_DEDUPE=on): a phone that registered the app but
+  // does not show its notifications must not lose the browser ones.
+  const subs = process.env.NATIVE_PUSH_DEDUPE === 'on' ? withoutBrowserCopiesOfApp(allSubs, nativeDevices) : allSubs;
   const failures = new Map<string, number>();
   let sent = 0;
   let gone = 0;

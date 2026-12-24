@@ -45,7 +45,7 @@ The screen (`App.tsx`) and the notification wiring have **not** been run on a ph
 - File and photo upload from the chat's + button.
 - Notification tap opening the right page from closed, from the background and while open.
 - The red number on the icon, and signing out clearing it.
-- Ringing twice is handled on the server (`withoutBrowserCopiesOfApp` in server/src/lib/push.ts): for a person who has the app on an Android
+- Ringing twice: the rule `withoutBrowserCopiesOfApp` (server/src/lib/push.ts) is OFF by default since 24 Dec 2026 (it hid the browser notification of a phone whose app notification did not show). Switch it on with `NATIVE_PUSH_DEDUPE=on` only after the app's own notifications are proven on real phones. When on: for a person who has the app on an Android
   phone, the browser notification subscriptions that come from an Android phone are left out (the same for iPhone); computers are kept.
   Check on a phone that has both: one ring only. Needs `FCM_SERVICE_ACCOUNT_JSON`; without it nothing is left out.
 - Sign-in: Google refuses to open inside a web view, so in the app the sign-in and join pages show only the email form (and a note for people
