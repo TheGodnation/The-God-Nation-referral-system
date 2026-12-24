@@ -1,3 +1,4 @@
+import { personFromBearerHeader } from './mobileBearer';
 import type { IncomingMessage, Server } from 'http';
 import type { Duplex } from 'stream';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -225,7 +226,7 @@ export function attachLiveLine(server: Server): WebSocketServer {
     if (!originAllowed(req)) return refuse(socket, 403, 'Forbidden');
     if (conns.size >= MAX_CONNECTIONS) return refuse(socket, 503, 'Service Unavailable');
     void (async () => {
-      const personId = await personFromCookie(req.headers.cookie).catch(() => null);
+      const personId = (await personFromCookie(req.headers.cookie).catch(() => null)) ?? (await personFromBearerHeader(req).catch(() => null));
       if (!personId) return refuse(socket, 401, 'Unauthorized');
       if ((byPerson.get(personId)?.size ?? 0) >= MAX_PER_PERSON) return refuse(socket, 429, 'Too Many Requests');
       wss.handleUpgrade(req, socket, head, (ws) => {

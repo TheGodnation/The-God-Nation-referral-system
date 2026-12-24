@@ -33,6 +33,8 @@ export function ensureCsrfCookie(req: Request, res: Response, next: NextFunction
  */
 export function requireCsrf(req: Request, res: Response, next: NextFunction) {
   if (!MUTATING_METHODS.has(req.method)) return next();
+  // Signed in with the phone app's header token (lib/mobileBearer.ts): a browser never adds that header by itself, so there is nothing to forge.
+  if (req.viaBearer) return next();
 
   const cookieToken = req.cookies?.[CSRF_COOKIE_NAME];
   const headerToken = req.header(CSRF_HEADER_NAME);

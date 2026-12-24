@@ -11,6 +11,7 @@ import { ensureVisitorId } from './lib/visitor';
 import { ensureCsrfCookie } from './lib/csrf';
 import { loadSession, dropMismatchedLeaderSession } from './lib/auth';
 import { loadMemberSession } from './lib/memberAuth';
+import { loadMemberFromBearer } from './lib/mobileBearer';
 import { generalApiLimiter } from './lib/rateLimit';
 
 import authRoutes from './routes/auth';
@@ -226,6 +227,8 @@ export function createApp() {
   // req.user. requireAuth/requireRole below only ever check req.user, so a
   // member session can never satisfy them (see memberSessionIsolation.test.ts).
   app.use(apiOnly(loadMemberSession));
+  // The phone app's header token, for the chat routes the native chat uses (lib/mobileBearer.ts).
+  app.use(apiOnly(loadMemberFromBearer));
   app.use(apiOnly(dropMismatchedLeaderSession));
   app.use('/api', generalApiLimiter);
   app.use('/api', (req, _res, next) => {

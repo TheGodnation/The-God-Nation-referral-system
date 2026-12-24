@@ -1,0 +1,85 @@
+import type { Request, Response, NextFunction } from 'express';
+import type { IncomingMessage } from 'http';
+import { prisma } from './prisma';
+import { hashToken } from './auth';
+import { touchLastSeen } from './presence';
+
+// The phone app's own sign-in (an access token in the Authorization header) accepted on the chat routes the native chat uses, with the
+// very same rules as the website: the request becomes an ordinary member request (req.member), so every check in the chat code applies
+// unchanged. A header token is not sent by the browser by itself, so such a request is not open to CSRF and needs no CSRF token.
+// Only the paths below accept it: nothing else in the application is reachable with a phone token this way.
+const ALLOWED = [
+  /^\/api\/communities\/[A-Za-z0-9-]+\/conversation(\/|$)/,
+  /^\/api\/member\/me\/community-memberships$/,
+];
+
+declare global {
+  namespace Express {
+    interface Request {
+      /** True when this request was signed in with the phone app's header token (not a cookie). */
+      viaBearer?: boolean;
+    }
+  }
+}
+
+const BEARER = /^Bearer\s+([A-Za-z0-9_-]{20,200})$/;
+
+/** The member behind a valid phone access token, or null. Never throws for a bad token. */
+export async function memberFromAccessToken(token: string): Promise<NonNullable<Request['member']> | null> {
+  const session = await prisma.mobileSession.findUnique({ where: { accessHash: hashToken(token) } });
+  const now = Date.now();
+  if (!session || session.revokedAt || session.accessExpiresAt.getTime() <= now || session.expiresAt.getTime() <= now) return null;
+  const account = await prisma.memberAccount.findUnique({ where: { id: session.memberAccountId }, include: { person: true } });
+  if (!account || account.person.erasedAt || account.person.deletionRequestedAt) return null;
+  const p = account.person;
+  touchLastSeen(account.personId, p.lastSeenAt);
+  if (now - session.lastUsedAt.getTime() > 60_000) prisma.mobileSession.update({ where: { id: session.id }, data: { lastUsedAt: new Date(now) } }).catch(() => {});
+  return {
+    memberAccountId: account.id,
+    personId: account.personId,
+    name: p.name,
+    email: account.email,
+    preferredLanguage: p.preferredLanguage,
+    sex: p.sex ?? null,
+    locationCountry: p.locationCountry,
+    locationCity: p.locationCity,
+    locationArea: p.locationArea,
+    locationRegion: p.locationRegion,
+    locationDivision: p.locationDivision,
+    locationSubdivision: p.locationSubdivision,
+    locationQuarter: p.locationQuarter,
+    profileCompletedAt: p.profileCompletedAt,
+    termsVersion: p.termsVersion,
+    photoStorageKey: p.photoStorageKey,
+    photoUpdatedAt: p.photoUpdatedAt,
+    coverStorageKey: p.coverStorageKey,
+    coverUpdatedAt: p.coverUpdatedAt,
+    bio: p.bio,
+    joinedAt: account.createdAt,
+  };
+}
+
+/** Runs after the cookie sign-in is read: when there is none and a phone token is sent for an allowed path, signs the request in with it. */
+export async function loadMemberFromBearer(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (req.member) return next();
+    const header = req.header('authorization');
+    if (!header || !ALLOWED.some((re) => re.test(req.path.startsWith('/api') ? req.path : `/api${req.path}`))) return next();
+    const m = BEARER.exec(header);
+    if (!m) return res.status(401).json({ error: 'Not signed in.' });
+    const member = await memberFromAccessToken(m[1]);
+    if (!member) return res.status(401).json({ error: 'Not signed in.' });
+    req.member = member;
+    req.viaBearer = true;
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+/** For the live line: the person behind the phone token in the Authorization header of the opening request, or null. */
+export async function personFromBearerHeader(req: IncomingMessage): Promise<string | null> {
+  const m = BEARER.exec(String(req.headers.authorization ?? ''));
+  if (!m) return null;
+  return (await memberFromAccessToken(m[1]))?.personId ?? null;
+}
