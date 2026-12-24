@@ -12,9 +12,12 @@
       "env": {
         "APP_VARIANT": "test"
       },
-      "credentialsSource": "local"
+      "credentialsSource": "local",
+      "environment": "preview"
     },
     "production": {
+      "environment": "production",
+      "credentialsSource": "local",
       "android": {
         "buildType": "app-bundle"
       }

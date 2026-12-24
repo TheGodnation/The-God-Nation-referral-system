@@ -1,0 +1,88 @@
+import { describe, it, expect } from 'vitest';
+import request from 'supertest';
+import bcrypt from 'bcryptjs';
+import { createApp } from '../app';
+import { prisma } from '../lib/prisma';
+import { bootstrap } from './testUtils';
+
+// The phone app's header token on the assembly chat (Stage A of the native chat): the same rules as the website, no CSRF token needed
+// for a header token, and nothing else in the application reachable with it.
+const app = createApp();
+let n = 0;
+function client() {
+  n += 1;
+  const ip = `10.93.${Math.floor(n / 256) % 256}.${n % 256}`;
+  const raw = request.agent(app);
+  const w = {} as Record<'get' | 'post', (p: string) => request.Test>;
+  for (const m of ['get', 'post'] as const) w[m] = (p: string) => raw[m](p).set('X-Forwarded-For', ip);
+  return w;
+}
+const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
+
+async function phoneMember(tag: string, inCommunityId?: string) {
+  const person = await prisma.person.create({ data: { name: `Bearer ${tag}`, whatsappNumber: `+23768${String(Date.now()).slice(-7)}${n}`, termsVersion: '2026-11-10', profileCompletedAt: new Date() } });
+  const email = `bearer-${tag}-${Date.now()}@example.com`;
+  await prisma.memberAccount.create({ data: { personId: person.id, email, passwordHash: await bcrypt.hash('GoodPass123!', 4) } });
+  if (inCommunityId) await prisma.communityMembership.create({ data: { personId: person.id, communityId: inCommunityId } });
+  const c = client();
+  const { csrf } = await bootstrap(c as any);
+  expect((await c.post('/api/member/auth/login').set('X-CSRF-Token', csrf).send({ email, password: 'GoodPass123!' })).status).toBe(200);
+  const t = await c.post('/api/mobile/auth/from-session').set('X-CSRF-Token', csrf).send({ platform: 'android' });
+  expect(t.status).toBe(200);
+  return { person, token: t.body.accessToken as string };
+}
+
+describe('the phone token on the assembly chat', () => {
+  it('reads and writes the chat of an assembly the member belongs to, with no CSRF token, and a repeated send keeps one message', async () => {
+    const community = await prisma.community.create({ data: { name: `Bearer Chat ${Date.now()}`, autoPlacementEligible: false } });
+    const me = await phoneMember('a', community.id);
+    const anon = request(app);
+    const list = await anon.get(`/api/communities/${community.id}/conversation`).set(bearer(me.token));
+    expect(list.status).toBe(200);
+    const clientId = `phone-${Date.now()}`;
+    const first = await anon.post(`/api/communities/${community.id}/conversation/messages`).set(bearer(me.token)).send({ body: 'Greetings from the phone', clientId });
+    expect(first.status).toBe(201);
+    const again = await anon.post(`/api/communities/${community.id}/conversation/messages`).set(bearer(me.token)).send({ body: 'Greetings from the phone', clientId });
+    expect(again.status).toBe(201);
+    expect(again.body.id).toBe(first.body.id);
+    const messages = await anon.get(`/api/communities/${community.id}/conversation/messages`).set(bearer(me.token));
+    expect(messages.status).toBe(200);
+    expect(JSON.stringify(messages.body)).toContain('Greetings from the phone');
+    expect(await prisma.message.count({ where: { conversation: { communityId: community.id }, body: 'Greetings from the phone' } })).toBe(1);
+  });
+
+  it('keeps the website rules: a member outside the assembly is refused, a bad or missing token is refused', async () => {
+    const community = await prisma.community.create({ data: { name: `Bearer Closed ${Date.now()}`, autoPlacementEligible: false } });
+    const outsider = await phoneMember('b');
+    const anon = request(app);
+    expect((await anon.get(`/api/communities/${community.id}/conversation`).set(bearer(outsider.token))).status).toBe(403);
+    expect((await anon.post(`/api/communities/${community.id}/conversation/messages`).set(bearer(outsider.token)).send({ body: 'hi' })).status).toBe(403);
+    expect((await anon.get(`/api/communities/${community.id}/conversation`).set(bearer('x'.repeat(43)))).status).toBe(401);
+    expect((await anon.get(`/api/communities/${community.id}/conversation`).set({ Authorization: 'Bearer short' }))).toHaveProperty('status', 401);
+    expect((await anon.get(`/api/communities/${community.id}/conversation`)).status).toBe(401);
+  });
+
+  it('is accepted only on the chat paths: nothing else is reachable with the phone token this way', async () => {
+    const me = await phoneMember('c');
+    const anon = request(app);
+    // Other member routes do not see the phone token: the website sign-in check answers "nobody".
+    const who = await anon.get('/api/member/auth/me').set(bearer(me.token));
+    expect(who.status).toBe(200);
+    expect(who.body.member).toBeNull();
+    expect((await anon.get('/api/private-messages/unread-summary').set(bearer(me.token))).status).toBe(401);
+    expect((await anon.post('/api/member/auth/logout').set(bearer(me.token))).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it('a website cookie still needs its CSRF token on the same route', async () => {
+    const community = await prisma.community.create({ data: { name: `Bearer Cookie ${Date.now()}`, autoPlacementEligible: false } });
+    const person = await prisma.person.create({ data: { name: 'Cookie Member', whatsappNumber: `+23769${String(Date.now()).slice(-7)}${n}`, termsVersion: '2026-11-10', profileCompletedAt: new Date() } });
+    const email = `cookie-${Date.now()}@example.com`;
+    await prisma.memberAccount.create({ data: { personId: person.id, email, passwordHash: await bcrypt.hash('GoodPass123!', 4) } });
+    await prisma.communityMembership.create({ data: { personId: person.id, communityId: community.id } });
+    const c = client();
+    const { csrf } = await bootstrap(c as any);
+    expect((await c.post('/api/member/auth/login').set('X-CSRF-Token', csrf).send({ email, password: 'GoodPass123!' })).status).toBe(200);
+    expect((await c.post(`/api/communities/${community.id}/conversation/messages`).send({ body: 'no token' })).status).toBe(403);
+    expect((await c.post(`/api/communities/${community.id}/conversation/messages`).set('X-CSRF-Token', csrf).send({ body: 'with token' })).status).toBe(201);
+  });
+});
