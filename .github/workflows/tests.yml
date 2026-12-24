@@ -1,23 +1,28 @@
-# Runs the type checks and all automated tests on every change sent to the working branch (and to main).
-# Render is set to deploy "After CI checks pass", so a version whose tests fail never goes live.
+# Runs the type checks and all automated tests ONCE per change, on its pull request, before it is merged into main (a change that only
+# touches the notes in docs/ or the phone-app folder mobile/ is tested by mobile.yml or not at all). Render deploys main as soon as the
+# change lands, so a change is merged only after this run has passed. Not run on every push and not again on main: that was about three
+# runs of 30 minutes for each change, which a private repository's free minutes cannot pay for.
 # The server tests are split in 6 parts that run side by side, each against its own empty Postgres 18
 # (the version the live database runs; the backup test dumps and restores it with version 18 tools).
 
 name: Tests
 
 on:
-  push:
+  pull_request:
     branches:
       - main
-      - claude/god-nation-referral-mvp-sjpz82
+    paths-ignore:
+      - 'docs/**'
+      - 'mobile/**'
+      - '**/*.md'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push replaces an older run on the same branch: only the latest version can be deployed anyway.
+# A newer push to the same pull request replaces an older run: only the latest version can be merged anyway.
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
