@@ -1,0 +1,175 @@
+// The phone's own copy of the assembly chats: the last messages of each chat (so a chat opens at once, with no internet) and the
+// outbox of messages written but not yet accepted by the server. Pure logic over a tiny SQL interface, so it is tested here on a
+// computer and uses expo-sqlite on the phone. A message from the server is kept exactly as the server sent it (one JSON text), so
+// the phone never drifts from the server's rules; only its id, time and sender are columns, to sort and to find it.
+
+export interface SqlDb {
+  exec(sql: string): void;
+  run(sql: string, params?: (string | number | null)[]): void;
+  all<T = Record<string, unknown>>(sql: string, params?: (string | number | null)[]): T[];
+}
+
+/** One message as the server sends it in the chat list (only the fields the store itself needs are named). */
+export interface ServerMessage { id: string; createdAt: string; senderPersonId?: string | null; [key: string]: unknown }
+
+export interface OutboxItem {
+  clientId: string;
+  communityId: string;
+  body: string;
+  replyToMessageId: string | null;
+  createdAt: number;
+  attempts: number;
+  state: 'waiting' | 'failed';
+  lastError: string | null;
+}
+
+/** How many messages of one chat the phone keeps (the newest). */
+export const KEEP_PER_CHAT = 200;
+/** After this many refused/failed tries a message stays in the outbox as "failed" until the member taps to retry or deletes it. */
+export const MAX_ATTEMPTS = 6;
+
+const SCHEMA_VERSION = 1;
+
+export class ChatStore {
+  constructor(private readonly db: SqlDb) {
+    this.migrate();
+  }
+
+  private migrate(): void {
+    this.db.exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+    const row = this.db.all<{ value: string }>("SELECT value FROM meta WHERE key = 'schema'")[0];
+    const have = row ? Number(row.value) : 0;
+    if (have < 1) {
+      this.db.exec(`
+        CREATE TABLE IF NOT EXISTS messages (
+          id TEXT PRIMARY KEY,
+          community_id TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          json TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS messages_by_chat ON messages (community_id, created_at, id);
+        CREATE TABLE IF NOT EXISTS outbox (
+          client_id TEXT PRIMARY KEY,
+          community_id TEXT NOT NULL,
+          body TEXT NOT NULL,
+          reply_to TEXT,
+          created_at INTEGER NOT NULL,
+          attempts INTEGER NOT NULL DEFAULT 0,
+          state TEXT NOT NULL DEFAULT 'waiting',
+          last_error TEXT
+        );
+      `);
+    }
+    this.db.run("INSERT INTO meta (key, value) VALUES ('schema', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [String(SCHEMA_VERSION)]);
+  }
+
+  // ----- messages -----
+
+  /** Keeps (or refreshes) messages the server sent for one chat, then trims the chat to the newest KEEP_PER_CHAT. */
+  saveMessages(communityId: string, items: ServerMessage[]): void {
+    for (const m of items) {
+      const at = Date.parse(m.createdAt);
+      if (!m.id || Number.isNaN(at)) continue;
+      this.db.run(
+        'INSERT INTO messages (id, community_id, created_at, json) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json, created_at = excluded.created_at',
+        [m.id, communityId, at, JSON.stringify(m)],
+      );
+    }
+    this.db.run(
+      `DELETE FROM messages WHERE community_id = ? AND id NOT IN (
+         SELECT id FROM messages WHERE community_id = ? ORDER BY created_at DESC, id DESC LIMIT ?)`,
+      [communityId, communityId, KEEP_PER_CHAT],
+    );
+  }
+
+  /** The kept messages of a chat, oldest first. */
+  messages(communityId: string, limit = 60): ServerMessage[] {
+    const rows = this.db.all<{ json: string }>(
+      'SELECT json FROM (SELECT json, created_at, id FROM messages WHERE community_id = ? ORDER BY created_at DESC, id DESC LIMIT ?) ORDER BY created_at ASC, id ASC',
+      [communityId, limit],
+    );
+    const out: ServerMessage[] = [];
+    for (const r of rows) {
+      try {
+        out.push(JSON.parse(r.json));
+      } catch {
+        /* a damaged row is skipped; the next refresh from the server replaces it */
+      }
+    }
+    return out;
+  }
+
+  /** The id of the newest kept message (what to ask the server "everything after"), or null. */
+  newestId(communityId: string): string | null {
+    return this.db.all<{ id: string }>('SELECT id FROM messages WHERE community_id = ? ORDER BY created_at DESC, id DESC LIMIT 1', [communityId])[0]?.id ?? null;
+  }
+
+  removeMessage(id: string): void {
+    this.db.run('DELETE FROM messages WHERE id = ?', [id]);
+  }
+
+  // ----- outbox -----
+
+  /** Writes a message into the outbox (shown at once as "waiting"); the same clientId twice keeps one. */
+  enqueue(communityId: string, body: string, replyToMessageId: string | null, clientId: string, now = Date.now()): void {
+    this.db.run(
+      'INSERT INTO outbox (client_id, community_id, body, reply_to, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(client_id) DO NOTHING',
+      [clientId, communityId, body, replyToMessageId, now],
+    );
+  }
+
+  outbox(communityId?: string): OutboxItem[] {
+    const rows = this.db.all<Record<string, unknown>>(
+      `SELECT client_id, community_id, body, reply_to, created_at, attempts, state, last_error FROM outbox
+       ${communityId ? 'WHERE community_id = ?' : ''} ORDER BY created_at ASC, client_id ASC`,
+      communityId ? [communityId] : [],
+    );
+    return rows.map((r) => ({
+      clientId: String(r.client_id),
+      communityId: String(r.community_id),
+      body: String(r.body),
+      replyToMessageId: (r.reply_to as string | null) ?? null,
+      createdAt: Number(r.created_at),
+      attempts: Number(r.attempts),
+      state: r.state === 'failed' ? 'failed' : 'waiting',
+      lastError: (r.last_error as string | null) ?? null,
+    }));
+  }
+
+  /** The server accepted it: it leaves the outbox and the server's copy is kept. */
+  markSent(clientId: string, communityId: string, serverMessage?: ServerMessage): void {
+    this.db.run('DELETE FROM outbox WHERE client_id = ?', [clientId]);
+    if (serverMessage) this.saveMessages(communityId, [serverMessage]);
+  }
+
+  /** A try did not go through. `permanent` (the server said no: not allowed, too long) stops at once; a network failure is retried. */
+  markAttempt(clientId: string, error: string, permanent: boolean): void {
+    this.db.run(
+      `UPDATE outbox SET attempts = attempts + 1, last_error = ?,
+         state = CASE WHEN ? = 1 OR attempts + 1 >= ? THEN 'failed' ELSE 'waiting' END
+       WHERE client_id = ?`,
+      [error, permanent ? 1 : 0, MAX_ATTEMPTS, clientId],
+    );
+  }
+
+  /** The member tapped "Try again" on a failed message. */
+  retry(clientId: string): void {
+    this.db.run("UPDATE outbox SET state = 'waiting', attempts = 0, last_error = NULL WHERE client_id = ?", [clientId]);
+  }
+
+  /** The member deleted a message that never left the phone. */
+  discard(clientId: string): void {
+    this.db.run('DELETE FROM outbox WHERE client_id = ?', [clientId]);
+  }
+
+  /** Signing out wipes everything this phone kept (the next member must never see it). */
+  wipe(): void {
+    this.db.exec('DELETE FROM messages; DELETE FROM outbox;');
+  }
+}
+
+/** A fresh id for a message made on this phone: 8–64 letters, digits, "_" or "-" (what the server accepts), unique enough per phone. */
+export function newClientId(now = Date.now(), rand: () => number = Math.random): string {
+  const r = Array.from({ length: 10 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(rand() * 36)]).join('');
+  return `p${now.toString(36)}${r}`;
+}
