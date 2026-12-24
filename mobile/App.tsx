@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type Ref } from 'react';
-import { ActivityIndicator, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Keyboard, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
@@ -44,6 +44,17 @@ function Shell() {
   const [loading, setLoading] = useState(true);
   const lastToken = useRef<string | null>(null);
   const [diag, setDiag] = useState('starting');
+  // The screen runs edge to edge: the page must stay above the phone's own buttons, and above the keyboard while typing
+  // (otherwise the message bar sits under the buttons and the keyboard covers what is typed).
+  const [keyboard, setKeyboard] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (e) => setKeyboard(Math.max(0, Math.round(e.endCoordinates?.height ?? 0))));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   const nativeState: NativeState = useMemo(() => ({ push: permission, hasSession, version: VERSION, platform: PLATFORM, diag }), [permission, hasSession, diag]);
 
@@ -140,7 +151,7 @@ function Shell() {
   if (!source) return <View style={styles.center}><ActivityIndicator size="large" color="#16349a" /></View>;
 
   return (
-    <View style={[styles.fill, { paddingTop: insets.top, backgroundColor: '#ffffff' }]}>
+    <View style={[styles.fill, { paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, keyboard), backgroundColor: '#ffffff' }]}>
       <StatusBar style="dark" />
       <Web
         ref={web}
