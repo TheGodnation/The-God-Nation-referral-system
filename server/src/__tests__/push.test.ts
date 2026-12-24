@@ -235,10 +235,10 @@ describe('Web Push: a phone that has the app rings once', () => {
     expect(ids([{ personId: 'p1', platform: 'android' }, { personId: 'p1', platform: 'ios' }])).toEqual(['laptop', 'unknown', 'other-person-android']);
   });
 
-  it('a person with the Android app and an old Android browser subscription gets one notification on that phone, plus the laptop', async () => {
+  it('with the rule switched on, a person with the Android app and an old Android browser subscription gets one notification on that phone, plus the laptop', async () => {
     const { generateKeyPairSync } = await import('crypto');
     const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
-    const push = await freshPushModule({ VAPID_PUBLIC_KEY: VAPID_KEYS.publicKey, VAPID_PRIVATE_KEY: VAPID_KEYS.privateKey, FCM_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: 'svc@proj.iam.gserviceaccount.com', private_key: privateKey, project_id: 'proj-1' }) });
+    const push = await freshPushModule({ NATIVE_PUSH_DEDUPE: 'on', VAPID_PUBLIC_KEY: VAPID_KEYS.publicKey, VAPID_PRIVATE_KEY: VAPID_KEYS.privateKey, FCM_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: 'svc@proj.iam.gserviceaccount.com', private_key: privateKey, project_id: 'proj-1' }) });
     const webpush = await import('web-push');
     const sendSpy = vi.spyOn(webpush.default, 'sendNotification').mockResolvedValue({ statusCode: 201, body: '', headers: {} });
     const fcmCalls: string[] = [];
@@ -263,6 +263,27 @@ describe('Web Push: a phone that has the app rings once', () => {
     expect((sendSpy.mock.calls[0][0] as { endpoint: string }).endpoint).toBe('https://push.example/once-laptop');
     expect(fcmCalls).toHaveLength(1);
     expect(result).toEqual({ devices: 2, sent: 2, expired: 0, failed: 0 });
+    await prisma.mobileDevice.deleteMany({ where: { personId: person.id } });
+    await prisma.pushSubscription.deleteMany({ where: { personId: person.id } });
+    await prisma.person.delete({ where: { id: person.id } });
+  });
+
+  it('by default nothing is left out: a phone that registered the app still gets its browser notification', async () => {
+    const { generateKeyPairSync } = await import('crypto');
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+    const push = await freshPushModule({ VAPID_PUBLIC_KEY: VAPID_KEYS.publicKey, VAPID_PRIVATE_KEY: VAPID_KEYS.privateKey, FCM_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: 'svc@proj.iam.gserviceaccount.com', private_key: privateKey, project_id: 'proj-1' }) });
+    delete process.env.NATIVE_PUSH_DEDUPE;
+    const webpush = await import('web-push');
+    const sendSpy = vi.spyOn(webpush.default, 'sendNotification').mockResolvedValue({ statusCode: 201, body: '', headers: {} });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => (String(url).includes('oauth2') ? { ok: true, status: 200, json: async () => ({ access_token: 'ya29.test', expires_in: 3600 }) } : { ok: true, status: 200, text: async () => '{}' })),
+    );
+    const person = await prisma.person.create({ data: { name: 'Keeps Browser', whatsappNumber: '+237699200778' } });
+    await prisma.pushSubscription.create({ data: { personId: person.id, endpoint: 'https://push.example/keep-android', p256dh: 'p', auth: 'a', userAgent: 'Mozilla/5.0 (Linux; Android 13) Chrome/120 Mobile' } });
+    await prisma.mobileDevice.create({ data: { personId: person.id, platform: 'android', pushToken: 'keep'.repeat(12) } });
+    await push.pushToPerson(person.id, { title: 'T', body: 'B', url: '/member/chats' });
+    expect(sendSpy).toHaveBeenCalledTimes(1);
     await prisma.mobileDevice.deleteMany({ where: { personId: person.id } });
     await prisma.pushSubscription.deleteMany({ where: { personId: person.id } });
     await prisma.person.delete({ where: { id: person.id } });
