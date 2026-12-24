@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type Ref } from 'react';
 import { ActivityIndicator, BackHandler, Keyboard, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { ChatScreen } from './src/chat/ChatScreen';
+import { ChatSync } from './src/core/chatSync';
+import { LiveLine, type SocketLike } from './src/core/liveLine';
+import { openChatStore } from './src/core/expoSqliteDb';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
 import { WebView as RNWebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
 import { ALLOWED_HOSTS, ORIGIN, START_PATH, USER_AGENT_APP_NAME } from './src/config';
 import { decide, memberPath } from './src/core/urlGuard';
-import { parseFromWeb, stateScript, type NativeState, type PushPermission } from './src/core/bridge';
+import { chatClosedScript, openChatInWebScript, parseFromWeb, stateScript, type NativeState, type PushPermission } from './src/core/bridge';
 import { TokenStore, type SecureStorage } from './src/core/tokens';
 import { MobileApi, enterUrl } from './src/core/api';
 import * as push from './src/notifications';
@@ -56,7 +60,43 @@ function Shell() {
     };
   }, []);
 
-  const nativeState: NativeState = useMemo(() => ({ push: permission, hasSession, version: VERSION, platform: PLATFORM, diag }), [permission, hasSession, diag]);
+  // The phone's own chat: its saved messages (a file on the phone), the talk with the server, and the live line.
+  const chatStore = useMemo(() => {
+    try {
+      return openChatStore();
+    } catch {
+      return null; // no file store: the website's chat is used as before
+    }
+  }, []);
+  const chatSync = useMemo(
+    () => (chatStore ? new ChatSync({ store: chatStore, origin: ORIGIN, fetchFn: (u, i) => fetch(u, i) as never, accessToken: () => store.accessToken() }) : null),
+    [chatStore, store],
+  );
+  const liveLine = useMemo(
+    () =>
+      new LiveLine({
+        url: `${ORIGIN.replace(/^http/, 'ws')}/api/live`,
+        accessToken: () => store.accessToken(),
+        open: (url, token) => new (WebSocket as unknown as new (u: string, p?: string[] | null, o?: { headers: Record<string, string> }) => SocketLike)(url, null, { headers: { Authorization: `Bearer ${token}` } }),
+      }),
+    [store],
+  );
+  const [chatId, setChatId] = useState<string | null>(null);
+  const chatOpen = useRef(false);
+  chatOpen.current = chatId !== null;
+  const closeChat = useCallback(() => {
+    setChatId(null);
+    web.current?.injectJavaScript(chatClosedScript);
+  }, []);
+  const openChatInWeb = useCallback(() => {
+    if (chatId) web.current?.injectJavaScript(openChatInWebScript(chatId));
+    setChatId(null);
+  }, [chatId]);
+
+  const nativeState: NativeState = useMemo(
+    () => ({ push: permission, hasSession, version: VERSION, platform: PLATFORM, diag, chat: hasSession && chatSync !== null }),
+    [permission, hasSession, diag, chatSync],
+  );
 
   // Gives the website the app's state now (and again whenever it changes).
   useEffect(() => {
@@ -108,10 +148,17 @@ function Shell() {
     };
   }, [api, store, registerAddress]);
 
-  // Android's Back button goes back inside the website first.
+  const closeChatRef = useRef(closeChat);
+  closeChatRef.current = closeChat;
+
+  // Android's Back button closes the phone's own chat first, then goes back inside the website.
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (chatOpen.current) {
+        closeChatRef.current();
+        return true;
+      }
       if (canGoBack.current) {
         web.current?.goBack();
         return true;
@@ -133,10 +180,15 @@ function Shell() {
         if (lastToken.current) await api.unregisterDevice(lastToken.current);
         lastToken.current = null;
         await api.signOut();
+        chatStore?.wipe(); // the next member must never see this member's saved chats
+        setChatId(null);
         setHasSession(false);
         void push.setBadge(0);
       } else if (m.type === 'gn-badge') {
         void push.setBadge(m.count);
+      } else if (m.type === 'gn-open-chat') {
+        if (chatSync && (await store.load())) setChatId(m.communityId);
+        else web.current?.injectJavaScript(openChatInWebScript(m.communityId));
       } else if (m.type === 'gn-register') {
         await registerAddress();
       } else if (m.type === 'gn-request-push') {
@@ -145,7 +197,7 @@ function Shell() {
         if (result === 'granted') void registerAddress();
       }
     },
-    [api, store, registerAddress],
+    [api, store, registerAddress, chatStore, chatSync],
   );
 
   if (!source) return <View style={styles.center}><ActivityIndicator size="large" color="#16349a" /></View>;
@@ -192,6 +244,20 @@ function Shell() {
           <Pressable style={styles.retry} onPress={() => { setOffline(false); web.current?.reload(); }} accessibilityRole="button">
             <Text style={styles.retryText}>Try again</Text>
           </Pressable>
+        </View>
+      )}
+      {chatId && chatStore && chatSync && (
+        <View style={{ position: 'absolute', left: 0, right: 0, top: insets.top, bottom: Math.max(insets.bottom, keyboard), backgroundColor: '#ffffff' }}>
+          <ChatScreen
+            communityId={chatId}
+            origin={ORIGIN}
+            store={chatStore}
+            sync={chatSync}
+            live={liveLine}
+            accessToken={() => store.accessToken()}
+            onBack={closeChat}
+            onOpenWeb={openChatInWeb}
+          />
         </View>
       )}
     </View>

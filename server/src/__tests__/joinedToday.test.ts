@@ -5,6 +5,7 @@ import { createApp } from '../app';
 import { prisma } from '../lib/prisma';
 import { EmailService } from '../lib/email';
 import { bootstrap } from './testUtils';
+import { cameroonDay } from '../lib/dailyReadings';
 
 // "Joined today": the central admin sees who came in today or in the last 7 days, how, and who invited them, and can delete an
 // account that is not genuine (only among those who joined in the last 7 days).
@@ -38,7 +39,9 @@ async function signedIn(name: string, kind: 'member' | 'admin' = 'member') {
 async function newcomer(name: string, daysAgo: number, via: string, invitedBy?: string) {
   n += 1;
   const email = `new${n}@example.com`;
-  const when = new Date(Date.now() - (daysAgo === 0 ? 5 * 60 * 1000 : daysAgo * DAY));
+  // "Today" is the Cameroon day: a few minutes ago, but never before that day began (the test also runs just after midnight there).
+  const startOfToday = cameroonDay(new Date()).getTime() - 60 * 60 * 1000 + 1000;
+  const when = new Date(daysAgo === 0 ? Math.max(Date.now() - 5 * 60 * 1000, startOfToday) : Date.now() - daysAgo * DAY);
   const person = await prisma.person.create({ data: { name, whatsappNumber: `+2377200${String(n).padStart(5, '0')}`, email, locationCity: 'Douala' } });
   const account = await prisma.memberAccount.create({ data: { personId: person.id, email, createdAt: when } });
   await prisma.auditLog.create({ data: { action: 'MEMBER_ACCOUNT_CREATED', targetType: 'MemberAccount', targetId: account.id, metadata: { via } } });

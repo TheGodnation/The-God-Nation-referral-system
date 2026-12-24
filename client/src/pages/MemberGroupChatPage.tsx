@@ -26,6 +26,7 @@ import { TeachingTodayStrip } from '../components/chat/TeachingTodayStrip';
 import { TeachingLiveBanner } from '../components/chat/TeachingLiveBanner';
 import { ChatSearch, DeleteSelectedSheet, EditSheet, ForwardSheet, SelectionBar, copyableText, findAndJump } from '../components/chat/ChatActions';
 import { useMemberAuth } from '../lib/MemberAuthContext';
+import { isNativeShell, nativeChatSupported, onNativeChatClosed, openNativeChat } from '../lib/nativeShell';
 import { draftKeyFor } from '../lib/drafts';
 import { AssemblyAgreementCard } from '../components/chat/AssemblyAgreementCard';
 import { TeachingFinishButton, TeachingRatingCard } from '../components/chat/TeachingRatingCard';
@@ -122,7 +123,7 @@ function ChatTip() {
 // The WhatsApp-style group chat screen: full screen, bubbles, swipe to
 // reply, hold for reactions, photos/videos/voice notes inline. New messages
 // are checked every few seconds while the screen is open.
-export function MemberGroupChatPage() {
+function MemberGroupChatPageWeb() {
   const { t, i18n } = useTranslation();
   const { chatWallpaper } = usePublicSettings();
   const { communityId = '' } = useParams();
@@ -1292,4 +1293,26 @@ export function MemberGroupChatPage() {
       )}
     </div>
   );
+}
+
+/**
+ * Inside the phone app, the assembly chat is shown on the app's own screen (opens at once, keeps unsent messages, works offline);
+ * this page then shows nothing and goes back when that screen is closed. Everywhere else (a browser, the installed web app, an
+ * older app, the switch off on the server, or "?web=1" from the app's "Open in web") the website's own chat below is used.
+ */
+export function MemberGroupChatPage() {
+  const { communityId = '' } = useParams();
+  const navigate = useNavigate();
+  const { loaded, nativeChat } = usePublicSettings();
+  const web = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search).get('web') === '1';
+  const inApp = isNativeShell() && nativeChatSupported() && !web;
+  const handed = inApp && loaded && nativeChat !== false;
+  useEffect(() => {
+    if (!handed || !communityId) return undefined;
+    openNativeChat(communityId);
+    return onNativeChatClosed(() => (window.history.length > 1 ? navigate(-1) : navigate('/member/chats', { replace: true })));
+  }, [handed, communityId, navigate]);
+  if (inApp && !loaded) return <div className="min-h-screen bg-white" data-testid="native-chat-waiting" />;
+  if (handed) return <div className="min-h-screen bg-white" data-testid="native-chat-handed" />;
+  return <MemberGroupChatPageWeb />;
 }

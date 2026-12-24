@@ -4,7 +4,7 @@
 
 type NativeWindow = Window & {
   ReactNativeWebView?: { postMessage: (message: string) => void };
-  __GN_NATIVE?: { push?: 'granted' | 'denied' | 'undetermined'; hasSession?: boolean; version?: string; platform?: string; diag?: string };
+  __GN_NATIVE?: { push?: 'granted' | 'denied' | 'undetermined'; hasSession?: boolean; version?: string; platform?: string; diag?: string; chat?: boolean };
 };
 const w = (): NativeWindow | null => (typeof window === 'undefined' ? null : (window as NativeWindow));
 
@@ -55,6 +55,24 @@ export function requestNativeRegister(timeoutMs = 6000): Promise<void> {
     const timer = setTimeout(done, timeoutMs);
     postToNative({ type: 'gn-register' });
   });
+}
+
+/** True when the phone app can show the assembly chat on its own screen (it has a sign-in on this phone and its own saved store). */
+export function nativeChatSupported(): boolean {
+  return w()?.__GN_NATIVE?.chat === true;
+}
+
+/** Asks the app to show this assembly chat on its own screen. */
+export function openNativeChat(communityId: string): void {
+  postToNative({ type: 'gn-open-chat', communityId });
+}
+
+/** Calls back when the app's own chat screen was closed (the page then goes back). Returns how to stop. */
+export function onNativeChatClosed(cb: () => void): () => void {
+  const win = w();
+  if (!win) return () => {};
+  win.addEventListener('gn-native-chat-closed', cb);
+  return () => win.removeEventListener('gn-native-chat-closed', cb);
 }
 
 export function nativeHasSession(): boolean {

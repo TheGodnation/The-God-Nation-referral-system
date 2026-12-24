@@ -6,7 +6,8 @@ export type FromWeb =
   | { type: 'gn-signed-out' }
   | { type: 'gn-badge'; count: number }
   | { type: 'gn-request-push' }
-  | { type: 'gn-register' };
+  | { type: 'gn-register' }
+  | { type: 'gn-open-chat'; communityId: string };
 
 const TOKEN = /^[A-Za-z0-9_-]{20,200}$/;
 
@@ -41,6 +42,11 @@ export function parseFromWeb(raw: unknown): FromWeb | null {
       return { type: 'gn-request-push' };
     case 'gn-register':
       return { type: 'gn-register' };
+    case 'gn-open-chat': {
+      const id = m.communityId;
+      if (typeof id !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(id)) return null;
+      return { type: 'gn-open-chat', communityId: id };
+    }
     default:
       return null;
   }
@@ -57,10 +63,20 @@ export interface NativeState {
   platform: 'android' | 'ios';
   /** Why the phone is (not) registered for notifications, in a few plain words, for the test-alert message. */
   diag?: string;
+  /** The app can show the assembly chat on its own screen (it has a sign-in and its own store). */
+  chat?: boolean;
 }
 
 /** The script that gives the website the app's state (it also tells the page to look again). */
 export function stateScript(state: NativeState): string {
   const json = JSON.stringify(state).replace(/</g, '\\u003c');
   return `(function(){try{window.__GN_NATIVE=${json};window.dispatchEvent(new Event('gn-native-state'));}catch(e){}})();true;`;
+}
+
+/** Script that tells the website the app's own chat screen was closed (the page then goes back). */
+export const chatClosedScript = "(function(){try{window.dispatchEvent(new Event('gn-native-chat-closed'));}catch(e){}})();true;";
+
+/** Script that opens the same chat in the website instead (the app's own screen was left for a voice message, photo or card). */
+export function openChatInWebScript(communityId: string): string {
+  return `(function(){try{window.location.replace('/member/chats/group/'+${JSON.stringify(communityId)}+'?web=1');}catch(e){}})();true;`;
 }
