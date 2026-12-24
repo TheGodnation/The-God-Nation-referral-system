@@ -4,7 +4,7 @@
 
 type NativeWindow = Window & {
   ReactNativeWebView?: { postMessage: (message: string) => void };
-  __GN_NATIVE?: { push?: 'granted' | 'denied' | 'undetermined'; hasSession?: boolean; version?: string; platform?: string };
+  __GN_NATIVE?: { push?: 'granted' | 'denied' | 'undetermined'; hasSession?: boolean; version?: string; platform?: string; diag?: string };
 };
 const w = (): NativeWindow | null => (typeof window === 'undefined' ? null : (window as NativeWindow));
 
@@ -35,6 +35,26 @@ export function nativePushState(): NativePush {
 export function nativePlatform(): 'android' | 'ios' | undefined {
   const p = w()?.__GN_NATIVE?.platform;
   return p === 'android' || p === 'ios' ? p : undefined;
+}
+
+/** Why the phone app is (not) registered for notifications, as the app says it (for the test-alert message). */
+export function nativeDiag(): string {
+  const d = w()?.__GN_NATIVE?.diag;
+  return typeof d === 'string' ? d.slice(0, 160) : '';
+}
+
+/** Asks the app to try registering this phone for notifications again; resolves when the app has answered (or after a few seconds). */
+export function requestNativeRegister(timeoutMs = 6000): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      stop();
+      clearTimeout(timer);
+      resolve();
+    };
+    const stop = onNativeState(done);
+    const timer = setTimeout(done, timeoutMs);
+    postToNative({ type: 'gn-register' });
+  });
 }
 
 export function nativeHasSession(): boolean {

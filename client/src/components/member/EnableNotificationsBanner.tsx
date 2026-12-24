@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
-import { isNativeShell } from '../../lib/nativeShell';
+import { isNativeShell, nativeDiag, requestNativeRegister } from '../../lib/nativeShell';
 import { useTranslation } from 'react-i18next';
 import { GuideLink } from './GuideLink';
 import { enablePushNotifications, checkPushOnThisDevice, prefetchPushKey, type PushDeviceStatus } from '../../lib/push';
@@ -189,9 +189,15 @@ function SelfTestStrip({ className }: { className: string }) {
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'none' | 'failed'>('idle');
   // Inside the phone app only: whether the app is known to the server (it registers itself when notifications are allowed).
   const [appKnown, setAppKnown] = useState<boolean | null>(null);
+  const [diag, setDiag] = useState('');
   async function test() {
     setState('sending');
     try {
+      // Inside the app, the app is asked to register this phone again first, so the answer below is fresh.
+      if (isNativeShell()) {
+        await requestNativeRegister();
+        setDiag(nativeDiag());
+      }
       const r = await api.post<{ devices: number; sent: number; appDevices?: number }>('/api/notifications/push/test', {});
       if (isNativeShell()) setAppKnown((r.appDevices ?? 0) > 0);
       setState(r.sent > 0 ? 'sent' : 'none');
@@ -211,7 +217,7 @@ function SelfTestStrip({ className }: { className: string }) {
       {state === 'sent' && <p className="text-xs" data-testid="notifications-self-test-result">{t('notifications.test_sent')}</p>}
       {state === 'none' && <p className="text-xs" data-testid="notifications-self-test-result">{t('notifications.test_none')}</p>}
       {state === 'failed' && <p className="text-xs text-red-700" data-testid="notifications-self-test-result">{t('notifications.test_failed')}</p>}
-      {appKnown !== null && <p className={`text-xs ${appKnown ? 'text-green-800' : 'font-semibold text-red-700'}`} data-testid="notifications-app-known">{t(appKnown ? 'notifications.app_connected' : 'notifications.app_not_connected')}</p>}
+      {appKnown !== null && <p className={`text-xs ${appKnown ? 'text-green-800' : 'font-semibold text-red-700'}`} data-testid="notifications-app-known">{t(appKnown ? 'notifications.app_connected' : 'notifications.app_not_connected')}{diag ? ` (${diag})` : ''}</p>}
     </div>
   );
 }

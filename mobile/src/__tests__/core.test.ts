@@ -53,6 +53,7 @@ describe('messages from the website', () => {
     expect(parseFromWeb({ type: 'gn-badge', count: 3.9 })).toEqual({ type: 'gn-badge', count: 3 });
     expect(parseFromWeb({ type: 'gn-badge', count: -4 })).toEqual({ type: 'gn-badge', count: 0 });
     expect(parseFromWeb({ type: 'gn-request-push' })).toEqual({ type: 'gn-request-push' });
+    expect(parseFromWeb({ type: 'gn-register' })).toEqual({ type: 'gn-register' });
   });
   it('ignores anything else', () => {
     for (const bad of ['', 'hello', '{', null, 5, [], { type: 'other' }, { type: 'gn-badge', count: 'x' }, { type: 'gn-session', accessToken: 'short', refreshToken: R, expiresIn: 900 }, { type: 'gn-session', accessToken: A, refreshToken: R, expiresIn: -1 }, { type: 'gn-session', accessToken: A, refreshToken: R, expiresIn: 9999999 }, 'x'.repeat(5000)]) {
