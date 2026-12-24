@@ -99,7 +99,13 @@ describe('EnableNotificationsBanner', () => {
   });
 
   it('inside the phone app, the test alert also says whether the app is connected to the server', async () => {
-    (window as any).ReactNativeWebView = { postMessage: () => {} };
+    // The app answers the "register again" message at once, with the reason it gives.
+    (window as any).ReactNativeWebView = {
+      postMessage: () => {
+        (window as any).__GN_NATIVE = { push: 'granted', diag: 'no phone address: test reason' };
+        window.dispatchEvent(new Event('gn-native-state'));
+      },
+    };
     (window as any).__GN_NATIVE = { push: 'granted' };
     try {
       mockNotificationGlobal('granted', 'granted');
@@ -108,6 +114,7 @@ describe('EnableNotificationsBanner', () => {
       render(<EnableNotificationsBanner rule="always" />);
       fireEvent.click(await screen.findByTestId('notifications-self-test'));
       expect(await screen.findByTestId('notifications-app-known')).toHaveTextContent('not connected to the server yet');
+      expect(screen.getByTestId('notifications-app-known')).toHaveTextContent('no phone address: test reason');
     } finally {
       delete (window as any).ReactNativeWebView;
       delete (window as any).__GN_NATIVE;

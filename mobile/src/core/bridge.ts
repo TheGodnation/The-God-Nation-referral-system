@@ -5,7 +5,8 @@ export type FromWeb =
   | { type: 'gn-session'; accessToken: string; refreshToken: string; expiresIn: number }
   | { type: 'gn-signed-out' }
   | { type: 'gn-badge'; count: number }
-  | { type: 'gn-request-push' };
+  | { type: 'gn-request-push' }
+  | { type: 'gn-register' };
 
 const TOKEN = /^[A-Za-z0-9_-]{20,200}$/;
 
@@ -38,6 +39,8 @@ export function parseFromWeb(raw: unknown): FromWeb | null {
     }
     case 'gn-request-push':
       return { type: 'gn-request-push' };
+    case 'gn-register':
+      return { type: 'gn-register' };
     default:
       return null;
   }
@@ -52,6 +55,8 @@ export interface NativeState {
   hasSession: boolean;
   version: string;
   platform: 'android' | 'ios';
+  /** Why the phone is (not) registered for notifications, in a few plain words, for the test-alert message. */
+  diag?: string;
 }
 
 /** The script that gives the website the app's state (it also tells the page to look again). */

@@ -43,8 +43,9 @@ function Shell() {
   const [offline, setOffline] = useState(false);
   const [loading, setLoading] = useState(true);
   const lastToken = useRef<string | null>(null);
+  const [diag, setDiag] = useState('starting');
 
-  const nativeState: NativeState = useMemo(() => ({ push: permission, hasSession, version: VERSION, platform: PLATFORM }), [permission, hasSession]);
+  const nativeState: NativeState = useMemo(() => ({ push: permission, hasSession, version: VERSION, platform: PLATFORM, diag }), [permission, hasSession, diag]);
 
   // Gives the website the app's state now (and again whenever it changes).
   useEffect(() => {
@@ -53,10 +54,22 @@ function Shell() {
 
   /** Sends this phone's notification address to the server (only when there is a sign-in and permission). */
   const registerAddress = useCallback(async () => {
-    if ((await push.pushPermission()) !== 'granted') return;
+    const perm = await push.pushPermission();
+    if (perm !== 'granted') {
+      setDiag(`no permission (${perm})`);
+      return;
+    }
     const a = await push.deviceAddress();
-    if (!a) return;
-    if (await api.registerDevice(a.platform, a.token, VERSION)) lastToken.current = a.token;
+    if (!a) {
+      setDiag(`no phone address: ${push.deviceAddressError() || 'unknown'}`);
+      return;
+    }
+    if (await api.registerDevice(a.platform, a.token, VERSION)) {
+      lastToken.current = a.token;
+      setDiag('registered');
+    } else {
+      setDiag('the server did not accept the phone (no app sign-in yet, or the server refused)');
+    }
   }, [api]);
 
   // Start: notification settings, then open the website signed in (one-time code) when there is a sign-in on this phone.
@@ -113,6 +126,8 @@ function Shell() {
         void push.setBadge(0);
       } else if (m.type === 'gn-badge') {
         void push.setBadge(m.count);
+      } else if (m.type === 'gn-register') {
+        await registerAddress();
       } else if (m.type === 'gn-request-push') {
         const result = await push.requestPushPermission();
         setPermission(result);

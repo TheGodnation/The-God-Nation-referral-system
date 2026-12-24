@@ -56,12 +56,18 @@ export interface DeviceAddress {
 }
 
 /** This phone's notification address, or null (no permission, no Firebase settings in this build, or no network). Never throws. */
+let lastAddressError = '';
+/** Why the last attempt to get this phone's notification address failed (short, no address inside). */
+export const deviceAddressError = (): string => lastAddressError;
+
 export async function deviceAddress(): Promise<DeviceAddress | null> {
+  lastAddressError = '';
   try {
     const t = await Notifications.getDevicePushTokenAsync();
     if ((t.type === 'android' || t.type === 'ios') && typeof t.data === 'string' && t.data.length >= 20) return { platform: t.type, token: t.data };
-  } catch {
-    /* not available */
+    lastAddressError = 'empty address';
+  } catch (e) {
+    lastAddressError = String((e as { message?: unknown })?.message ?? e).replace(/\s+/g, ' ').slice(0, 90);
   }
   return null;
 }
