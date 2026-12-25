@@ -107,3 +107,41 @@ describe('the phone token on the assembly chat', () => {
     expect((await c.post(`/api/communities/${community.id}/conversation/messages`).set('X-CSRF-Token', csrf).send({ body: 'with token' })).status).toBe(201);
   });
 });
+
+describe('the phone token on private chats', () => {
+  it('reads, sends (once, with no CSRF token), marks read, and keeps other people\'s chats closed', async () => {
+    const a = await phoneMember('pa');
+    const b = await phoneMember('pb');
+    const stranger = await phoneMember('ps');
+    const conv = await prisma.privateConversation.create({ data: { memberPersonId: a.person.id, initiatorPersonId: b.person.id } });
+    const anon = request(app);
+    const base = `/api/private-messages/conversations/${conv.id}`;
+
+    const list = await anon.get('/api/private-messages/conversations').set(bearer(a.token));
+    expect(list.status).toBe(200);
+    expect(JSON.stringify(list.body)).toContain(conv.id);
+
+    const clientId = `priv-${Date.now()}`;
+    const first = await anon.post(`${base}/messages`).set(bearer(a.token)).send({ body: 'Greetings, private', clientId });
+    expect(first.status).toBe(201);
+    const again = await anon.post(`${base}/messages`).set(bearer(a.token)).send({ body: 'Greetings, private', clientId });
+    expect(again.body.id).toBe(first.body.id);
+
+    const theirs = await anon.get(`${base}/messages`).set(bearer(b.token));
+    expect(theirs.status).toBe(200);
+    expect(theirs.body.items.map((m: any) => m.body)).toEqual(['Greetings, private']);
+    expect(theirs.body.items[0].isOwn).toBe(false);
+    expect((await anon.post(`${base}/read`).set(bearer(b.token)).send({ messageId: first.body.id })).status).toBe(200);
+    const mine = await anon.get(`${base}/messages`).set(bearer(a.token));
+    expect(mine.body.items[0].status).toBe('read');
+
+    // Someone who is not in the chat sees nothing and cannot write; a bad token is refused.
+    expect((await anon.get(`${base}/messages`).set(bearer(stranger.token))).status).toBe(404);
+    expect((await anon.post(`${base}/messages`).set(bearer(stranger.token)).send({ body: 'hi there' })).status).toBe(404);
+    expect((await anon.get(`${base}/messages`).set(bearer('z'.repeat(43)))).status).toBe(401);
+    expect((await anon.get(`${base}/messages`)).status).toBe(401);
+    // Other private-message paths are not opened to the phone token this way.
+    expect((await anon.get('/api/private-messages/unread-summary').set(bearer(a.token))).status).toBe(401);
+  });
+});
+

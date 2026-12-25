@@ -4,7 +4,7 @@
 
 type NativeWindow = Window & {
   ReactNativeWebView?: { postMessage: (message: string) => void };
-  __GN_NATIVE?: { push?: 'granted' | 'denied' | 'undetermined'; hasSession?: boolean; version?: string; platform?: string; diag?: string; chat?: boolean };
+  __GN_NATIVE?: { push?: 'granted' | 'denied' | 'undetermined'; hasSession?: boolean; version?: string; platform?: string; diag?: string; chat?: boolean; chatPrivate?: boolean };
 };
 const w = (): NativeWindow | null => (typeof window === 'undefined' ? null : (window as NativeWindow));
 
@@ -62,9 +62,19 @@ export function nativeChatSupported(): boolean {
   return w()?.__GN_NATIVE?.chat === true;
 }
 
+/** True when the app can also show private chats on its own screen (an older app that only shows assembly chats does not say so). */
+export function nativePrivateChatSupported(): boolean {
+  return w()?.__GN_NATIVE?.chatPrivate === true;
+}
+
 /** Asks the app to show this assembly chat on its own screen. */
 export function openNativeChat(communityId: string): void {
   postToNative({ type: 'gn-open-chat', communityId });
+}
+
+/** Asks the app to show this private chat on its own screen (a private chat is named "p:" and its id). */
+export function openNativePrivateChat(conversationId: string): void {
+  postToNative({ type: 'gn-open-chat', communityId: `p:${conversationId}` });
 }
 
 /** Calls back when the app's own chat screen was closed (the page then goes back). Returns how to stop. */

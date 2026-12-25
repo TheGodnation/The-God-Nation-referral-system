@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, FlatList, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { newClientId, type ChatStore, type OutboxItem, type ServerMessage } from '../core/chatStore';
-import type { ChatSync } from '../core/chatSync';
-import { buildRows, describe, initials, newestOthersId, tickOf, tickText, timeLabel, type Row } from '../core/chatView';
+import type { ChatSync, PrivateHeader } from '../core/chatSync';
+import { idOf, kindOf } from '../core/chatKey';
+import { buildRows, describe, initials, newestOthersId, presenceLabel, tickOf, tickText, timeLabel, type Row } from '../core/chatView';
 import type { LiveLine } from '../core/liveLine';
 
 // The assembly chat on its own native screen: opens at once from the messages kept on the phone, shows ticks, writes while offline
@@ -13,7 +14,7 @@ const BLUE = '#16349a';
 const GOLD = '#b8891b';
 
 interface Props {
-  communityId: string;
+  chatKey: string;
   origin: string;
   store: ChatStore;
   sync: ChatSync;
@@ -25,13 +26,15 @@ interface Props {
   onOpenWeb: () => void;
 }
 
-export function ChatScreen({ communityId, origin, store, sync, live, accessToken, onBack, onOpenWeb }: Props) {
-  const [messages, setMessages] = useState<ServerMessage[]>(() => store.messages(communityId, 100));
-  const [outbox, setOutbox] = useState<OutboxItem[]>(() => store.outbox(communityId));
-  const [title, setTitle] = useState<string>(() => store.getMeta(`title:${communityId}`) ?? 'Assembly chat');
+export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, onBack, onOpenWeb }: Props) {
+  const [messages, setMessages] = useState<ServerMessage[]>(() => store.messages(chatKey, 100));
+  const [outbox, setOutbox] = useState<OutboxItem[]>(() => store.outbox(chatKey));
+  const isPrivate = kindOf(chatKey) === 'private';
+  const [header, setHeader] = useState<PrivateHeader | null>(() => (isPrivate ? sync.header(chatKey) : null));
+  const [title, setTitle] = useState<string>(() => (isPrivate ? header?.title ?? 'Private chat' : store.getMeta(`title:${chatKey}`) ?? 'Assembly chat'));
   const [canPost, setCanPost] = useState(true);
   const [held, setHeld] = useState(false);
-  const [loaded, setLoaded] = useState(() => store.messages(communityId, 1).length > 0);
+  const [loaded, setLoaded] = useState(() => store.messages(chatKey, 1).length > 0);
   const [online, setOnline] = useState(true);
   const [text, setText] = useState('');
   const [reply, setReply] = useState<ServerMessage | null>(null);
@@ -41,9 +44,9 @@ export function ChatScreen({ communityId, origin, store, sync, live, accessToken
   const again = useRef(false);
 
   const reload = useCallback(() => {
-    setMessages(store.messages(communityId, 100));
-    setOutbox(store.outbox(communityId));
-  }, [store, communityId]);
+    setMessages(store.messages(chatKey, 100));
+    setOutbox(store.outbox(chatKey));
+  }, [store, chatKey]);
 
   // One round: send what waits, bring what is new, tell the server what was read. If a signal comes during a round, another follows.
   const tick = useCallback(async () => {
@@ -56,36 +59,50 @@ export function ChatScreen({ communityId, origin, store, sync, live, accessToken
       do {
         again.current = false;
         const sent = await sync.flush();
-        const r = await sync.refresh(communityId);
+        const r = await sync.refresh(chatKey);
         setOnline(r.ok || !sent.offline);
         if (r.ok) {
           setLoaded(true);
           setCanPost(r.canPost !== false);
           setHeld(Boolean(r.agreementRequired || r.muted));
+          if (isPrivate) {
+            const h = sync.header(chatKey);
+            setHeader(h);
+            if (h?.title) setTitle(h.title);
+            // A chat with the National Coordinator has its welcome and quick buttons in the website: it opens there.
+            if (h?.badge === 'NATIONAL_COORDINATOR') {
+              store.setMeta(`web:${chatKey}`, '1');
+              onOpenWeb();
+            }
+          }
         }
         reload();
-        const newest = newestOthersId(store.messages(communityId, 100));
+        const newest = newestOthersId(store.messages(chatKey, 100));
         if (r.ok && newest && newest !== lastRead.current) {
           lastRead.current = newest;
-          void sync.markRead(communityId, newest);
+          void sync.markRead(chatKey, newest);
         }
         setToken(await accessToken());
       } while (again.current);
     } finally {
       busy.current = false;
     }
-  }, [sync, communityId, reload, store, accessToken]);
+  }, [sync, chatKey, reload, store, accessToken, isPrivate, onOpenWeb]);
 
   useEffect(() => {
-    void sync.title(communityId).then((t) => t && setTitle(t));
+    if (isPrivate && store.getMeta(`web:${chatKey}`) === '1') {
+      onOpenWeb();
+      return undefined;
+    }
+    if (!isPrivate) void sync.title(chatKey).then((t) => t && setTitle(t));
     void tick();
     const stopPoke = live.onPoke((p) => {
-      if (p.k === '*' || (p.k === 'g' && p.id === communityId)) void tick();
+      if (p.k === '*' || (p.k === (isPrivate ? 'p' : 'g') && p.id === idOf(chatKey))) void tick();
     });
     live.start();
     // The line brings news at once; this check is the safety net (more often when the line is down or something waits to be sent).
     const timer = setInterval(() => {
-      if (!live.isConnected || store.outbox(communityId).some((o) => o.state === 'waiting')) void tick();
+      if (!live.isConnected || store.outbox(chatKey).some((o) => o.state === 'waiting')) void tick();
     }, 6000);
     const slow = setInterval(() => void tick(), 30000);
     const appState = AppState.addEventListener('change', (s) => s === 'active' && void tick());
@@ -96,14 +113,14 @@ export function ChatScreen({ communityId, origin, store, sync, live, accessToken
       clearInterval(slow);
       appState.remove();
     };
-  }, [communityId, live, store, sync, tick]);
+  }, [chatKey, live, store, sync, tick, isPrivate, onOpenWeb]);
 
   const rows = useMemo(() => buildRows(messages, outbox), [messages, outbox]);
 
   const send = () => {
     const body = text.trim();
     if (!body || !canPost) return;
-    store.enqueue(communityId, body, reply?.id ?? null, newClientId());
+    store.enqueue(chatKey, body, reply?.id ?? null, newClientId());
     setText('');
     setReply(null);
     reload();
@@ -126,9 +143,12 @@ export function ChatScreen({ communityId, origin, store, sync, live, accessToken
         <Pressable onPress={onBack} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={styles.back}>
           <Text style={styles.backText}>←</Text>
         </Pressable>
+        {isPrivate && <Avatar name={title} url={header?.photoUrl ?? null} origin={origin} token={token} />}
         <View style={styles.titleBox}>
           <Text style={styles.title} numberOfLines={1}>{title}</Text>
-          <Text style={styles.sub}>{online ? 'Assembly chat' : 'Offline — showing what is saved on this phone'}</Text>
+          <Text style={styles.sub} numberOfLines={1}>
+            {!online ? 'Offline — showing what is saved on this phone' : isPrivate ? subLine(header) : 'Assembly chat'}
+          </Text>
         </View>
         <Pressable onPress={onOpenWeb} hitSlop={8} accessibilityRole="button" style={styles.webBtn}>
           <Text style={styles.webBtnText}>Open in web</Text>
@@ -143,7 +163,7 @@ export function ChatScreen({ communityId, origin, store, sync, live, accessToken
           data={rows}
           inverted
           keyExtractor={(r) => r.key}
-          renderItem={({ item }) => <RowView row={item} origin={origin} token={token} onOpenWeb={onOpenWeb} onReply={setReply} onRetry={retry} onDiscard={discard} />}
+          renderItem={({ item }) => <RowView row={item} isPrivate={isPrivate} origin={origin} token={token} onOpenWeb={onOpenWeb} onReply={setReply} onRetry={retry} onDiscard={discard} />}
           contentContainerStyle={styles.listContent}
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={<Text style={styles.empty}>No messages yet.</Text>}
@@ -160,7 +180,7 @@ export function ChatScreen({ communityId, origin, store, sync, live, accessToken
           {reply && (
             <View style={styles.replyBar}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.replyName} numberOfLines={1}>Replying to {String((reply as Record<string, unknown>).senderName ?? '')}</Text>
+                <Text style={styles.replyName} numberOfLines={1}>Replying to {String((reply as Record<string, unknown>).senderName ?? ((reply as Record<string, unknown>).isOwn ? 'yourself' : ''))}</Text>
                 <Text style={styles.replyText} numberOfLines={1}>{describe(reply).text}</Text>
               </View>
               <Pressable onPress={() => setReply(null)} hitSlop={10}><Text style={styles.replyClose}>✕</Text></Pressable>
@@ -189,6 +209,13 @@ export function ChatScreen({ communityId, origin, store, sync, live, accessToken
   );
 }
 
+function subLine(h: PrivateHeader | null): string {
+  if (!h) return 'Private chat';
+  const presence = presenceLabel(h);
+  const lang = h.language ? (h.language === 'fr' ? '🇫🇷 French speaker: write in French' : '🇬🇧 English speaker: write in English') : '';
+  return [presence, lang].filter(Boolean).join(' · ') || 'Private chat';
+}
+
 function Avatar({ name, url, origin, token }: { name: string; url: string | null; origin: string; token: string | null }) {
   const [failed, setFailed] = useState(false);
   if (url && token && !failed) {
@@ -201,8 +228,8 @@ function Avatar({ name, url, origin, token }: { name: string; url: string | null
   );
 }
 
-function RowView({ row, origin, token, onOpenWeb, onReply, onRetry, onDiscard }: {
-  row: Row; origin: string; token: string | null; onOpenWeb: () => void; onReply: (m: ServerMessage) => void; onRetry: (o: OutboxItem) => void; onDiscard: (o: OutboxItem) => void;
+function RowView({ row, isPrivate, origin, token, onOpenWeb, onReply, onRetry, onDiscard }: {
+  row: Row; isPrivate: boolean; origin: string; token: string | null; onOpenWeb: () => void; onReply: (m: ServerMessage) => void; onRetry: (o: OutboxItem) => void; onDiscard: (o: OutboxItem) => void;
 }) {
   if (row.type === 'day') return <View style={styles.dayWrap}><Text style={styles.day}>{row.label}</Text></View>;
 
@@ -237,12 +264,12 @@ function RowView({ row, origin, token, onOpenWeb, onReply, onRetry, onDiscard }:
 
   return (
     <View style={[styles.line, own ? styles.lineOwn : styles.lineOther]}>
-      {!own && <Avatar name={String(m.senderName ?? '')} url={m.senderPhotoUrl ?? null} origin={origin} token={token} />}
+      {!own && !isPrivate && <Avatar name={String(m.senderName ?? '')} url={m.senderPhotoUrl ?? null} origin={origin} token={token} />}
       <Pressable
         onLongPress={() => shown.kind !== 'deleted' && onReply(row.message)}
         style={[styles.bubble, own ? styles.bubbleOwn : styles.bubbleOther, badge ? styles.bubbleLeader : null]}
       >
-        {!own && (
+        {!own && !isPrivate && (
           <Text style={styles.sender} numberOfLines={1}>
             {String(m.senderName ?? '')}
             {badge ? <Text style={styles.badge}>{`  ★ ${badge}`}</Text> : null}
@@ -250,7 +277,7 @@ function RowView({ row, origin, token, onOpenWeb, onReply, onRetry, onDiscard }:
         )}
         {m.replyTo ? (
           <View style={styles.quote}>
-            <Text style={styles.quoteName} numberOfLines={1}>{String(m.replyTo.senderName ?? '')}</Text>
+            <Text style={styles.quoteName} numberOfLines={1}>{String(m.replyTo.senderName ?? (m.replyTo.isOwn ? 'You' : ''))}</Text>
             <Text style={styles.quoteText} numberOfLines={2}>{m.replyTo.deleted ? 'This message was deleted' : String(m.replyTo.body ?? (m.replyTo.attachmentMimeType ? 'Attachment' : ''))}</Text>
           </View>
         ) : null}
