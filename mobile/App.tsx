@@ -51,9 +51,21 @@ function Shell() {
   // The screen runs edge to edge: the page must stay above the phone's own buttons, and above the keyboard while typing
   // (otherwise the message bar sits under the buttons and the keyboard covers what is typed).
   const [keyboard, setKeyboard] = useState(0);
+  // Where the keyboard's top edge is on the screen (null when closed). The phone's own chat uses it to measure how much of its
+  // bottom the keyboard really covers, instead of trusting the keyboard's height (which can leave out the phone's button bar).
+  const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
+  const [chatCovered, setChatCovered] = useState(0);
+  const chatBox = useRef<{ measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null>(null);
   useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', (e) => setKeyboard(Math.max(0, Math.round(e.endCoordinates?.height ?? 0))));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(0));
+    const show = Keyboard.addListener('keyboardDidShow', (e) => {
+      setKeyboard(Math.max(0, Math.round(e.endCoordinates?.height ?? 0)));
+      setKeyboardTop(typeof e.endCoordinates?.screenY === 'number' ? e.endCoordinates.screenY : null);
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboard(0);
+      setKeyboardTop(null);
+      setChatCovered(0);
+    });
     return () => {
       show.remove();
       hide.remove();
@@ -82,6 +94,14 @@ function Shell() {
     [store],
   );
   const [chatId, setChatId] = useState<string | null>(null);
+  // The chat box stays where it is (above the phone's buttons); how much the keyboard covers of its bottom is measured and added as space.
+  const measureChat = useCallback(() => {
+    if (keyboardTop === null) return setChatCovered(0);
+    chatBox.current?.measureInWindow((_x, y, _w, h) => setChatCovered(Math.max(0, Math.round(y + h - keyboardTop))));
+  }, [keyboardTop]);
+  useEffect(() => {
+    if (chatId) measureChat();
+  }, [chatId, measureChat]);
   const chatOpen = useRef(false);
   chatOpen.current = chatId !== null;
   const closeChat = useCallback(() => {
@@ -247,7 +267,14 @@ function Shell() {
         </View>
       )}
       {chatId && chatStore && chatSync && (
-        <View style={{ position: 'absolute', left: 0, right: 0, top: insets.top, bottom: Math.max(insets.bottom, keyboard), backgroundColor: '#ffffff' }}>
+        <View
+          ref={(r) => {
+            chatBox.current = r as never;
+          }}
+          onLayout={measureChat}
+          collapsable={false}
+          style={{ position: 'absolute', left: 0, right: 0, top: insets.top, bottom: insets.bottom, paddingBottom: chatCovered, backgroundColor: '#ffffff' }}
+        >
           <ChatScreen
             communityId={chatId}
             origin={ORIGIN}
