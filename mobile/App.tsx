@@ -55,6 +55,16 @@ function Shell() {
   // bottom the keyboard really covers, instead of trusting the keyboard's height (which can leave out the phone's button bar).
   const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
   const [chatCovered, setChatCovered] = useState(0);
+  // The website page is lifted the same measured way: by what the keyboard really covers of the whole screen's bottom.
+  const screenBox = useRef<{ measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null>(null);
+  const [screenCovered, setScreenCovered] = useState(0);
+  const measureScreen = useCallback(() => {
+    if (keyboardTop === null) return setScreenCovered(0);
+    screenBox.current?.measureInWindow((_x, y, _w, h) => setScreenCovered(Math.max(0, Math.round(y + h - keyboardTop))));
+  }, [keyboardTop]);
+  useEffect(() => {
+    measureScreen();
+  }, [measureScreen]);
   const chatBox = useRef<{ measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null>(null);
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', (e) => {
@@ -65,6 +75,7 @@ function Shell() {
       setKeyboard(0);
       setKeyboardTop(null);
       setChatCovered(0);
+      setScreenCovered(0);
     });
     return () => {
       show.remove();
@@ -223,7 +234,14 @@ function Shell() {
   if (!source) return <View style={styles.center}><ActivityIndicator size="large" color="#16349a" /></View>;
 
   return (
-    <View style={[styles.fill, { paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, keyboard), backgroundColor: '#ffffff' }]}>
+    <View
+      ref={(r) => {
+        screenBox.current = r as never;
+      }}
+      onLayout={measureScreen}
+      collapsable={false}
+      style={[styles.fill, { paddingTop: insets.top, paddingBottom: keyboardTop === null ? insets.bottom : Math.max(insets.bottom, screenCovered, keyboard), backgroundColor: '#ffffff' }]}
+    >
       <StatusBar style="dark" />
       <Web
         ref={web}
