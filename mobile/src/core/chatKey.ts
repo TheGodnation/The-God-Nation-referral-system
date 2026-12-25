@@ -1,0 +1,23 @@
+// A chat on the phone is named by one text: the assembly's id for an assembly chat, "p:" and the conversation's id for a private chat.
+// This file turns that name into the server's addresses (the same routes the website uses) and the website page of the same chat.
+
+export type ChatKind = 'group' | 'private';
+export const KEY_PATTERN = /^(p:)?[A-Za-z0-9-]{1,64}$/;
+
+export function kindOf(key: string): ChatKind {
+  return key.startsWith('p:') ? 'private' : 'group';
+}
+export function idOf(key: string): string {
+  return key.startsWith('p:') ? key.slice(2) : key;
+}
+export function privateKey(conversationId: string): string {
+  return `p:${conversationId}`;
+}
+
+/** The server's address for this chat's messages (list and send), its read mark, and the website page of the same chat. */
+export function paths(key: string): { messages: string; read: string; web: string } {
+  const id = encodeURIComponent(idOf(key));
+  return kindOf(key) === 'private'
+    ? { messages: `/api/private-messages/conversations/${id}/messages`, read: `/api/private-messages/conversations/${id}/read`, web: `/member/chats/private/${id}` }
+    : { messages: `/api/communities/${id}/conversation/messages`, read: `/api/communities/${id}/conversation/read`, web: `/member/chats/group/${id}` };
+}

@@ -112,3 +112,15 @@ export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
 }
+
+/** "typing…", "online", "last seen today at 10:45" for the line under a private chat's name; empty when nothing is known. */
+export function presenceLabel(h: { online: boolean; lastSeenAt: string | null; typing: boolean; recording: boolean }, now: number = Date.now()): string {
+  if (h.recording) return 'recording a voice message…';
+  if (h.typing) return 'typing…';
+  if (h.online) return 'online';
+  if (!h.lastSeenAt) return '';
+  const t = Date.parse(h.lastSeenAt);
+  if (Number.isNaN(t)) return '';
+  const day = dayLabel(t, now);
+  return `last seen ${day === 'Today' ? 'today' : day === 'Yesterday' ? 'yesterday' : day} at ${timeLabel(t)}`;
+}

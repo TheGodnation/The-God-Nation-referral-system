@@ -1,3 +1,5 @@
+import { KEY_PATTERN, paths } from './chatKey';
+
 // The two-way message line between the website (inside the web view) and the app. The website only ever talks to the app through
 // these few messages, each checked strictly; anything else is ignored.
 
@@ -44,7 +46,7 @@ export function parseFromWeb(raw: unknown): FromWeb | null {
       return { type: 'gn-register' };
     case 'gn-open-chat': {
       const id = m.communityId;
-      if (typeof id !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(id)) return null;
+      if (typeof id !== 'string' || !KEY_PATTERN.test(id)) return null;
       return { type: 'gn-open-chat', communityId: id };
     }
     default:
@@ -65,6 +67,8 @@ export interface NativeState {
   diag?: string;
   /** The app can show the assembly chat on its own screen (it has a sign-in and its own store). */
   chat?: boolean;
+  /** The app can also show private chats on its own screen (an older app that can only show assembly chats does not say this). */
+  chatPrivate?: boolean;
 }
 
 /** The script that gives the website the app's state (it also tells the page to look again). */
@@ -77,6 +81,6 @@ export function stateScript(state: NativeState): string {
 export const chatClosedScript = "(function(){try{window.dispatchEvent(new Event('gn-native-chat-closed'));}catch(e){}})();true;";
 
 /** Script that opens the same chat in the website instead (the app's own screen was left for a voice message, photo or card). */
-export function openChatInWebScript(communityId: string): string {
-  return `(function(){try{window.location.replace('/member/chats/group/'+${JSON.stringify(communityId)}+'?web=1');}catch(e){}})();true;`;
+export function openChatInWebScript(chatKey: string): string {
+  return `(function(){try{window.location.replace(${JSON.stringify(paths(chatKey).web + '?web=1')});}catch(e){}})();true;`;
 }

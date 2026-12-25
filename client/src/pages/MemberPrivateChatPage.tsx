@@ -3,7 +3,8 @@ import { YourLeaderBadge } from '../components/member/YourLeaderBadge';
 import { CoordinatorBadge } from '../components/CoordinatorBadge';
 import { ReactionsSheet, type ReactorList } from '../components/ReactionsSheet';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { isNativeShell, nativePrivateChatSupported, onNativeChatClosed, openNativePrivateChat } from '../lib/nativeShell';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError, NetworkError, RequestCancelled } from '../lib/api';
 import { AUTO_OLDER_RETRY_MS, nearTop, notFilled } from '../lib/autoOlder';
@@ -82,7 +83,7 @@ function mergeLatest(prev: ChatMessage[], latest: ChatMessage[]): ChatMessage[] 
 // A one-to-one chat, WhatsApp-style: the other person's photo and name at
 // the top, bubbles, swipe to reply, hold to react, voice notes, photos,
 // videos and documents. New messages show up every few seconds.
-export function MemberPrivateChatPage() {
+function MemberPrivateChatPageWeb() {
   const { t, i18n } = useTranslation();
   const { member } = useMemberAuth();
   const { chatWallpaper } = usePublicSettings();
@@ -907,4 +908,22 @@ export function MemberPrivateChatPage() {
       )}
     </div>
   );
+}
+
+/** Inside the phone app a private chat is shown on the app's own screen (same rules as the assembly chat; see MemberGroupChatPage). */
+export function MemberPrivateChatPage() {
+  const { conversationId = '' } = useParams();
+  const navigate = useNavigate();
+  const { loaded, nativeChat } = usePublicSettings();
+  const web = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search).get('web') === '1';
+  const inApp = isNativeShell() && nativePrivateChatSupported() && !web;
+  const handed = inApp && loaded && nativeChat !== false;
+  useEffect(() => {
+    if (!handed || !conversationId) return undefined;
+    openNativePrivateChat(conversationId);
+    return onNativeChatClosed(() => (window.history.length > 1 ? navigate(-1) : navigate('/member/chats', { replace: true })));
+  }, [handed, conversationId, navigate]);
+  if (inApp && !loaded) return <div className="min-h-screen bg-white" data-testid="native-chat-waiting" />;
+  if (handed) return <div className="min-h-screen bg-white" data-testid="native-chat-handed" />;
+  return <MemberPrivateChatPageWeb />;
 }

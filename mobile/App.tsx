@@ -125,7 +125,7 @@ function Shell() {
   }, [chatId]);
 
   const nativeState: NativeState = useMemo(
-    () => ({ push: permission, hasSession, version: VERSION, platform: PLATFORM, diag, chat: hasSession && chatSync !== null }),
+    () => ({ push: permission, hasSession, version: VERSION, platform: PLATFORM, diag, chat: hasSession && chatSync !== null, chatPrivate: hasSession && chatSync !== null }),
     [permission, hasSession, diag, chatSync],
   );
 
@@ -294,7 +294,7 @@ function Shell() {
           style={{ position: 'absolute', left: 0, right: 0, top: insets.top, bottom: insets.bottom, paddingBottom: chatCovered, backgroundColor: '#ffffff' }}
         >
           <ChatScreen
-            communityId={chatId}
+            chatKey={chatId}
             origin={ORIGIN}
             store={chatStore}
             sync={chatSync}

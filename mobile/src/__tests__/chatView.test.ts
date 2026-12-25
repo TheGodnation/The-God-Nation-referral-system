@@ -2,8 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { ChatStore, type SqlDb } from '../core/chatStore';
 import { ChatSync } from '../core/chatSync';
-import { applyChange, buildRows, describe as show, dayLabel, initials, newestOthersId, tickOf, tickText } from '../core/chatView';
+import { presenceLabel, applyChange, buildRows, describe as show, dayLabel, initials, newestOthersId, tickOf, tickText } from '../core/chatView';
 import { LiveLine, type SocketLike } from '../core/liveLine';
+import { kindOf, idOf, paths, privateKey } from '../core/chatKey';
 
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
 function memoryDb(): SqlDb {
@@ -194,12 +195,64 @@ import { parseFromWeb, stateScript, openChatInWebScript, chatClosedScript } from
 describe('the bridge for the chat screen', () => {
   it('accepts only a plain chat id', () => {
     expect(parseFromWeb(JSON.stringify({ type: 'gn-open-chat', communityId: 'cmabc-123' }))).toEqual({ type: 'gn-open-chat', communityId: 'cmabc-123' });
-    for (const bad of ['', 'a/b', '../x', 'a b', 'x'.repeat(65), 5, null]) expect(parseFromWeb(JSON.stringify({ type: 'gn-open-chat', communityId: bad }))).toBeNull();
+    expect(parseFromWeb(JSON.stringify({ type: 'gn-open-chat', communityId: 'p:conv-9' }))).toEqual({ type: 'gn-open-chat', communityId: 'p:conv-9' });
+    for (const bad of ['', 'p:', 'p:a/b', 'q:abc', 'a/b', '../x', 'a b', 'x'.repeat(65), 5, null]) expect(parseFromWeb(JSON.stringify({ type: 'gn-open-chat', communityId: bad }))).toBeNull();
   });
   it('tells the website the chat capability, and scripts carry the id safely', () => {
     expect(stateScript({ push: 'granted', hasSession: true, version: '2', platform: 'android', chat: true })).toContain('"chat":true');
-    const s = openChatInWebScript('abc-1');
-    expect(s).toContain("'/member/chats/group/'+\"abc-1\"+'?web=1'");
+    const s = openChatInWebScript("abc-1");
+    expect(s).toContain('"/member/chats/group/abc-1?web=1"');
+    expect(openChatInWebScript('p:conv-9')).toContain('"/member/chats/private/conv-9?web=1"');
     expect(chatClosedScript).toContain('gn-native-chat-closed');
+  });
+});
+
+describe('chat names and the line under a private chat name', () => {
+  it('turns a chat name into the server\'s addresses and the website page', () => {
+    expect([kindOf('abc'), kindOf('p:abc'), idOf('p:abc'), privateKey('x')]).toEqual(['group', 'private', 'abc', 'p:x']);
+    expect(paths('g1')).toEqual({ messages: '/api/communities/g1/conversation/messages', read: '/api/communities/g1/conversation/read', web: '/member/chats/group/g1' });
+    expect(paths('p:c1')).toEqual({ messages: '/api/private-messages/conversations/c1/messages', read: '/api/private-messages/conversations/c1/read', web: '/member/chats/private/c1' });
+  });
+  it('says typing, online or when the person was last seen', () => {
+    const now = Date.parse('2026-12-25T12:00:00');
+    const h = { online: false, lastSeenAt: null as string | null, typing: false, recording: false };
+    expect(presenceLabel({ ...h, typing: true }, now)).toBe('typing…');
+    expect(presenceLabel({ ...h, recording: true, typing: true }, now)).toBe('recording a voice message…');
+    expect(presenceLabel({ ...h, online: true }, now)).toBe('online');
+    expect(presenceLabel(h, now)).toBe('');
+    expect(presenceLabel({ ...h, lastSeenAt: '2026-12-25T10:45:00' }, now)).toBe('last seen today at 10:45');
+    expect(presenceLabel({ ...h, lastSeenAt: '2026-12-24T22:05:00' }, now)).toBe('last seen yesterday at 22:05');
+  });
+});
+
+describe('a private chat uses the private routes and keeps who it is with', () => {
+  function sync(fetchFn: any) {
+    const store = new ChatStore(memoryDb());
+    return { store, sync: new ChatSync({ store, origin: 'https://x.example', fetchFn, accessToken: async () => 'T'.repeat(43) }) };
+  }
+  it('loads, sends and marks read on the private addresses, and keeps the header', async () => {
+    const fetchFn = vi.fn()
+      .mockResolvedValueOnce(ok({ items: [msg(1, { isOwn: false })], otherPartyType: 'MEMBER', otherPartyName: 'Etabu G.', otherPartyPhotoUrl: '/api/people/p1/photo?v=1', otherPartyLanguage: 'en', otherPartyPresence: { online: true, lastSeenAt: null }, typing: true }))
+      .mockResolvedValueOnce(ok({ id: 'srv' }))
+      .mockResolvedValueOnce(ok({}));
+    const { sync: s, store } = sync(fetchFn);
+    const r = await s.refresh('p:c1');
+    expect(r.ok).toBe(true);
+    expect(fetchFn.mock.calls[0][0]).toBe('https://x.example/api/private-messages/conversations/c1/messages?limit=50');
+    expect(s.header('p:c1')).toMatchObject({ title: 'Etabu G.', photoUrl: '/api/people/p1/photo?v=1', language: 'en', online: true, typing: true, badge: null });
+    expect(await s.title('p:c1')).toBe('Etabu G.');
+    store.enqueue('p:c1', 'hello', null, 'idAAAAAAA', 1);
+    await s.flush();
+    expect(fetchFn.mock.calls[1][0]).toBe('https://x.example/api/private-messages/conversations/c1/messages');
+    await s.markRead('p:c1', 'm1');
+    expect(fetchFn.mock.calls[2][0]).toBe('https://x.example/api/private-messages/conversations/c1/read');
+  });
+  it('a conversation with Headquarters is titled Headquarters; an assembly chat has no header', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(ok({ items: [], otherPartyType: 'CENTRAL_AUTHORITY' }));
+    const { sync: s } = sync(fetchFn);
+    await s.refresh('p:c2');
+    expect(s.header('p:c2')?.title).toBe('Headquarters');
+    await s.refresh('g1');
+    expect(s.header('g1')).toBeNull();
   });
 });

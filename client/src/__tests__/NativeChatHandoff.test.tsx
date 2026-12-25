@@ -16,9 +16,9 @@ vi.mock('../lib/api', async (orig) => {
 
 type W = Window & { ReactNativeWebView?: unknown; __GN_NATIVE?: unknown };
 const win = window as W;
-function enterApp(chat: boolean) {
+function enterApp(chat: boolean, chatPrivate = false) {
   win.ReactNativeWebView = { postMessage: (m: string) => posted.push(JSON.parse(m)) };
-  win.__GN_NATIVE = { push: 'granted', hasSession: true, version: '2.0.0', platform: 'android', chat };
+  win.__GN_NATIVE = { push: 'granted', hasSession: true, version: '2.0.0', platform: 'android', chat, chatPrivate };
 }
 
 async function page(path = '/member/chats/group/g1') {
@@ -87,6 +87,46 @@ describe('the assembly chat inside the phone app', () => {
 
   it('a normal browser never talks to an app', async () => {
     await page();
+    expect(screen.queryByTestId('native-chat-handed')).toBeNull();
+    expect(posted).toEqual([]);
+  });
+});
+
+describe('a private chat inside the phone app', () => {
+  async function privatePage(path = '/member/chats/private/c9') {
+    const { MemberPrivateChatPage } = await import('../pages/MemberPrivateChatPage');
+    return render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/member/chats" element={<div data-testid="list">list</div>} />
+          <Route path="/member/chats/private/:conversationId" element={<MemberPrivateChatPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it('asks the app for its own screen (named p:id) when the app says it can show private chats', async () => {
+    enterApp(true, true);
+    await privatePage();
+    await waitFor(() => expect(posted).toEqual([{ type: 'gn-open-chat', communityId: 'p:c9' }]));
+    expect(screen.getByTestId('native-chat-handed')).toBeTruthy();
+    await act(async () => {
+      window.dispatchEvent(new Event('gn-native-chat-closed'));
+    });
+    await waitFor(() => expect(screen.getByTestId('list')).toBeTruthy());
+  });
+
+  it('an app that only shows assembly chats, the server switch, ?web=1 and a browser keep the website chat', async () => {
+    enterApp(true, false); // an older app: assembly chats only
+    await privatePage();
+    expect(screen.queryByTestId('native-chat-handed')).toBeNull();
+    expect(posted).toEqual([]);
+  });
+
+  it('the server switch off keeps the website chat', async () => {
+    enterApp(true, true);
+    nativeChatFlag = false;
+    await privatePage();
     expect(screen.queryByTestId('native-chat-handed')).toBeNull();
     expect(posted).toEqual([]);
   });

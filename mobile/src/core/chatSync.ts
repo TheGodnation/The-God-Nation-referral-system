@@ -1,5 +1,6 @@
 import type { ChatStore, ServerMessage } from './chatStore';
 import { applyChange, type RecentChange } from './chatView';
+import { kindOf, paths } from './chatKey';
 
 // Talks to the assembly chat routes with the phone's token (no cookie, no CSRF token) and keeps ChatStore in step:
 // "refresh" loads what is new, "flush" sends the outbox in order and stops at the first network failure.
@@ -17,6 +18,18 @@ export interface ChatSyncDeps {
 }
 
 export interface RefreshResult { ok: boolean; added: number; canPost?: boolean; hasMore?: boolean; agreementRequired?: boolean; muted?: boolean }
+export interface PrivateHeader {
+  title: string;
+  photoUrl: string | null;
+  /** "NATIONAL_COORDINATOR" when the other side is the central admin. */
+  badge: string | null;
+  /** The language the other side reads (shown only to the organisation side), so the writer knows which to use. */
+  language: 'en' | 'fr' | null;
+  online: boolean;
+  lastSeenAt: string | null;
+  typing: boolean;
+  recording: boolean;
+}
 export interface FlushResult { sent: number; failed: number; offline: boolean }
 
 export class ChatSync {
@@ -47,32 +60,61 @@ export class ChatSync {
   async refresh(communityId: string, limit = 50): Promise<RefreshResult> {
     const after = this.d.store.newestId(communityId);
     const q = after ? `?after=${encodeURIComponent(after)}&limit=${limit}` : `?limit=${limit}`;
-    let r = await this.call('GET', `/api/communities/${encodeURIComponent(communityId)}/conversation/messages${q}`);
+    const base = paths(communityId).messages;
+    let r = await this.call('GET', `${base}${q}`);
     // The kept message is gone on the server (deleted): start again from the latest page.
-    if (r.kind === 'answer' && r.status === 400 && after) r = await this.call('GET', `/api/communities/${encodeURIComponent(communityId)}/conversation/messages?limit=${limit}`);
+    if (r.kind === 'answer' && r.status === 400 && after) r = await this.call('GET', `${base}?limit=${limit}`);
     if (r.kind !== 'answer' || !r.ok || !Array.isArray(r.json?.items)) return { ok: false, added: 0 };
     const items = r.json.items as ServerMessage[];
     // Too many new ones for a single page: the server only says so; the latest page replaces the gap.
     if (r.json.newerOverflow) {
-      const latest = await this.call('GET', `/api/communities/${encodeURIComponent(communityId)}/conversation/messages?limit=${limit}`);
+      const latest = await this.call('GET', `${base}?limit=${limit}`);
       if (latest.kind === 'answer' && latest.ok && Array.isArray(latest.json?.items)) {
         this.d.store.saveMessages(communityId, latest.json.items);
         return { ok: true, added: latest.json.items.length, canPost: latest.json.canPost, hasMore: latest.json.hasMore };
       }
     }
     this.d.store.saveMessages(communityId, items);
+    if (kindOf(communityId) === 'private') this.keepHeader(communityId, r.json);
     // What changed on the latest messages meanwhile (ticks, reactions, edits, removals).
     if (Array.isArray(r.json.recent)) for (const c of r.json.recent as RecentChange[]) if (c?.id) this.d.store.patchMessage(c.id, (m) => applyChange(m, c));
     return { ok: true, added: items.length, canPost: r.json.canPost, hasMore: r.json.hasMore, agreementRequired: Boolean(r.json.agreementRequired), muted: Boolean(r.json.mute) };
   }
 
+  /** A private chat's header (who it is with, their picture, whether they are online), kept from the last answer. */
+  header(key: string): PrivateHeader | null {
+    try {
+      const raw = this.d.store.getMeta(`header:${key}`);
+      return raw ? (JSON.parse(raw) as PrivateHeader) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private keepHeader(key: string, json: any): void {
+    if (typeof json?.otherPartyType !== 'string') return;
+    const central = json.otherPartyType === 'CENTRAL_AUTHORITY';
+    const header: PrivateHeader = {
+      title: central ? 'Headquarters' : String(json.otherPartyName ?? 'Someone'),
+      photoUrl: typeof json.otherPartyPhotoUrl === 'string' ? json.otherPartyPhotoUrl : null,
+      badge: typeof json.otherPartyBadge === 'string' ? json.otherPartyBadge : null,
+      language: json.otherPartyLanguage === 'fr' || json.otherPartyLanguage === 'en' ? json.otherPartyLanguage : null,
+      online: Boolean(json.otherPartyPresence?.online),
+      lastSeenAt: typeof json.otherPartyPresence?.lastSeenAt === 'string' ? json.otherPartyPresence.lastSeenAt : null,
+      typing: Boolean(json.typing),
+      recording: Boolean(json.recording),
+    };
+    this.d.store.setMeta(`header:${key}`, JSON.stringify(header));
+  }
+
   /** Tells the server this member has read up to this message (the senders' ticks turn blue). Best effort. */
   async markRead(communityId: string, messageId: string): Promise<void> {
-    await this.call('POST', `/api/communities/${encodeURIComponent(communityId)}/conversation/read`, { messageId });
+    await this.call('POST', paths(communityId).read, { messageId });
   }
 
   /** The chat's name for its title (kept on the phone for next time); null when unknown. */
   async title(communityId: string): Promise<string | null> {
+    if (kindOf(communityId) === 'private') return this.header(communityId)?.title ?? null;
     const kept = this.d.store.getMeta(`title:${communityId}`);
     const r = await this.call('GET', '/api/member/me/community-memberships');
     if (r.kind === 'answer' && r.ok && Array.isArray(r.json?.items)) {
@@ -93,7 +135,7 @@ export class ChatSync {
     let failed = 0;
     try {
       for (const item of this.d.store.outbox().filter((o) => o.state === 'waiting')) {
-        const r = await this.call('POST', `/api/communities/${encodeURIComponent(item.communityId)}/conversation/messages`, {
+        const r = await this.call('POST', paths(item.communityId).messages, {
           body: item.body,
           clientId: item.clientId,
           ...(item.replyToMessageId ? { replyToMessageId: item.replyToMessageId } : {}),
