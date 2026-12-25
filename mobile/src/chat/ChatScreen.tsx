@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, FlatList, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, FlatList, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { newClientId, type ChatStore, type OutboxItem, type ServerMessage } from '../core/chatStore';
 import type { ChatSync, PrivateHeader } from '../core/chatSync';
 import { idOf, kindOf } from '../core/chatKey';
-import { buildRows, describe, initials, newestOthersId, presenceLabel, tickOf, tickText, timeLabel, type Row } from '../core/chatView';
+import { buildRows, clock, describe, initials, newestOthersId, presenceLabel, tickOf, tickText, timeLabel, type Row } from '../core/chatView';
 import type { LiveLine } from '../core/liveLine';
+import { PhotoBubble, VoiceBubble } from './MediaBubbles';
+import { pickPhoto, type PickedPhoto } from './media';
+import { VoiceRecorder, type RecordedVoice } from './VoiceRecorder';
 
 // The assembly chat on its own native screen: opens at once from the messages kept on the phone, shows ticks, writes while offline
 // (the message waits and goes by itself), and hands voice messages, photos and cards over to the website's chat, which can play and
@@ -39,6 +42,7 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
   const [text, setText] = useState('');
   const [reply, setReply] = useState<ServerMessage | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
   const lastRead = useRef<string | null>(null);
   const busy = useRef(false);
   const again = useRef(false);
@@ -137,6 +141,50 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
     reload();
   };
 
+  // The address of one attachment, asked from the server and kept for a few minutes (a message scrolling in and out asks only once).
+  const urls = useRef(new Map<string, { url: string; at: number }>());
+  const urlFor = useCallback(
+    async (messageId: string, attachmentId: string) => {
+      const kept = urls.current.get(attachmentId);
+      if (kept && Date.now() - kept.at < 4 * 60 * 1000) return kept.url;
+      const url = await sync.mediaUrl(chatKey, messageId, attachmentId);
+      if (url) urls.current.set(attachmentId, { url, at: Date.now() });
+      return url;
+    },
+    [sync, chatKey],
+  );
+
+  const sendPhoto = (photo: PickedPhoto) => {
+    store.enqueueMedia(chatKey, text.trim(), { kind: 'photo', uri: photo.uri, mimeType: photo.mimeType, name: photo.name, size: photo.size, durationMs: null }, reply?.id ?? null, newClientId());
+    setText('');
+    setReply(null);
+    reload();
+    void tick();
+  };
+  const sendVoice = (v: RecordedVoice) => {
+    setRecording(false);
+    store.enqueueMedia(chatKey, '', { kind: 'voice', uri: v.uri, mimeType: v.mimeType, name: v.name, size: v.size, durationMs: v.durationMs }, reply?.id ?? null, newClientId());
+    setReply(null);
+    reload();
+    void tick();
+  };
+  const choosePhoto = () => {
+    const go = async (source: 'camera' | 'library') => {
+      try {
+        const r = await pickPhoto(source);
+        if ('photo' in r) sendPhoto(r.photo);
+        else if ('denied' in r) Alert.alert(r.denied === 'camera' ? 'Camera' : 'Photos', `Please allow ${r.denied === 'camera' ? 'the camera' : 'photos'} for The God Nation in your phone settings.`);
+      } catch {
+        Alert.alert('Photo', 'The photo could not be opened. Please try again.');
+      }
+    };
+    Alert.alert('Send a photo', undefined, [
+      { text: 'Take a photo', onPress: () => void go('camera') },
+      { text: 'Choose from gallery', onPress: () => void go('library') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
+
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
@@ -163,7 +211,7 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
           data={rows}
           inverted
           keyExtractor={(r) => r.key}
-          renderItem={({ item }) => <RowView row={item} isPrivate={isPrivate} origin={origin} token={token} onOpenWeb={onOpenWeb} onReply={setReply} onRetry={retry} onDiscard={discard} />}
+          renderItem={({ item }) => <RowView row={item} isPrivate={isPrivate} origin={origin} token={token} onOpenWeb={onOpenWeb} onReply={setReply} onRetry={retry} onDiscard={discard} urlFor={urlFor} />}
           contentContainerStyle={styles.listContent}
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={<Text style={styles.empty}>No messages yet.</Text>}
@@ -186,9 +234,12 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
               <Pressable onPress={() => setReply(null)} hitSlop={10}><Text style={styles.replyClose}>✕</Text></Pressable>
             </View>
           )}
+          {recording ? (
+            <VoiceRecorder onDone={sendVoice} onCancel={() => setRecording(false)} />
+          ) : (
           <View style={styles.composer}>
-            <Pressable onPress={onOpenWeb} hitSlop={6} style={styles.sideBtn} accessibilityRole="button" accessibilityLabel="Voice message or photo">
-              <Text style={styles.sideBtnText}>🎙️</Text>
+            <Pressable onPress={choosePhoto} hitSlop={6} style={styles.sideBtn} accessibilityRole="button" accessibilityLabel="Send a photo">
+              <Text style={styles.sideBtnText}>📷</Text>
             </Pressable>
             <TextInput
               style={styles.input}
@@ -199,10 +250,17 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
               multiline
               maxLength={4000}
             />
-            <Pressable onPress={send} disabled={!text.trim()} style={[styles.send, !text.trim() && styles.sendOff]} accessibilityRole="button" accessibilityLabel="Send">
-              <Text style={styles.sendText}>➤</Text>
-            </Pressable>
+            {text.trim() ? (
+              <Pressable onPress={send} style={styles.send} accessibilityRole="button" accessibilityLabel="Send">
+                <Text style={styles.sendText}>➤</Text>
+              </Pressable>
+            ) : (
+              <Pressable onPress={() => setRecording(true)} style={styles.send} accessibilityRole="button" accessibilityLabel="Record a voice message">
+                <Text style={styles.sendText}>🎙️</Text>
+              </Pressable>
+            )}
           </View>
+          )}
         </View>
       )}
     </View>
@@ -228,8 +286,8 @@ function Avatar({ name, url, origin, token }: { name: string; url: string | null
   );
 }
 
-function RowView({ row, isPrivate, origin, token, onOpenWeb, onReply, onRetry, onDiscard }: {
-  row: Row; isPrivate: boolean; origin: string; token: string | null; onOpenWeb: () => void; onReply: (m: ServerMessage) => void; onRetry: (o: OutboxItem) => void; onDiscard: (o: OutboxItem) => void;
+function RowView({ row, isPrivate, origin, token, onOpenWeb, onReply, onRetry, onDiscard, urlFor }: {
+  row: Row; isPrivate: boolean; origin: string; token: string | null; onOpenWeb: () => void; onReply: (m: ServerMessage) => void; onRetry: (o: OutboxItem) => void; onDiscard: (o: OutboxItem) => void; urlFor: (messageId: string, attachmentId: string) => Promise<string | null>;
 }) {
   if (row.type === 'day') return <View style={styles.dayWrap}><Text style={styles.day}>{row.label}</Text></View>;
 
@@ -238,7 +296,9 @@ function RowView({ row, isPrivate, origin, token, onOpenWeb, onReply, onRetry, o
     return (
       <View style={[styles.line, styles.lineOwn]}>
         <View style={[styles.bubble, styles.bubbleOwn, o.state === 'failed' && styles.bubbleFailed]}>
-          <Text style={styles.body}>{o.body}</Text>
+          {o.media?.kind === 'photo' ? <Image source={{ uri: o.media.uri }} style={styles.pendingPhoto} resizeMode="cover" /> : null}
+          {o.media?.kind === 'voice' ? <Text style={styles.body}>🎙️ Voice message {clock(o.media.durationMs)}</Text> : null}
+          {o.body ? <Text style={styles.body}>{o.body}</Text> : null}
           {o.state === 'failed' ? (
             <View>
               <Text style={styles.failedText}>Not sent{o.lastError ? `: ${o.lastError}` : ''}</Text>
@@ -283,10 +343,20 @@ function RowView({ row, isPrivate, origin, token, onOpenWeb, onReply, onRetry, o
         ) : null}
         {shown.kind === 'deleted' ? (
           <Text style={styles.deleted}>🚫 {shown.text}</Text>
+        ) : shown.kind === 'voice' ? (
+          <View>
+            <VoiceBubble attachment={shown.attachment} own={own} urlFor={(a) => urlFor(row.message.id, a)} />
+            {shown.text ? <Text style={[styles.body, { marginTop: 6 }]}>{shown.text}</Text> : null}
+          </View>
+        ) : shown.kind === 'photo' ? (
+          <View>
+            <PhotoBubble attachment={shown.attachment} urlFor={(a) => urlFor(row.message.id, a)} />
+            {shown.text ? <Text style={[styles.body, { marginTop: 6 }]}>{shown.text}</Text> : null}
+          </View>
         ) : shown.kind === 'open' ? (
           <Pressable onPress={onOpenWeb} style={styles.openBox} accessibilityRole="button">
             <Text style={styles.openText}>{shown.text}</Text>
-            <Text style={styles.openHint}>{shown.why === 'voice' ? 'Tap to listen in the web view' : 'Tap to open in the web view'}</Text>
+            <Text style={styles.openHint}>Tap to open in the web view</Text>
           </Pressable>
         ) : (
           <Text style={styles.body}>{shown.text}</Text>
@@ -356,6 +426,7 @@ const styles = StyleSheet.create({
   input: { flex: 1, minHeight: 42, maxHeight: 120, backgroundColor: '#ffffff', borderRadius: 21, paddingHorizontal: 14, paddingVertical: 8, fontSize: 16, color: '#0f172a' },
   send: { width: 42, height: 42, borderRadius: 21, backgroundColor: BLUE, alignItems: 'center', justifyContent: 'center' },
   sendOff: { backgroundColor: '#94a3b8' },
+  pendingPhoto: { width: 220, height: 220, borderRadius: 10, marginBottom: 4 },
   sendText: { color: '#ffffff', fontSize: 18 },
   notice: { backgroundColor: '#fff7ed', padding: 12, borderTopWidth: 1, borderTopColor: '#fed7aa', flexDirection: 'row', alignItems: 'center', gap: 10 },
   noticeText: { flex: 1, fontSize: 14, color: '#9a3412' },

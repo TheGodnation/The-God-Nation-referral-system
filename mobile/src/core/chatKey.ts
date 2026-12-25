@@ -15,9 +15,21 @@ export function privateKey(conversationId: string): string {
 }
 
 /** The server's address for this chat's messages (list and send), its read mark, and the website page of the same chat. */
-export function paths(key: string): { messages: string; read: string; web: string } {
+export function paths(key: string): { messages: string; read: string; web: string; authorize: string; download: (messageId: string, attachmentId: string) => string } {
   const id = encodeURIComponent(idOf(key));
   return kindOf(key) === 'private'
-    ? { messages: `/api/private-messages/conversations/${id}/messages`, read: `/api/private-messages/conversations/${id}/read`, web: `/member/chats/private/${id}` }
-    : { messages: `/api/communities/${id}/conversation/messages`, read: `/api/communities/${id}/conversation/read`, web: `/member/chats/group/${id}` };
+    ? {
+        messages: `/api/private-messages/conversations/${id}/messages`,
+        read: `/api/private-messages/conversations/${id}/read`,
+        web: `/member/chats/private/${id}`,
+        authorize: `/api/private-messages/conversations/${id}/attachments/authorize`,
+        download: (m, a) => `/api/private-messages/conversations/${id}/messages/${encodeURIComponent(m)}/attachments/${encodeURIComponent(a)}/download-url`,
+      }
+    : {
+        messages: `/api/communities/${id}/conversation/messages`,
+        read: `/api/communities/${id}/conversation/read`,
+        web: `/member/chats/group/${id}`,
+        authorize: `/api/communities/${id}/attachments/authorize`,
+        download: (m, a) => `/api/communities/${id}/conversation/messages/${encodeURIComponent(m)}/attachments/${encodeURIComponent(a)}/download-url`,
+      };
 }

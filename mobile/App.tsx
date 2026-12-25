@@ -5,6 +5,7 @@ import { ChatScreen } from './src/chat/ChatScreen';
 import { ChatSync } from './src/core/chatSync';
 import { LiveLine, type SocketLike } from './src/core/liveLine';
 import { openChatStore } from './src/core/expoSqliteDb';
+import { uploadFile } from './src/chat/media';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
@@ -92,7 +93,7 @@ function Shell() {
     }
   }, []);
   const chatSync = useMemo(
-    () => (chatStore ? new ChatSync({ store: chatStore, origin: ORIGIN, fetchFn: (u, i) => fetch(u, i) as never, accessToken: () => store.accessToken() }) : null),
+    () => (chatStore ? new ChatSync({ store: chatStore, origin: ORIGIN, fetchFn: (u, i) => fetch(u, i) as never, accessToken: () => store.accessToken(), uploadFile }) : null),
     [chatStore, store],
   );
   const liveLine = useMemo(

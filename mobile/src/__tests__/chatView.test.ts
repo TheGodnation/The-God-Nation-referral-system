@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { ChatStore, type SqlDb } from '../core/chatStore';
 import { ChatSync } from '../core/chatSync';
-import { presenceLabel, applyChange, buildRows, describe as show, dayLabel, initials, newestOthersId, tickOf, tickText } from '../core/chatView';
+import { clock, presenceLabel, applyChange, buildRows, describe as show, dayLabel, initials, newestOthersId, tickOf, tickText } from '../core/chatView';
 import { LiveLine, type SocketLike } from '../core/liveLine';
 import { kindOf, idOf, paths, privateKey } from '../core/chatKey';
 
@@ -14,15 +14,17 @@ function memoryDb(): SqlDb {
 const at = (n: number) => new Date(Date.UTC(2026, 11, 24, 10, n)).toISOString();
 const msg = (n: number, extra: object = {}) => ({ id: `m${n}`, createdAt: at(n), body: `hello ${n}`, ...extra });
 const ok = (json: object) => ({ ok: true, status: 200, json: async () => json });
+const no = (s: number, json: object = {}) => ({ ok: false, status: s, json: async () => json });
 
 describe('how a message is shown', () => {
   it('shows text, a removed message, and sends voice, photos, files and cards to the web view', () => {
     expect(show(msg(1))).toEqual({ kind: 'text', text: 'hello 1' });
     expect(show(msg(1, { deleted: true, deletedBySender: true, body: null }))).toEqual({ kind: 'deleted', text: 'This message was deleted' });
     expect(show(msg(1, { deleted: true, deletedBySender: false }))).toEqual({ kind: 'deleted', text: 'This message was removed' });
-    expect(show(msg(1, { body: null, attachments: [{ mimeType: 'audio/webm' }] }))).toMatchObject({ kind: 'open', why: 'voice' });
-    expect(show(msg(1, { body: 'look', attachments: [{ mimeType: 'image/jpeg' }] }))).toEqual({ kind: 'open', why: 'photo', text: '📷 Photo\nlook' });
-    expect(show(msg(1, { body: null, attachments: [{ mimeType: 'application/pdf', originalFilename: 'a.pdf' }] }))).toMatchObject({ kind: 'open', why: 'file', text: '📎 a.pdf' });
+    expect(show(msg(1, { body: null, attachments: [{ id: 'a1', mimeType: 'audio/webm', durationMs: 7300 }] }))).toEqual({ kind: 'voice', text: '', attachment: { id: 'a1', mimeType: 'audio/webm', durationMs: 7300, thumb: null } });
+    expect(show(msg(1, { body: 'look', attachments: [{ id: 'a2', mimeType: 'image/jpeg', thumb: 'data:image/jpeg;base64,xx' }] }))).toEqual({ kind: 'photo', text: 'look', attachment: { id: 'a2', mimeType: 'image/jpeg', durationMs: null, thumb: 'data:image/jpeg;base64,xx' } });
+    expect(show(msg(1, { body: null, attachments: [{ id: 'a3', mimeType: 'video/mp4' }] }))).toMatchObject({ kind: 'open', why: 'file', text: '🎬 Video' });
+    expect(show(msg(1, { body: null, attachments: [{ id: 'a4', mimeType: 'application/pdf', originalFilename: 'a.pdf' }] }))).toMatchObject({ kind: 'open', why: 'file', text: '📎 a.pdf' });
     expect(show(msg(1, { teaching: { title: 'Day 3' } }))).toEqual({ kind: 'open', why: 'card', text: 'Day 3' });
     expect(show(msg(1, { kind: 'GATHERING', body: null }))).toMatchObject({ kind: 'open', why: 'card' });
     expect(show(msg(1, { kind: 'JOINED', body: '3 joined' }))).toEqual({ kind: 'text', text: '3 joined' });
@@ -45,7 +47,7 @@ describe('the list on screen', () => {
   it('is newest first, with day lines, and the waiting messages in time order', () => {
     const now = Date.parse(at(30));
     const old = { id: 'm0', createdAt: new Date(now - 3 * 24 * 3600 * 1000).toISOString(), body: 'old' };
-    const rows = buildRows([old, msg(1), msg(2)], [{ clientId: 'c1', communityId: 'c', body: 'waiting', replyToMessageId: null, createdAt: now - 1000, attempts: 0, state: 'waiting', lastError: null }], now);
+    const rows = buildRows([old, msg(1), msg(2)], [{ clientId: 'c1', communityId: 'c', body: 'waiting', replyToMessageId: null, createdAt: now - 1000, attempts: 0, state: 'waiting', lastError: null, media: null }], now);
     expect(rows.map((r) => (r.type === 'day' ? `day:${r.label}` : r.type === 'pending' ? 'pending' : r.message.id))).toEqual(['pending', 'm2', 'm1', 'day:Today', 'm0', expect.stringMatching(/^day:/)]);
   });
   it('day names, newest message from someone else, initials', () => {
@@ -210,8 +212,10 @@ describe('the bridge for the chat screen', () => {
 describe('chat names and the line under a private chat name', () => {
   it('turns a chat name into the server\'s addresses and the website page', () => {
     expect([kindOf('abc'), kindOf('p:abc'), idOf('p:abc'), privateKey('x')]).toEqual(['group', 'private', 'abc', 'p:x']);
-    expect(paths('g1')).toEqual({ messages: '/api/communities/g1/conversation/messages', read: '/api/communities/g1/conversation/read', web: '/member/chats/group/g1' });
-    expect(paths('p:c1')).toEqual({ messages: '/api/private-messages/conversations/c1/messages', read: '/api/private-messages/conversations/c1/read', web: '/member/chats/private/c1' });
+    expect(paths('g1')).toMatchObject({ messages: '/api/communities/g1/conversation/messages', read: '/api/communities/g1/conversation/read', web: '/member/chats/group/g1', authorize: '/api/communities/g1/attachments/authorize' });
+    expect(paths('g1').download('m1', 'a1')).toBe('/api/communities/g1/conversation/messages/m1/attachments/a1/download-url');
+    expect(paths('p:c1')).toMatchObject({ messages: '/api/private-messages/conversations/c1/messages', read: '/api/private-messages/conversations/c1/read', web: '/member/chats/private/c1', authorize: '/api/private-messages/conversations/c1/attachments/authorize' });
+    expect(paths('p:c1').download('m1', 'a1')).toBe('/api/private-messages/conversations/c1/messages/m1/attachments/a1/download-url');
   });
   it('says typing, online or when the person was last seen', () => {
     const now = Date.parse('2026-12-25T12:00:00');
@@ -255,4 +259,96 @@ describe('a private chat uses the private routes and keeps who it is with', () =
     await s.refresh('g1');
     expect(s.header('g1')).toBeNull();
   });
+});
+
+
+describe('voice messages and photos waiting to be sent', () => {
+  const voice = { kind: 'voice' as const, uri: 'file:///cache/v.m4a', mimeType: 'audio/mp4', name: 'voice-1.m4a', size: 4200, durationMs: 7300 };
+  function sync(fetchFn: any, uploadFile: any) {
+    const store = new ChatStore(memoryDb());
+    return { store, sync: new ChatSync({ store, origin: 'https://x.example', fetchFn, accessToken: async () => 'T'.repeat(43), uploadFile }) };
+  }
+
+  it('an older file (version 1) gets the new columns when the app is updated, and keeps its waiting messages', () => {
+    const db = memoryDb();
+    db.exec("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO meta VALUES ('schema', '1');");
+    db.exec('CREATE TABLE messages (id TEXT PRIMARY KEY, community_id TEXT NOT NULL, created_at INTEGER NOT NULL, json TEXT NOT NULL);');
+    db.exec("CREATE TABLE outbox (client_id TEXT PRIMARY KEY, community_id TEXT NOT NULL, body TEXT NOT NULL, reply_to TEXT, created_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'waiting', last_error TEXT);");
+    db.run("INSERT INTO outbox (client_id, community_id, body, created_at) VALUES ('old1', 'c1', 'kept', 5)");
+    const s = new ChatStore(db);
+    expect(s.outbox()[0]).toMatchObject({ clientId: 'old1', body: 'kept', media: null });
+    s.enqueueMedia('c1', '', voice, null, 'newAAAAAA', 9);
+    expect(s.outbox().find((o) => o.clientId === 'newAAAAAA')!.media).toEqual({ ...voice, storageKey: null });
+  });
+
+  it('uploads the file first, then sends the message naming it (with the length of a voice message), once', async () => {
+    const fetchFn = vi.fn()
+      .mockResolvedValueOnce(ok({ storageKey: 'k1', uploadUrl: 'https://storage.example/put' }))
+      .mockResolvedValueOnce(ok({ id: 'srv' }));
+    const upload = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    const { sync: s, store } = sync(fetchFn, upload);
+    store.enqueueMedia('c1', '', voice, 'm0001', 'idVoice01', 1);
+    expect(await s.flush()).toEqual({ sent: 1, failed: 0, offline: false });
+    expect(fetchFn.mock.calls[0][0]).toBe('https://x.example/api/communities/c1/attachments/authorize');
+    expect(JSON.parse(fetchFn.mock.calls[0][1].body)).toEqual({ originalFilename: 'voice-1.m4a', mimeType: 'audio/mp4', byteSize: 4200 });
+    expect(upload).toHaveBeenCalledWith('file:///cache/v.m4a', 'https://storage.example/put', 'audio/mp4');
+    expect(JSON.parse(fetchFn.mock.calls[1][1].body)).toEqual({
+      attachments: [{ storageKey: 'k1', originalFilename: 'voice-1.m4a', mimeType: 'audio/mp4', byteSize: 4200, durationMs: 7300 }],
+      clientId: 'idVoice01',
+      replyToMessageId: 'm0001',
+    });
+    expect(store.outbox()).toEqual([]);
+  });
+
+  it('a photo goes with its caption and no duration; a failed send of the message does not upload the file again', async () => {
+    const photo = { kind: 'photo' as const, uri: 'file:///cache/p.jpg', mimeType: 'image/jpeg', name: 'photo-1.jpg', size: 90000, durationMs: null };
+    const fetchFn = vi.fn()
+      .mockResolvedValueOnce(ok({ storageKey: 'k2', uploadUrl: 'https://storage.example/p' }))
+      .mockResolvedValueOnce(no(503))
+      .mockResolvedValueOnce(ok({ id: 'srv' }));
+    const upload = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    const { sync: s, store } = sync(fetchFn, upload);
+    store.enqueueMedia('p:c1', 'Look', photo, null, 'idPhoto01', 1);
+    await s.flush(); // the message is refused with a server error: the file is already up
+    expect(store.outbox()[0]).toMatchObject({ state: 'waiting', attempts: 1, media: { storageKey: 'k2' } });
+    await s.flush();
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(fetchFn.mock.calls[0][0]).toBe('https://x.example/api/private-messages/conversations/c1/attachments/authorize');
+    expect(JSON.parse(fetchFn.mock.calls[2][1].body)).toEqual({ body: 'Look', attachments: [{ storageKey: 'k2', originalFilename: 'photo-1.jpg', mimeType: 'image/jpeg', byteSize: 90000 }], clientId: 'idPhoto01' });
+    expect(store.outbox()).toEqual([]);
+  });
+
+  it('no network while uploading keeps it waiting; a file that is gone, or a refusal, stops it as failed with the reason', async () => {
+    const auth = ok({ storageKey: 'k3', uploadUrl: 'https://storage.example/x' });
+    const a = sync(vi.fn().mockResolvedValue(auth), vi.fn().mockRejectedValue(new Error('offline')));
+    a.store.enqueueMedia('c1', '', voice, null, 'idOffline1', 1);
+    expect(await a.sync.flush()).toEqual({ sent: 0, failed: 0, offline: true });
+    expect(a.store.outbox()[0].state).toBe('waiting');
+
+    const b = sync(vi.fn().mockResolvedValue(auth), vi.fn().mockResolvedValue({ ok: false, status: 0, missing: true }));
+    b.store.enqueueMedia('c1', '', voice, null, 'idMissing1', 1);
+    await b.sync.flush();
+    expect(b.store.outbox()[0]).toMatchObject({ state: 'failed', lastError: 'The file is no longer on this phone.' });
+
+    const c = sync(vi.fn().mockResolvedValue(no(400, { error: 'Attachment is too large.' })), vi.fn());
+    c.store.enqueueMedia('c1', '', voice, null, 'idTooBig01', 1);
+    await c.sync.flush();
+    expect(c.store.outbox()[0]).toMatchObject({ state: 'failed', lastError: 'Attachment is too large.' });
+
+    const d = sync(vi.fn().mockResolvedValue(auth), vi.fn().mockResolvedValue({ ok: false, status: 403 }));
+    d.store.enqueueMedia('c1', '', voice, null, 'idExpired1', 1);
+    await d.sync.flush();
+    expect(d.store.outbox()[0]).toMatchObject({ state: 'waiting', attempts: 1 }); // the link ran out: a new one next time
+  });
+
+  it('gives the address to listen or look, and null when it cannot be had', async () => {
+    const f = vi.fn().mockResolvedValueOnce(ok({ url: 'https://storage.example/get' })).mockRejectedValueOnce(new Error('offline'));
+    const { sync: s } = sync(f, vi.fn());
+    expect(await s.mediaUrl('g1', 'm1', 'a1')).toBe('https://storage.example/get');
+    expect(await s.mediaUrl('g1', 'm1', 'a1')).toBeNull();
+  });
+});
+
+it('shows a voice length as minutes and seconds', () => {
+  expect([clock(0), clock(7300), clock(65000), clock(null), clock(3_599_000)]).toEqual(['0:00', '0:07', '1:05', '0:00', '59:59']);
 });

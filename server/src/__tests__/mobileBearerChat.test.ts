@@ -76,6 +76,23 @@ describe('the phone token on the assembly chat', () => {
     expect((await anon.get(`/api/communities/${community.id}/conversation`)).status).toBe(401);
   });
 
+  it('lets the phone token ask to upload a photo or voice message (assembly and private), only for chats the member is in', async () => {
+    const community = await prisma.community.create({ data: { name: `Bearer Upload ${Date.now()}`, autoPlacementEligible: false } });
+    const inside = await phoneMember('u1', community.id);
+    const outside = await phoneMember('u2');
+    const anon = request(app);
+    const body = { originalFilename: 'voice.m4a', mimeType: 'audio/mp4', byteSize: 5000 };
+    const mine = await anon.post(`/api/communities/${community.id}/attachments/authorize`).set(bearer(inside.token)).send(body);
+    expect([200, 503]).toContain(mine.status); // 503 only because no file storage is set up in tests
+    expect((await anon.post(`/api/communities/${community.id}/attachments/authorize`).set(bearer(outside.token)).send(body)).status).toBe(403);
+    expect((await anon.post(`/api/communities/${community.id}/attachments/authorize`).send(body)).status).toBe(401);
+    const other = await phoneMember('u3');
+    const conv = await prisma.privateConversation.create({ data: { memberPersonId: inside.person.id, initiatorPersonId: other.person.id } });
+    const priv = await anon.post(`/api/private-messages/conversations/${conv.id}/attachments/authorize`).set(bearer(inside.token)).send(body);
+    expect([200, 503]).toContain(priv.status);
+    expect((await anon.post(`/api/private-messages/conversations/${conv.id}/attachments/authorize`).set(bearer(outside.token)).send(body)).status).toBe(404);
+  });
+
   it('lets the phone token fetch a person\'s picture (none set here: "no photo", not "sign in")', async () => {
     const me = await phoneMember('p');
     const anon = request(app);
