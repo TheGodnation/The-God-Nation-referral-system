@@ -33,6 +33,20 @@ async function phoneMember(tag: string, inCommunityId?: string) {
 }
 
 describe('the phone token on the assembly chat', () => {
+  it('works when the web view\'s cookies come along too (the app\'s requests share them), with no CSRF token; a bad token is still refused', async () => {
+    const community = await prisma.community.create({ data: { name: `Bearer Both ${Date.now()}`, autoPlacementEligible: false } });
+    const me = await phoneMember('both', community.id);
+    // The same person also signed in on the website in the web view: a cookie session and a header token on one request.
+    const email = (await prisma.memberAccount.findFirstOrThrow({ where: { personId: me.person.id } })).email;
+    const c = client();
+    const { csrf } = await bootstrap(c as any);
+    expect((await c.post('/api/member/auth/login').set('X-CSRF-Token', csrf).send({ email, password: 'GoodPass123!' })).status).toBe(200);
+    const sent = await c.post(`/api/communities/${community.id}/conversation/messages`).set(bearer(me.token)).send({ body: 'cookie and token', clientId: `both-${Date.now()}` });
+    expect(sent.status).toBe(201);
+    const bad = await c.post(`/api/communities/${community.id}/conversation/messages`).set(bearer('y'.repeat(43))).send({ body: 'x' });
+    expect(bad.status).toBe(401);
+  });
+
   it('reads and writes the chat of an assembly the member belongs to, with no CSRF token, and a repeated send keeps one message', async () => {
     const community = await prisma.community.create({ data: { name: `Bearer Chat ${Date.now()}`, autoPlacementEligible: false } });
     const me = await phoneMember('a', community.id);

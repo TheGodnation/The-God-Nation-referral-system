@@ -61,10 +61,13 @@ export async function memberFromAccessToken(token: string): Promise<NonNullable<
   };
 }
 
-/** Runs after the cookie sign-in is read: when there is none and a phone token is sent for an allowed path, signs the request in with it. */
+/**
+ * Runs after the cookie sign-in is read: when a phone token is sent for an allowed path, signs the request in with it. This holds even
+ * when cookies came along too (the phone's web view shares its cookies with the app's own requests): a browser never adds an
+ * Authorization header by itself, so a request that carries one is the app's own and needs no CSRF token.
+ */
 export async function loadMemberFromBearer(req: Request, res: Response, next: NextFunction) {
   try {
-    if (req.member) return next();
     const header = req.header('authorization');
     if (!header || !ALLOWED.some((re) => re.test(req.path.startsWith('/api') ? req.path : `/api${req.path}`))) return next();
     const m = BEARER.exec(header);
