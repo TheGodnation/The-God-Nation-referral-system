@@ -13,6 +13,8 @@ export interface ChatSyncDeps {
   fetchFn: FetchLike;
   /** The phone's current access token (null when signed out). */
   accessToken: () => Promise<string | null>;
+  /** Puts a file of the phone on the upload address the server gave (a plain PUT). Throws when the network fails; says `missing` when the file is gone. */
+  uploadFile?: (uri: string, uploadUrl: string, mimeType: string) => Promise<{ ok: boolean; status: number; missing?: boolean }>;
   /** Called when the server says the token is no longer good (the app then asks the web view / refresh flow to sign in again). */
   onUnauthorized?: () => void;
 }
@@ -107,6 +109,12 @@ export class ChatSync {
     this.d.store.setMeta(`header:${key}`, JSON.stringify(header));
   }
 
+  /** A short-lived address to see or hear one attachment of a message; null when it cannot be had (offline, not allowed). */
+  async mediaUrl(key: string, messageId: string, attachmentId: string): Promise<string | null> {
+    const r = await this.call('GET', paths(key).download(messageId, attachmentId));
+    return r.kind === 'answer' && r.ok && typeof r.json?.url === 'string' ? r.json.url : null;
+  }
+
   /** Tells the server this member has read up to this message (the senders' ticks turn blue). Best effort. */
   async markRead(communityId: string, messageId: string): Promise<void> {
     await this.call('POST', paths(communityId).read, { messageId });
@@ -135,8 +143,47 @@ export class ChatSync {
     let failed = 0;
     try {
       for (const item of this.d.store.outbox().filter((o) => o.state === 'waiting')) {
+        // A voice message or photo: its file goes up first (once: the key is kept), then the message names it.
+        let attachments: object[] | undefined;
+        if (item.media) {
+          const media = item.media;
+          let storageKey = media.storageKey;
+          if (!storageKey) {
+            if (!this.d.uploadFile) return { sent, failed, offline: false };
+            const auth = await this.call('POST', paths(item.communityId).authorize, { originalFilename: media.name, mimeType: media.mimeType, byteSize: media.size });
+            if (auth.kind === 'offline' || auth.kind === 'signed-out') return { sent, failed, offline: true };
+            if (!auth.ok) {
+              const permanent = auth.status >= 400 && auth.status < 500 && auth.status !== 429 && auth.status !== 408;
+              this.d.store.markAttempt(item.clientId, String(auth.json?.error ?? `Error ${auth.status}`), permanent);
+              failed += 1;
+              if (!permanent) return { sent, failed, offline: false };
+              continue;
+            }
+            let up: { ok: boolean; status: number; missing?: boolean };
+            try {
+              up = await this.d.uploadFile(media.uri, String(auth.json?.uploadUrl), media.mimeType);
+            } catch {
+              return { sent, failed, offline: true };
+            }
+            if (up.missing) {
+              this.d.store.markAttempt(item.clientId, 'The file is no longer on this phone.', true);
+              failed += 1;
+              continue;
+            }
+            if (!up.ok) {
+              // The upload link may have run out: a new one is asked for at the next try.
+              this.d.store.markAttempt(item.clientId, `The upload did not finish (${up.status}).`, false);
+              failed += 1;
+              return { sent, failed, offline: false };
+            }
+            storageKey = String(auth.json?.storageKey);
+            this.d.store.setMediaKey(item.clientId, storageKey);
+          }
+          attachments = [{ storageKey, originalFilename: media.name, mimeType: media.mimeType, byteSize: media.size, ...(media.durationMs !== null && media.kind === 'voice' ? { durationMs: media.durationMs } : {}) }];
+        }
         const r = await this.call('POST', paths(item.communityId).messages, {
-          body: item.body,
+          ...(item.body ? { body: item.body } : {}),
+          ...(attachments ? { attachments } : {}),
           clientId: item.clientId,
           ...(item.replyToMessageId ? { replyToMessageId: item.replyToMessageId } : {}),
         });

@@ -10,6 +10,8 @@ import { touchLastSeen } from './presence';
 // Only the paths below accept it: nothing else in the application is reachable with a phone token this way.
 const ALLOWED = [
   /^\/api\/communities\/[A-Za-z0-9-]+\/conversation(\/|$)/,
+  // The first step of sending a photo or voice message to an assembly chat (the private one lives under the private routes below).
+  /^\/api\/communities\/[A-Za-z0-9-]+\/attachments\/authorize$/,
   /^\/api\/private-messages\/conversations(\/|$)/,
   /^\/api\/member\/me\/community-memberships$/,
   // Pictures of people next to their messages (the route redirects to a short-lived signed link).

@@ -31,14 +31,19 @@ export function tickText(t: Tick): string {
   return t === 'sent' ? '✓' : '✓✓';
 }
 
+export interface ShownAttachment { id: string; mimeType: string; durationMs: number | null; thumb: string | null }
+
 export type Shown =
   | { kind: 'deleted'; text: string }
   | { kind: 'text'; text: string }
-  | { kind: 'open'; text: string; why: 'voice' | 'photo' | 'file' | 'card' };
+  | { kind: 'voice'; text: string; attachment: ShownAttachment }
+  | { kind: 'photo'; text: string; attachment: ShownAttachment }
+  | { kind: 'open'; text: string; why: 'file' | 'card' };
 
 /**
- * How one message is shown on the native screen. Plain text is shown here; a voice message, photo, file, or one of the special cards
- * (teaching, gathering, daily reading, rating) is shown as a line that opens the same chat in the web view, which can play and show it.
+ * How one message is shown on the native screen. Text, a voice message (played here) and a photo (shown here, with its caption) are
+ * shown here; a file, a video, or one of the special cards (teaching, gathering, daily reading, rating) is shown as a line that opens
+ * the same chat in the web view, which can show it.
  */
 export function describe(m: ServerMessage): Shown {
   const x = m as Record<string, any>;
@@ -50,10 +55,17 @@ export function describe(m: ServerMessage): Shown {
   const first = Array.isArray(x.attachments) ? x.attachments[0] : undefined;
   if (first) {
     const mime = String(first.mimeType ?? '');
-    const why = mime.startsWith('audio/') ? 'voice' : mime.startsWith('image/') ? 'photo' : 'file';
     const caption = typeof x.body === 'string' ? x.body : '';
-    const label = why === 'voice' ? '🎙️ Voice message' : why === 'photo' ? '📷 Photo' : `📎 ${String(first.originalFilename ?? 'File')}`;
-    return { kind: 'open', text: caption ? `${label}\n${caption}` : label, why };
+    const attachment: ShownAttachment = {
+      id: String(first.id ?? ''),
+      mimeType: mime,
+      durationMs: typeof first.durationMs === 'number' ? first.durationMs : null,
+      thumb: typeof first.thumb === 'string' ? first.thumb : null,
+    };
+    if (attachment.id && mime.startsWith('audio/')) return { kind: 'voice', text: caption, attachment };
+    if (attachment.id && mime.startsWith('image/')) return { kind: 'photo', text: caption, attachment };
+    const label = mime.startsWith('video/') ? '🎬 Video' : mime.startsWith('audio/') ? '🎙️ Voice message' : mime.startsWith('image/') ? '📷 Photo' : `📎 ${String(first.originalFilename ?? 'File')}`;
+    return { kind: 'open', text: caption ? `${label}\n${caption}` : label, why: 'file' };
   }
   return { kind: 'text', text: typeof x.body === 'string' ? x.body : '' };
 }
@@ -123,4 +135,10 @@ export function presenceLabel(h: { online: boolean; lastSeenAt: string | null; t
   if (Number.isNaN(t)) return '';
   const day = dayLabel(t, now);
   return `last seen ${day === 'Today' ? 'today' : day === 'Yesterday' ? 'yesterday' : day} at ${timeLabel(t)}`;
+}
+
+/** "0:07", "1:05": a length in milliseconds, as shown next to a voice message. */
+export function clock(ms: number | null | undefined): string {
+  const total = Math.max(0, Math.round((ms ?? 0) / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }

@@ -12,6 +12,17 @@ export interface SqlDb {
 /** One message as the server sends it in the chat list (only the fields the store itself needs are named). */
 export interface ServerMessage { id: string; createdAt: string; senderPersonId?: string | null; [key: string]: unknown }
 
+/** A voice message or photo waiting to be sent: the file on the phone, and (once it was uploaded) the storage key the server gave. */
+export interface OutboxMedia {
+  kind: 'voice' | 'photo';
+  uri: string;
+  mimeType: string;
+  name: string;
+  size: number;
+  durationMs: number | null;
+  storageKey: string | null;
+}
+
 export interface OutboxItem {
   clientId: string;
   communityId: string;
@@ -21,6 +32,7 @@ export interface OutboxItem {
   attempts: number;
   state: 'waiting' | 'failed';
   lastError: string | null;
+  media: OutboxMedia | null;
 }
 
 /** How many messages of one chat the phone keeps (the newest). */
@@ -28,7 +40,7 @@ export const KEEP_PER_CHAT = 200;
 /** After this many refused/failed tries a message stays in the outbox as "failed" until the member taps to retry or deletes it. */
 export const MAX_ATTEMPTS = 6;
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 export class ChatStore {
   constructor(private readonly db: SqlDb) {
@@ -59,6 +71,16 @@ export class ChatStore {
           last_error TEXT
         );
       `);
+    }
+    if (have < 2) {
+      // Voice messages and photos: the file waiting on the phone, and the storage key once it was uploaded.
+      for (const col of ['media_kind TEXT', 'media_uri TEXT', 'media_mime TEXT', 'media_name TEXT', 'media_size INTEGER', 'media_duration INTEGER', 'media_key TEXT']) {
+        try {
+          this.db.exec(`ALTER TABLE outbox ADD COLUMN ${col}`);
+        } catch {
+          /* the column is already there */
+        }
+      }
     }
     this.db.run("INSERT INTO meta (key, value) VALUES ('schema', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [String(SCHEMA_VERSION)]);
   }
@@ -138,9 +160,24 @@ export class ChatStore {
     );
   }
 
+  /** Writes a voice message or photo (with an optional caption) into the outbox; the same clientId twice keeps one. */
+  enqueueMedia(communityId: string, caption: string, media: Omit<OutboxMedia, 'storageKey'>, replyToMessageId: string | null, clientId: string, now = Date.now()): void {
+    this.db.run(
+      `INSERT INTO outbox (client_id, community_id, body, reply_to, created_at, media_kind, media_uri, media_mime, media_name, media_size, media_duration)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(client_id) DO NOTHING`,
+      [clientId, communityId, caption, replyToMessageId, now, media.kind, media.uri, media.mimeType, media.name, media.size, media.durationMs],
+    );
+  }
+
+  /** The file was uploaded: remember its storage key, so a failed send of the message does not upload it again. */
+  setMediaKey(clientId: string, storageKey: string | null): void {
+    this.db.run('UPDATE outbox SET media_key = ? WHERE client_id = ?', [storageKey, clientId]);
+  }
+
   outbox(communityId?: string): OutboxItem[] {
     const rows = this.db.all<Record<string, unknown>>(
-      `SELECT client_id, community_id, body, reply_to, created_at, attempts, state, last_error FROM outbox
+      `SELECT client_id, community_id, body, reply_to, created_at, attempts, state, last_error,
+              media_kind, media_uri, media_mime, media_name, media_size, media_duration, media_key FROM outbox
        ${communityId ? 'WHERE community_id = ?' : ''} ORDER BY created_at ASC, client_id ASC`,
       communityId ? [communityId] : [],
     );
@@ -153,6 +190,18 @@ export class ChatStore {
       attempts: Number(r.attempts),
       state: r.state === 'failed' ? 'failed' : 'waiting',
       lastError: (r.last_error as string | null) ?? null,
+      media:
+        r.media_kind === 'voice' || r.media_kind === 'photo'
+          ? {
+              kind: r.media_kind,
+              uri: String(r.media_uri),
+              mimeType: String(r.media_mime),
+              name: String(r.media_name),
+              size: Number(r.media_size ?? 0),
+              durationMs: r.media_duration === null || r.media_duration === undefined ? null : Number(r.media_duration),
+              storageKey: (r.media_key as string | null) ?? null,
+            }
+          : null,
     }));
   }
 
