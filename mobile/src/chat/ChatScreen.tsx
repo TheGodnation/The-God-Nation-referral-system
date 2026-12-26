@@ -3,10 +3,12 @@ import { ActivityIndicator, Alert, AppState, FlatList, Image, Pressable, StyleSh
 import { newClientId, type ChatStore, type OutboxItem, type ServerMessage } from '../core/chatStore';
 import type { ChatSync, GroupLive, PrivateHeader } from '../core/chatSync';
 import { idOf, kindOf } from '../core/chatKey';
-import { buildRows, clock, describe, initials, newestOthersId, presenceLabel, tickOf, tickText, timeLabel, type Row } from '../core/chatView';
+import { buildRows, clock, describe, newestOthersId, presenceLabel, tickOf, tickText, timeLabel, type Row } from '../core/chatView';
 import type { LiveLine } from '../core/liveLine';
 import { actionsFor, reactionsOf } from '../core/messageActions';
 import { t } from '../core/texts';
+import { Avatar } from './Avatar';
+import { ForwardSheet } from './ForwardSheet';
 import { MessageMenu } from './MessageMenu';
 import { PhotoBubble, VoiceBubble } from './MediaBubbles';
 import { pickPhoto, type PickedPhoto } from './media';
@@ -50,6 +52,7 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
   const [recording, setRecording] = useState(false);
   /** The message a finger was held on. */
   const [menuFor, setMenuFor] = useState<ServerMessage | null>(null);
+  const [forwarding, setForwarding] = useState<ServerMessage | null>(null);
   const [liveNow, setLiveNow] = useState<GroupLive | null>(null);
   const lastRead = useRef<string | null>(null);
   const busy = useRef(false);
@@ -320,10 +323,12 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
           onClose={() => setMenuFor(null)}
           onReply={() => setReply(menuFor)}
           onReact={(e) => void react(menuFor, e)}
+          onForward={() => setForwarding(menuFor)}
           onReport={(kind, note) => sync.report(chatKey, menuFor, actionsOf(menuFor).person!.id, kind, note)}
           onBlock={() => sync.block(actionsOf(menuFor).person!.id)}
         />
       )}
+      {forwarding && <ForwardSheet chatKey={chatKey} message={forwarding} sync={sync} origin={origin} token={token} onClose={() => { setForwarding(null); void tick(); }} />}
     </View>
   );
 }
@@ -333,18 +338,6 @@ function subLine(h: PrivateHeader | null): string {
   const presence = presenceLabel(h);
   const lang = h.language ? (h.language === 'fr' ? `🇫🇷 ${t('reads_fr')}` : `🇬🇧 ${t('reads_en')}`) : '';
   return [presence, lang].filter(Boolean).join(' · ') || t('private_chat');
-}
-
-function Avatar({ name, url, origin, token }: { name: string; url: string | null; origin: string; token: string | null }) {
-  const [failed, setFailed] = useState(false);
-  if (url && token && !failed) {
-    return <Image source={{ uri: `${origin}${url}`, headers: { Authorization: `Bearer ${token}` } }} style={styles.avatar} onError={() => setFailed(true)} />;
-  }
-  return (
-    <View style={[styles.avatar, styles.avatarFallback]}>
-      <Text style={styles.avatarText}>{initials(name)}</Text>
-    </View>
-  );
 }
 
 function RowView({ row, isPrivate, origin, token, onOpenWeb, onHold, onReact, onRetry, onDiscard, urlFor }: {
@@ -396,6 +389,7 @@ function RowView({ row, isPrivate, origin, token, onOpenWeb, onHold, onReact, on
             {badge ? <Text style={styles.badge}>{`  ★ ${badge}`}</Text> : null}
           </Text>
         )}
+        {m.forwarded && shown.kind !== 'deleted' ? <Text style={styles.forwarded}>↪ {t('forwarded')}</Text> : null}
         {m.replyTo ? (
           <View style={styles.quote}>
             <Text style={styles.quoteName} numberOfLines={1}>{String(m.replyTo.senderName ?? (m.replyTo.isOwn ? t('you') : ''))}</Text>
@@ -468,9 +462,6 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', marginVertical: 3, alignItems: 'flex-end' },
   lineOwn: { justifyContent: 'flex-end' },
   lineOther: { justifyContent: 'flex-start' },
-  avatar: { width: 30, height: 30, borderRadius: 15, marginRight: 6 },
-  avatarFallback: { backgroundColor: '#dbe4ff', alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontSize: 11, fontWeight: '700', color: BLUE },
   bubble: { maxWidth: '80%', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
   bubbleOwn: { backgroundColor: '#d9fdd3' },
   bubbleOther: { backgroundColor: '#ffffff' },
@@ -479,6 +470,7 @@ const styles = StyleSheet.create({
   sender: { fontSize: 13, fontWeight: '700', color: BLUE, marginBottom: 2 },
   badge: { color: GOLD, fontWeight: '700', fontSize: 12 },
   body: { fontSize: 16, color: '#0f172a' },
+  forwarded: { fontSize: 12, fontStyle: 'italic', color: '#64748b', marginBottom: 2 },
   deleted: { fontSize: 15, fontStyle: 'italic', color: '#64748b' },
   quote: { borderLeftWidth: 3, borderLeftColor: BLUE, backgroundColor: 'rgba(0,0,0,0.05)', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, marginBottom: 4 },
   quoteName: { fontSize: 12, fontWeight: '700', color: BLUE },
