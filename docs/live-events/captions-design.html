@@ -1,0 +1,77 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#e8edf7;padding:28px;display:flex;gap:28px;width:max-content}
+.cap{font-size:15px;font-weight:700;color:#0f2260;text-align:center;margin-bottom:10px;max-width:390px}
+.col{display:flex;flex-direction:column;align-items:center}
+.phone{width:390px;height:800px;border-radius:38px;overflow:hidden;position:relative;background:linear-gradient(175deg,#0a1740 0%,#122a78 55%,#1c42c4 130%);color:#fff;box-shadow:0 14px 40px rgba(15,34,96,.35);border:6px solid #0b1130}
+.status{height:26px;font-size:12px;display:flex;justify-content:space-between;padding:8px 22px 0;opacity:.85}
+.top{display:flex;align-items:center;gap:10px;padding:10px 16px}
+.back{font-size:22px;width:34px}
+.title{flex:1;min-width:0}.title b{display:block;font-size:15px}.title span{font-size:12px;opacity:.7}
+.live{background:#e11d48;color:#fff;font-weight:800;font-size:11px;letter-spacing:.08em;padding:4px 9px;border-radius:99px;display:inline-flex;align-items:center;gap:5px}
+.live:before{content:"";width:7px;height:7px;border-radius:50%;background:#fff}
+.ears{font-size:12px;opacity:.8;margin-left:6px}
+.av{border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;color:#fff;border:2px solid #fff3;flex:none}
+.g1{background:linear-gradient(135deg,#f59e0b,#d97706)}.g2{background:linear-gradient(135deg,#10b981,#047857)}.g3{background:linear-gradient(135deg,#ec4899,#be185d)}.g4{background:linear-gradient(135deg,#8b5cf6,#6d28d9)}.g5{background:linear-gradient(135deg,#06b6d4,#0e7490)}.g6{background:linear-gradient(135deg,#ef4444,#b91c1c)}.g7{background:linear-gradient(135deg,#84cc16,#4d7c0f)}.g8{background:linear-gradient(135deg,#64748b,#334155)}
+.host{border:3px solid #f2c94c;box-shadow:0 0 0 6px #f2c94c33,0 0 40px #f2c94c55}
+.card{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:14px;margin:0 14px 12px}
+.gold{color:#f2c94c}
+.wave{display:flex;gap:4px;align-items:center;justify-content:center;height:34px}.wave i{display:block;width:5px;border-radius:3px;background:#f2c94c}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;border-radius:16px;font-weight:800;font-size:16px;padding:14px}
+.btn.gold{background:linear-gradient(180deg,#f7d56b,#e0b027);color:#1a2250;box-shadow:0 6px 18px #e0b02755}
+.btn.ghost{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.2)}
+.btn.dis{background:rgba(255,255,255,.08);color:#ffffff88}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:6px 12px;font-size:12px;font-weight:700}
+.chip.open{background:#16a34a33;color:#86efac;border:1px solid #22c55e88}.chip.closed{background:#ffffff14;color:#ffffffaa;border:1px solid #ffffff33}
+.faces{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.faces .av{width:44px;height:44px;font-size:15px}
+.sec{font-size:12px;letter-spacing:.09em;text-transform:uppercase;opacity:.65;font-weight:700;margin:2px 4px 8px}
+.row{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:14px}
+.row .n{width:24px;height:24px;border-radius:50%;background:#ffffff1f;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.row b{font-size:14px;display:block}.row small{opacity:.65;font-size:11px}
+.row.me{background:#f2c94c22;border:1px solid #f2c94c88}
+.ring{width:84px;height:84px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-direction:column;font-weight:800;font-size:20px}
+.ring small{font-size:10px;opacity:.7;font-weight:600}
+.bottom{position:absolute;left:0;right:0;bottom:0;padding:12px 16px 18px;background:linear-gradient(0deg,#0a1740 60%,#0a174000)}
+.banner{margin:0 14px 12px;border-radius:14px;padding:10px 14px;font-weight:700;font-size:13px;text-align:center}
+.small{font-size:11px;opacity:.7}
+.chat{background:#ece5dd;color:#0f172a}
+.bub{background:#fff;border-radius:14px;padding:10px;margin:8px 12px;max-width:300px;font-size:14px}
+.livecard{background:linear-gradient(135deg,#0f2260,#1c42c4);color:#fff;border-radius:16px;padding:14px;margin:8px 12px;border:2px solid #e11d48}
+.tag{position:absolute;top:-10px;right:14px;background:#f2c94c;color:#1a2250;font-weight:800;font-size:11px;padding:3px 9px;border-radius:99px}
+</style></head><body>
+<div class="col"><div class="cap">A · An English reader hears a French speaker</div>
+<div class="phone"><div class="status"><span>9:55</span><span>●●● 4G ▮</span></div>
+<div class="top"><div class="back">←</div><div class="title"><b>Evening Meditation &amp; Prayer</b><span>HQ Assembly · 👂 41</span></div><span class="live">LIVE</span></div>
+<div class="card" style="display:flex;align-items:center;gap:12px;border-color:#f2c94c88;margin-top:8px">
+<span class="av host g3" style="width:56px;height:56px;font-size:19px">JM</span>
+<div style="flex:1"><div class="small gold" style="font-weight:800">SPEAKING NOW · 🇫🇷 FRANÇAIS</div><b style="font-size:17px">Julie Mbah</b></div>
+<div class="ring" style="width:64px;height:64px;font-size:15px;background:conic-gradient(#f2c94c 0 60%,#ffffff22 60% 100%);position:relative"><div style="position:absolute;inset:6px;border-radius:50%;background:#10256f;display:flex;flex-direction:column;align-items:center;justify-content:center">1:48</div></div></div>
+<div style="display:flex;gap:6px;justify-content:center;margin:2px 0 8px"><span class="chip" style="background:#ffffff14;border:1px solid #ffffff33;font-size:11px">Captions</span><span class="chip" style="background:#f2c94c;color:#1a2250;font-size:11px">English</span><span class="chip" style="background:#ffffff14;border:1px solid #ffffff33;font-size:11px">Français</span><span class="chip" style="background:#ffffff14;border:1px solid #ffffff33;font-size:11px">Off</span></div>
+<div class="card" style="padding:16px">
+<div class="small" style="margin-bottom:6px;opacity:.55">Earlier</div>
+<div style="font-size:14px;opacity:.6;margin-bottom:12px">Thank you, Evangelist, for this word. I want to share what the Lord put in my heart this week.</div>
+<div style="font-size:12px;opacity:.55;font-style:italic;margin-bottom:4px">Merci, Évangéliste, pour cette parole.</div>
+<div style="font-size:21px;line-height:1.35;font-weight:700">God does not forget the prayer of the one who waits with faith.</div>
+<div style="font-size:12px;opacity:.6;font-style:italic;margin-top:6px">Dieu n'oublie pas la prière de celui qui attend avec foi.</div>
+<div style="margin-top:12px;font-size:11px;opacity:.55">✨ Automatic translation</div></div>
+<div class="card" style="padding:10px 14px"><div class="sec">The line (2)</div>
+<div class="row"><span class="n">1</span><span class="av g4" style="width:34px;height:34px;font-size:12px">ST</span><div style="flex:1"><b>Samuel Tabe</b></div><span class="chip" style="background:#ffffff1c;font-size:11px">🇬🇧 EN</span></div>
+<div class="row"><span class="n">2</span><span class="av g5" style="width:34px;height:34px;font-size:12px">PA</span><div style="flex:1"><b>Pascal Ateba</b></div><span class="chip" style="background:#ffffff1c;font-size:11px">🇫🇷 FR</span></div></div>
+<div class="bottom"><div class="btn gold">✋ Raise my hand</div></div></div></div>
+
+<div class="col"><div class="cap">B · A French reader hears an English speaker</div>
+<div class="phone"><div class="status"><span>9:58</span><span>●●● 4G ▮</span></div>
+<div class="top"><div class="back">←</div><div class="title"><b>Méditation &amp; prière du soir</b><span>Assemblée HQ · 👂 41</span></div><span class="live">EN DIRECT</span></div>
+<div style="text-align:center;margin:8px 0 6px"><span class="av host g8" style="width:92px;height:92px;font-size:32px;background:linear-gradient(135deg,#1c42c4,#0f2260)">SN</span><div style="font-size:17px;font-weight:800;margin-top:6px">Evangelist Stanley A. Ndoh</div><div class="gold" style="font-size:11px;font-weight:700">★ ANIMATEUR · PARLE · 🇬🇧 ENGLISH</div></div>
+<div class="wave" style="margin:2px 0 4px"><i style="height:10px"></i><i style="height:22px"></i><i style="height:32px"></i><i style="height:16px"></i><i style="height:28px"></i><i style="height:12px"></i><i style="height:24px"></i><i style="height:30px"></i></div>
+<div style="display:flex;gap:6px;justify-content:center;margin:2px 0 8px"><span class="chip" style="background:#ffffff14;border:1px solid #ffffff33;font-size:11px">Sous-titres</span><span class="chip" style="background:#ffffff14;border:1px solid #ffffff33;font-size:11px">English</span><span class="chip" style="background:#f2c94c;color:#1a2250;font-size:11px">Français</span><span class="chip" style="background:#ffffff14;border:1px solid #ffffff33;font-size:11px">Off</span></div>
+<div class="card" style="padding:16px">
+<div class="small" style="margin-bottom:6px;opacity:.55">Plus tôt</div>
+<div style="font-size:14px;opacity:.6;margin-bottom:12px">Nous allons méditer ensemble sur la paix qui vient du Seigneur.</div>
+<div style="font-size:12px;opacity:.55;font-style:italic;margin-bottom:4px">Be still, and know that He is God.</div>
+<div style="font-size:21px;line-height:1.35;font-weight:700">Dans le silence, laissons Dieu parler à notre cœur.</div>
+<div style="font-size:12px;opacity:.6;font-style:italic;margin-top:6px">In the silence, let God speak to our hearts.</div>
+<div style="margin-top:12px;font-size:11px;opacity:.55">✨ Traduction automatique</div></div>
+<div class="bottom"><div class="btn dis">✋ Lever la main</div></div></div></div>
+</body></html>
