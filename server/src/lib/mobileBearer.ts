@@ -16,6 +16,9 @@ const ALLOWED = [
   // The live events (listening, raising a hand, the host's controls) from the phone app.
   /^\/api\/live-events(\/|$)/,
   /^\/api\/member\/me\/community-memberships$/,
+  // Reporting a message and blocking a person, from the app's own chat screen.
+  /^\/api\/member\/reports$/,
+  /^\/api\/member\/blocks(\/[A-Za-z0-9-]+)?$/,
   // Pictures of people next to their messages (the route redirects to a short-lived signed link).
   /^\/api\/people\/[A-Za-z0-9-]+\/photo$/,
 ];

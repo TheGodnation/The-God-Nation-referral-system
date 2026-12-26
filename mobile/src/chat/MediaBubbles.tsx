@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { createAudioPlayer, setAudioModeAsync, useAudioPlayerStatus, type AudioPlayer } from 'expo-audio';
 import { clock, type ShownAttachment } from '../core/chatView';
+import { t } from '../core/texts';
 
 // A voice message that plays here and a photo that shows here (and opens full screen). Their addresses are short-lived and come from
 // the server one attachment at a time, only when the message comes on screen or is tapped.
@@ -64,7 +65,7 @@ export function VoiceBubble({ attachment, urlFor, own }: { attachment: ShownAtta
       </Pressable>
       <View style={styles.voiceBody}>
         <View style={styles.track}><View style={[styles.fill, { width: `${Math.round(fraction * 100)}%` }]} /></View>
-        <Text style={styles.voiceTime}>{failed ? 'Could not load — try again' : clock(shown)}</Text>
+        <Text style={styles.voiceTime}>{failed ? t('load_failed') : clock(shown)}</Text>
       </View>
     </View>
   );
@@ -86,13 +87,13 @@ export function PhotoBubble({ attachment, urlFor }: { attachment: ShownAttachmen
   const source = url ? { uri: url } : attachment.thumb ? { uri: attachment.thumb } : null;
   return (
     <>
-      <Pressable onPress={() => url && setOpen(true)} accessibilityRole="imagebutton" accessibilityLabel="Photo">
-        {source ? <Image source={source} style={styles.photo} resizeMode="cover" onError={() => setFailed(true)} /> : <View style={[styles.photo, styles.photoWait]}>{failed ? <Text style={styles.small}>📷 Photo</Text> : <ActivityIndicator color="#16349a" />}</View>}
+      <Pressable onPress={() => url && setOpen(true)} accessibilityRole="imagebutton" accessibilityLabel={t('photo')}>
+        {source ? <Image source={source} style={styles.photo} resizeMode="cover" onError={() => setFailed(true)} /> : <View style={[styles.photo, styles.photoWait]}>{failed ? <Text style={styles.small}>📷 {t('photo')}</Text> : <ActivityIndicator color="#16349a" />}</View>}
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <View style={styles.viewer}>
           {url ? <Image source={{ uri: url }} style={styles.viewerImage} resizeMode="contain" /> : null}
-          <Pressable onPress={() => setOpen(false)} style={styles.close} accessibilityRole="button" accessibilityLabel="Close"><Text style={styles.closeText}>✕</Text></Pressable>
+          <Pressable onPress={() => setOpen(false)} style={styles.close} accessibilityRole="button" accessibilityLabel={t('close')}><Text style={styles.closeText}>✕</Text></Pressable>
         </View>
       </Modal>
     </>

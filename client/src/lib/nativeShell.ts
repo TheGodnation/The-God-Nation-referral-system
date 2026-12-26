@@ -67,14 +67,14 @@ export function nativePrivateChatSupported(): boolean {
   return w()?.__GN_NATIVE?.chatPrivate === true;
 }
 
-/** Asks the app to show this assembly chat on its own screen. */
-export function openNativeChat(communityId: string): void {
-  postToNative({ type: 'gn-open-chat', communityId });
+/** Asks the app to show this assembly chat on its own screen, in the language this member reads. */
+export function openNativeChat(communityId: string, language?: string): void {
+  postToNative({ type: 'gn-open-chat', communityId, lang: language?.startsWith('fr') ? 'fr' : 'en' });
 }
 
 /** Asks the app to show this private chat on its own screen (a private chat is named "p:" and its id). */
-export function openNativePrivateChat(conversationId: string): void {
-  postToNative({ type: 'gn-open-chat', communityId: `p:${conversationId}` });
+export function openNativePrivateChat(conversationId: string, language?: string): void {
+  postToNative({ type: 'gn-open-chat', communityId: `p:${conversationId}`, lang: language?.startsWith('fr') ? 'fr' : 'en' });
 }
 
 /** Calls back when the app's own chat screen was closed (the page then goes back). Returns how to stop. */

@@ -95,6 +95,12 @@ export function ReportsList({ basePath, title }: { basePath: string; title?: str
                 {r.targetPreview ? t('reports.what_was_posted', { text: r.targetPreview }) : t('reports.post_removed')}
               </p>
             )}
+            {(r.targetType === 'GROUP_MESSAGE' || r.targetType === 'PRIVATE_MESSAGE') && (
+              <p className="mt-1 whitespace-pre-wrap break-words rounded bg-slate-50 px-2 py-1 text-slate-600" data-testid="report-chat">
+                {t(r.targetType === 'PRIVATE_MESSAGE' ? 'reports.in_private' : 'reports.in_group')}
+                {r.targetPreview ? ` ${t('reports.what_was_written', { text: r.targetPreview })}` : ''}
+              </p>
+            )}
             {r.status === 'OPEN' ? (
               <div className="mt-2 space-y-2">
                 <fieldset className="space-y-1">

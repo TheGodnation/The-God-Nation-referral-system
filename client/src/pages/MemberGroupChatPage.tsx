@@ -1303,6 +1303,7 @@ function MemberGroupChatPageWeb() {
  * older app, the switch off on the server, or "?web=1" from the app's "Open in web") the website's own chat below is used.
  */
 export function MemberGroupChatPage() {
+  const { i18n } = useTranslation();
   const { communityId = '' } = useParams();
   const navigate = useNavigate();
   const { loaded, nativeChat } = usePublicSettings();
@@ -1311,9 +1312,9 @@ export function MemberGroupChatPage() {
   const handed = inApp && loaded && nativeChat !== false;
   useEffect(() => {
     if (!handed || !communityId) return undefined;
-    openNativeChat(communityId);
+    openNativeChat(communityId, i18n.language);
     return onNativeChatClosed(() => (window.history.length > 1 ? navigate(-1) : navigate('/member/chats', { replace: true })));
-  }, [handed, communityId, navigate]);
+  }, [handed, communityId, navigate, i18n]);
   if (inApp && !loaded) return <div className="min-h-screen bg-white" data-testid="native-chat-waiting" />;
   if (handed) return <div className="min-h-screen bg-white" data-testid="native-chat-handed" />;
   return <MemberGroupChatPageWeb />;

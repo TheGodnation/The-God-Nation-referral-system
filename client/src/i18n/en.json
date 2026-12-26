@@ -2303,6 +2303,9 @@
     "note_placeholder": "What was done (optional)",
     "mark_resolved": "Mark as dealt with",
     "note": "Note: {{note}}",
+    "in_private": "About a message in a private chat.",
+    "in_group": "About a message in an assembly chat.",
+    "what_was_written": "What was written: {{text}}",
     "what_was_posted": "What was posted: {{text}}",
     "post_removed": "The post has been removed."
   },

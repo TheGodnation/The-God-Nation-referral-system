@@ -48,15 +48,24 @@ function toRow(r: {
   };
 }
 
-/** For reports about a post or comment: what it said, so the reviewer knows without hunting for it. */
-async function withPreviews<T extends { targetType: string; targetId: string | null }>(rows: T[]) {
+/**
+ * For reports about a post or comment: what it said, so the reviewer knows without hunting for it. What was written in a chat is shown
+ * to the central admin only (`chats`): nobody else may read chats.
+ */
+async function withPreviews<T extends { targetType: string; targetId: string | null }>(rows: T[], chats = false) {
+  const ids = (type: string) => (chats ? rows.filter((r) => r.targetType === type && r.targetId).map((r) => r.targetId!) : []);
+  const [groupIds, privateIds] = [ids('GROUP_MESSAGE'), ids('PRIVATE_MESSAGE')];
   const postIds = rows.filter((r) => r.targetType === 'UPDATE_POST' && r.targetId).map((r) => r.targetId!);
   const commentIds = rows.filter((r) => r.targetType === 'UPDATE_COMMENT' && r.targetId).map((r) => r.targetId!);
-  const [posts, comments] = await Promise.all([
+  const files = { attachments: { select: { mimeType: true } } } as const;
+  const [posts, comments, group, privates] = await Promise.all([
     postIds.length ? prisma.updatePost.findMany({ where: { id: { in: postIds } }, select: { id: true, body: true, deletedAt: true } }) : [],
     commentIds.length ? prisma.updateComment.findMany({ where: { id: { in: commentIds } }, select: { id: true, body: true, deletedAt: true } }) : [],
+    groupIds.length ? prisma.message.findMany({ where: { id: { in: groupIds } }, select: { id: true, body: true, deletedAt: true, ...files } }) : [],
+    privateIds.length ? prisma.privateMessage.findMany({ where: { id: { in: privateIds } }, select: { id: true, body: true, deletedAt: true, ...files } }) : [],
   ]);
-  const text = new Map([...posts, ...comments].map((x) => [x.id, x.deletedAt ? null : x.body.slice(0, 400)]));
+  const chatText = [...group, ...privates].map((m) => ({ id: m.id, deletedAt: m.deletedAt, body: [m.body, ...m.attachments.map((a) => `[${a.mimeType.startsWith('audio/') ? 'voice message' : a.mimeType.startsWith('image/') ? 'photo' : a.mimeType.startsWith('video/') ? 'video' : 'file'}]`)].filter(Boolean).join(' ') }));
+  const text = new Map([...posts, ...comments, ...chatText].map((x) => [x.id, x.deletedAt ? null : x.body.slice(0, 400)]));
   return rows.map((r) => ({ ...r, targetPreview: r.targetId ? (text.get(r.targetId) ?? null) : null }));
 }
 
@@ -130,7 +139,7 @@ adminMemberReportsRouter.get('/', asyncHandler(async (req, res) => {
     orderBy: { createdAt: 'desc' },
     take: 200,
   });
-  res.json({ items: await withPreviews(rows.map(toRow)) });
+  res.json({ items: await withPreviews(rows.map(toRow), true) });
 }));
 
 adminMemberReportsRouter.post('/:id/resolve', socialMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {

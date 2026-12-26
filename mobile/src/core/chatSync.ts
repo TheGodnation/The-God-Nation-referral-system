@@ -1,6 +1,8 @@
 import type { ChatStore, ServerMessage } from './chatStore';
 import { applyChange, type RecentChange } from './chatView';
 import { kindOf, paths } from './chatKey';
+import { reactionPath, reactionsOf, reportBody, type ReportKind } from './messageActions';
+import { t } from './texts';
 
 // Talks to the assembly chat routes with the phone's token (no cookie, no CSRF token) and keeps ChatStore in step:
 // "refresh" loads what is new, "flush" sends the outbox in order and stops at the first network failure.
@@ -22,6 +24,8 @@ export interface ChatSyncDeps {
 export interface RefreshResult { ok: boolean; added: number; canPost?: boolean; hasMore?: boolean; agreementRequired?: boolean; muted?: boolean }
 export interface PrivateHeader {
   title: string;
+  /** The other side, when it is a person (needed to report or block them). */
+  personId?: string | null;
   photoUrl: string | null;
   /** "NATIONAL_COORDINATOR" when the other side is the central admin. */
   badge: string | null;
@@ -104,6 +108,7 @@ export class ChatSync {
     const central = json.otherPartyType === 'CENTRAL_AUTHORITY';
     const header: PrivateHeader = {
       title: central ? 'Headquarters' : String(json.otherPartyName ?? 'Someone'),
+      personId: typeof json.otherPartyPersonId === 'string' ? json.otherPartyPersonId : null,
       photoUrl: typeof json.otherPartyPhotoUrl === 'string' ? json.otherPartyPhotoUrl : null,
       badge: typeof json.otherPartyBadge === 'string' ? json.otherPartyBadge : null,
       language: json.otherPartyLanguage === 'fr' || json.otherPartyLanguage === 'en' ? json.otherPartyLanguage : null,
@@ -124,6 +129,30 @@ export class ChatSync {
   /** Tells the server this member has read up to this message (the senders' ticks turn blue). Best effort. */
   async markRead(communityId: string, messageId: string): Promise<void> {
     await this.call('POST', paths(communityId).read, { messageId });
+  }
+
+  /** Puts my reaction on a message, or takes it off when it is the one I already gave. True when the server accepted it. */
+  async react(key: string, message: ServerMessage, emoji: string): Promise<boolean> {
+    const off = reactionsOf(message).some((r) => r.mine && r.emoji === emoji);
+    const r = await this.call(off ? 'DELETE' : 'PUT', reactionPath(key, message.id), off ? undefined : { emoji });
+    if (r.kind !== 'answer' || !r.ok || !Array.isArray(r.json?.reactions)) return false;
+    this.d.store.patchMessage(message.id, (m) => ({ ...m, reactions: r.json.reactions }));
+    return true;
+  }
+
+  /** Reports a message to the leaders and the National Coordinator; null when it was sent, or the words to show. */
+  async report(key: string, message: ServerMessage, personId: string, kind: ReportKind, note: string): Promise<string | null> {
+    return this.outcome(await this.call('POST', '/api/member/reports', reportBody(message, key, personId, kind, note)));
+  }
+
+  /** Blocks a person (the server refuses for the people who look after the community); null when done, or the words to show. */
+  async block(personId: string): Promise<string | null> {
+    return this.outcome(await this.call('POST', '/api/member/blocks', { personId }));
+  }
+
+  private outcome(r: { kind: string; ok?: boolean; json?: any }): string | null {
+    if (r.kind === 'answer' && r.ok) return null;
+    return r.kind === 'answer' && typeof r.json?.error === 'string' ? r.json.error : t('failed_network');
   }
 
   /** The live event going on in this group; null when the server could not be asked (what is shown then stays). */

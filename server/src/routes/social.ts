@@ -15,6 +15,7 @@ import { STRIP_SIZE, stripStart, stripWindow } from '../lib/memberStrip';
 import { getAreaAncestors, formatAreaPath } from '../lib/geographicAreas';
 import { positionTitle } from '../lib/areaSeats';
 import { notifyPrivateMessageReceived } from '../lib/notifications';
+import { hasConversationAccess } from '../lib/communityConversation';
 import { getOrCreatePrivateConversation } from '../lib/privateMessaging';
 import { friendRequestLimiter, socialMutationLimiter, memberReportLimiter, peopleSearchLimiter, messageSendLimiter } from '../lib/rateLimit';
 import {
@@ -559,10 +560,22 @@ router.delete('/blocks/:personId', socialMutationLimiter, requireCsrf, requireMe
 
 const reportSchema = z.object({
   personId: z.string().uuid(),
-  targetType: z.enum(['PERSON', 'PRIVATE_MESSAGE', 'UPDATE_POST', 'UPDATE_COMMENT']).default('PERSON'),
+  targetType: z.enum(['PERSON', 'PRIVATE_MESSAGE', 'GROUP_MESSAGE', 'UPDATE_POST', 'UPDATE_COMMENT']).default('PERSON'),
   targetId: z.string().max(100).optional(),
   reason: z.string().trim().min(3).max(1000),
 });
+
+/** A chat message as a report target: who wrote it, or null when it does not exist or the reporter is not part of that chat. */
+async function chatMessageSeenBy(me: string, type: 'PRIVATE_MESSAGE' | 'GROUP_MESSAGE', id: string): Promise<{ authorPersonId: string | null; deletedAt: Date | null } | null> {
+  if (type === 'GROUP_MESSAGE') {
+    const m = await prisma.message.findUnique({ where: { id }, select: { senderPersonId: true, deletedAt: true, conversation: { select: { communityId: true } } } });
+    if (!m?.conversation.communityId || !(await hasConversationAccess(me, m.conversation.communityId))) return null;
+    return { authorPersonId: m.senderPersonId, deletedAt: m.deletedAt };
+  }
+  const m = await prisma.privateMessage.findUnique({ where: { id }, select: { senderPersonId: true, deletedAt: true, conversation: { select: { memberPersonId: true, initiatorPersonId: true } } } });
+  if (!m || (m.conversation.memberPersonId !== me && m.conversation.initiatorPersonId !== me)) return null;
+  return { authorPersonId: m.senderPersonId, deletedAt: m.deletedAt };
+}
 
 router.post('/reports', memberReportLimiter, requireCsrf, requireMember, asyncHandler(async (req, res) => {
   const parsed = reportSchema.safeParse(req.body);
@@ -573,15 +586,17 @@ router.post('/reports', memberReportLimiter, requireCsrf, requireMember, asyncHa
   const exists = await prisma.person.findUnique({ where: { id: d.personId }, select: { id: true } });
   if (!exists) return res.status(404).json({ error: 'Not found.' });
 
-  // A report about a post or comment must name a real, visible one written by
-  // the person being reported (no forged targets), and the same person only
-  // reports the same thing once while it is still open.
-  if (d.targetType === 'UPDATE_POST' || d.targetType === 'UPDATE_COMMENT') {
+  // A report about a post, a comment or a chat message must name a real, visible one written by
+  // the person being reported (no forged targets), in a chat the reporter is part of, and the same
+  // person only reports the same thing once while it is still open.
+  if (d.targetType !== 'PERSON') {
     if (!d.targetId) return res.status(400).json({ error: 'Nothing to report.' });
     const target =
       d.targetType === 'UPDATE_POST'
         ? await prisma.updatePost.findUnique({ where: { id: d.targetId }, select: { authorPersonId: true, deletedAt: true } })
-        : await prisma.updateComment.findUnique({ where: { id: d.targetId }, select: { authorPersonId: true, deletedAt: true } });
+        : d.targetType === 'UPDATE_COMMENT'
+          ? await prisma.updateComment.findUnique({ where: { id: d.targetId }, select: { authorPersonId: true, deletedAt: true } })
+          : await chatMessageSeenBy(me, d.targetType, d.targetId);
     if (!target || target.deletedAt || target.authorPersonId !== d.personId) return res.status(404).json({ error: 'Not found.' });
     const already = await prisma.memberReport.findFirst({
       where: { reporterPersonId: me, targetType: d.targetType, targetId: d.targetId, status: 'OPEN' },

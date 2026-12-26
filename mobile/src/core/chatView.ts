@@ -1,4 +1,5 @@
 import type { OutboxItem, ServerMessage } from './chatStore';
+import { getLang, t } from './texts';
 
 // What the native chat screen shows, worked out from the saved messages (pure logic, tested on a computer).
 
@@ -47,10 +48,10 @@ export type Shown =
  */
 export function describe(m: ServerMessage): Shown {
   const x = m as Record<string, any>;
-  if (x.deleted) return { kind: 'deleted', text: x.deletedBySender ? 'This message was deleted' : 'This message was removed' };
-  if (x.kind === 'JOINED') return { kind: 'text', text: typeof x.body === 'string' && x.body ? x.body : 'Joined' };
+  if (x.deleted) return { kind: 'deleted', text: x.deletedBySender ? t('deleted') : t('removed') };
+  if (x.kind === 'JOINED') return { kind: 'text', text: typeof x.body === 'string' && x.body ? x.body : t('joined') };
   if (x.teaching || x.series || x.kind === 'GATHERING' || x.kind === 'DAILY_READING' || x.kind === 'TEACHING_RATING' || x.liveTeaching) {
-    return { kind: 'open', text: typeof x.teaching?.title === 'string' && x.teaching.title ? x.teaching.title : 'Open to see this card', why: 'card' };
+    return { kind: 'open', text: typeof x.teaching?.title === 'string' && x.teaching.title ? x.teaching.title : t('open_card'), why: 'card' };
   }
   const first = Array.isArray(x.attachments) ? x.attachments[0] : undefined;
   if (first) {
@@ -64,7 +65,7 @@ export function describe(m: ServerMessage): Shown {
     };
     if (attachment.id && mime.startsWith('audio/')) return { kind: 'voice', text: caption, attachment };
     if (attachment.id && mime.startsWith('image/')) return { kind: 'photo', text: caption, attachment };
-    const label = mime.startsWith('video/') ? '🎬 Video' : mime.startsWith('audio/') ? '🎙️ Voice message' : mime.startsWith('image/') ? '📷 Photo' : `📎 ${String(first.originalFilename ?? 'File')}`;
+    const label = mime.startsWith('video/') ? `🎬 ${t('video')}` : mime.startsWith('audio/') ? `🎙️ ${t('voice_message')}` : mime.startsWith('image/') ? `📷 ${t('photo')}` : `📎 ${String(first.originalFilename ?? t('file'))}`;
     return { kind: 'open', text: caption ? `${label}\n${caption}` : label, why: 'file' };
   }
   return { kind: 'text', text: typeof x.body === 'string' ? x.body : '' };
@@ -81,10 +82,10 @@ const dayKey = (t: number) => {
 };
 
 /** "Today", "Yesterday" or the date. */
-export function dayLabel(t: number, now: number = Date.now()): string {
-  if (dayKey(t) === dayKey(now)) return 'Today';
-  if (dayKey(t) === dayKey(now - 24 * 3600 * 1000)) return 'Yesterday';
-  return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: new Date(t).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric' });
+export function dayLabel(at: number, now: number = Date.now()): string {
+  if (dayKey(at) === dayKey(now)) return t('today');
+  if (dayKey(at) === dayKey(now - 24 * 3600 * 1000)) return t('yesterday');
+  return new Date(at).toLocaleDateString(getLang() === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: new Date(at).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric' });
 }
 
 export function timeLabel(t: number): string {
@@ -127,14 +128,15 @@ export function initials(name: string): string {
 
 /** "typing…", "online", "last seen today at 10:45" for the line under a private chat's name; empty when nothing is known. */
 export function presenceLabel(h: { online: boolean; lastSeenAt: string | null; typing: boolean; recording: boolean }, now: number = Date.now()): string {
-  if (h.recording) return 'recording a voice message…';
-  if (h.typing) return 'typing…';
-  if (h.online) return 'online';
+  if (h.recording) return t('presence_recording');
+  if (h.typing) return t('presence_typing');
+  if (h.online) return t('presence_online');
   if (!h.lastSeenAt) return '';
-  const t = Date.parse(h.lastSeenAt);
-  if (Number.isNaN(t)) return '';
-  const day = dayLabel(t, now);
-  return `last seen ${day === 'Today' ? 'today' : day === 'Yesterday' ? 'yesterday' : day} at ${timeLabel(t)}`;
+  const at = Date.parse(h.lastSeenAt);
+  if (Number.isNaN(at)) return '';
+  const day = dayLabel(at, now);
+  const near = day === t('today') || day === t('yesterday');
+  return t('last_seen', { day: near ? day.toLowerCase() : getLang() === 'fr' ? `le ${day}` : day, time: timeLabel(at) });
 }
 
 /** "0:07", "1:05": a length in milliseconds, as shown next to a voice message. */

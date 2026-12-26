@@ -1,4 +1,5 @@
 import { KEY_PATTERN, paths } from './chatKey';
+import { isLang, type Lang } from './texts';
 
 // The two-way message line between the website (inside the web view) and the app. The website only ever talks to the app through
 // these few messages, each checked strictly; anything else is ignored.
@@ -9,7 +10,7 @@ export type FromWeb =
   | { type: 'gn-badge'; count: number }
   | { type: 'gn-request-push' }
   | { type: 'gn-register' }
-  | { type: 'gn-open-chat'; communityId: string };
+  | { type: 'gn-open-chat'; communityId: string; lang?: Lang };
 
 const TOKEN = /^[A-Za-z0-9_-]{20,200}$/;
 
@@ -47,7 +48,7 @@ export function parseFromWeb(raw: unknown): FromWeb | null {
     case 'gn-open-chat': {
       const id = m.communityId;
       if (typeof id !== 'string' || !KEY_PATTERN.test(id)) return null;
-      return { type: 'gn-open-chat', communityId: id };
+      return { type: 'gn-open-chat', communityId: id, ...(isLang(m.lang) ? { lang: m.lang } : {}) };
     }
     default:
       return null;
