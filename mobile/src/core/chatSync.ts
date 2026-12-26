@@ -1,6 +1,7 @@
 import type { ChatStore, ServerMessage } from './chatStore';
 import { applyChange, type RecentChange } from './chatView';
 import { kindOf, paths } from './chatKey';
+import { forwardBody, targetsFrom, type ForwardTarget } from './forward';
 import { reactionPath, reactionsOf, reportBody, type ReportKind } from './messageActions';
 import { t } from './texts';
 
@@ -148,6 +149,28 @@ export class ChatSync {
   /** Blocks a person (the server refuses for the people who look after the community); null when done, or the words to show. */
   async block(personId: string): Promise<string | null> {
     return this.outcome(await this.call('POST', '/api/member/blocks', { personId }));
+  }
+
+  /** The chats a message can be forwarded to, and whether this person may leave the "Forwarded" label off; null when offline. */
+  async forwardChoices(): Promise<{ targets: ForwardTarget[]; canHideLabel: boolean } | null> {
+    const [groups, privates, activity, options] = await Promise.all([
+      this.call('GET', '/api/member/me/community-memberships'),
+      this.call('GET', '/api/private-messages/conversations?pageSize=100'),
+      this.call('GET', '/api/chat/forward/activity'),
+      this.call('GET', '/api/chat/forward/options'),
+    ]);
+    const json = (r: { kind: string; ok?: boolean; json?: any }) => (r.kind === 'answer' && r.ok ? r.json : null);
+    if (!json(groups) && !json(privates)) return null;
+    return { targets: targetsFrom(json(groups), json(privates), json(activity)), canHideLabel: json(options)?.canHideLabel === true };
+  }
+
+  /**
+   * Sends a copy of a message to other chats; null when done, or the words to show. It is never tried again by itself: when the answer
+   * was lost the copies may already be there, and a second try would send them twice.
+   */
+  async forward(key: string, messageId: string, picked: string[], markForwarded?: boolean): Promise<string | null> {
+    const r = await this.call('POST', '/api/chat/forward', forwardBody(key, messageId, picked, markForwarded));
+    return r.kind === 'answer' ? this.outcome(r) : t('forward_unsure');
   }
 
   private outcome(r: { kind: string; ok?: boolean; json?: any }): string | null {

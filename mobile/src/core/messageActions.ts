@@ -1,5 +1,6 @@
 import type { ServerMessage } from './chatStore';
 import { idOf, kindOf } from './chatKey';
+import { describe } from './chatView';
 
 // What can be done with one message of a chat (holding a finger on it): the same choices and rules as on the website.
 
@@ -32,6 +33,8 @@ export function reactionsOf(m: ServerMessage): ShownReaction[] {
 export interface MessageActions {
   react: boolean;
   reply: boolean;
+  /** A copy can be sent to other chats (not for the special cards: a teaching, a gathering...). */
+  forward: boolean;
   /** The text to copy; null when there is none. */
   copy: string | null;
   /** Who can be reported or blocked for it; null for my own messages, removed ones, and when the writer is not a member. */
@@ -41,13 +44,15 @@ export interface MessageActions {
 /** `other`: the other side of a private chat (its messages carry no writer, because there are only two people). */
 export function actionsFor(m: ServerMessage, chatKey: string, other: { id: string | null; name: string }, canWrite: boolean): MessageActions {
   const x = m as Record<string, any>;
-  if (x.deleted || x.kind === 'JOINED') return { react: false, reply: false, copy: null, person: null };
+  if (x.deleted || x.kind === 'JOINED') return { react: false, reply: false, forward: false, copy: null, person: null };
+  const shown = describe(m);
   const isPrivate = kindOf(chatKey) === 'private';
   const id = isPrivate ? other.id : typeof x.senderPersonId === 'string' ? x.senderPersonId : null;
   const name = isPrivate ? other.name : String(x.senderName ?? '');
   return {
     react: true,
     reply: canWrite,
+    forward: !(shown.kind === 'open' && shown.why === 'card'),
     copy: typeof x.body === 'string' && x.body.trim() ? x.body : null,
     person: !x.isOwn && id ? { id, name } : null,
   };

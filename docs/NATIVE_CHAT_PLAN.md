@@ -8,7 +8,7 @@ Stage A (about 2 weeks): the phone's own store (SQLite in the app): last message
 Stage B (about 3 weeks): the native chat list and one chat screen: text, replies, ticks, "new messages" line, the live line, offline reading. Voice and photos open in the web view for now.
 Stage C (about 3 weeks): voice messages and photos sent natively (record, upload in the background, retry).
 Stage D (later): reactions, forwarding, "Report" and "Block" (needed before the iPhone app), then the other chats.
-  Built 26 December 2026: reactions, copy, Report and Block from the menu that opens when a finger is held on a message, and the app's own screens in English and French. Still to do: forwarding, and the chat list itself.
+  Built 26 December 2026: reactions, copy, Report and Block from the menu that opens when a finger is held on a message, and the app's own screens in English and French. Forwarding (one message, up to five chats) was added the same day. Still to do: the chat list itself.
 
 Start with: the assembly (group) chat or the private chats? (founder to choose; recommendation: the assembly chat, because it is used most.)
 Risks: two chat screens (web and native) must follow the same rules; every change to chat rules must be made once on the server. Voice recording and photo upload are the hardest part.

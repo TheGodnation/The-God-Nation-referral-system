@@ -81,6 +81,27 @@ describe('reporting and blocking from the app\'s chat', () => {
   });
 });
 
+describe('forwarding from the app\'s chat', () => {
+  it('sends a copy with the "Forwarded" label only where the member may write, and all or nothing', async () => {
+    const mk = (n: string) => prisma.community.create({ data: { name: `Bearer Fwd ${n} ${Date.now()}`, autoPlacementEligible: false } });
+    const [from, to, closed] = [await mk('from'), await mk('to'), await mk('closed')];
+    const me = await phoneMember('f1', from.id);
+    await prisma.communityMembership.create({ data: { personId: me.person.id, communityId: to.id } });
+    const anon = request(app);
+    const words = `good news ${Date.now()}`;
+    const sent = await anon.post(`/api/communities/${from.id}/conversation/messages`).set(bearer(me.token)).send({ body: words, clientId: `fwd-${Date.now()}` });
+    const forward = (targets: string[]) =>
+      anon.post('/api/chat/forward').set(bearer(me.token)).send({ source: { kind: 'group', chatId: from.id, messageId: sent.body.id }, targets: targets.map((chatId) => ({ kind: 'group', chatId })), markForwarded: false });
+    expect((await forward([to.id, closed.id])).status).toBe(403);
+    expect(await prisma.message.count({ where: { body: words } })).toBe(1);
+    expect((await forward([to.id])).status).toBe(201);
+    const copy = await prisma.message.findFirstOrThrow({ where: { body: words, conversation: { communityId: to.id } } });
+    expect(copy).toMatchObject({ forwarded: true, senderPersonId: me.person.id }); // the label cannot be left off by a member
+    expect((await anon.get('/api/chat/forward/options').set(bearer(me.token))).body).toEqual({ canHideLabel: false });
+    expect(Object.keys((await anon.get('/api/chat/forward/activity').set(bearer(me.token))).body.groups).sort()).toEqual([from.id, to.id].sort());
+  });
+});
+
 describe('the phone token on the assembly chat', () => {
   it('works when the web view\'s cookies come along too (the app\'s requests share them), with no CSRF token; a bad token is still refused', async () => {
     const community = await prisma.community.create({ data: { name: `Bearer Both ${Date.now()}`, autoPlacementEligible: false } });

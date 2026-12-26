@@ -19,6 +19,8 @@ const ALLOWED = [
   // Reporting a message and blocking a person, from the app's own chat screen.
   /^\/api\/member\/reports$/,
   /^\/api\/member\/blocks(\/[A-Za-z0-9-]+)?$/,
+  // Forwarding a message, and what its screen needs (the times of the chats, and whether the label may be left off).
+  /^\/api\/chat\/forward(\/(options|activity))?$/,
   // Pictures of people next to their messages (the route redirects to a short-lived signed link).
   /^\/api\/people\/[A-Za-z0-9-]+\/photo$/,
 ];

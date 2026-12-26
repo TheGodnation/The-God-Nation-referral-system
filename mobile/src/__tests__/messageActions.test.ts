@@ -11,10 +11,14 @@ afterEach(() => setLang('en'));
 
 describe('holding a finger on a message', () => {
   it('someone else’s message can be answered, copied, reported and its writer blocked; my own only answered and copied', () => {
-    expect(actionsFor(msg(), 'c1', other, true)).toEqual({ react: true, reply: true, copy: 'Hello', person: { id: 'p9', name: 'Paul' } });
+    expect(actionsFor(msg(), 'c1', other, true)).toEqual({ react: true, reply: true, forward: true, copy: 'Hello', person: { id: 'p9', name: 'Paul' } });
     expect(actionsFor(msg({ isOwn: true }), 'c1', other, true)).toMatchObject({ reply: true, person: null });
     expect(actionsFor(msg({ body: null }), 'c1', other, false)).toMatchObject({ reply: false, copy: null });
-    expect(actionsFor(msg({ deleted: true }), 'c1', other, true)).toEqual({ react: false, reply: false, copy: null, person: null });
+    expect(actionsFor(msg({ deleted: true }), 'c1', other, true)).toEqual({ react: false, reply: false, forward: false, copy: null, person: null });
+    // A reader who may not write here can still forward elsewhere; the special cards cannot be forwarded.
+    expect(actionsFor(msg(), 'c1', other, false).forward).toBe(true);
+    expect(actionsFor(msg({ kind: 'GATHERING' }), 'c1', other, true).forward).toBe(false);
+    expect(actionsFor(msg({ attachments: [{ id: 'a', mimeType: 'video/mp4' }] }), 'c1', other, true).forward).toBe(true);
   });
 
   it('in a private chat the person is the other side; a chat with Headquarters has nobody to report', () => {

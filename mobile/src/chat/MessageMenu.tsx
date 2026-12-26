@@ -14,12 +14,13 @@ interface Props {
   onClose: () => void;
   onReply: () => void;
   onReact: (emoji: string) => void;
+  onForward: () => void;
   /** Both answer null when done, or the words to show when not. */
   onReport: (kind: ReportKind, note: string) => Promise<string | null>;
   onBlock: () => Promise<string | null>;
 }
 
-export function MessageMenu({ message, actions, onClose, onReply, onReact, onReport, onBlock }: Props) {
+export function MessageMenu({ message, actions, onClose, onReply, onReact, onForward, onReport, onBlock }: Props) {
   const [reporting, setReporting] = useState(false);
   const [kind, setKind] = useState<ReportKind>('IMMORAL');
   const [note, setNote] = useState('');
@@ -80,6 +81,7 @@ export function MessageMenu({ message, actions, onClose, onReply, onReact, onRep
                 </View>
               )}
               {actions.reply && <Line icon="↩️" label={t('reply')} onPress={() => { onReply(); onClose(); }} />}
+              {actions.forward && <Line icon="↪️" label={t('forward')} onPress={() => { onForward(); onClose(); }} />}
               {actions.copy !== null && <Line icon="📋" label={t('copy')} onPress={() => { void Clipboard.setStringAsync(actions.copy!).catch(() => {}); onClose(); }} />}
               {person && <Line icon="🚩" label={t('report')} onPress={() => setReporting(true)} />}
               {person && <Line icon="🚫" label={t('block', { name })} danger onPress={block} />}
