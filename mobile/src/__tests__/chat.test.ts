@@ -77,13 +77,35 @@ describe('the phone chat store', () => {
     expect(s.outbox().map((o) => o.clientId)).toEqual(['idA']);
   });
 
-  it('signing out wipes everything', () => {
-    const s = new ChatStore(memoryDb());
+  it('signing out wipes everything, the names of chats and people included; only the language stays', () => {
+    const gone: string[] = [];
+    const s = new ChatStore(memoryDb(), (uris) => gone.push(...uris));
     s.saveMessages('c1', [msg(1)]);
     s.enqueue('c1', 'a', null, 'idA');
+    s.enqueueMedia('c1', '', { kind: 'voice', uri: 'file:///cache/Audio/r1.m4a', mimeType: 'audio/mp4', name: 'v', size: 1, durationMs: 1000 }, null, 'idV');
+    for (const k of ['title:c1', 'header:p:c2', 'web:p:c3']) s.setMeta(k, 'Mary');
+    s.setMeta('lang', 'fr');
     s.wipe();
     expect(s.messages('c1')).toEqual([]);
     expect(s.outbox()).toEqual([]);
+    expect(['title:c1', 'header:p:c2', 'web:p:c3'].map((k) => s.getMeta(k))).toEqual([null, null, null]);
+    expect(s.getMeta('lang')).toBe('fr');
+    expect(gone).toEqual(['file:///cache/Audio/r1.m4a']);
+    s.saveMessages('c1', [msg(2)]); // and it still works for the next member
+    expect(s.messages('c1')).toHaveLength(1);
+  });
+
+  it('lets a recording or photo copy go once it was sent or thrown away, never while it waits', () => {
+    const gone: string[] = [];
+    const s = new ChatStore(memoryDb(), (uris) => gone.push(...uris));
+    const media = (n: number) => ({ kind: 'photo' as const, uri: `file:///cache/ImagePicker/${n}.jpg`, mimeType: 'image/jpeg', name: 'p', size: 1, durationMs: null });
+    s.enqueueMedia('c1', '', media(1), null, 'id1');
+    s.enqueueMedia('c1', '', media(2), null, 'id2');
+    s.markAttempt('id1', 'network', false);
+    expect(gone).toEqual([]);
+    s.markSent('id1', 'c1', msg(5));
+    s.discard('id2');
+    expect(gone).toEqual(['file:///cache/ImagePicker/1.jpg', 'file:///cache/ImagePicker/2.jpg']);
   });
 
   it('makes client ids the server accepts', () => {

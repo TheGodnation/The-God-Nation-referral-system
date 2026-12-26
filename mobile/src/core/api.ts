@@ -21,7 +21,7 @@ export class MobileApi {
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
         body: body ? JSON.stringify(body) : undefined,
       });
-      if (res.status === 401) await this.store.clear();
+      if (res.status === 401) await this.store.ended(token);
       const json = await res.json().catch(() => null);
       return { ok: res.ok, status: res.status, json };
     } catch {
@@ -45,17 +45,16 @@ export class MobileApi {
     return Boolean(r?.ok);
   }
 
-  /** Ends this phone's sign-in on the server (best effort) and forgets the tokens. */
+  /** Forgets the tokens at once, then ends this phone's sign-in on the server (best effort; its notification address goes with it). */
   async signOut(): Promise<void> {
-    const token = await this.store.accessToken();
-    if (token) {
-      try {
-        await this.fetchFn(`${this.origin}/api/mobile/auth/logout`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: '{}' });
-      } catch {
-        /* offline: the tokens are still forgotten below */
-      }
-    }
+    const had = await this.store.load();
     await this.store.clear();
+    if (!had) return;
+    try {
+      await this.fetchFn(`${this.origin}/api/mobile/auth/logout`, { method: 'POST', headers: { authorization: `Bearer ${had.accessToken}`, 'content-type': 'application/json' }, body: '{}' });
+    } catch {
+      /* offline: this phone is signed out all the same */
+    }
   }
 }
 

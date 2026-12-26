@@ -4,6 +4,7 @@ import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, 
 import { clock } from '../core/chatView';
 import { t } from '../core/texts';
 import { sizeOfFile } from './media';
+import { removeCopies } from './files';
 
 // The recording row that replaces the message bar while a voice message is recorded: a red dot, the time, ✕ to throw it away and ➤
 // to send it. The file stays on the phone (the outbox keeps it until it is uploaded), so a recording is never lost to a bad network.
@@ -58,7 +59,10 @@ export function VoiceRecorder({ onDone, onCancel }: { onDone: (v: RecordedVoice)
     }
     await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
     const uri = recorder.uri;
-    if (!send || !uri || lengthMs < MIN_MS) return onCancel();
+    if (!send || !uri || lengthMs < MIN_MS) {
+      if (uri) removeCopies([uri]);
+      return onCancel();
+    }
     const size = await sizeOfFile(uri);
     if (!size) {
       Alert.alert(t('voice_message'), t('record_not_saved'));

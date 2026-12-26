@@ -43,7 +43,11 @@ export const MAX_ATTEMPTS = 6;
 const SCHEMA_VERSION = 2;
 
 export class ChatStore {
-  constructor(private readonly db: SqlDb) {
+  constructor(
+    private readonly db: SqlDb,
+    /** Told which files on the phone (recordings, photo copies) are no longer needed. */
+    private readonly onFilesGone: (uris: string[]) => void = () => {},
+  ) {
     this.migrate();
   }
 
@@ -207,7 +211,7 @@ export class ChatStore {
 
   /** The server accepted it: it leaves the outbox and the server's copy is kept. */
   markSent(clientId: string, communityId: string, serverMessage?: ServerMessage): void {
-    this.db.run('DELETE FROM outbox WHERE client_id = ?', [clientId]);
+    this.drop(clientId);
     if (serverMessage) this.saveMessages(communityId, [serverMessage]);
   }
 
@@ -228,12 +232,21 @@ export class ChatStore {
 
   /** The member deleted a message that never left the phone. */
   discard(clientId: string): void {
+    this.drop(clientId);
+  }
+
+  private drop(clientId: string): void {
+    const files = this.db.all<{ media_uri: string }>('SELECT media_uri FROM outbox WHERE client_id = ? AND media_uri IS NOT NULL', [clientId]).map((r) => r.media_uri);
     this.db.run('DELETE FROM outbox WHERE client_id = ?', [clientId]);
+    if (files.length) this.onFilesGone(files);
   }
 
   /** Signing out wipes everything this phone kept (the next member must never see it). */
   wipe(): void {
-    this.db.exec("DELETE FROM messages; DELETE FROM outbox; DELETE FROM meta WHERE key LIKE 'm:%';");
+    const files = this.db.all<{ media_uri: string }>('SELECT media_uri FROM outbox WHERE media_uri IS NOT NULL').map((r) => r.media_uri);
+    // The names of chats and people are kept in meta ("m:..."): of those only the app's language stays.
+    this.db.exec("DELETE FROM messages; DELETE FROM outbox; DELETE FROM meta WHERE key LIKE 'm:%' AND key <> 'm:lang';");
+    if (files.length) this.onFilesGone(files);
   }
 }
 
