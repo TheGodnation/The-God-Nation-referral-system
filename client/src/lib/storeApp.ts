@@ -1,3 +1,5 @@
+import { isNativeShell } from './nativeShell';
+
 // The Google Play version of the app (a Trusted Web Activity) opens this same website, but must not
 // show prices or take payment for books: there, a member asks to read and the central admin approves.
 //
@@ -6,12 +8,15 @@
 // Chrome browser on the same phone shares this website's storage with the Play app and must not
 // inherit the setting. To look at the Play version in any browser, open the site with ?app=play
 // (and ?app=web to go back).
+//
+// The new phone app (a web view, see lib/nativeShell.ts) is made for the stores, so it is always the Play version.
 
 const KEY = 'godnation:store-app';
 
 export function isStoreApp(): boolean {
   try {
     if (typeof window === 'undefined') return false;
+    if (isNativeShell()) return true;
     const q = new URLSearchParams(window.location.search);
     if (q.get('app') === 'play') sessionStorage.setItem(KEY, '1');
     else if (q.get('app') === 'web') sessionStorage.removeItem(KEY);
