@@ -30,6 +30,7 @@ import { ensureCentralAdminRepresentative } from './lib/giftOrders';
 import { logRecentCards, repairCardOrder } from './lib/teachingCards';
 import { startScheduledTeachingLoop } from './lib/scheduledTeachings';
 import { attachLiveLine } from './lib/liveLine';
+import { enforceLiveEvents } from './lib/liveEvents';
 
 // Last-resort safety net. Every route handler is wrapped in asyncHandler
 // (see lib/asyncHandler.ts) specifically so a failed database call — the
@@ -57,6 +58,18 @@ const server = app.listen(PORT, () => {
 });
 // The live line (WebSocket): a new message is known at once. See lib/liveLine.ts.
 attachLiveLine(server);
+
+// Live events: a finished turn must switch its microphone off, and a call nobody took must lapse, even if nobody is looking at a screen.
+let enforcing = false;
+setInterval(() => {
+  if (enforcing) return;
+  enforcing = true;
+  enforceLiveEvents()
+    .catch(() => {})
+    .finally(() => {
+      enforcing = false;
+    });
+}, 2000).unref();
 
 startTranslationRetryLoop();
 startLeaderAlertLoop();

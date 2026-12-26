@@ -1,0 +1,370 @@
+import crypto from 'crypto';
+import type { LiveEvent, LiveHand, Prisma } from '@prisma/client';
+import { prisma } from './prisma';
+import { isCentralAdminPerson } from './centralAdmin';
+import { hasConversationAccess } from './communityConversation';
+import { liveDriver } from './liveKit';
+import { pokeLiveEvent } from './liveLine';
+import { profilePhotoPath } from './profilePhoto';
+import { pushToPersons } from './push';
+
+// The live event: the host speaks; with the door open members raise a hand and speak one at a time, in the order of the line, each for a
+// limited time. This file is the one place that knows the line, whose turn it is and when it ends. It keeps that in the database (one
+// event at a time is changed under a lock) and tells LiveKit only who may speak: the host, and the one person whose turn it is.
+
+export class LiveError extends Error {
+  constructor(public status: number, message: string, public code?: string) {
+    super(message);
+  }
+}
+
+/** How long a person called to speak has to tap "Start speaking" before the line moves on. */
+export const CALL_WINDOW_MS = 15_000;
+/** The warning that is shown when this many seconds of a turn are left. */
+export const WARNING_SECONDS = 30;
+export const MIN_TURN_SECONDS = 30;
+export const MAX_TURN_SECONDS = 900;
+export const DEFAULT_TURN_SECONDS = 180;
+
+type Tx = Prisma.TransactionClient;
+const OPEN = ['WAITING', 'CALLED', 'SPEAKING'] as const;
+
+interface Effects {
+  /** Changes to make in LiveKit after the database change is saved. */
+  speak: { room: string; identity: string; canSpeak: boolean }[];
+  closeRoom?: string;
+  poke?: string;
+}
+
+let clock = () => new Date();
+/** Tests only. */
+export function setLiveClockForTests(fn: (() => Date) | null): void {
+  clock = fn ?? (() => new Date());
+}
+
+async function applyEffects(e: Effects): Promise<void> {
+  const d = liveDriver();
+  for (const s of e.speak) await d.setCanSpeak(s.room, s.identity, s.canSpeak).catch((err) => console.warn('[live] could not change who may speak', { room: s.room, err: String(err?.message ?? err).slice(0, 120) }));
+  if (e.closeRoom) await d.closeRoom(e.closeRoom).catch(() => {});
+  if (e.poke) pokeLiveEvent(e.poke);
+}
+
+/** Moves the clock-driven states along: a finished turn ends (and the microphone is switched off), a call nobody took expires. */
+async function settle(tx: Tx, ev: LiveEvent, now: Date, fx: Effects): Promise<void> {
+  const speaking = await tx.liveHand.findMany({ where: { eventId: ev.id, status: 'SPEAKING', turnEndsAt: { lte: now } } });
+  for (const h of speaking) {
+    await tx.liveHand.update({ where: { id: h.id }, data: { status: 'DONE', endedAt: now } });
+    fx.speak.push({ room: ev.roomName, identity: h.personId, canSpeak: false });
+    fx.poke = ev.communityId;
+  }
+  const stale = await tx.liveHand.findMany({ where: { eventId: ev.id, status: 'CALLED', calledAt: { lte: new Date(now.getTime() - CALL_WINDOW_MS) } } });
+  for (const h of stale) {
+    await tx.liveHand.update({ where: { id: h.id }, data: { status: 'SKIPPED', endedAt: now } });
+    fx.poke = ev.communityId;
+  }
+}
+
+/** Runs one change of one event alone (a lock per event), settles the clock first, then tells LiveKit and the listeners. */
+async function act<T>(eventId: string, run: (tx: Tx, ev: LiveEvent, now: Date, fx: Effects) => Promise<T>): Promise<T> {
+  const fx: Effects = { speak: [] };
+  const result = await prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${eventId}))`;
+      const ev = await tx.liveEvent.findUnique({ where: { id: eventId } });
+      if (!ev) throw new LiveError(404, 'This live event does not exist.');
+      const now = clock();
+      if (ev.status === 'LIVE') await settle(tx, ev, now, fx);
+      const fresh = (await tx.liveEvent.findUnique({ where: { id: eventId } }))!;
+      return run(tx, fresh, now, fx);
+    },
+    { timeout: 15000 },
+  );
+  await applyEffects(fx);
+  return result;
+}
+
+function requireLive(ev: LiveEvent): void {
+  if (ev.status !== 'LIVE') throw new LiveError(409, 'This live event has ended.', 'ENDED');
+}
+function requireHost(ev: LiveEvent, personId: string): void {
+  if (ev.hostPersonId !== personId) throw new LiveError(403, 'Only the host can do this.', 'NOT_HOST');
+}
+async function requireAccess(ev: LiveEvent, personId: string): Promise<void> {
+  if (ev.hostPersonId === personId) return;
+  if (!(await hasConversationAccess(personId, ev.communityId))) throw new LiveError(403, 'This live event is for the members of this group.', 'NO_ACCESS');
+}
+
+/** Ends whoever is speaking or has been called (used before the next person is called). */
+async function endCurrent(tx: Tx, ev: LiveEvent, now: Date, fx: Effects): Promise<void> {
+  const speaking = await tx.liveHand.findMany({ where: { eventId: ev.id, status: 'SPEAKING' } });
+  for (const h of speaking) {
+    await tx.liveHand.update({ where: { id: h.id }, data: { status: 'DONE', endedAt: now } });
+    fx.speak.push({ room: ev.roomName, identity: h.personId, canSpeak: false });
+  }
+  await tx.liveHand.updateMany({ where: { eventId: ev.id, status: 'CALLED' }, data: { status: 'SKIPPED', endedAt: now } });
+}
+
+// ---------- starting and ending ----------
+
+export async function startEvent(input: { hostPersonId: string; communityId: string; title: string; notify?: boolean }): Promise<LiveEvent> {
+  if (!(await isCentralAdminPerson(input.hostPersonId))) throw new LiveError(403, 'Only the National Coordinator can start a live event.', 'NOT_HOST');
+  const community = await prisma.community.findUnique({ where: { id: input.communityId }, select: { id: true, name: true } });
+  if (!community) throw new LiveError(404, 'This group does not exist.');
+  const title = input.title.trim().slice(0, 120) || 'Live event';
+  const existing = await prisma.liveEvent.findFirst({ where: { communityId: input.communityId, status: 'LIVE' } });
+  if (existing) throw new LiveError(409, 'A live event is already going on in this group.', 'ALREADY_LIVE');
+  const ev = await prisma.liveEvent.create({
+    data: { communityId: input.communityId, hostPersonId: input.hostPersonId, title, roomName: `ge-${crypto.randomBytes(9).toString('hex')}`, turnSeconds: DEFAULT_TURN_SECONDS },
+  });
+  pokeLiveEvent(ev.communityId);
+  if (input.notify !== false) {
+    void (async () => {
+      const members = await prisma.communityMembership.findMany({ where: { communityId: ev.communityId, status: 'ACTIVE', personId: { not: ev.hostPersonId } }, select: { personId: true } });
+      await pushToPersons(members.map((m) => m.personId), {
+        title: `🔴 Live now · ${community.name}`,
+        body: `${title}. Tap to join and listen.`,
+        url: `/member/chats/group/${ev.communityId}`,
+      });
+    })().catch(() => {});
+  }
+  return ev;
+}
+
+export async function endEvent(eventId: string, hostPersonId: string): Promise<void> {
+  await act(eventId, async (tx, ev, now, fx) => {
+    requireHost(ev, hostPersonId);
+    if (ev.status === 'ENDED') return;
+    await tx.liveHand.updateMany({ where: { eventId, status: 'SPEAKING' }, data: { status: 'DONE', endedAt: now } });
+    await tx.liveHand.updateMany({ where: { eventId, status: { in: ['WAITING', 'CALLED'] } }, data: { status: 'REMOVED', endedAt: now } });
+    await tx.liveEvent.update({ where: { id: eventId }, data: { status: 'ENDED', endedAt: now, doorOpen: false } });
+    fx.closeRoom = ev.roomName;
+    fx.poke = ev.communityId;
+  });
+}
+
+// ---------- the host's controls ----------
+
+export async function setDoor(eventId: string, hostPersonId: string, open: boolean): Promise<void> {
+  await act(eventId, async (tx, ev, _now, fx) => {
+    requireHost(ev, hostPersonId);
+    requireLive(ev);
+    await tx.liveEvent.update({ where: { id: eventId }, data: { doorOpen: open } });
+    fx.poke = ev.communityId;
+  });
+}
+
+export async function setTurnSeconds(eventId: string, hostPersonId: string, seconds: number): Promise<void> {
+  if (!Number.isInteger(seconds) || seconds < MIN_TURN_SECONDS || seconds > MAX_TURN_SECONDS) throw new LiveError(400, `A turn can be between ${MIN_TURN_SECONDS} seconds and ${MAX_TURN_SECONDS / 60} minutes.`);
+  await act(eventId, async (tx, ev, _now, fx) => {
+    requireHost(ev, hostPersonId);
+    requireLive(ev);
+    await tx.liveEvent.update({ where: { id: eventId }, data: { turnSeconds: seconds } });
+    fx.poke = ev.communityId;
+  });
+}
+
+/** Calls the first person in the line (whoever speaks now is thanked and their microphone is switched off). */
+export async function callNext(eventId: string, hostPersonId: string): Promise<LiveHand> {
+  return act(eventId, async (tx, ev, now, fx) => {
+    requireHost(ev, hostPersonId);
+    requireLive(ev);
+    const next = await tx.liveHand.findFirst({ where: { eventId, status: 'WAITING' }, orderBy: [{ raisedAt: 'asc' }, { id: 'asc' }] });
+    if (!next) throw new LiveError(409, 'The line is empty.', 'EMPTY_LINE');
+    await endCurrent(tx, ev, now, fx);
+    const called = await tx.liveHand.update({ where: { id: next.id }, data: { status: 'CALLED', calledAt: now } });
+    fx.poke = ev.communityId;
+    return called;
+  });
+}
+
+/** Calls one chosen person, even if they did not raise a hand (they are then invited). */
+export async function callPerson(eventId: string, hostPersonId: string, personId: string): Promise<LiveHand> {
+  return act(eventId, async (tx, ev, now, fx) => {
+    requireHost(ev, hostPersonId);
+    requireLive(ev);
+    if (personId === ev.hostPersonId) throw new LiveError(400, 'The host does not need a turn.');
+    if (!(await hasConversationAccess(personId, ev.communityId))) throw new LiveError(403, 'This person is not a member of this group.', 'NO_ACCESS');
+    const mine = await tx.liveHand.findFirst({ where: { eventId, personId, status: { in: [...OPEN] } } });
+    await endCurrent(tx, ev, now, fx);
+    const called = mine
+      ? await tx.liveHand.update({ where: { id: mine.id }, data: { status: 'CALLED', calledAt: now } })
+      : await tx.liveHand.create({ data: { eventId, personId, status: 'CALLED', invited: true, calledAt: now } });
+    fx.poke = ev.communityId;
+    return called;
+  });
+}
+
+/** Ends the turn of the person who speaks now. */
+export async function stopTurn(eventId: string, hostPersonId: string): Promise<void> {
+  await act(eventId, async (tx, ev, now, fx) => {
+    requireHost(ev, hostPersonId);
+    requireLive(ev);
+    await endCurrent(tx, ev, now, fx);
+    fx.poke = ev.communityId;
+  });
+}
+
+export async function extendTurn(eventId: string, hostPersonId: string, seconds: number): Promise<void> {
+  if (!Number.isInteger(seconds) || seconds < 10 || seconds > 600) throw new LiveError(400, 'Add between 10 seconds and 10 minutes.');
+  await act(eventId, async (tx, ev, _now, fx) => {
+    requireHost(ev, hostPersonId);
+    requireLive(ev);
+    const h = await tx.liveHand.findFirst({ where: { eventId, status: 'SPEAKING' } });
+    if (!h || !h.turnEndsAt) throw new LiveError(409, 'Nobody is speaking now.', 'NO_SPEAKER');
+    await tx.liveHand.update({ where: { id: h.id }, data: { turnEndsAt: new Date(h.turnEndsAt.getTime() + seconds * 1000) } });
+    fx.poke = ev.communityId;
+  });
+}
+
+export async function removeHand(eventId: string, hostPersonId: string, handId: string): Promise<void> {
+  await act(eventId, async (tx, ev, now, fx) => {
+    requireHost(ev, hostPersonId);
+    requireLive(ev);
+    const h = await tx.liveHand.findUnique({ where: { id: handId } });
+    if (!h || h.eventId !== eventId || !OPEN.includes(h.status as never)) throw new LiveError(404, 'This person is no longer in the line.');
+    await tx.liveHand.update({ where: { id: h.id }, data: { status: h.status === 'SPEAKING' ? 'DONE' : 'REMOVED', endedAt: now } });
+    if (h.status === 'SPEAKING') fx.speak.push({ room: ev.roomName, identity: h.personId, canSpeak: false });
+    fx.poke = ev.communityId;
+  });
+}
+
+// ---------- a member's own actions ----------
+
+export async function raiseHand(eventId: string, personId: string): Promise<LiveHand> {
+  return act(eventId, async (tx, ev, _now, fx) => {
+    requireLive(ev);
+    await requireAccess(ev, personId);
+    if (personId === ev.hostPersonId) throw new LiveError(400, 'The host does not need to raise a hand.');
+    const mine = await tx.liveHand.findFirst({ where: { eventId, personId, status: { in: [...OPEN] } } });
+    if (mine) return mine;
+    if (!ev.doorOpen) throw new LiveError(409, 'The door is closed right now.', 'DOOR_CLOSED');
+    const hand = await tx.liveHand.create({ data: { eventId, personId } });
+    fx.poke = ev.communityId;
+    return hand;
+  });
+}
+
+/** Lowers the hand: leaves the line, declines a call, or finishes the turn that is going on. */
+export async function lowerHand(eventId: string, personId: string): Promise<void> {
+  await act(eventId, async (tx, ev, now, fx) => {
+    const mine = await tx.liveHand.findFirst({ where: { eventId, personId, status: { in: [...OPEN] } } });
+    if (!mine) return;
+    const status = mine.status === 'WAITING' ? 'REMOVED' : mine.status === 'CALLED' ? 'SKIPPED' : 'DONE';
+    await tx.liveHand.update({ where: { id: mine.id }, data: { status, endedAt: now } });
+    if (mine.status === 'SPEAKING') fx.speak.push({ room: ev.roomName, identity: personId, canSpeak: false });
+    fx.poke = ev.communityId;
+  });
+}
+
+/** The person who was called taps "Start speaking": their turn begins now and their microphone may be used. */
+export async function startTurn(eventId: string, personId: string): Promise<LiveHand> {
+  return act(eventId, async (tx, ev, now, fx) => {
+    requireLive(ev);
+    const mine = await tx.liveHand.findFirst({ where: { eventId, personId, status: 'CALLED' } });
+    if (!mine) throw new LiveError(409, 'It is not your turn (the time to start may have passed).', 'NOT_CALLED');
+    const speaking = await tx.liveHand.findFirst({ where: { eventId, status: 'SPEAKING' } });
+    if (speaking) await endCurrent(tx, ev, now, fx);
+    const hand = await tx.liveHand.update({
+      where: { id: mine.id },
+      data: { status: 'SPEAKING', speakingStartedAt: now, turnEndsAt: new Date(now.getTime() + ev.turnSeconds * 1000) },
+    });
+    fx.speak.push({ room: ev.roomName, identity: personId, canSpeak: true });
+    fx.poke = ev.communityId;
+    return hand;
+  });
+}
+
+// ---------- joining and the state everyone sees ----------
+
+export async function joinPass(eventId: string, personId: string): Promise<{ url: string; token: string; role: 'host' | 'speaker' | 'listener' }> {
+  const ev = await prisma.liveEvent.findUnique({ where: { id: eventId } });
+  if (!ev) throw new LiveError(404, 'This live event does not exist.');
+  requireLive(ev);
+  await requireAccess(ev, personId);
+  const person = await prisma.person.findUnique({ where: { id: personId }, select: { name: true } });
+  const speaking = ev.hostPersonId === personId ? null : await prisma.liveHand.findFirst({ where: { eventId, personId, status: 'SPEAKING' } });
+  const role = ev.hostPersonId === personId ? 'host' : speaking ? 'speaker' : 'listener';
+  const pass = await liveDriver().pass(ev.roomName, personId, person?.name ?? 'Member', role !== 'listener');
+  if (!pass) throw new LiveError(503, 'Live audio is not set up on the server yet.', 'NOT_CONFIGURED');
+  return { ...pass, role };
+}
+
+const participantCache = new Map<string, { at: number; people: { identity: string; name: string }[] }>();
+
+async function listeners(room: string): Promise<{ identity: string; name: string }[]> {
+  const kept = participantCache.get(room);
+  const t = Date.now();
+  if (kept && t - kept.at < 3000) return kept.people;
+  const people = await liveDriver().listParticipants(room);
+  participantCache.set(room, { at: t, people });
+  if (participantCache.size > 200) participantCache.delete(participantCache.keys().next().value as string);
+  return people;
+}
+
+async function personCards(ids: string[]) {
+  const rows = await prisma.person.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } });
+  return new Map(rows.map((p) => [p.id, { personId: p.id, name: p.name, photoUrl: profilePhotoPath(p) }]));
+}
+
+/** What a screen shows: the event, who speaks (and for how long), who is called, the line, the viewer's own place, and (for the host) who listens. */
+export async function eventState(eventId: string, viewerPersonId: string) {
+  // The clock is settled first (a finished turn is closed and the microphone switched off), but only when something is due.
+  const probe = await prisma.liveEvent.findUnique({ where: { id: eventId } });
+  if (!probe) throw new LiveError(404, 'This live event does not exist.');
+  await requireAccess(probe, viewerPersonId);
+  const now = clock();
+  if (probe.status === 'LIVE') {
+    const due = await prisma.liveHand.count({
+      where: { eventId, OR: [{ status: 'SPEAKING', turnEndsAt: { lte: now } }, { status: 'CALLED', calledAt: { lte: new Date(now.getTime() - CALL_WINDOW_MS) } }] },
+    });
+    if (due > 0) await act(eventId, async () => undefined);
+  }
+  const ev = (await prisma.liveEvent.findUnique({ where: { id: eventId } }))!;
+  const hands = await prisma.liveHand.findMany({ where: { eventId, status: { in: [...OPEN] } }, orderBy: [{ raisedAt: 'asc' }, { id: 'asc' }] });
+  const here = ev.status === 'LIVE' ? await listeners(ev.roomName) : [];
+  const ids = [...new Set([ev.hostPersonId, ...hands.map((h) => h.personId), ...(ev.hostPersonId === viewerPersonId ? here.map((p) => p.identity) : [])])];
+  const cards = await personCards(ids);
+  const card = (id: string) => cards.get(id) ?? { personId: id, name: 'Member', photoUrl: null };
+  const speakingHand = hands.find((h) => h.status === 'SPEAKING');
+  const calledHand = hands.find((h) => h.status === 'CALLED');
+  const waiting = hands.filter((h) => h.status === 'WAITING');
+  const turn = (h: LiveHand) => ({
+    handId: h.id,
+    ...card(h.personId),
+    invited: h.invited,
+    endsAt: h.turnEndsAt ? h.turnEndsAt.toISOString() : null,
+    secondsLeft: h.turnEndsAt ? Math.max(0, Math.ceil((h.turnEndsAt.getTime() - now.getTime()) / 1000)) : null,
+    startsBefore: h.calledAt && h.status === 'CALLED' ? new Date(h.calledAt.getTime() + CALL_WINDOW_MS).toISOString() : null,
+  });
+  const myHand = hands.find((h) => h.personId === viewerPersonId) ?? null;
+  const isHost = ev.hostPersonId === viewerPersonId;
+  return {
+    serverNow: now.toISOString(),
+    event: { id: ev.id, communityId: ev.communityId, title: ev.title, status: ev.status, doorOpen: ev.doorOpen, turnSeconds: ev.turnSeconds, startedAt: ev.startedAt.toISOString(), endedAt: ev.endedAt?.toISOString() ?? null, warningSeconds: WARNING_SECONDS, callWindowSeconds: CALL_WINDOW_MS / 1000 },
+    host: card(ev.hostPersonId),
+    speaking: speakingHand ? turn(speakingHand) : null,
+    called: calledHand ? turn(calledHand) : null,
+    line: waiting.map((h, i) => ({ handId: h.id, position: i + 1, invited: h.invited, ...card(h.personId) })),
+    me: { isHost, handId: myHand?.id ?? null, status: myHand?.status ?? null, position: myHand?.status === 'WAITING' ? waiting.findIndex((h) => h.id === myHand.id) + 1 : null },
+    listening: here.filter((p) => p.identity !== ev.hostPersonId).length,
+    listeners: isHost ? here.filter((p) => p.identity !== ev.hostPersonId).map((p) => card(p.identity)) : undefined,
+  };
+}
+
+/** The live event of a group, if one is going on now (for the card in the chat). */
+export async function currentEventOf(communityId: string, viewerPersonId: string): Promise<{ id: string; title: string; hostName: string; doorOpen: boolean; startedAt: string } | null> {
+  if (!(await hasConversationAccess(viewerPersonId, communityId))) throw new LiveError(403, 'This is for the members of this group.', 'NO_ACCESS');
+  const ev = await prisma.liveEvent.findFirst({ where: { communityId, status: 'LIVE' }, include: { hostPerson: { select: { name: true } } } });
+  return ev ? { id: ev.id, title: ev.title, hostName: ev.hostPerson.name, doorOpen: ev.doorOpen, startedAt: ev.startedAt.toISOString() } : null;
+}
+
+/** Closes the turns that are over and the calls nobody took, for every live event (run every couple of seconds so a microphone never stays on). */
+export async function enforceLiveEvents(): Promise<void> {
+  const now = clock();
+  const due = await prisma.liveHand.findMany({
+    where: { OR: [{ status: 'SPEAKING', turnEndsAt: { lte: now } }, { status: 'CALLED', calledAt: { lte: new Date(now.getTime() - CALL_WINDOW_MS) } }], event: { status: 'LIVE' } },
+    select: { eventId: true },
+    distinct: ['eventId'],
+  });
+  for (const d of due) await act(d.eventId, async () => undefined).catch(() => {});
+}

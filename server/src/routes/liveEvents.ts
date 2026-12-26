@@ -1,0 +1,132 @@
+import { Router, type Request, type Response, type NextFunction } from 'express';
+import { z } from 'zod';
+import { requireMember } from '../lib/memberAuth';
+import { requireCsrf } from '../lib/csrf';
+import { asyncHandler } from '../lib/asyncHandler';
+import { liveActionLimiter, liveStateLimiter } from '../lib/rateLimit';
+import {
+  LiveError,
+  callNext,
+  callPerson,
+  currentEventOf,
+  endEvent,
+  eventState,
+  extendTurn,
+  joinPass,
+  lowerHand,
+  raiseHand,
+  removeHand,
+  setDoor,
+  setTurnSeconds,
+  startEvent,
+  startTurn,
+  stopTurn,
+} from '../lib/liveEvents';
+
+// /api/live-events — the live events (see lib/liveEvents.ts). Every call is by a signed-in member; the host's controls are checked again
+// in the library (only the host of that event), and joining needs membership of the event's group.
+const router = Router();
+router.use(requireMember);
+
+const who = (req: Request) => req.member!.personId;
+const idOf = (req: Request) => String(req.params.id);
+
+const startSchema = z.object({ communityId: z.string().min(1).max(64), title: z.string().trim().max(120).optional() });
+const doorSchema = z.object({ open: z.boolean() });
+const secondsSchema = z.object({ seconds: z.number().int() });
+const personSchema = z.object({ personId: z.string().min(1).max(64) });
+const handSchema = z.object({ handId: z.string().min(1).max(64) });
+
+router.get('/current', liveStateLimiter, asyncHandler(async (req, res) => {
+  const communityId = String(req.query.communityId ?? '');
+  if (!communityId) return res.status(400).json({ error: 'A group is needed.' });
+  res.json({ event: await currentEventOf(communityId, who(req)) });
+}));
+
+router.post('/', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const parsed = startSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'A group is needed.' });
+  const ev = await startEvent({ hostPersonId: who(req), communityId: parsed.data.communityId, title: parsed.data.title ?? 'Live event' });
+  res.status(201).json({ id: ev.id });
+}));
+
+router.get('/:id/state', liveStateLimiter, asyncHandler(async (req, res) => {
+  res.json(await eventState(idOf(req), who(req)));
+}));
+
+router.post('/:id/join', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  res.json(await joinPass(idOf(req), who(req)));
+}));
+
+router.post('/:id/hand', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const hand = await raiseHand(idOf(req), who(req));
+  res.status(201).json({ handId: hand.id, status: hand.status });
+}));
+
+router.delete('/:id/hand', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  await lowerHand(idOf(req), who(req));
+  res.json({ ok: true });
+}));
+
+router.post('/:id/start-turn', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  await startTurn(idOf(req), who(req));
+  res.json({ ok: true });
+}));
+
+router.post('/:id/door', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const parsed = doorSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Open or closed?' });
+  await setDoor(idOf(req), who(req), parsed.data.open);
+  res.json({ ok: true });
+}));
+
+router.post('/:id/next', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  await callNext(idOf(req), who(req));
+  res.json({ ok: true });
+}));
+
+router.post('/:id/call', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const parsed = personSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Who should speak?' });
+  await callPerson(idOf(req), who(req), parsed.data.personId);
+  res.json({ ok: true });
+}));
+
+router.post('/:id/stop', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  await stopTurn(idOf(req), who(req));
+  res.json({ ok: true });
+}));
+
+router.post('/:id/extend', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const parsed = secondsSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'How many seconds?' });
+  await extendTurn(idOf(req), who(req), parsed.data.seconds);
+  res.json({ ok: true });
+}));
+
+router.post('/:id/turn-seconds', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const parsed = secondsSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'How many seconds?' });
+  await setTurnSeconds(idOf(req), who(req), parsed.data.seconds);
+  res.json({ ok: true });
+}));
+
+router.post('/:id/remove', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const parsed = handSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Who should be removed?' });
+  await removeHand(idOf(req), who(req), parsed.data.handId);
+  res.json({ ok: true });
+}));
+
+router.post('/:id/end', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  await endEvent(idOf(req), who(req));
+  res.json({ ok: true });
+}));
+
+// A rule of the live events that was not met is an answer, not a crash.
+router.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+  if (err instanceof LiveError) return res.status(err.status).json({ error: err.message, code: err.code });
+  next(err);
+});
+
+export const liveEventRoutes = router;
