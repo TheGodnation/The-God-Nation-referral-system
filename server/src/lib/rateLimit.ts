@@ -612,18 +612,24 @@ export const teachingPostLimiter = rateLimit({
   message: { error: 'Too many requests. Please slow down.' },
 });
 
-// Live events: raising a hand, taking a turn, and the host's controls, plus the state asked every few seconds by each listener.
+// Live events: raising a hand, taking a turn, the host's controls, the captions, and the state asked every few seconds by each listener.
+// Counted per signed-in person (not per IP): many members of one event share a phone network's address.
+const livePerson = (req: { member?: { personId: string }; ip?: string }) => (req.member ? `m:${req.member.personId}` : `ip:${req.ip ?? 'unknown'}`);
 export const liveActionLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 600,
+  limit: 900,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: livePerson as never,
+  validate: { keyGeneratorIpFallback: false } as never,
   message: { error: 'Too many requests. Please slow down.' },
 });
 export const liveStateLimiter = rateLimit({
   windowMs: 60 * 1000,
-  limit: 60,
+  limit: 90,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: livePerson as never,
+  validate: { keyGeneratorIpFallback: false } as never,
   message: { error: 'Too many requests. Please slow down.' },
 });

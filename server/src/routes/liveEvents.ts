@@ -1,10 +1,11 @@
-import { Router, type Request, type Response, type NextFunction } from 'express';
+import express, { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import { requireMember } from '../lib/memberAuth';
 import { requireCsrf } from '../lib/csrf';
 import { asyncHandler } from '../lib/asyncHandler';
 import { liveActionLimiter, liveStateLimiter } from '../lib/rateLimit';
 import { providerChoices } from '../lib/liveKit';
+import { addCaption, captionsAfter } from '../lib/liveCaptions';
 import {
   LiveError,
   callNext,
@@ -68,6 +69,19 @@ router.post('/:id/join', liveActionLimiter, requireCsrf, asyncHandler(async (req
 router.post('/:id/here', liveStateLimiter, requireCsrf, asyncHandler(async (req, res) => {
   await heartbeat(idOf(req), who(req));
   res.json({ ok: true });
+}));
+
+// Live captions: a short clip of the voice of whoever speaks goes up; the captions after the last one a page has come back.
+const captionLimiter = liveActionLimiter;
+router.post('/:id/captions', captionLimiter, requireCsrf, express.raw({ type: () => true, limit: '2mb' }), asyncHandler(async (req, res) => {
+  const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  const result = await addCaption(idOf(req), who(req), body, String(req.headers['content-type'] ?? ''));
+  res.status(result.added ? 201 : 200).json(result);
+}));
+
+router.get('/:id/captions', liveStateLimiter, asyncHandler(async (req, res) => {
+  const after = Number.parseInt(String(req.query.after ?? '0'), 10);
+  res.json({ captions: await captionsAfter(idOf(req), who(req), Number.isFinite(after) && after > 0 ? after : 0) });
 }));
 
 router.post('/:id/hand', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {

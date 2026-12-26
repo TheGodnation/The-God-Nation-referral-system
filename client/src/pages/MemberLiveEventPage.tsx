@@ -5,6 +5,9 @@ import { Avatar } from '../components/Avatar';
 import { ApiError } from '../lib/api';
 import { liveApi, useLiveEvent, type LivePerson, type LiveState, type LiveTurn } from '../lib/liveEvent';
 import { useLiveRoom } from '../lib/useLiveRoom';
+import { useCaptionSender } from '../lib/useCaptionSender';
+import { useCaptionChoice, useLiveCaptions } from '../lib/useLiveCaptions';
+import { CaptionPanel } from '../components/live/CaptionPanel';
 
 // The live event screen (design: docs/live-events/design.html). Listening while the host speaks; with the door open a member raises a hand,
 // waits in a visible line and, when called, taps "Start speaking" for a limited turn. The host has the control panel. The server decides
@@ -33,7 +36,7 @@ function Face({ p, size = 44, ring = false, talking = false }: { p: LivePerson; 
 }
 
 export function MemberLiveEventPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { eventId = '' } = useParams();
   const navigate = useNavigate();
   const { state, error, refresh, secondsLeft, startLeft } = useLiveEvent(eventId);
@@ -41,6 +44,7 @@ export function MemberLiveEventPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const warned = useRef<string | null>(null);
+  const [captionChoice, setCaptionChoice] = useCaptionChoice(i18n.language?.startsWith('fr') ? 'fr' : 'en');
 
   const say = useCallback((e: unknown) => setNotice(e instanceof ApiError ? e.message : t('live.network', 'The network is slow. Please try again.')), [t]);
   const run = useCallback(
@@ -63,6 +67,9 @@ export function MemberLiveEventPage() {
   const isHost = state?.me.isHost ?? false;
   const speakingMe = !!state && state.speaking?.personId === state.me.personId;
   const connected = room.status === 'connected';
+  const captionLines = useLiveCaptions(eventId, state?.event.communityId, connected && captionChoice !== 'off');
+  // The host's voice, or the voice of the person whose turn it is, is sent in short clips for the captions.
+  useCaptionSender({ active: connected && room.micOn && (isHost || speakingMe), getTrack: room.localTrack, send: (clip) => liveApi.sendCaption(eventId, clip) });
 
   // The microphone follows the server: on for the host, and for whoever's turn it is; off for everyone else.
   useEffect(() => {
@@ -156,13 +163,13 @@ export function MemberLiveEventPage() {
           </button>
         </div>
       ) : isHost ? (
-        <HostPanel state={state} eventId={eventId} run={run} busy={busy} secondsLeft={secondsLeft} room={room} />
+        <HostPanel state={state} eventId={eventId} run={run} busy={busy} secondsLeft={secondsLeft} room={room} captions={<CaptionPanel lines={captionLines} choice={captionChoice} onChoice={setCaptionChoice} compact />} />
       ) : speakingMe && state.speaking ? (
         <SpeakingView turn={state.speaking} state={state} secondsLeft={secondsLeft} run={run} eventId={eventId} />
       ) : calledMe && state.called ? (
         <CalledView turn={state.called} state={state} startLeft={startLeft} run={run} eventId={eventId} room={room} />
       ) : (
-        <ListenerView state={state} secondsLeft={secondsLeft} talking={room.talking} run={run} busy={busy} eventId={eventId} />
+        <ListenerView state={state} secondsLeft={secondsLeft} talking={room.talking} run={run} busy={busy} eventId={eventId} captions={<CaptionPanel lines={captionLines} choice={captionChoice} onChoice={setCaptionChoice} />} />
       )}
     </Shell>
   );
@@ -174,7 +181,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 type Run = (fn: () => Promise<unknown>) => Promise<void>;
 
-function ListenerView({ state, secondsLeft, talking, run, busy, eventId }: { state: LiveState; secondsLeft: (e: string | null) => number | null; talking: Set<string>; run: Run; busy: boolean; eventId: string }) {
+function ListenerView({ state, secondsLeft, talking, run, busy, eventId, captions }: { captions: React.ReactNode; state: LiveState; secondsLeft: (e: string | null) => number | null; talking: Set<string>; run: Run; busy: boolean; eventId: string }) {
   const { t } = useTranslation();
   const ev = state.event;
   const speaking = state.speaking;
@@ -208,6 +215,8 @@ function ListenerView({ state, secondsLeft, talking, run, busy, eventId }: { sta
           <p className="text-xs font-bold tracking-wider text-gold-400">★ {t('live.hostSpeaking', 'HOST · SPEAKING')}</p>
         </div>
       )}
+
+      {captions}
 
       {state.called && (
         <div className="mx-4 mt-3 rounded-2xl bg-white/10 p-3">
@@ -313,7 +322,7 @@ function SpeakingView({ turn, state, secondsLeft, run, eventId }: { turn: LiveTu
   );
 }
 
-function HostPanel({ state, eventId, run, busy, secondsLeft, room }: { state: LiveState; eventId: string; run: Run; busy: boolean; secondsLeft: (e: string | null) => number | null; room: ReturnType<typeof useLiveRoom> }) {
+function HostPanel({ state, eventId, run, busy, secondsLeft, room, captions }: { captions: React.ReactNode; state: LiveState; eventId: string; run: Run; busy: boolean; secondsLeft: (e: string | null) => number | null; room: ReturnType<typeof useLiveRoom> }) {
   const { t } = useTranslation();
   const ev = state.event;
   const speaking = state.speaking;
@@ -351,6 +360,8 @@ function HostPanel({ state, eventId, run, busy, secondsLeft, room }: { state: Li
           <div className="min-w-0 flex-1"><p className="text-[11px] font-extrabold tracking-wider text-emerald-200">{t('live.calledWaiting', 'CALLED · WAITING FOR THEM TO START')}</p><p className="truncate font-bold">{state.called.name}</p></div>
         </div>
       ) : null}
+
+      {captions}
 
       <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/10 p-3">
         <p className="flex-1 font-bold">🚪 {t('live.door', 'Door')}</p>

@@ -28,6 +28,7 @@ export function liveKitAdapter(hooks: AdapterHooks): RoomAdapter {
       await room.localParticipant.setMicrophoneEnabled(on);
     },
     micOn: () => Boolean(room?.localParticipant.isMicrophoneEnabled),
+    localTrack: () => room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack ?? null,
     async disconnect() {
       const r = room;
       room = null;

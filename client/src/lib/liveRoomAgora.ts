@@ -62,6 +62,7 @@ export function agoraAdapter(hooks: AdapterHooks): RoomAdapter {
       await c.setClientRole('audience').catch(() => {});
     },
     micOn: () => mic !== null,
+    localTrack: () => mic?.getMediaStreamTrack() ?? null,
     async disconnect() {
       const c = client;
       client = null;

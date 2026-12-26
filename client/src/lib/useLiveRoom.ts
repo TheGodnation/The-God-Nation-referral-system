@@ -81,5 +81,8 @@ export function useLiveRoom() {
     return false;
   }, []);
 
-  return { status, talking, micOn, error, join, leave, setMic };
+  /** This person's own microphone sound (for the live captions), or null. */
+  const localTrack = useCallback(() => adapter.current?.localTrack() ?? null, []);
+
+  return { status, talking, micOn, error, join, leave, setMic, localTrack };
 }

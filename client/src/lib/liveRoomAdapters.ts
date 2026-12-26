@@ -10,6 +10,8 @@ export interface RoomAdapter {
   setMic(on: boolean): Promise<void>;
   /** Whether the microphone is on now. */
   micOn(): boolean;
+  /** This person's own microphone sound, for the live captions (null when the microphone is off). */
+  localTrack(): MediaStreamTrack | null;
   disconnect(): Promise<void>;
 }
 export interface AdapterHooks {
