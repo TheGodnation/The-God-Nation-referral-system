@@ -1,0 +1,39 @@
+import { Room, RoomEvent, Track } from 'livekit-client';
+import type { AdapterHooks, PassInfo, RoomAdapter } from './liveRoomAdapters';
+
+export function liveKitAdapter(hooks: AdapterHooks): RoomAdapter {
+  let room: Room | null = null;
+  let elements: HTMLElement[] = [];
+  return {
+    async connect(pass: PassInfo) {
+      const r = new Room({ adaptiveStream: false, dynacast: false });
+      room = r;
+      r.on(RoomEvent.TrackSubscribed, (track) => {
+        if (track.kind !== Track.Kind.Audio) return;
+        const el = track.attach();
+        el.style.display = 'none';
+        document.body.appendChild(el);
+        elements.push(el);
+      });
+      r.on(RoomEvent.TrackUnsubscribed, (track) => track.detach().forEach((el) => el.remove()));
+      r.on(RoomEvent.ActiveSpeakersChanged, (speakers) => hooks.onTalking(new Set(speakers.map((s) => s.identity))));
+      r.on(RoomEvent.Disconnected, () => {
+        if (room === r) hooks.onDisconnected();
+      });
+      await r.connect(pass.url, pass.token);
+      await r.startAudio().catch(() => {});
+    },
+    async setMic(on) {
+      if (!room) throw new Error('not connected');
+      await room.localParticipant.setMicrophoneEnabled(on);
+    },
+    micOn: () => Boolean(room?.localParticipant.isMicrophoneEnabled),
+    async disconnect() {
+      const r = room;
+      room = null;
+      elements.forEach((el) => el.remove());
+      elements = [];
+      if (r) await r.disconnect().catch(() => {});
+    },
+  };
+}

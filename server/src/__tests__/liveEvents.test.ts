@@ -15,6 +15,7 @@ import {
   enforceLiveEvents,
   eventState,
   extendTurn,
+  heartbeat,
   joinPass,
   lowerHand,
   raiseHand,
@@ -335,5 +336,21 @@ describe('the sound service of an event', () => {
     expect(started.status).toBe(201);
     expect((await prisma.liveEvent.findUniqueOrThrow({ where: { id: started.body.id } })).provider).toBe('daily');
     expect((await raw.post('/api/live-events').set('X-CSRF-Token', csrf).send({ communityId: groupId, provider: 'zoom' })).status).toBe(400);
+  });
+});
+
+describe('listeners of an event on a service that cannot name them (Agora, Daily)', () => {
+  it('the host sees who sent the heartbeat; a person outside the group cannot', async () => {
+    vi.stubEnv('LIVE_PROVIDER', 'agora');
+    const ev = await start();
+    const a = await person('A', { groupId });
+    const outsider = await person('Outsider');
+    await heartbeat(ev.id, a.id);
+    await expect(heartbeat(ev.id, outsider.id)).rejects.toMatchObject({ status: 403 });
+    const forHost = await eventState(ev.id, host.id);
+    expect(forHost.listening).toBe(1);
+    expect(forHost.listeners?.map((l) => l.personId)).toEqual([a.id]);
+    expect((await eventState(ev.id, a.id)).listening).toBe(1);
+    vi.unstubAllEnvs();
   });
 });

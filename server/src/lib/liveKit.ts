@@ -1,4 +1,5 @@
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
+import { agoraDriver } from './liveAgora';
 
 // The live events (LiveKit). The three settings come from Render's environment (never from the code or the chat):
 //   LIVEKIT_URL         the project's address, "wss://…"
@@ -68,7 +69,7 @@ export interface LiveDriver {
   /** Closes the room and sends everyone out. */
   closeRoom(room: string): Promise<void>;
   /** A pass into the room, or null when the service is not set up. */
-  pass(room: string, identity: string, name: string, canSpeak: boolean): Promise<{ url: string; token: string } | null>;
+  pass(room: string, identity: string, name: string, canSpeak: boolean, speakUntil?: Date): Promise<{ url: string; token: string } | null>;
 }
 
 export const liveKitDriver: LiveDriver = {
@@ -92,14 +93,14 @@ export const liveKitDriver: LiveDriver = {
     if (!s) return;
     await roomService(s).deleteRoom(room).catch(() => {});
   },
-  async pass(room, identity, name, canSpeak) {
+  async pass(room, identity, name, canSpeak, _speakUntil) {
     const s = liveKitSettings();
     if (!s) return null;
     return { url: s.url, token: await makeToken(s, { room, identity, name, canPublish: canSpeak }) };
   },
 };
 
-// Agora and Daily plug in here when their accounts are connected (their settings are not on the server yet).
+// Daily plugs in here when its account is connected (its settings are not on the server yet).
 const notYet: LiveDriver = {
   configured: () => false,
   async setCanSpeak() {},
@@ -107,7 +108,7 @@ const notYet: LiveDriver = {
   async closeRoom() {},
   async pass() { return null; },
 };
-const drivers: Record<LiveProvider, LiveDriver> = { livekit: liveKitDriver, agora: notYet, daily: notYet };
+const drivers: Record<LiveProvider, LiveDriver> = { livekit: liveKitDriver, agora: agoraDriver, daily: notYet };
 
 let override: LiveDriver | null = null;
 export const driverFor = (provider: string): LiveDriver => override ?? (isLiveProvider(provider) ? drivers[provider] : notYet);
