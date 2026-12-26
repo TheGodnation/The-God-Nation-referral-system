@@ -2948,6 +2948,10 @@
     "test_none": "Their phone no longer has notifications on: ask them to turn them on again.",
     "test_failed": "Could not send. Try again."
   },
+  "playStore": {
+    "button": "Get the app on Google Play",
+    "or_here": "Or join here on the website:"
+  },
   "notifyAsk": {
     "title": "Don't miss any updates in the community",
     "yes": "Turn on notifications",

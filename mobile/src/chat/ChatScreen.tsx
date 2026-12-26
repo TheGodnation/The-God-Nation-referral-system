@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, FlatList, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { newClientId, type ChatStore, type OutboxItem, type ServerMessage } from '../core/chatStore';
-import type { ChatSync, PrivateHeader } from '../core/chatSync';
+import type { ChatSync, GroupLive, PrivateHeader } from '../core/chatSync';
 import { idOf, kindOf } from '../core/chatKey';
 import { buildRows, clock, describe, initials, newestOthersId, presenceLabel, tickOf, tickText, timeLabel, type Row } from '../core/chatView';
 import type { LiveLine } from '../core/liveLine';
@@ -27,9 +27,11 @@ interface Props {
   onBack: () => void;
   /** Leave this screen and open the same chat in the website (voice, photos, cards, or when writing is held back). */
   onOpenWeb: () => void;
+  /** Leave this screen for a page of the website (the live event). */
+  onOpenPage: (path: string) => void;
 }
 
-export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, onBack, onOpenWeb }: Props) {
+export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, onBack, onOpenWeb, onOpenPage }: Props) {
   const [messages, setMessages] = useState<ServerMessage[]>(() => store.messages(chatKey, 100));
   const [outbox, setOutbox] = useState<OutboxItem[]>(() => store.outbox(chatKey));
   const isPrivate = kindOf(chatKey) === 'private';
@@ -43,6 +45,7 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
   const [reply, setReply] = useState<ServerMessage | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  const [liveNow, setLiveNow] = useState<GroupLive | null>(null);
   const lastRead = useRef<string | null>(null);
   const busy = useRef(false);
   const again = useRef(false);
@@ -118,6 +121,23 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
       appState.remove();
     };
   }, [chatKey, live, store, sync, tick, isPrivate, onOpenWeb]);
+
+  // The LIVE card of a group: known at once by the live line, and checked again now and then.
+  useEffect(() => {
+    if (isPrivate) return undefined;
+    let alive = true;
+    const look = () => void sync.liveNow(chatKey).then((r) => alive && r && setLiveNow(r));
+    look();
+    const stop = live.onPoke((p) => (p.k === '*' || (p.k === 'e' && p.id === chatKey)) && look());
+    const timer = setInterval(look, 20000);
+    const appState = AppState.addEventListener('change', (s) => s === 'active' && look());
+    return () => {
+      alive = false;
+      stop();
+      clearInterval(timer);
+      appState.remove();
+    };
+  }, [chatKey, isPrivate, live, sync]);
 
   const rows = useMemo(() => buildRows(messages, outbox), [messages, outbox]);
 
@@ -202,6 +222,21 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
           <Text style={styles.webBtnText}>Open in web</Text>
         </Pressable>
       </View>
+
+      {liveNow?.event ? (
+        <Pressable style={styles.live} onPress={() => onOpenPage(`/member/live/${liveNow.event!.id}`)} accessibilityRole="button" accessibilityLabel={`Join the live: ${liveNow.event.title}`}>
+          <Text style={styles.liveTag}>● LIVE</Text>
+          <View style={styles.liveBox}>
+            <Text style={styles.liveTitle} numberOfLines={1}>{liveNow.event.title}</Text>
+            <Text style={styles.liveSub} numberOfLines={1}>{liveNow.event.hostName}{liveNow.event.doorOpen ? ' · the door is open' : ''}</Text>
+          </View>
+          <Text style={styles.liveJoin}>🎧 Join</Text>
+        </Pressable>
+      ) : liveNow?.canStart ? (
+        <Pressable style={styles.liveStart} onPress={() => onOpenPage(`/member/chats/group/${chatKey}?web=1&live=start`)} accessibilityRole="button">
+          <Text style={styles.liveStartText}>🔴 Start a live event</Text>
+        </Pressable>
+      ) : null}
 
       {!loaded ? (
         <View style={styles.centre}><ActivityIndicator size="large" color={BLUE} /></View>
@@ -381,6 +416,14 @@ const styles = StyleSheet.create({
   sub: { fontSize: 12, color: '#64748b' },
   webBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: '#cbd5e1' },
   webBtnText: { fontSize: 12, color: '#334155', fontWeight: '600' },
+  live: { flexDirection: 'row', alignItems: 'center', gap: 10, margin: 8, padding: 12, borderRadius: 16, borderWidth: 2, borderColor: '#f43f5e', backgroundColor: '#122a78' },
+  liveTag: { color: '#ffffff', backgroundColor: '#e11d48', fontSize: 11, fontWeight: '800', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
+  liveBox: { flex: 1 },
+  liveTitle: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
+  liveSub: { color: '#d9e6ff', fontSize: 12 },
+  liveJoin: { color: '#0a1740', backgroundColor: '#f2c94c', fontWeight: '800', fontSize: 14, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, overflow: 'hidden' },
+  liveStart: { alignSelf: 'flex-end', margin: 8, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: '#fda4af', backgroundColor: '#fff1f2' },
+  liveStartText: { color: '#be123c', fontWeight: '700', fontSize: 13 },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   list: { flex: 1 },
   listContent: { paddingHorizontal: 8, paddingVertical: 8 },

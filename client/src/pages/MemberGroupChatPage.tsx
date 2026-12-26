@@ -856,7 +856,7 @@ function MemberGroupChatPageWeb() {
 
       {/* Who is in the assembly: the leaders in gold rings, some members, "+N" and "Everyone ›" (opens the assembly's page). */}
       <GroupPeopleStrip communityId={communityId} people={groupPeople} />
-      <LiveCard communityId={communityId} canHost={Boolean(member?.isCentralAdmin)} />
+      <LiveCard communityId={communityId} />
 
       <TeachingLiveBanner
         communityId={communityId}

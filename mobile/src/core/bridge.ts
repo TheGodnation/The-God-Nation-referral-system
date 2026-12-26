@@ -80,6 +80,11 @@ export function stateScript(state: NativeState): string {
 /** Script that tells the website the app's own chat screen was closed (the page then goes back). */
 export const chatClosedScript = "(function(){try{window.dispatchEvent(new Event('gn-native-chat-closed'));}catch(e){}})();true;";
 
+/** Script that opens a page of the website from the app's own chat screen (the live event); the path is checked before (urlGuard). */
+export function openPageScript(path: string): string {
+  return `(function(){try{window.location.assign(${JSON.stringify(path)});}catch(e){}})();true;`;
+}
+
 /** Script that opens the same chat in the website instead (the app's own screen was left for a voice message, photo or card). */
 export function openChatInWebScript(chatKey: string): string {
   return `(function(){try{window.location.replace(${JSON.stringify(paths(chatKey).web + '?web=1')});}catch(e){}})();true;`;

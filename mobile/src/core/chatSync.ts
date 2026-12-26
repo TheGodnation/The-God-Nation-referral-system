@@ -34,6 +34,12 @@ export interface PrivateHeader {
 }
 export interface FlushResult { sent: number; failed: number; offline: boolean }
 
+/** The live event of a group, and whether this person may start one there. */
+export interface GroupLive {
+  event: { id: string; title: string; hostName: string; doorOpen: boolean } | null;
+  canStart: boolean;
+}
+
 export class ChatSync {
   private flushing = false;
   constructor(private readonly d: ChatSyncDeps) {}
@@ -118,6 +124,15 @@ export class ChatSync {
   /** Tells the server this member has read up to this message (the senders' ticks turn blue). Best effort. */
   async markRead(communityId: string, messageId: string): Promise<void> {
     await this.call('POST', paths(communityId).read, { messageId });
+  }
+
+  /** The live event going on in this group; null when the server could not be asked (what is shown then stays). */
+  async liveNow(communityId: string): Promise<GroupLive | null> {
+    const r = await this.call('GET', `/api/live-events/current?communityId=${encodeURIComponent(communityId)}`);
+    if (r.kind !== 'answer' || !r.ok) return null;
+    const e = r.json?.event;
+    const event = e && typeof e.id === 'string' ? { id: e.id, title: String(e.title ?? ''), hostName: String(e.hostName ?? ''), doorOpen: e.doorOpen === true } : null;
+    return { event, canStart: r.json?.canStart === true };
   }
 
   /** The chat's name for its title (kept on the phone for next time); null when unknown. */

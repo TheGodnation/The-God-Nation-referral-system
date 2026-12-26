@@ -22,12 +22,12 @@ export interface LiveState {
 
 export interface CurrentLive { id: string; title: string; hostName: string; doorOpen: boolean; startedAt: string }
 
-/** The live event going on now in a group (for the card in the chat), kept fresh by the live line. */
-export function useCurrentLive(communityId: string): CurrentLive | null {
-  const [event, setEvent] = useState<CurrentLive | null>(null);
+/** The live event going on now in a group (for the card in the chat), kept fresh by the live line, and whether this person may start one here. */
+export function useCurrentLive(communityId: string): { event: CurrentLive | null; canStart: boolean } {
+  const [now, setNow] = useState<{ event: CurrentLive | null; canStart: boolean }>({ event: null, canStart: false });
   const live = useLiveConnected();
   const load = useCallback(() => {
-    api.get<{ event: CurrentLive | null }>(`/api/live-events/current?communityId=${encodeURIComponent(communityId)}`, { timeoutMs: 8000 }).then((r) => setEvent(r.event)).catch(() => {});
+    api.get<{ event: CurrentLive | null; canStart?: boolean }>(`/api/live-events/current?communityId=${encodeURIComponent(communityId)}`, { timeoutMs: 8000 }).then((r) => setNow({ event: r.event, canStart: r.canStart === true })).catch(() => {});
   }, [communityId]);
   useEffect(() => {
     if (!communityId) return undefined;
@@ -38,7 +38,7 @@ export function useCurrentLive(communityId: string): CurrentLive | null {
   useLivePoke((p) => {
     if ((p.k === 'e' && p.id === communityId) || p.k === '*') load();
   });
-  return event;
+  return now;
 }
 
 export function useLiveEvent(eventId: string, communityIdHint?: string) {

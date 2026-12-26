@@ -45,7 +45,7 @@ let host: { id: string };
 beforeEach(async () => {
   setLiveDriverForTests(fake);
   clip.mockReset();
-  groupId = (await prisma.community.create({ data: { name: `Caption Group ${Date.now()}${n}`, autoPlacementEligible: false } })).id;
+  groupId = (await prisma.community.create({ data: { name: `Caption Test Group ${Date.now()}${n}`, autoPlacementEligible: false } })).id;
   host = await person('Host', { admin: true });
 });
 afterEach(() => setLiveDriverForTests(null));

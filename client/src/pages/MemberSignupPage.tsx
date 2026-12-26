@@ -7,6 +7,7 @@ import { GoogleOrOpenInBrowser } from '../components/GoogleOrOpenInBrowser';
 import { recordStep } from '../lib/trackVisit';
 import { Trans, useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
+import { PlayStoreButton } from '../components/PlayStoreButton';
 import { ContinueIfSignedIn } from '../components/ContinueIfSignedIn';
 import { PasswordInput } from '../components/PasswordInput';
 import { WhatsAppNeeded } from '../components/WhatsAppNeeded';
@@ -206,6 +207,7 @@ function MemberSignupPageInner() {
       <section className="mx-auto max-w-sm px-4 py-3">
         <h1 className="text-xl font-bold leading-tight text-brand-900">{t('memberSignup.title')}</h1>
         <p className="mb-2.5 mt-0.5 text-xs text-slate-500">{t('memberSignup.subtitle')}</p>
+        {!sent && <PlayStoreButton />}
 
         {sent ? (
           <>

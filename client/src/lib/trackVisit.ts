@@ -1,4 +1,5 @@
 import { api } from './api';
+import { rememberInvite } from './playStore';
 
 // Records where a visitor came from (the ad, the link, the website), so the
 // growth report can tell which ads, links and ambassadors bring people who
@@ -6,6 +7,7 @@ import { api } from './api';
 // address. Nothing here sets a third-party tracker.
 
 const SEEN_KEY = 'gn_visit_seen';
+const PLAY_KEY = 'gn_play_visit';
 const PARAMS = ['ref', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'fbclid', 'ttclid', 'gclid'] as const;
 
 export interface VisitPayload {
@@ -43,6 +45,7 @@ export function visitDetails(search: string, referrer: string, pathname: string)
 
 export function recordVisit(extra?: Partial<VisitPayload>): Promise<unknown> {
   const body = { ...visitDetails(window.location.search, document.referrer, window.location.pathname), ...extra };
+  rememberInvite(body);
   return api.post('/api/referrals/visit', body);
 }
 
@@ -68,6 +71,21 @@ function fromAnotherSite(referrer: string): boolean {
 export function recordLandingVisitOnce(): void {
   const { pathname, search } = window.location;
   if (pathname === '/join' || pathname === '/welcome') return;
+  // The phone app opens with its install's invitation at every start until someone joins: counted once it was really received.
+  if (new URLSearchParams(search).get('via') === 'play') {
+    try {
+      if (localStorage.getItem(PLAY_KEY) === search) return;
+    } catch {
+      /* no storage: counted again */
+    }
+    void recordVisit()
+      .then(() => {
+        localStorage.setItem(SEEN_KEY, '1');
+        localStorage.setItem(PLAY_KEY, search);
+      })
+      .catch(() => {});
+    return;
+  }
   let firstEver = false;
   try {
     firstEver = localStorage.getItem(SEEN_KEY) !== '1';

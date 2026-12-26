@@ -11,7 +11,7 @@ export interface SocketLike {
   close(): void;
 }
 
-export type Poke = { k: 'g' | 'p' | '*'; id: string };
+export type Poke = { k: 'g' | 'p' | 'e' | '*'; id: string };
 
 export interface LiveLineDeps {
   url: string;
@@ -129,7 +129,7 @@ export class LiveLine {
         this.armHeartbeat();
         // The line was down for a while: whatever came meanwhile must be fetched.
         this.pokeCbs.forEach((cb) => cb({ k: '*', id: '*' }));
-      } else if (m?.t === 'poke' && (m.k === 'g' || m.k === 'p') && typeof m.id === 'string') {
+      } else if (m?.t === 'poke' && (m.k === 'g' || m.k === 'p' || m.k === 'e') && typeof m.id === 'string') {
         this.pokeCbs.forEach((cb) => cb({ k: m.k, id: m.id }));
       }
     };
