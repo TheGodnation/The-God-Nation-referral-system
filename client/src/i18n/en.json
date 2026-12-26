@@ -8604,6 +8604,8 @@
     "defaultTitle": "Live event",
     "titlePlaceholder": "Title of the live event",
     "goLive": "Go live now",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "soundService": "Sound service",
+    "providerNotReady": "This live event uses a sound service that this version of the app does not support yet. Please update the app, or try again later."
   }
 }

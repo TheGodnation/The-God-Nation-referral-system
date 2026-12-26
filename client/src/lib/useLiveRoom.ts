@@ -28,8 +28,14 @@ export function useLiveRoom() {
   useEffect(() => leave, [leave]);
 
   /** Must run from a tap (the phone only lets a page play sound after one). */
-  const join = useCallback(async (pass: { url: string; token: string }, opts: { speak: boolean }) => {
+  const join = useCallback(async (pass: { url: string; token: string; provider?: string }, opts: { speak: boolean }) => {
     leave();
+    // This version of the page can carry the sound of LiveKit only; the other services are added here as they are connected.
+    if (pass.provider && pass.provider !== 'livekit') {
+      setStatus('error');
+      setError('provider');
+      return;
+    }
     setStatus('connecting');
     setError('');
     const room = new Room({ adaptiveStream: false, dynacast: false });

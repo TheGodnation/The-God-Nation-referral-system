@@ -4,7 +4,8 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 
 let current: { id: string; title: string; hostName: string; doorOpen: boolean; startedAt: string } | null = null;
 const start = vi.hoisted(() => vi.fn());
-vi.mock('../lib/liveEvent', async (orig) => ({ ...(await orig<typeof import('../lib/liveEvent')>()), useCurrentLive: () => current, liveApi: { start } }));
+const providers = vi.hoisted(() => vi.fn());
+vi.mock('../lib/liveEvent', async (orig) => ({ ...(await orig<typeof import('../lib/liveEvent')>()), useCurrentLive: () => current, liveApi: { start, providers } }));
 
 async function card(canHost: boolean) {
   const { LiveCard } = await import('../components/chat/LiveCard');
@@ -21,6 +22,7 @@ async function card(canHost: boolean) {
 beforeEach(() => {
   current = null;
   start.mockReset().mockResolvedValue({ id: 'e9' });
+  providers.mockReset().mockResolvedValue({ providers: [{ id: 'livekit', label: 'LiveKit', configured: true, isDefault: true }, { id: 'agora', label: 'Agora', configured: false, isDefault: false }, { id: 'daily', label: 'Daily', configured: false, isDefault: false }] });
 });
 
 describe('the LIVE card in an assembly chat', () => {
@@ -42,9 +44,22 @@ describe('the LIVE card in an assembly chat', () => {
   it('lets the National Coordinator start one with a title, and opens it', async () => {
     await card(true);
     fireEvent.click(screen.getByRole('button', { name: /Start a live event/ }));
+    await waitFor(() => expect(providers).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 20)); // the answer is kept as the choice
     fireEvent.change(screen.getByLabelText('Title of the live event'), { target: { value: 'Evening prayer' } });
     fireEvent.click(screen.getByRole('button', { name: /Go live now/ }));
-    await waitFor(() => expect(start).toHaveBeenCalledWith('g1', 'Evening prayer'));
+    await waitFor(() => expect(start).toHaveBeenCalledWith('g1', 'Evening prayer', 'livekit'));
     await waitFor(() => expect(screen.getByTestId('live-page')).toBeTruthy());
+  });
+
+  it('offers a choice of sound service only when more than one is set up, and starts with the one picked', async () => {
+    providers.mockResolvedValue({ providers: [{ id: 'livekit', label: 'LiveKit', configured: true, isDefault: true }, { id: 'agora', label: 'Agora', configured: true, isDefault: false }, { id: 'daily', label: 'Daily', configured: false, isDefault: false }] });
+    await card(true);
+    fireEvent.click(screen.getByRole('button', { name: /Start a live event/ }));
+    const select = (await screen.findByLabelText('Sound service')) as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(['livekit', 'agora']);
+    fireEvent.change(select, { target: { value: 'agora' } });
+    fireEvent.click(screen.getByRole('button', { name: /Go live now/ }));
+    await waitFor(() => expect(start).toHaveBeenCalledWith('g1', 'Live event', 'agora'));
   });
 });

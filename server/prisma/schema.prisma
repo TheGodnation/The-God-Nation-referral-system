@@ -5794,6 +5794,8 @@ model LiveEvent {
   // Seconds each speaker has (the host can change it, and add time to one turn).
   turnSeconds  Int       @default(180)
   roomName     String    @unique
+  // Which sound service carries this event: "livekit", "agora" or "daily" (chosen when the event starts; it keeps it until it ends).
+  provider     String    @default("livekit")
   startedAt    DateTime  @default(now())
   endedAt      DateTime?
 

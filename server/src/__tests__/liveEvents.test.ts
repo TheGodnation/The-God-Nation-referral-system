@@ -5,7 +5,7 @@ import { createApp } from '../app';
 import { prisma } from '../lib/prisma';
 import { bootstrap } from './testUtils';
 import { EmailService } from '../lib/email';
-import { setLiveDriverForTests, type LiveDriver } from '../lib/liveKit';
+import { providerChoices, setLiveDriverForTests, type LiveDriver } from '../lib/liveKit';
 import {
   CALL_WINDOW_MS,
   LiveError,
@@ -34,6 +34,7 @@ let n = 0;
 const calls: string[] = [];
 const present: { identity: string; name: string }[] = [];
 const fakeDriver: LiveDriver = {
+  configured: () => true,
   async setCanSpeak(room, identity, canSpeak) { calls.push(`${canSpeak ? 'speak' : 'mute'}:${identity}`); },
   async listParticipants() { return present; },
   async closeRoom(room) { calls.push(`close:${room.slice(0, 3)}`); },
@@ -285,5 +286,54 @@ describe('over the web', () => {
     expect(state.body.me.isHost).toBe(false);
     expect((await memberWeb.raw.post(`/api/live-events/${id}/hand`)).status).toBe(403); // no CSRF token
     expect((await request(app).get(`/api/live-events/${id}/state`)).status).toBe(401);
+  });
+});
+
+
+describe('the sound service of an event', () => {
+  it('uses the set default, lets the host pick another one that is set up, and keeps it for the whole event', async () => {
+    vi.stubEnv('LIVE_PROVIDER', 'agora');
+    expect(providerChoices().find((c) => c.isDefault)!.id).toBe('agora');
+    const ev = await start();
+    expect(ev.provider).toBe('agora');
+    expect((await eventState(ev.id, host.id)).event.provider).toBe('agora');
+    expect(await joinPass(ev.id, host.id)).toMatchObject({ provider: 'agora' });
+    await endEvent(ev.id, host.id);
+    const other = await startEvent({ hostPersonId: host.id, communityId: groupId, title: 'x', provider: 'daily', notify: false });
+    expect(other.provider).toBe('daily');
+    vi.unstubAllEnvs();
+  });
+
+  it('refuses a service that is not set up, and a default that is not set up falls back to one that is', async () => {
+    const ready: LiveDriver = { ...fakeDriver, configured: () => false };
+    setLiveDriverForTests(ready);
+    await expectError(startEvent({ hostPersonId: host.id, communityId: groupId, title: 'x', provider: 'agora', notify: false }), 400, 'PROVIDER_NOT_READY');
+    expect(providerChoices().every((c) => !c.configured)).toBe(true);
+    setLiveDriverForTests(fakeDriver);
+    vi.stubEnv('LIVE_PROVIDER', 'nonsense');
+    expect(providerChoices().find((c) => c.isDefault)!.id).toBe('livekit');
+    vi.unstubAllEnvs();
+  });
+
+  it('the host asks which services are set up, over the web', async () => {
+    const email = `le-prov-${Date.now()}@example.com`;
+    await prisma.memberAccount.create({ data: { personId: host.id, email, passwordHash: await bcrypt.hash('GoodPass123!', 4) } });
+    const raw = request.agent(app);
+    const { csrf } = await bootstrap(raw as any);
+    const login = await raw.post('/api/member/auth/login').set('X-CSRF-Token', csrf).send({ email, password: 'GoodPass123!' });
+    if (login.body.codeRequired) {
+      const spy = vi.spyOn(EmailService, 'sendMemberLoginLink').mockResolvedValue({ ok: true });
+      await raw.post('/api/member/auth/login').set('X-CSRF-Token', csrf).send({ email, password: 'GoodPass123!' });
+      const code = spy.mock.calls[spy.mock.calls.length - 1][0].code as string;
+      await raw.post('/api/member/auth/verify-code').set('X-CSRF-Token', csrf).send({ email, code });
+      spy.mockRestore();
+    }
+    const res = await raw.get('/api/live-events/providers');
+    expect(res.status).toBe(200);
+    expect(res.body.providers.map((p: { id: string }) => p.id)).toEqual(['livekit', 'agora', 'daily']);
+    const started = await raw.post('/api/live-events').set('X-CSRF-Token', csrf).send({ communityId: groupId, title: 'T', provider: 'daily' });
+    expect(started.status).toBe(201);
+    expect((await prisma.liveEvent.findUniqueOrThrow({ where: { id: started.body.id } })).provider).toBe('daily');
+    expect((await raw.post('/api/live-events').set('X-CSRF-Token', csrf).send({ communityId: groupId, provider: 'zoom' })).status).toBe(400);
   });
 });

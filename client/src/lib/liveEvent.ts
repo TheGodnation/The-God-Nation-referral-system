@@ -9,7 +9,7 @@ export interface LivePerson { personId: string; name: string; photoUrl: string |
 export interface LiveTurn extends LivePerson { handId: string; invited: boolean; endsAt: string | null; secondsLeft: number | null; startsBefore: string | null }
 export interface LiveState {
   serverNow: string;
-  event: { id: string; communityId: string; title: string; status: 'LIVE' | 'ENDED'; doorOpen: boolean; turnSeconds: number; startedAt: string; endedAt: string | null; warningSeconds: number; callWindowSeconds: number };
+  event: { id: string; communityId: string; provider: string; title: string; status: 'LIVE' | 'ENDED'; doorOpen: boolean; turnSeconds: number; startedAt: string; endedAt: string | null; warningSeconds: number; callWindowSeconds: number };
   host: LivePerson;
   speaking: LiveTurn | null;
   called: LiveTurn | null;
@@ -83,9 +83,12 @@ export function useLiveEvent(eventId: string, communityIdHint?: string) {
   return { state, error, refresh, secondsLeft, startLeft };
 }
 
+export interface SoundService { id: 'livekit' | 'agora' | 'daily'; label: string; configured: boolean; isDefault: boolean }
+
 export const liveApi = {
-  start: (communityId: string, title: string) => api.post<{ id: string }>('/api/live-events', { communityId, title }),
-  join: (id: string) => api.post<{ url: string; token: string; role: 'host' | 'speaker' | 'listener' }>(`/api/live-events/${id}/join`),
+  providers: () => api.get<{ providers: SoundService[] }>('/api/live-events/providers', { timeoutMs: 8000 }),
+  start: (communityId: string, title: string, provider?: string) => api.post<{ id: string }>('/api/live-events', { communityId, title, ...(provider ? { provider } : {}) }),
+  join: (id: string) => api.post<{ url: string; token: string; role: 'host' | 'speaker' | 'listener'; provider: string }>(`/api/live-events/${id}/join`),
   raise: (id: string) => api.post(`/api/live-events/${id}/hand`),
   lower: (id: string) => api.delete(`/api/live-events/${id}/hand`),
   startTurn: (id: string) => api.post(`/api/live-events/${id}/start-turn`),

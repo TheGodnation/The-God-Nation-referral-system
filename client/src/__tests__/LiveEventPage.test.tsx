@@ -26,7 +26,7 @@ const at = (s: number) => new Date(Date.parse(NOW) + s * 1000).toISOString();
 const P = (id: string, name: string) => ({ personId: id, name, photoUrl: null });
 const base = (over: Partial<LiveState> = {}): LiveState => ({
   serverNow: NOW,
-  event: { id: 'e1', communityId: 'g1', title: 'Evening prayer', status: 'LIVE', doorOpen: false, turnSeconds: 180, startedAt: NOW, endedAt: null, warningSeconds: 30, callWindowSeconds: 15 },
+  event: { id: 'e1', communityId: 'g1', provider: 'livekit', title: 'Evening prayer', status: 'LIVE', doorOpen: false, turnSeconds: 180, startedAt: NOW, endedAt: null, warningSeconds: 30, callWindowSeconds: 15 },
   host: P('h', 'Evangelist Stanley'),
   speaking: null,
   called: null,

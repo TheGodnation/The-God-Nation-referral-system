@@ -3,7 +3,7 @@ import type { LiveEvent, LiveHand, Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 import { isCentralAdminPerson } from './centralAdmin';
 import { hasConversationAccess } from './communityConversation';
-import { liveDriver } from './liveKit';
+import { driverFor, isLiveProvider, providerChoices, type LiveProvider } from './liveKit';
 import { pokeLiveEvent } from './liveLine';
 import { profilePhotoPath } from './profilePhoto';
 import { pushToPersons } from './push';
@@ -30,6 +30,7 @@ type Tx = Prisma.TransactionClient;
 const OPEN = ['WAITING', 'CALLED', 'SPEAKING'] as const;
 
 interface Effects {
+  provider: string;
   /** Changes to make in LiveKit after the database change is saved. */
   speak: { room: string; identity: string; canSpeak: boolean }[];
   closeRoom?: string;
@@ -43,7 +44,7 @@ export function setLiveClockForTests(fn: (() => Date) | null): void {
 }
 
 async function applyEffects(e: Effects): Promise<void> {
-  const d = liveDriver();
+  const d = driverFor(e.provider);
   for (const s of e.speak) await d.setCanSpeak(s.room, s.identity, s.canSpeak).catch((err) => console.warn('[live] could not change who may speak', { room: s.room, err: String(err?.message ?? err).slice(0, 120) }));
   if (e.closeRoom) await d.closeRoom(e.closeRoom).catch(() => {});
   if (e.poke) pokeLiveEvent(e.poke);
@@ -66,12 +67,13 @@ async function settle(tx: Tx, ev: LiveEvent, now: Date, fx: Effects): Promise<vo
 
 /** Runs one change of one event alone (a lock per event), settles the clock first, then tells LiveKit and the listeners. */
 async function act<T>(eventId: string, run: (tx: Tx, ev: LiveEvent, now: Date, fx: Effects) => Promise<T>): Promise<T> {
-  const fx: Effects = { speak: [] };
+  const fx: Effects = { provider: 'livekit', speak: [] };
   const result = await prisma.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${eventId}))`;
       const ev = await tx.liveEvent.findUnique({ where: { id: eventId } });
       if (!ev) throw new LiveError(404, 'This live event does not exist.');
+      fx.provider = ev.provider;
       const now = clock();
       if (ev.status === 'LIVE') await settle(tx, ev, now, fx);
       const fresh = (await tx.liveEvent.findUnique({ where: { id: eventId } }))!;
@@ -106,15 +108,18 @@ async function endCurrent(tx: Tx, ev: LiveEvent, now: Date, fx: Effects): Promis
 
 // ---------- starting and ending ----------
 
-export async function startEvent(input: { hostPersonId: string; communityId: string; title: string; notify?: boolean }): Promise<LiveEvent> {
+export async function startEvent(input: { hostPersonId: string; communityId: string; title: string; provider?: string; notify?: boolean }): Promise<LiveEvent> {
   if (!(await isCentralAdminPerson(input.hostPersonId))) throw new LiveError(403, 'Only the National Coordinator can start a live event.', 'NOT_HOST');
   const community = await prisma.community.findUnique({ where: { id: input.communityId }, select: { id: true, name: true } });
   if (!community) throw new LiveError(404, 'This group does not exist.');
   const title = input.title.trim().slice(0, 120) || 'Live event';
+  const choices = providerChoices();
+  const provider: LiveProvider = isLiveProvider(input.provider) ? input.provider : choices.find((c) => c.isDefault)!.id;
+  if (!choices.find((c) => c.id === provider)?.configured) throw new LiveError(400, 'This sound service is not set up yet.', 'PROVIDER_NOT_READY');
   const existing = await prisma.liveEvent.findFirst({ where: { communityId: input.communityId, status: 'LIVE' } });
   if (existing) throw new LiveError(409, 'A live event is already going on in this group.', 'ALREADY_LIVE');
   const ev = await prisma.liveEvent.create({
-    data: { communityId: input.communityId, hostPersonId: input.hostPersonId, title, roomName: `ge-${crypto.randomBytes(9).toString('hex')}`, turnSeconds: DEFAULT_TURN_SECONDS },
+    data: { communityId: input.communityId, hostPersonId: input.hostPersonId, title, provider, roomName: `ge-${crypto.randomBytes(9).toString('hex')}`, turnSeconds: DEFAULT_TURN_SECONDS },
   });
   pokeLiveEvent(ev.communityId);
   if (input.notify !== false) {
@@ -276,7 +281,7 @@ export async function startTurn(eventId: string, personId: string): Promise<Live
 
 // ---------- joining and the state everyone sees ----------
 
-export async function joinPass(eventId: string, personId: string): Promise<{ url: string; token: string; role: 'host' | 'speaker' | 'listener' }> {
+export async function joinPass(eventId: string, personId: string): Promise<{ url: string; token: string; role: 'host' | 'speaker' | 'listener'; provider: string }> {
   const ev = await prisma.liveEvent.findUnique({ where: { id: eventId } });
   if (!ev) throw new LiveError(404, 'This live event does not exist.');
   requireLive(ev);
@@ -284,18 +289,18 @@ export async function joinPass(eventId: string, personId: string): Promise<{ url
   const person = await prisma.person.findUnique({ where: { id: personId }, select: { name: true } });
   const speaking = ev.hostPersonId === personId ? null : await prisma.liveHand.findFirst({ where: { eventId, personId, status: 'SPEAKING' } });
   const role = ev.hostPersonId === personId ? 'host' : speaking ? 'speaker' : 'listener';
-  const pass = await liveDriver().pass(ev.roomName, personId, person?.name ?? 'Member', role !== 'listener');
+  const pass = await driverFor(ev.provider).pass(ev.roomName, personId, person?.name ?? 'Member', role !== 'listener');
   if (!pass) throw new LiveError(503, 'Live audio is not set up on the server yet.', 'NOT_CONFIGURED');
-  return { ...pass, role };
+  return { ...pass, role, provider: ev.provider };
 }
 
 const participantCache = new Map<string, { at: number; people: { identity: string; name: string }[] }>();
 
-async function listeners(room: string): Promise<{ identity: string; name: string }[]> {
+async function listeners(room: string, provider: string): Promise<{ identity: string; name: string }[]> {
   const kept = participantCache.get(room);
   const t = Date.now();
   if (kept && t - kept.at < 3000) return kept.people;
-  const people = await liveDriver().listParticipants(room);
+  const people = await driverFor(provider).listParticipants(room);
   participantCache.set(room, { at: t, people });
   if (participantCache.size > 200) participantCache.delete(participantCache.keys().next().value as string);
   return people;
@@ -321,7 +326,7 @@ export async function eventState(eventId: string, viewerPersonId: string) {
   }
   const ev = (await prisma.liveEvent.findUnique({ where: { id: eventId } }))!;
   const hands = await prisma.liveHand.findMany({ where: { eventId, status: { in: [...OPEN] } }, orderBy: [{ raisedAt: 'asc' }, { id: 'asc' }] });
-  const here = ev.status === 'LIVE' ? await listeners(ev.roomName) : [];
+  const here = ev.status === 'LIVE' ? await listeners(ev.roomName, ev.provider) : [];
   const ids = [...new Set([ev.hostPersonId, ...hands.map((h) => h.personId), ...(ev.hostPersonId === viewerPersonId ? here.map((p) => p.identity) : [])])];
   const cards = await personCards(ids);
   const card = (id: string) => cards.get(id) ?? { personId: id, name: 'Member', photoUrl: null };
@@ -340,7 +345,7 @@ export async function eventState(eventId: string, viewerPersonId: string) {
   const isHost = ev.hostPersonId === viewerPersonId;
   return {
     serverNow: now.toISOString(),
-    event: { id: ev.id, communityId: ev.communityId, title: ev.title, status: ev.status, doorOpen: ev.doorOpen, turnSeconds: ev.turnSeconds, startedAt: ev.startedAt.toISOString(), endedAt: ev.endedAt?.toISOString() ?? null, warningSeconds: WARNING_SECONDS, callWindowSeconds: CALL_WINDOW_MS / 1000 },
+    event: { id: ev.id, communityId: ev.communityId, provider: ev.provider, title: ev.title, status: ev.status, doorOpen: ev.doorOpen, turnSeconds: ev.turnSeconds, startedAt: ev.startedAt.toISOString(), endedAt: ev.endedAt?.toISOString() ?? null, warningSeconds: WARNING_SECONDS, callWindowSeconds: CALL_WINDOW_MS / 1000 },
     host: card(ev.hostPersonId),
     speaking: speakingHand ? turn(speakingHand) : null,
     called: calledHand ? turn(calledHand) : null,
