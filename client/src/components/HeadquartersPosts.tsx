@@ -2,7 +2,7 @@ import { LinkPreviewCard } from './LinkPreviewCard';
 import { ReactionsSheet, type ReactorList } from './ReactionsSheet';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, ApiError } from '../lib/api';
+import { api, ApiError, getSavedFirst } from '../lib/api';
 import { formatBytes } from '../lib/attachmentLimits';
 import { HeadquartersFeedCard } from './HeadquartersFeedCard';
 import { SocialEmbed } from './updates/SocialEmbed';
@@ -92,9 +92,11 @@ export function HeadquartersPosts({ variant = 'list', openId }: { variant?: 'lis
   const [mediaErrorIds, setMediaErrorIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    api
-      .get<{ items: HeadquartersPostRow[] }>('/api/me/headquarters-posts')
-      .then(async (res) => {
+    let first = true;
+    getSavedFirst<{ items: HeadquartersPostRow[] }>('/api/me/headquarters-posts', (res) => {
+      const again = !first;
+      first = false;
+      void (async () => {
         let list = res.items;
         // A shared post opened by a member: it comes first, open, even when it is older than the first page of posts.
         if (openId) {
@@ -103,15 +105,15 @@ export function HeadquartersPosts({ variant = 'list', openId }: { variant?: 'lis
         }
         setItems(list);
         setLoading(false);
-        if (openId && list[0]?.id === openId) {
+        if (!again && openId && list[0]?.id === openId) {
           openPost(openId);
           window.setTimeout(() => document.getElementById(`hq-post-${openId}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 50);
         }
-      })
-      .catch(() => {
-        setError(t('headquartersPosts.load_failed'));
-        setLoading(false);
-      });
+      })();
+    }).catch(() => {
+      setError(t('headquartersPosts.load_failed'));
+      setLoading(false);
+    });
   }, []);
 
   function loadComments(id: string, before?: string) {

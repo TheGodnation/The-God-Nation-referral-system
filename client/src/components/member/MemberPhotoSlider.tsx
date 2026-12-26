@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api } from '../../lib/api';
+import { getSavedFirst } from '../../lib/api';
 import { PortraitCard } from '../PortraitCard';
 
 interface StripMember {
@@ -26,12 +26,10 @@ export function MemberPhotoSlider() {
   useEffect(() => {
     let loadedAt = Date.now();
     const load = () =>
-      api
-        .get<{ items: StripMember[] }>('/api/member/people/strip')
-        .then((res) => {
-          loadedAt = Date.now();
-          setItems(res.items);
-        })
+      getSavedFirst<{ items: StripMember[] }>('/api/member/people/strip', (res) => {
+        loadedAt = Date.now();
+        setItems(res.items);
+      })
         .catch(() => setItems((prev) => prev ?? []));
     void load();
     // The strip revolves every hour on the server: when the app comes back to the

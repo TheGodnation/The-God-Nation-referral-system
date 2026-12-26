@@ -18,7 +18,7 @@ const HOME_LINKS = [
 ] as const;
 
 /** `whatsapp`: the round WhatsApp contact button in the corner (the public pages). `compact`: a slimmer top bar and no footer, so a short form fits one phone screen (join and sign-in pages). */
-export function PageShell({ children, minimal = false, homeNav = false, whatsapp = false, compact = false }: { children: ReactNode; minimal?: boolean; homeNav?: boolean; whatsapp?: boolean; compact?: boolean }) {
+export function PageShell({ children, minimal = false, homeNav = false, whatsapp = false, compact = false, header }: { children: ReactNode; minimal?: boolean; homeNav?: boolean; whatsapp?: boolean; compact?: boolean; /** Takes the place of the usual top bar (Home in the phone app). */ header?: ReactNode }) {
   const { t, i18n } = useTranslation();
   const { content } = usePublicSettings();
   // Signed-in members are taken straight back into the community from here.
@@ -29,7 +29,7 @@ export function PageShell({ children, minimal = false, homeNav = false, whatsapp
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
-      <header className="sticky top-0 z-10 border-b border-slate-100 bg-white/90 backdrop-blur">
+      {header ?? <header className="sticky top-0 z-10 border-b border-slate-100 bg-white/90 backdrop-blur">
         <div className={`mx-auto flex items-center justify-between px-4 ${compact ? 'py-2' : 'py-3'} ${homeNav ? 'max-w-6xl' : 'max-w-5xl'}`}>
           <Link to={appHome} className={`flex items-center gap-2 whitespace-nowrap font-bold tracking-tight text-brand-900 ${compact ? 'text-[14px]' : 'text-base'}`}>
             <img src="/icons/icon-192.png" alt="" className={compact ? 'h-7 w-7' : 'h-8 w-8'} />
@@ -68,7 +68,7 @@ export function PageShell({ children, minimal = false, homeNav = false, whatsapp
             )}
           </div>
         </div>
-      </header>
+      </header>}
       <main className="flex-1">{children}</main>
       {!compact && <footer className="border-t border-slate-100 px-4 py-6 text-center text-xs text-slate-400">
         <nav className="mb-3 flex flex-wrap justify-center gap-x-4 gap-y-1">

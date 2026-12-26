@@ -187,6 +187,18 @@ describe('Updates feed — posting and viewing', () => {
 });
 
 describe('Updates feed — reactions and comments', () => {
+  it('a comment sent again after a lost answer is saved once; its id cannot be used by somebody else', async () => {
+    const [author, other] = [await loginAsMember('Once Author'), await loginAsMember('Once Other')];
+    const post = await prisma.updatePost.create({ data: { authorPersonId: author.person.id, body: 'hello once' } });
+    const id = '3f2b8c1e-4a5d-4c6b-9e7f-0123456789ab';
+    const send = (who: typeof author) => who.agent.post(`/api/updates/${post.id}/comments`).set('X-CSRF-Token', who.csrf).send({ id, body: 'Amen' });
+    expect((await send(author)).status).toBe(201);
+    const again = await send(author);
+    expect([again.status, again.body.id]).toEqual([200, id]);
+    expect((await send(other)).status).toBe(409);
+    expect(await prisma.updateComment.count({ where: { postId: post.id } })).toBe(1);
+  });
+
   it('keeps one reaction per person, changeable and removable', async () => {
     const a = await loginAsMember('React Author');
     const b = await loginAsMember('React Fan');

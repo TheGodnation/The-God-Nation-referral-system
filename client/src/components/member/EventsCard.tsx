@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api } from '../../lib/api';
+import { getSavedFirst } from '../../lib/api';
 import { type EventItem } from '../events/eventBits';
 
 // The way into the calendar, with the next event under it.
@@ -11,9 +11,7 @@ export function EventsCard() {
 
   useEffect(() => {
     let alive = true;
-    api
-      .get<{ upcoming: EventItem[] }>('/api/events')
-      .then((r) => alive && setNext(r.upcoming.find((e) => !e.cancelled) ?? null))
+    getSavedFirst<{ upcoming: EventItem[] }>('/api/events', (r) => alive && setNext(r.upcoming.find((e) => !e.cancelled) ?? null))
       .catch(() => alive && setNext(null));
     return () => {
       alive = false;

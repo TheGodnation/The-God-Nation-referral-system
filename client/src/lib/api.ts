@@ -74,7 +74,18 @@ export const SAVED_WAIT_DOWN_MS = 2500;
 
 const phoneOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
-type RequestOptions = { keepalive?: boolean; noSaved?: boolean; signal?: AbortSignal; timeoutMs?: number };
+type RequestOptions = {
+  keepalive?: boolean;
+  noSaved?: boolean;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  /** Shows the phone's saved copy after this short time instead of SAVED_WAIT_MS (with `onFresh`, for pages people open all the time). */
+  savedWaitMs?: number;
+  /** Called with the network's answer when the saved copy had to be shown first. */
+  onFresh?: (data: unknown) => void;
+};
+/** For the pages people open all the time: what is on the phone shows at once, the fresh answer replaces it when it comes. */
+export const SAVED_FIRST_MS = 300;
 
 async function request<T>(method: string, path: string, body?: unknown, options?: RequestOptions): Promise<T> {
   const headers: Record<string, string> = {};
@@ -153,7 +164,7 @@ async function request<T>(method: string, path: string, body?: unknown, options?
 
   if (saved !== null) {
     // Whichever comes first: the network's answer, or (after a short wait) the saved copy.
-    const wait = isServerReachable() ? SAVED_WAIT_MS : SAVED_WAIT_DOWN_MS;
+    const wait = options?.savedWaitMs ?? (isServerReachable() ? SAVED_WAIT_MS : SAVED_WAIT_DOWN_MS);
     let timer: ReturnType<typeof setTimeout> | null = null;
     const slow = new Promise<'slow'>((resolve) => {
       timer = setTimeout(() => resolve('slow'), wait);
@@ -161,8 +172,9 @@ async function request<T>(method: string, path: string, body?: unknown, options?
     try {
       const first = await Promise.race([network, slow]);
       if (first === 'slow') {
-        network.catch(() => {});
-        announceSaved(path);
+        network.then((fresh) => options?.onFresh?.(fresh)).catch(() => {});
+        // With a fresh answer still on its way this is not "showing old data": nothing to announce yet.
+        if (!options?.onFresh) announceSaved(path);
         return saved;
       }
       return first as T;
@@ -183,6 +195,11 @@ async function request<T>(method: string, path: string, body?: unknown, options?
 
 function announceSaved(path: string) {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('api-served-saved', { detail: path }));
+}
+
+/** Reads what the phone has first (after a blink), then hands over the fresh answer: `show` may be called twice. */
+export async function getSavedFirst<T>(path: string, show: (data: T) => void): Promise<void> {
+  show(await request<T>('GET', path, undefined, { savedWaitMs: SAVED_FIRST_MS, onFresh: (d) => show(d as T) }));
 }
 
 const appLanguage = () => (i18n.language?.startsWith('fr') ? 'fr' : 'en');

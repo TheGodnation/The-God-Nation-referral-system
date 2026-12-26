@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Home in the app</title><style>
+*{box-sizing:border-box}body{margin:0;background:#dfe6f0;font-family:Inter,"Inter Variable",sans-serif;color:#0f172a;display:flex;gap:34px;padding:26px 34px 34px;width:max-content}
+.c h2{font-size:21px;margin:0 0 4px;color:#0a1740}.c .s{margin:0 0 14px;font-size:14.5px;color:#475569;width:390px;min-height:38px;line-height:1.35}
+.p{position:relative;width:390px;height:844px;background:#eef1f6;border-radius:30px;overflow:hidden;box-shadow:0 12px 34px #0a174033}
+.top{height:58px;background:#fff;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:3px solid #f2c94c}
+.top img{width:32px;height:32px}.top b{font-size:18px;color:#0f2260;flex:1}.pill{border:1px solid #d9e6ff;border-radius:99px;font-size:12.5px;font-weight:700;color:#16349a;padding:6px 11px;background:#eef4ff}
+.bell{position:relative;font-size:21px}.bell i{position:absolute;top:-5px;right:-7px;background:#dc2626;color:#fff;font:800 10px/16px Inter;border-radius:9px;padding:0 5px;border:1.5px solid #fff}
+.ev{margin:8px 12px;background:#fff;border-radius:14px;padding:9px 11px;display:flex;align-items:center;gap:9px;font-size:13.5px;font-weight:700;color:#0f2260}.ev em{font:800 11.5px Inter;background:#0f2260;color:#f2c94c;padding:4px 7px;border-radius:7px}.ev u{margin-left:auto;text-decoration:none;color:#16349a;font-size:12.5px}
+.m{background:#fff;padding:9px 0 10px}.m h3{margin:0 14px 8px;font-size:13.5px;color:#64748b}.st{display:flex;gap:10px;padding:0 14px}.st div{width:92px;height:112px;flex:none;border-radius:14px;color:#fff;font:800 22px Inter;display:flex;align-items:center;justify-content:center;position:relative}.st span{position:absolute;left:0;right:0;bottom:0;padding:14px 8px 7px;font:700 11.5px Inter;background:linear-gradient(transparent,#0009);border-radius:0 0 14px 14px}
+.post{background:#fff;margin-top:8px}.hq{border-top:4px solid #f2c94c}.h{display:flex;gap:10px;align-items:center;padding:11px 14px 6px}.h b{font-size:14.5px;display:block}.h small{font-size:12px;color:#64748b}.a{width:38px;height:38px;border-radius:50%;background:#dbe4ff;color:#16349a;font:800 13px/38px Inter;text-align:center;flex:none}.a img{width:38px;border-radius:50%}
+.dots{margin-left:auto;color:#64748b;font-size:20px;letter-spacing:1px}.t{font:800 21px "Playfair Display",Georgia,serif;color:#122a78;margin:2px 14px 4px}.b{margin:4px 14px;font-size:15px;line-height:1.5}.r{display:flex;justify-content:space-between;margin:8px 14px 0;font-size:13px;color:#64748b}.k{display:flex;border-top:1px solid #eef1f6;margin-top:8px}.k span{flex:1;text-align:center;padding:11px 0;font:700 13.5px Inter;color:#475569}.k .on{color:#16349a}
+.w{background:#fff;margin-top:8px;padding:10px 14px;display:flex;gap:10px;align-items:center}.w p{flex:1;margin:0;background:#f1f5f9;border-radius:99px;padding:11px 16px;font-size:14.5px;color:#64748b}.w i{font-style:normal;background:#ecfdf5;border-radius:12px;padding:8px 10px}
+.ph{width:100%;height:215px;object-fit:cover;display:block;margin-top:4px}.nav{position:absolute;bottom:0;left:0;width:390px;display:block}
+.pick{position:absolute;left:12px;background:#fff;border-radius:99px;padding:8px 13px;display:flex;gap:13px;font-size:30px;box-shadow:0 8px 26px #0005}
+.dim{position:absolute;inset:0;background:#0a174073}.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:24px 24px 0 0;padding:10px 0 0}.grab{width:44px;height:5px;border-radius:9px;background:#cbd5e1;margin:0 auto 10px}.sheet h4{margin:0 16px 8px;font-size:17px;color:#0a1740}
+.cm{display:flex;gap:9px;padding:6px 16px}.cm .bb{background:#f1f5f9;border-radius:17px;padding:8px 13px;font-size:14px;line-height:1.4}.cm .bb b{display:block;font-size:13px}.cm small{display:block;margin:4px 0 0 12px;font:700 12px Inter;color:#64748b}
+.in{display:flex;gap:9px;align-items:center;padding:10px 12px 18px;border-top:1px solid #e2e8f0;margin-top:8px}.in p{flex:1;margin:0;background:#f1f5f9;border-radius:99px;padding:12px 16px;font-size:14.5px;color:#94a3b8}.go{width:42px;height:42px;border-radius:50%;background:#16349a;color:#fff;font:700 18px/42px Inter;text-align:center}
+.big{margin:0 16px;font-size:18px;line-height:1.5;min-height:112px}.th{display:flex;gap:9px;margin:8px 16px}.th img{width:112px;height:112px;object-fit:cover;border-radius:14px}.th div{width:112px;height:112px;border:2px dashed #b3ccff;border-radius:14px;color:#16349a;font:700 13px Inter;display:flex;align-items:center;justify-content:center;text-align:center}
+.act{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 16px}.act div{border-radius:16px;padding:15px 14px;font:700 14.5px Inter}.btn{margin:14px 16px;background:#16349a;color:#fff;border-radius:16px;text-align:center;padding:16px;font:800 16px Inter}
+.off{background:#fef3c7;color:#78350f;font:700 13px Inter;padding:9px 14px;text-align:center}.wait{margin:8px 14px 0;background:#eef4ff;color:#16349a;border-radius:12px;padding:9px 12px;font:700 13px Inter}
+.ff{margin:10px 14px 7px;font:800 12px Inter;letter-spacing:.1em;text-transform:uppercase;color:#64748b}.new{position:absolute;top:70px;left:50%;transform:translateX(-50%);background:#16349a;color:#fff;border-radius:99px;font:700 13.5px Inter;padding:10px 17px;box-shadow:0 6px 18px #0a174055}
+</style></head><body>
+<div class="c"><h2>1. Home</h2><p class="s">The same parts, in the same order. It opens at once from what is saved on the phone.</p><div class="p">
+<div class="top"><img src="../../client/public/icons/icon-192.png"><b>Home</b><span class="pill">About us</span><span class="pill">EN</span><span class="bell">🔔<i>2</i></span></div>
+<div class="ev"><em>MON 28</em>20:00 · Group Bible meditation<u>Events ›</u></div>
+<div class="m"><h3>Discover Members</h3><div class="st"><div style="background:linear-gradient(140deg,#0f766e,#14b8a6)">ME<span>Mary</span></div><div style="background:linear-gradient(140deg,#be123c,#f43f5e)">PE<span>Paul</span></div><div style="background:linear-gradient(140deg,#d97706,#fbbf24)">EE<span>Esther</span></div><div style="background:linear-gradient(140deg,#4338ca,#818cf8)">DE<span>Daniel</span></div></div></div>
+<div class="post hq"><div class="h"><div class="a" style="background:#fff"><img src="../../client/public/icons/icon-192.png"></div><div><b>The God Nation Headquarters ✔️</b><small>📌 Pinned · 26 December</small></div></div><p class="t">Seek first the Kingdom</p><p class="b">Greetings, Kingdom citizens. This week we meditate on Matthew 6:33. <b style="color:#16349a">Read more</b></p><div class="r"><span>👍🙏 23</span><span>5 comments</span></div><div class="k"><span>👍 Like</span><span>💬 Comment</span><span>🔗 Share</span></div></div>
+<h3 class="ff">From the family</h3><div class="w" style="margin-top:0"><div class="a">TM</div><p>What's on your heart?</p><i>🖼️</i></div>
+<div class="post"><div class="h"><div class="a">ME</div><div><b>Mary Example</b><small>35 min · 🌍</small></div><span class="dots">⋯</span></div><img class="ph" src="../../client/public/site/prayer-group.jpg"></div>
+<img class="nav" src="nav.png"></div></div>
+
+<div class="c"><h2>2. React and comment</h2><p class="s">Tap Like to choose a reaction. Comments slide up over the page, so nobody loses their place.</p><div class="p">
+<div class="top"><img src="../../client/public/icons/icon-192.png"><b>Home</b><span class="pill">About us</span><span class="pill">EN</span><span class="bell">🔔<i>2</i></span></div>
+<div class="post" style="margin:0"><div class="h"><div class="a">ME</div><div><b>Mary Example</b><small>35 min · 🌍</small></div><span class="dots">⋯</span></div><img class="ph" src="../../client/public/site/prayer-group.jpg"><p class="b">Today I read chapter 4 of Book 1 and I understood what it means to seek the Kingdom first.</p></div>
+<div class="dim"></div><div class="pick" style="top:318px"><span>👍</span><span>❤️</span><span>🙏</span><span>🙌</span><span>😊</span><span>😢</span></div>
+<div class="sheet" style="height:432px"><div class="grab"></div><h4>3 comments</h4>
+<div class="cm"><div class="a">PE</div><div><div class="bb"><b>Paul Example</b>Amen! Thank you for sharing.</div><small>12 min · Like · Reply</small></div></div>
+<div class="cm" style="padding-left:58px"><div class="a">ME</div><div><div class="bb"><b>Mary Example</b>God bless you, Paul 🙏</div><small>9 min · Like · Reply</small></div></div>
+<div class="cm"><div class="a">EE</div><div><div class="bb"><b>Esther Example</b>This chapter touched me too.</div><small>4 min · Like · Reply</small></div></div>
+<div class="in" style="position:absolute;left:0;right:0;bottom:0"><p>Write a comment…</p><div class="go">🎙️</div><div class="go">➤</div></div></div></div></div>
+
+<div class="c"><h2>3. Create a post</h2><p class="s">Words, up to 4 photos or a voice recording. What was written is kept if the app closes.</p><div class="p" style="background:#fff">
+<div class="top"><span style="font-size:20px;color:#475569">✕</span><b>Create a post</b><span class="pill" style="background:#16349a;color:#fff;font-size:14px;padding:9px 18px">Post</span></div>
+<div class="h" style="padding-top:16px"><div class="a">TM</div><div><b>Test Member</b><small>🌍 Everyone ▾</small></div></div>
+<p class="big">Our group prayed together this morning and the Lord gave us great peace.</p>
+<div class="th"><img src="../../client/public/site/prayer-group.jpg"><div>＋<br>Add photo</div></div>
+<div class="act"><div style="background:#ecfdf5;color:#047857">🖼️ Photos</div><div style="background:#eef4ff;color:#16349a">📷 Camera</div><div style="background:#fff1f2;color:#be123c">🎙️ Voice</div><div style="background:#fffbeb;color:#92400e">▶️ YouTube link</div></div>
+</div></div>
+
+<div class="c"><h2>4. No internet</h2><p class="s">The last posts can still be read. A post or comment waits on the phone and goes by itself later.</p><div class="p">
+<div class="top"><img src="../../client/public/icons/icon-192.png"><b>Home</b><span class="pill">About us</span><span class="pill">EN</span><span class="bell">🔔</span></div>
+<div class="off">Offline · showing what is saved on this phone</div>
+<div class="post"><div class="h"><div class="a">TM</div><div><b>You</b><small>Just now</small></div></div><p class="b">Our group prayed together this morning and the Lord gave us great peace.</p><div class="wait">🕓 Waiting for internet. It will be posted by itself.</div><div style="height:12px"></div></div>
+<div class="post"><div class="h"><div class="a">ME</div><div><b>Mary Example</b><small>35 min · 🌍</small></div><span class="dots">⋯</span></div><img class="ph" src="../../client/public/site/prayer-group.jpg"><p class="b">Today I read chapter 4 of Book 1 and I understood what it means to seek the Kingdom first.</p><div class="r"><span>🙏❤️ 13</span><span>3 comments</span></div><div class="k"><span class="on">🙏 Praying</span><span>💬 Comment</span></div></div>
+<div class="post"><div class="h"><div class="a">PE</div><div><b>Paul Example</b><small>3 h · 🌍</small></div><span class="dots">⋯</span></div><p class="b">Please pray for my mother, she is in hospital.</p><div class="r"><span>🙏 14</span><span>6 comments</span></div></div>
+<img class="nav" src="nav.png"></div></div>
+</body></html>

@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { PageShell } from '../components/PageShell';
+import { AppHomeTop } from '../components/member/AppHomeTop';
+import { isNativeShell } from '../lib/nativeShell';
 import { NotificationBell } from '../components/NotificationBell';
 import { MemberNav } from '../components/member/MemberNav';
 import { MemberPhotoSlider } from '../components/member/MemberPhotoSlider';
@@ -19,16 +21,17 @@ import { usePublicSettings } from '../lib/usePublicSettings';
 export function MemberUpdatesPage() {
   const { t } = useTranslation();
   const { homeWallpaper } = usePublicSettings();
+  const inApp = isNativeShell();
   // A shared post link opened by a member lands here (?open=<post id>): that post comes first, already open.
   const [params] = useSearchParams();
   const openId = params.get('open');
   return (
-    <PageShell minimal>
+    <PageShell minimal header={inApp ? <AppHomeTop /> : undefined}>
       <div className="min-h-full" style={resolveWallpaperStyle(homeWallpaper?.preset ?? null, homeWallpaper?.imageUrl ?? null)}>
         <section className="mx-auto max-w-2xl pb-6 sm:px-4">
           <h1 className="sr-only">{t('memberHome.title')}</h1>
-          <div className="space-y-2 sm:mt-4 sm:space-y-4">
-            <HomeAboutTabs active="home" trailing={<NotificationBell />} />
+          <div className={`space-y-2 sm:mt-4 sm:space-y-4 ${inApp ? 'pt-2' : ''}`}>
+            {!inApp && <HomeAboutTabs active="home" trailing={<NotificationBell />} />}
             <EventsCard />
             <MemberPhotoSlider />
             <div className="px-4 empty:hidden sm:px-0">

@@ -309,6 +309,8 @@ router.get('/:id/comments', asyncHandler(async (req, res) => {
 }));
 
 const createCommentSchema = z.object({
+  // Made on the phone: a comment sent again after a lost answer is saved once.
+  id: z.string().uuid().optional(),
   body: z.string().trim().min(1).max(MAX_COMMENT_CHARS),
   parentCommentId: z.string().uuid().optional(),
 });
@@ -333,6 +335,12 @@ router.post(
       return res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid comment.' });
     }
 
+    if (parsed.data.id) {
+      const known = await prisma.headquartersPostComment.findUnique({ where: { id: parsed.data.id }, include: commentInclude });
+      if (known && known.headquartersPostId === id && known.authorPersonId === personId) return res.status(200).json((await shapeComments([known], personId))[0]);
+      if (known) return res.status(409).json({ error: 'Please send this comment again.' });
+    }
+
     // A reply must answer a comment on this same post; replying to a reply attaches to the same
     // top comment (one level, like member posts).
     let parentCommentId: string | null = null;
@@ -348,7 +356,7 @@ router.post(
     }
 
     const created = await prisma.headquartersPostComment.create({
-      data: { headquartersPostId: id, authorPersonId: personId, body: parsed.data.body, parentCommentId },
+      data: { ...(parsed.data.id ? { id: parsed.data.id } : {}), headquartersPostId: id, authorPersonId: personId, body: parsed.data.body, parentCommentId },
       include: commentInclude,
     });
 
