@@ -8604,6 +8604,8 @@
     "defaultTitle": "Direct",
     "titlePlaceholder": "Titre du direct",
     "goLive": "Passer en direct maintenant",
-    "cancel": "Annuler"
+    "cancel": "Annuler",
+    "soundService": "Service audio",
+    "providerNotReady": "Ce direct utilise un service audio que cette version de l’application ne gère pas encore. Mettez l’application à jour ou réessayez plus tard."
   }
 }

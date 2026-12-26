@@ -51,20 +51,28 @@ export async function makeToken(s: LiveKitSettings, opts: { room: string; identi
   return t.toJwt();
 }
 
-// ---- What the live-event logic asks of LiveKit, behind a small interface (so it can be tested without a network) ----
+// ---- What the live-event logic asks of the sound service, behind a small interface (so each service plugs in, and tests need no network) ----
+
+export type LiveProvider = 'livekit' | 'agora' | 'daily';
+export const LIVE_PROVIDERS: LiveProvider[] = ['livekit', 'agora', 'daily'];
+export const PROVIDER_LABEL: Record<LiveProvider, string> = { livekit: 'LiveKit', agora: 'Agora', daily: 'Daily' };
+export const isLiveProvider = (v: unknown): v is LiveProvider => typeof v === 'string' && (LIVE_PROVIDERS as string[]).includes(v);
 
 export interface LiveDriver {
+  /** Whether this service's settings are in place on the server. */
+  configured(): boolean;
   /** Lets one person speak in the room (true) or only listen (false). */
   setCanSpeak(room: string, identity: string, canSpeak: boolean): Promise<void>;
   /** Who is in the room right now (identity = person id). */
   listParticipants(room: string): Promise<{ identity: string; name: string }[]>;
   /** Closes the room and sends everyone out. */
   closeRoom(room: string): Promise<void>;
-  /** A pass into the room, or null when LiveKit is not set up. */
+  /** A pass into the room, or null when the service is not set up. */
   pass(room: string, identity: string, name: string, canSpeak: boolean): Promise<{ url: string; token: string } | null>;
 }
 
-export const realDriver: LiveDriver = {
+export const liveKitDriver: LiveDriver = {
+  configured: () => liveKitSettings() !== null,
   async setCanSpeak(room, identity, canSpeak) {
     const s = liveKitSettings();
     if (!s) return;
@@ -91,9 +99,27 @@ export const realDriver: LiveDriver = {
   },
 };
 
-let driver: LiveDriver = realDriver;
-export const liveDriver = (): LiveDriver => driver;
-/** Tests only. */
+// Agora and Daily plug in here when their accounts are connected (their settings are not on the server yet).
+const notYet: LiveDriver = {
+  configured: () => false,
+  async setCanSpeak() {},
+  async listParticipants() { return []; },
+  async closeRoom() {},
+  async pass() { return null; },
+};
+const drivers: Record<LiveProvider, LiveDriver> = { livekit: liveKitDriver, agora: notYet, daily: notYet };
+
+let override: LiveDriver | null = null;
+export const driverFor = (provider: string): LiveDriver => override ?? (isLiveProvider(provider) ? drivers[provider] : notYet);
+/** Tests only: one stand-in used for every service. */
 export function setLiveDriverForTests(d: LiveDriver | null): void {
-  driver = d ?? realDriver;
+  override = d;
+}
+
+/** The services that are set up, and which one a new event uses unless the host picks another (LIVE_PROVIDER, else the first set up). */
+export function providerChoices(env: NodeJS.ProcessEnv = process.env): { id: LiveProvider; label: string; configured: boolean; isDefault: boolean }[] {
+  const configured = LIVE_PROVIDERS.filter((p) => driverFor(p).configured());
+  const wanted = String(env.LIVE_PROVIDER ?? '').trim().toLowerCase();
+  const def = (isLiveProvider(wanted) && configured.includes(wanted) ? wanted : configured[0]) ?? 'livekit';
+  return LIVE_PROVIDERS.map((id) => ({ id, label: PROVIDER_LABEL[id], configured: configured.includes(id), isDefault: id === def }));
 }

@@ -134,6 +134,7 @@ export function MemberLiveEventPage() {
 
       {notice && <p role="alert" className="mx-4 mt-3 rounded-xl bg-rose-500/20 px-3 py-2 text-sm text-rose-100">{notice}</p>}
       {room.error === 'connect' && <p role="alert" className="mx-4 mt-3 rounded-xl bg-rose-500/20 px-3 py-2 text-sm text-rose-100">{t('live.connectError', 'Could not connect the sound. Check your network and try again.')}</p>}
+      {room.error === 'provider' && <p role="alert" className="mx-4 mt-3 rounded-xl bg-amber-500/20 px-3 py-2 text-sm text-amber-100">{t('live.providerNotReady', 'This live event uses a sound service that this version of the app does not support yet. Please update the app, or try again later.')}</p>}
       {room.error === 'mic' && <p role="alert" className="mx-4 mt-3 rounded-xl bg-amber-500/20 px-3 py-2 text-sm text-amber-100">{t('live.micError', 'Could not use your microphone. Please allow the microphone and try again.')}</p>}
 
       {!connected ? (

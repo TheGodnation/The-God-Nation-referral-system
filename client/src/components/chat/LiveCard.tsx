@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../lib/api';
-import { liveApi, useCurrentLive } from '../../lib/liveEvent';
+import { useEffect } from 'react';
+import { liveApi, useCurrentLive, type SoundService } from '../../lib/liveEvent';
 
 // The red "LIVE" card at the top of an assembly's chat: members join the live event from it; the National Coordinator (who is not
 // live yet) sees a small "Start a live event" button. See docs/live-events/design.html (screen 6).
@@ -14,6 +15,15 @@ export function LiveCard({ communityId, canHost }: { communityId: string; canHos
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [services, setServices] = useState<SoundService[]>([]);
+  const [service, setService] = useState('');
+  useEffect(() => {
+    if (!asking) return;
+    liveApi.providers().then((r) => {
+      setServices(r.providers);
+      setService((cur) => cur || (r.providers.find((p) => p.isDefault)?.id ?? ''));
+    }).catch(() => {});
+  }, [asking]);
 
   if (live) {
     return (
@@ -41,7 +51,7 @@ export function LiveCard({ communityId, canHost }: { communityId: string; canHos
     setBusy(true);
     setError('');
     try {
-      const r = await liveApi.start(communityId, title.trim() || t('live.defaultTitle', 'Live event'));
+      const r = await liveApi.start(communityId, title.trim() || t('live.defaultTitle', 'Live event'), service || undefined);
       navigate(`/member/live/${r.id}`);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t('live.network', 'The network is slow. Please try again.'));
@@ -52,6 +62,14 @@ export function LiveCard({ communityId, canHost }: { communityId: string; canHos
   return (
     <div className="mx-3 mt-2 rounded-2xl border border-rose-300 bg-rose-50 p-3">
       <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={t('live.titlePlaceholder', 'Title of the live event')} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" aria-label={t('live.titlePlaceholder', 'Title of the live event')} />
+      {services.filter((p) => p.configured).length > 1 && (
+        <label className="mt-2 flex items-center gap-2 text-xs font-semibold text-slate-700">
+          {t('live.soundService', 'Sound service')}
+          <select value={service} onChange={(e) => setService(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm" aria-label={t('live.soundService', 'Sound service')}>
+            {services.filter((p) => p.configured).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </select>
+        </label>
+      )}
       {error && <p role="alert" className="mt-2 text-sm text-rose-700">{error}</p>}
       <div className="mt-2 flex gap-2">
         <button type="button" disabled={busy} onClick={() => void go()} className="flex-1 rounded-xl bg-rose-600 px-3 py-2 text-sm font-extrabold text-white">🔴 {t('live.goLive', 'Go live now')}</button>

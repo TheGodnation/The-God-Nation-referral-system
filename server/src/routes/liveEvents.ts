@@ -4,6 +4,7 @@ import { requireMember } from '../lib/memberAuth';
 import { requireCsrf } from '../lib/csrf';
 import { asyncHandler } from '../lib/asyncHandler';
 import { liveActionLimiter, liveStateLimiter } from '../lib/rateLimit';
+import { providerChoices } from '../lib/liveKit';
 import {
   LiveError,
   callNext,
@@ -31,7 +32,7 @@ router.use(requireMember);
 const who = (req: Request) => req.member!.personId;
 const idOf = (req: Request) => String(req.params.id);
 
-const startSchema = z.object({ communityId: z.string().min(1).max(64), title: z.string().trim().max(120).optional() });
+const startSchema = z.object({ communityId: z.string().min(1).max(64), title: z.string().trim().max(120).optional(), provider: z.enum(['livekit', 'agora', 'daily']).optional() });
 const doorSchema = z.object({ open: z.boolean() });
 const secondsSchema = z.object({ seconds: z.number().int() });
 const personSchema = z.object({ personId: z.string().min(1).max(64) });
@@ -43,10 +44,15 @@ router.get('/current', liveStateLimiter, asyncHandler(async (req, res) => {
   res.json({ event: await currentEventOf(communityId, who(req)) });
 }));
 
+// Which sound services are set up (for the host's choice when starting an event) and which one is used unless another is picked.
+router.get('/providers', liveStateLimiter, asyncHandler(async (_req, res) => {
+  res.json({ providers: providerChoices() });
+}));
+
 router.post('/', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
   const parsed = startSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'A group is needed.' });
-  const ev = await startEvent({ hostPersonId: who(req), communityId: parsed.data.communityId, title: parsed.data.title ?? 'Live event' });
+  const ev = await startEvent({ hostPersonId: who(req), communityId: parsed.data.communityId, title: parsed.data.title ?? 'Live event', provider: parsed.data.provider });
   res.status(201).json({ id: ev.id });
 }));
 
