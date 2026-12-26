@@ -73,6 +73,14 @@ export function MemberLiveEventPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected, speakingMe, isHost, state?.speaking?.handId]);
 
+  // Tells the server this person is here, listening (it shows the host who is in the room, whichever sound service is used).
+  useEffect(() => {
+    if (!connected) return undefined;
+    void liveApi.here(eventId).catch(() => {});
+    const timer = window.setInterval(() => void liveApi.here(eventId).catch(() => {}), 20_000);
+    return () => window.clearInterval(timer);
+  }, [connected, eventId]);
+
   // A short buzz when the 30-second warning begins (phones that allow it).
   const mine = speakingMe ? state?.speaking ?? null : null;
   const left = mine ? secondsLeft(mine.endsAt) : null;
@@ -117,7 +125,7 @@ export function MemberLiveEventPage() {
   const join = () =>
     run(async () => {
       const pass = await liveApi.join(eventId);
-      await room.join(pass, { speak: pass.role === 'host' });
+      await room.join(pass, { speak: pass.role === 'host', freshPass: () => liveApi.join(eventId) });
     });
   const calledMe = state.called && state.called.personId === state.me.personId;
 

@@ -88,7 +88,8 @@ export interface SoundService { id: 'livekit' | 'agora' | 'daily'; label: string
 export const liveApi = {
   providers: () => api.get<{ providers: SoundService[] }>('/api/live-events/providers', { timeoutMs: 8000 }),
   start: (communityId: string, title: string, provider?: string) => api.post<{ id: string }>('/api/live-events', { communityId, title, ...(provider ? { provider } : {}) }),
-  join: (id: string) => api.post<{ url: string; token: string; role: 'host' | 'speaker' | 'listener'; provider: string }>(`/api/live-events/${id}/join`),
+  join: (id: string) => api.post<{ url: string; token: string; role: 'host' | 'speaker' | 'listener'; provider: string; room: string; identity: string }>(`/api/live-events/${id}/join`),
+  here: (id: string) => api.post(`/api/live-events/${id}/here`),
   raise: (id: string) => api.post(`/api/live-events/${id}/hand`),
   lower: (id: string) => api.delete(`/api/live-events/${id}/hand`),
   startTurn: (id: string) => api.post(`/api/live-events/${id}/start-turn`),

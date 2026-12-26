@@ -13,6 +13,7 @@ import {
   endEvent,
   eventState,
   extendTurn,
+  heartbeat,
   joinPass,
   lowerHand,
   raiseHand,
@@ -62,6 +63,11 @@ router.get('/:id/state', liveStateLimiter, asyncHandler(async (req, res) => {
 
 router.post('/:id/join', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
   res.json(await joinPass(idOf(req), who(req)));
+}));
+
+router.post('/:id/here', liveStateLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  await heartbeat(idOf(req), who(req));
+  res.json({ ok: true });
 }));
 
 router.post('/:id/hand', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {

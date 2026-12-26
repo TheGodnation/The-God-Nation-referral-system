@@ -7,7 +7,7 @@ import type { LiveState } from '../lib/liveEvent';
 let state: LiveState | null = null;
 let error: { status: number; message: string } | null = null;
 const refresh = vi.fn(async () => {});
-const api = vi.hoisted(() => ({ start: vi.fn(), join: vi.fn(), raise: vi.fn(), lower: vi.fn(), startTurn: vi.fn(), door: vi.fn(), next: vi.fn(), call: vi.fn(), stop: vi.fn(), extend: vi.fn(), turnSeconds: vi.fn(), remove: vi.fn(), end: vi.fn() }));
+const api = vi.hoisted(() => ({ here: vi.fn(), start: vi.fn(), join: vi.fn(), raise: vi.fn(), lower: vi.fn(), startTurn: vi.fn(), door: vi.fn(), next: vi.fn(), call: vi.fn(), stop: vi.fn(), extend: vi.fn(), turnSeconds: vi.fn(), remove: vi.fn(), end: vi.fn() }));
 const room = vi.hoisted(() => ({ status: 'connected' as 'idle' | 'connecting' | 'connected' | 'error', talking: new Set<string>(), micOn: false, error: '', join: vi.fn(async () => {}), leave: vi.fn(), setMic: vi.fn(async () => true) }));
 
 vi.mock('../lib/liveEvent', async (orig) => {
@@ -66,7 +66,7 @@ describe('the live event: a listener', () => {
     api.join.mockResolvedValue({ url: 'wss://x', token: 't', role: 'listener' });
     await show();
     fireEvent.click(screen.getByRole('button', { name: /Join the live/ }));
-    await waitFor(() => expect(room.join).toHaveBeenCalledWith({ url: 'wss://x', token: 't', role: 'listener' }, { speak: false }));
+    await waitFor(() => expect(room.join).toHaveBeenCalledWith({ url: 'wss://x', token: 't', role: 'listener' }, { speak: false, freshPass: expect.any(Function) }));
   });
 
   it('sees the door closed, the hand button off, then raises a hand when the door is open and sees their place', async () => {

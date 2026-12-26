@@ -1,0 +1,26 @@
+// The sound of a live event, one adapter per sound service. Each is loaded only when an event uses it (so the page does not carry the
+// others). An adapter joins with the pass the server gave, plays what others say, reports who is talking, and switches this person's
+// microphone on or off. The server decides who may speak: LiveKit's room refuses a microphone it did not allow, and an Agora pass has the
+// right to send sound only until the end of the person's turn.
+
+export interface PassInfo { url: string; token: string; provider?: string; room?: string; identity?: string }
+export interface RoomAdapter {
+  connect(pass: PassInfo): Promise<void>;
+  /** Switches the microphone on or off; throws when it cannot. */
+  setMic(on: boolean): Promise<void>;
+  /** Whether the microphone is on now. */
+  micOn(): boolean;
+  disconnect(): Promise<void>;
+}
+export interface AdapterHooks {
+  onTalking: (identities: Set<string>) => void;
+  onDisconnected: () => void;
+  /** Asks the server for a fresh pass (for example one with the right to speak for this turn). */
+  freshPass: () => Promise<PassInfo>;
+}
+
+export async function makeAdapter(provider: string, hooks: AdapterHooks): Promise<RoomAdapter | null> {
+  if (provider === 'livekit') return (await import('./liveRoomLiveKit')).liveKitAdapter(hooks);
+  if (provider === 'agora') return (await import('./liveRoomAgora')).agoraAdapter(hooks);
+  return null;
+}
