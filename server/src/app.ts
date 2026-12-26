@@ -55,6 +55,7 @@ import { adminTeachingCompletionRoutes, memberCentralTeachingCompletionRoutes } 
 import { adminLeaderRoomsRoutes, memberCentralLeaderRoomsRoutes } from './routes/adminLeaderRooms';
 import { adminNeedsMeRoutes, memberCentralNeedsMeRoutes } from './routes/adminNeedsMe';
 import { adminJoinedTodayRoutes, memberCentralJoinedTodayRoutes } from './routes/joinedToday';
+import { memberLiveCheckRoutes } from './routes/liveCheck';
 import { adminPeopleSexRoutes, memberCentralPeopleSexRoutes, memberPeopleSexRoutes } from './routes/personSex';
 import { memberRepCellsRoutes } from './routes/repCells';
 import { memberCentralGroupsRoutes, memberRepGroupsRoutes } from './routes/groupLeaders';
@@ -312,6 +313,7 @@ export function createApp() {
   app.use('/api/admin/people-sex', adminPeopleSexRoutes);
   app.use('/api/admin/joined-today', adminJoinedTodayRoutes);
   app.use('/api/member/central-joined-today', memberCentralJoinedTodayRoutes);
+  app.use('/api/member/central-live-check', memberLiveCheckRoutes);
   app.use('/api/member/central-instructions', memberCentralInstructionsRoutes);
   app.use('/api/member/central-bulk-members', memberCentralBulkMembersRoutes);
   app.use('/api/member/sanctions', memberSanctionsRoutes);
