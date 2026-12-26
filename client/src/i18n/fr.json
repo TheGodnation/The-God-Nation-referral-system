@@ -2303,6 +2303,9 @@
     "note_placeholder": "Ce qui a été fait (facultatif)",
     "mark_resolved": "Marquer comme traité",
     "note": "Note : {{note}}",
+    "in_private": "À propos d’un message d’une discussion privée.",
+    "in_group": "À propos d’un message de la discussion d’une assemblée.",
+    "what_was_written": "Ce qui a été écrit : {{text}}",
     "what_was_posted": "Ce qui a été publié : {{text}}",
     "post_removed": "La publication a été supprimée."
   },

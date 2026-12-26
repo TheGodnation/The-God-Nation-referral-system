@@ -32,6 +32,55 @@ async function phoneMember(tag: string, inCommunityId?: string) {
   return { person, token: t.body.accessToken as string };
 }
 
+describe('reporting and blocking from the app\'s chat', () => {
+  it('reports a message really written by that person in a chat the reporter is part of, once; only the central admin sees the words', async () => {
+    const community = await prisma.community.create({ data: { name: `Bearer Report ${Date.now()}`, autoPlacementEligible: false } });
+    const [me, writer, stranger] = [await phoneMember('r1', community.id), await phoneMember('r2', community.id), await phoneMember('r3')];
+    const anon = request(app);
+    const sent = await anon.post(`/api/communities/${community.id}/conversation/messages`).set(bearer(writer.token)).send({ body: 'send me money', clientId: `rep-${Date.now()}` });
+    expect(sent.status).toBe(201);
+    const report = (token: string, over: object = {}) => anon.post('/api/member/reports').set(bearer(token)).send({ personId: writer.person.id, targetType: 'GROUP_MESSAGE', targetId: sent.body.id, reason: 'Scam, lies or deception', ...over });
+    const first = await report(me.token);
+    expect(first.status).toBe(201);
+    expect((await report(me.token)).body).toEqual({ id: first.body.id, already: true });
+    expect((await report(stranger.token)).status).toBe(404);
+    expect((await report(me.token, { personId: stranger.person.id })).status).toBe(404);
+    expect((await report(me.token, { targetType: 'PRIVATE_MESSAGE' })).status).toBe(404);
+
+    // The central admin reads what was written; a leader of the assembly sees the report without the words.
+    const leaderPerson = await prisma.person.create({ data: { name: 'Report Leader', whatsappNumber: `+23769${String(Date.now()).slice(-7)}` } });
+    await prisma.communityMembership.create({ data: { personId: leaderPerson.id, communityId: community.id } });
+    const chief = await prisma.user.create({ data: { name: 'Chief', email: `rep-chief-${Date.now()}@test.local`, passwordHash: 'x', role: 'ADMIN' } });
+    await prisma.roleAssignment.create({ data: { personId: leaderPerson.id, roleType: 'SCOPED_LEADER', communityId: community.id, assignedByUserId: chief.id } });
+    const seen = async (role: 'ADMIN' | 'LEADER', path: string, personId?: string) => {
+      const email = `rep-${role.toLowerCase()}-${Date.now()}@test.local`;
+      await prisma.user.create({ data: { name: role, email, passwordHash: await bcrypt.hash('GoodPass123!', 4), role, ...(personId ? { personId } : {}) } });
+      const c = client();
+      const { csrf } = await bootstrap(c as any);
+      expect((await c.post('/api/auth/login').set('X-CSRF-Token', csrf).send({ email, password: 'GoodPass123!' })).status).toBe(200);
+      const list = await c.get(path);
+      expect(list.status).toBe(200);
+      return list.body.items.find((r: { id: string }) => r.id === first.body.id);
+    };
+    expect((await seen('ADMIN', '/api/admin/member-reports')).targetPreview).toBe('send me money');
+    const forLeader = await seen('LEADER', '/api/leader/member-reports', leaderPerson.id);
+    expect(forLeader).toMatchObject({ targetType: 'GROUP_MESSAGE', targetPreview: null });
+  });
+
+  it('blocks and unblocks a member with the phone token, and never the people who look after the community', async () => {
+    const [me, them] = [await phoneMember('b1'), await phoneMember('b2')];
+    const anon = request(app);
+    expect((await anon.post('/api/member/blocks').set(bearer(me.token)).send({ personId: them.person.id })).body).toEqual({ friendStatus: 'BLOCKED' });
+    expect(await prisma.personBlock.count({ where: { blockerPersonId: me.person.id, blockedPersonId: them.person.id } })).toBe(1);
+    expect((await anon.delete(`/api/member/blocks/${them.person.id}`).set(bearer(me.token))).status).toBe(200);
+    expect(await prisma.personBlock.count({ where: { blockerPersonId: me.person.id } })).toBe(0);
+    const chief = await prisma.person.create({ data: { name: 'Central', whatsappNumber: `+23767${String(Date.now()).slice(-7)}` } });
+    await prisma.user.create({ data: { name: 'Central', email: `bl-admin-${Date.now()}@test.local`, passwordHash: 'x', role: 'ADMIN', personId: chief.id } });
+    const no = await anon.post('/api/member/blocks').set(bearer(me.token)).send({ personId: chief.id });
+    expect([no.status, no.body.code]).toEqual([403, 'CANNOT_BLOCK']);
+  });
+});
+
 describe('the phone token on the assembly chat', () => {
   it('works when the web view\'s cookies come along too (the app\'s requests share them), with no CSRF token; a bad token is still refused', async () => {
     const community = await prisma.community.create({ data: { name: `Bearer Both ${Date.now()}`, autoPlacementEligible: false } });

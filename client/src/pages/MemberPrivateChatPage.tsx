@@ -912,6 +912,7 @@ function MemberPrivateChatPageWeb() {
 
 /** Inside the phone app a private chat is shown on the app's own screen (same rules as the assembly chat; see MemberGroupChatPage). */
 export function MemberPrivateChatPage() {
+  const { i18n } = useTranslation();
   const { conversationId = '' } = useParams();
   const navigate = useNavigate();
   const { loaded, nativeChat } = usePublicSettings();
@@ -920,9 +921,9 @@ export function MemberPrivateChatPage() {
   const handed = inApp && loaded && nativeChat !== false;
   useEffect(() => {
     if (!handed || !conversationId) return undefined;
-    openNativePrivateChat(conversationId);
+    openNativePrivateChat(conversationId, i18n.language);
     return onNativeChatClosed(() => (window.history.length > 1 ? navigate(-1) : navigate('/member/chats', { replace: true })));
-  }, [handed, conversationId, navigate]);
+  }, [handed, conversationId, navigate, i18n]);
   if (inApp && !loaded) return <div className="min-h-screen bg-white" data-testid="native-chat-waiting" />;
   if (handed) return <div className="min-h-screen bg-white" data-testid="native-chat-handed" />;
   return <MemberPrivateChatPageWeb />;

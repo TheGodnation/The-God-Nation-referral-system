@@ -48,7 +48,7 @@ describe('the assembly chat inside the phone app', () => {
   it('asks the app for its own screen and shows nothing itself', async () => {
     enterApp(true);
     await page();
-    await waitFor(() => expect(posted).toEqual([{ type: 'gn-open-chat', communityId: 'g1' }]));
+    await waitFor(() => expect(posted).toEqual([{ type: 'gn-open-chat', communityId: 'g1', lang: 'en' }]));
     expect(screen.getByTestId('native-chat-handed')).toBeTruthy();
   });
 
@@ -108,7 +108,7 @@ describe('a private chat inside the phone app', () => {
   it('asks the app for its own screen (named p:id) when the app says it can show private chats', async () => {
     enterApp(true, true);
     await privatePage();
-    await waitFor(() => expect(posted).toEqual([{ type: 'gn-open-chat', communityId: 'p:c9' }]));
+    await waitFor(() => expect(posted).toEqual([{ type: 'gn-open-chat', communityId: 'p:c9', lang: 'en' }]));
     expect(screen.getByTestId('native-chat-handed')).toBeTruthy();
     await act(async () => {
       window.dispatchEvent(new Event('gn-native-chat-closed'));

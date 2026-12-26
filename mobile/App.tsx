@@ -16,6 +16,7 @@ import { chatClosedScript, openChatInWebScript, openPageScript, parseFromWeb, st
 import { TokenStore, type SecureStorage } from './src/core/tokens';
 import { MobileApi, enterUrl } from './src/core/api';
 import { InstallInvite } from './src/core/installInvite';
+import { isLang, setLang, t } from './src/core/texts';
 import * as Application from 'expo-application';
 import * as push from './src/notifications';
 
@@ -91,7 +92,10 @@ function Shell() {
   // The phone's own chat: its saved messages (a file on the phone), the talk with the server, and the live line.
   const chatStore = useMemo(() => {
     try {
-      return openChatStore();
+      const opened = openChatStore();
+      const kept = opened.getMeta('lang'); // the language the member read last time
+      if (isLang(kept)) setLang(kept);
+      return opened;
     } catch {
       return null; // no file store: the website's chat is used as before
     }
@@ -232,6 +236,10 @@ function Shell() {
       } else if (m.type === 'gn-badge') {
         void push.setBadge(m.count);
       } else if (m.type === 'gn-open-chat') {
+        if (m.lang) {
+          setLang(m.lang);
+          chatStore?.setMeta('lang', m.lang);
+        }
         if (chatSync && (await store.load())) setChatId(m.communityId);
         else web.current?.injectJavaScript(openChatInWebScript(m.communityId));
       } else if (m.type === 'gn-register') {
@@ -292,9 +300,9 @@ function Shell() {
       {loading && <View style={styles.overlay}><ActivityIndicator size="large" color="#16349a" /></View>}
       {offline && (
         <View style={styles.overlay}>
-          <Text style={styles.offlineText}>No connection. Please check your internet.</Text>
+          <Text style={styles.offlineText}>{t('no_connection')}</Text>
           <Pressable style={styles.retry} onPress={() => { setOffline(false); web.current?.reload(); }} accessibilityRole="button">
-            <Text style={styles.retryText}>Try again</Text>
+            <Text style={styles.retryText}>{t('try_again')}</Text>
           </Pressable>
         </View>
       )}

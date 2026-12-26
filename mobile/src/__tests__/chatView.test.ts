@@ -198,6 +198,8 @@ describe('the bridge for the chat screen', () => {
   it('accepts only a plain chat id', () => {
     expect(parseFromWeb(JSON.stringify({ type: 'gn-open-chat', communityId: 'cmabc-123' }))).toEqual({ type: 'gn-open-chat', communityId: 'cmabc-123' });
     expect(parseFromWeb(JSON.stringify({ type: 'gn-open-chat', communityId: 'p:conv-9' }))).toEqual({ type: 'gn-open-chat', communityId: 'p:conv-9' });
+    expect(parseFromWeb({ type: 'gn-open-chat', communityId: 'c1', lang: 'fr' })).toEqual({ type: 'gn-open-chat', communityId: 'c1', lang: 'fr' });
+    expect(parseFromWeb({ type: 'gn-open-chat', communityId: 'c1', lang: 'xx' })).toEqual({ type: 'gn-open-chat', communityId: 'c1' });
     for (const bad of ['', 'p:', 'p:a/b', 'q:abc', 'a/b', '../x', 'a b', 'x'.repeat(65), 5, null]) expect(parseFromWeb(JSON.stringify({ type: 'gn-open-chat', communityId: bad }))).toBeNull();
   });
   it('tells the website the chat capability, and scripts carry the id safely', () => {

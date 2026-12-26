@@ -5,6 +5,9 @@ import type { ChatSync, GroupLive, PrivateHeader } from '../core/chatSync';
 import { idOf, kindOf } from '../core/chatKey';
 import { buildRows, clock, describe, initials, newestOthersId, presenceLabel, tickOf, tickText, timeLabel, type Row } from '../core/chatView';
 import type { LiveLine } from '../core/liveLine';
+import { actionsFor, reactionsOf } from '../core/messageActions';
+import { t } from '../core/texts';
+import { MessageMenu } from './MessageMenu';
 import { PhotoBubble, VoiceBubble } from './MediaBubbles';
 import { pickPhoto, type PickedPhoto } from './media';
 import { VoiceRecorder, type RecordedVoice } from './VoiceRecorder';
@@ -36,7 +39,7 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
   const [outbox, setOutbox] = useState<OutboxItem[]>(() => store.outbox(chatKey));
   const isPrivate = kindOf(chatKey) === 'private';
   const [header, setHeader] = useState<PrivateHeader | null>(() => (isPrivate ? sync.header(chatKey) : null));
-  const [title, setTitle] = useState<string>(() => (isPrivate ? header?.title ?? 'Private chat' : store.getMeta(`title:${chatKey}`) ?? 'Assembly chat'));
+  const [title, setTitle] = useState<string>(() => (isPrivate ? header?.title ?? t('private_chat') : store.getMeta(`title:${chatKey}`) ?? t('assembly_chat')));
   const [canPost, setCanPost] = useState(true);
   const [held, setHeld] = useState(false);
   const [loaded, setLoaded] = useState(() => store.messages(chatKey, 1).length > 0);
@@ -45,6 +48,8 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
   const [reply, setReply] = useState<ServerMessage | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  /** The message a finger was held on. */
+  const [menuFor, setMenuFor] = useState<ServerMessage | null>(null);
   const [liveNow, setLiveNow] = useState<GroupLive | null>(null);
   const lastRead = useRef<string | null>(null);
   const busy = useRef(false);
@@ -101,7 +106,7 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
       onOpenWeb();
       return undefined;
     }
-    if (!isPrivate) void sync.title(chatKey).then((t) => t && setTitle(t));
+    if (!isPrivate) void sync.title(chatKey).then((name) => name && setTitle(name));
     void tick();
     const stopPoke = live.onPoke((p) => {
       if (p.k === '*' || (p.k === (isPrivate ? 'p' : 'g') && p.id === idOf(chatKey))) void tick();
@@ -193,48 +198,58 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
       try {
         const r = await pickPhoto(source);
         if ('photo' in r) sendPhoto(r.photo);
-        else if ('denied' in r) Alert.alert(r.denied === 'camera' ? 'Camera' : 'Photos', `Please allow ${r.denied === 'camera' ? 'the camera' : 'photos'} for The God Nation in your phone settings.`);
+        else if ('denied' in r) Alert.alert(t(r.denied === 'camera' ? 'camera' : 'photos'), t(r.denied === 'camera' ? 'allow_camera' : 'allow_photos'));
       } catch {
-        Alert.alert('Photo', 'The photo could not be opened. Please try again.');
+        Alert.alert(t('photo'), t('photo_failed'));
       }
     };
-    Alert.alert('Send a photo', undefined, [
-      { text: 'Take a photo', onPress: () => void go('camera') },
-      { text: 'Choose from gallery', onPress: () => void go('library') },
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('send_photo'), undefined, [
+      { text: t('take_photo'), onPress: () => void go('camera') },
+      { text: t('choose_photo'), onPress: () => void go('library') },
+      { text: t('cancel'), style: 'cancel' },
     ]);
+  };
+
+  const react = async (m: ServerMessage, emoji: string) => {
+    if (await sync.react(chatKey, m, emoji)) reload();
+    else Alert.alert('', t('failed_network'));
+  };
+  const actionsOf = (m: ServerMessage) => actionsFor(m, chatKey, { id: header?.personId ?? null, name: title }, canPost && !held);
+  const openMenu = (m: ServerMessage) => {
+    const a = actionsOf(m);
+    if (a.react || a.person) setMenuFor(m);
   };
 
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <Pressable onPress={onBack} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={styles.back}>
+        <Pressable onPress={onBack} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('back')} style={styles.back}>
           <Text style={styles.backText}>←</Text>
         </Pressable>
         {isPrivate && <Avatar name={title} url={header?.photoUrl ?? null} origin={origin} token={token} />}
         <View style={styles.titleBox}>
           <Text style={styles.title} numberOfLines={1}>{title}</Text>
           <Text style={styles.sub} numberOfLines={1}>
-            {!online ? 'Offline — showing what is saved on this phone' : isPrivate ? subLine(header) : 'Assembly chat'}
+            {!online ? t('offline_saved') : isPrivate ? subLine(header) : t('assembly_chat')}
           </Text>
         </View>
         <Pressable onPress={onOpenWeb} hitSlop={8} accessibilityRole="button" style={styles.webBtn}>
-          <Text style={styles.webBtnText}>Open in web</Text>
+          <Text style={styles.webBtnText}>{t('open_in_web')}</Text>
         </Pressable>
       </View>
 
       {liveNow?.event ? (
-        <Pressable style={styles.live} onPress={() => onOpenPage(`/member/live/${liveNow.event!.id}`)} accessibilityRole="button" accessibilityLabel={`Join the live: ${liveNow.event.title}`}>
+        <Pressable style={styles.live} onPress={() => onOpenPage(`/member/live/${liveNow.event!.id}`)} accessibilityRole="button" accessibilityLabel={`${t('live_join')}: ${liveNow.event.title}`}>
           <Text style={styles.liveTag}>● LIVE</Text>
           <View style={styles.liveBox}>
             <Text style={styles.liveTitle} numberOfLines={1}>{liveNow.event.title}</Text>
-            <Text style={styles.liveSub} numberOfLines={1}>{liveNow.event.hostName}{liveNow.event.doorOpen ? ' · the door is open' : ''}</Text>
+            <Text style={styles.liveSub} numberOfLines={1}>{liveNow.event.hostName}{liveNow.event.doorOpen ? ` · ${t('live_door')}` : ''}</Text>
           </View>
-          <Text style={styles.liveJoin}>🎧 Join</Text>
+          <Text style={styles.liveJoin}>🎧 {t('live_join')}</Text>
         </Pressable>
       ) : liveNow?.canStart ? (
         <Pressable style={styles.liveStart} onPress={() => onOpenPage(`/member/chats/group/${chatKey}?web=1&live=start`)} accessibilityRole="button">
-          <Text style={styles.liveStartText}>🔴 Start a live event</Text>
+          <Text style={styles.liveStartText}>🔴 {t('live_start')}</Text>
         </Pressable>
       ) : null}
 
@@ -246,24 +261,24 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
           data={rows}
           inverted
           keyExtractor={(r) => r.key}
-          renderItem={({ item }) => <RowView row={item} isPrivate={isPrivate} origin={origin} token={token} onOpenWeb={onOpenWeb} onReply={setReply} onRetry={retry} onDiscard={discard} urlFor={urlFor} />}
+          renderItem={({ item }) => <RowView row={item} isPrivate={isPrivate} origin={origin} token={token} onOpenWeb={onOpenWeb} onHold={openMenu} onReact={(m, e) => void react(m, e)} onRetry={retry} onDiscard={discard} urlFor={urlFor} />}
           contentContainerStyle={styles.listContent}
           keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={<Text style={styles.empty}>No messages yet.</Text>}
+          ListEmptyComponent={<Text style={styles.empty}>{t('empty')}</Text>}
         />
       )}
 
       {held || !canPost ? (
         <View style={styles.notice}>
-          <Text style={styles.noticeText}>{held ? 'Please open the chat in the web view to continue (a step is waiting for you).' : 'Writing is not open for you in this chat right now.'}</Text>
-          <Pressable onPress={onOpenWeb} style={styles.noticeBtn} accessibilityRole="button"><Text style={styles.noticeBtnText}>Open in web</Text></Pressable>
+          <Text style={styles.noticeText}>{held ? t('held') : t('closed')}</Text>
+          <Pressable onPress={onOpenWeb} style={styles.noticeBtn} accessibilityRole="button"><Text style={styles.noticeBtnText}>{t('open_in_web')}</Text></Pressable>
         </View>
       ) : (
         <View style={styles.composerWrap}>
           {reply && (
             <View style={styles.replyBar}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.replyName} numberOfLines={1}>Replying to {String((reply as Record<string, unknown>).senderName ?? ((reply as Record<string, unknown>).isOwn ? 'yourself' : ''))}</Text>
+                <Text style={styles.replyName} numberOfLines={1}>{t('replying_to', { name: (reply as Record<string, unknown>).isOwn ? t('yourself') : String((reply as Record<string, unknown>).senderName ?? (isPrivate ? title : '')) })}</Text>
                 <Text style={styles.replyText} numberOfLines={1}>{describe(reply).text}</Text>
               </View>
               <Pressable onPress={() => setReply(null)} hitSlop={10}><Text style={styles.replyClose}>✕</Text></Pressable>
@@ -273,24 +288,24 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
             <VoiceRecorder onDone={sendVoice} onCancel={() => setRecording(false)} />
           ) : (
           <View style={styles.composer}>
-            <Pressable onPress={choosePhoto} hitSlop={6} style={styles.sideBtn} accessibilityRole="button" accessibilityLabel="Send a photo">
+            <Pressable onPress={choosePhoto} hitSlop={6} style={styles.sideBtn} accessibilityRole="button" accessibilityLabel={t('send_photo')}>
               <Text style={styles.sideBtnText}>📷</Text>
             </Pressable>
             <TextInput
               style={styles.input}
               value={text}
               onChangeText={setText}
-              placeholder="Message"
+              placeholder={t('message')}
               placeholderTextColor="#94a3b8"
               multiline
               maxLength={4000}
             />
             {text.trim() ? (
-              <Pressable onPress={send} style={styles.send} accessibilityRole="button" accessibilityLabel="Send">
+              <Pressable onPress={send} style={styles.send} accessibilityRole="button" accessibilityLabel={t('send')}>
                 <Text style={styles.sendText}>➤</Text>
               </Pressable>
             ) : (
-              <Pressable onPress={() => setRecording(true)} style={styles.send} accessibilityRole="button" accessibilityLabel="Record a voice message">
+              <Pressable onPress={() => setRecording(true)} style={styles.send} accessibilityRole="button" accessibilityLabel={t('record_voice')}>
                 <Text style={styles.sendText}>🎙️</Text>
               </Pressable>
             )}
@@ -298,15 +313,26 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
           )}
         </View>
       )}
+      {menuFor && (
+        <MessageMenu
+          message={menuFor}
+          actions={actionsOf(menuFor)}
+          onClose={() => setMenuFor(null)}
+          onReply={() => setReply(menuFor)}
+          onReact={(e) => void react(menuFor, e)}
+          onReport={(kind, note) => sync.report(chatKey, menuFor, actionsOf(menuFor).person!.id, kind, note)}
+          onBlock={() => sync.block(actionsOf(menuFor).person!.id)}
+        />
+      )}
     </View>
   );
 }
 
 function subLine(h: PrivateHeader | null): string {
-  if (!h) return 'Private chat';
+  if (!h) return t('private_chat');
   const presence = presenceLabel(h);
-  const lang = h.language ? (h.language === 'fr' ? '🇫🇷 French speaker: write in French' : '🇬🇧 English speaker: write in English') : '';
-  return [presence, lang].filter(Boolean).join(' · ') || 'Private chat';
+  const lang = h.language ? (h.language === 'fr' ? `🇫🇷 ${t('reads_fr')}` : `🇬🇧 ${t('reads_en')}`) : '';
+  return [presence, lang].filter(Boolean).join(' · ') || t('private_chat');
 }
 
 function Avatar({ name, url, origin, token }: { name: string; url: string | null; origin: string; token: string | null }) {
@@ -321,8 +347,8 @@ function Avatar({ name, url, origin, token }: { name: string; url: string | null
   );
 }
 
-function RowView({ row, isPrivate, origin, token, onOpenWeb, onReply, onRetry, onDiscard, urlFor }: {
-  row: Row; isPrivate: boolean; origin: string; token: string | null; onOpenWeb: () => void; onReply: (m: ServerMessage) => void; onRetry: (o: OutboxItem) => void; onDiscard: (o: OutboxItem) => void; urlFor: (messageId: string, attachmentId: string) => Promise<string | null>;
+function RowView({ row, isPrivate, origin, token, onOpenWeb, onHold, onReact, onRetry, onDiscard, urlFor }: {
+  row: Row; isPrivate: boolean; origin: string; token: string | null; onOpenWeb: () => void; onHold: (m: ServerMessage) => void; onReact: (m: ServerMessage, emoji: string) => void; onRetry: (o: OutboxItem) => void; onDiscard: (o: OutboxItem) => void; urlFor: (messageId: string, attachmentId: string) => Promise<string | null>;
 }) {
   if (row.type === 'day') return <View style={styles.dayWrap}><Text style={styles.day}>{row.label}</Text></View>;
 
@@ -332,18 +358,18 @@ function RowView({ row, isPrivate, origin, token, onOpenWeb, onReply, onRetry, o
       <View style={[styles.line, styles.lineOwn]}>
         <View style={[styles.bubble, styles.bubbleOwn, o.state === 'failed' && styles.bubbleFailed]}>
           {o.media?.kind === 'photo' ? <Image source={{ uri: o.media.uri }} style={styles.pendingPhoto} resizeMode="cover" /> : null}
-          {o.media?.kind === 'voice' ? <Text style={styles.body}>🎙️ Voice message {clock(o.media.durationMs)}</Text> : null}
+          {o.media?.kind === 'voice' ? <Text style={styles.body}>🎙️ {t('voice_message')} {clock(o.media.durationMs)}</Text> : null}
           {o.body ? <Text style={styles.body}>{o.body}</Text> : null}
           {o.state === 'failed' ? (
             <View>
-              <Text style={styles.failedText}>Not sent{o.lastError ? `: ${o.lastError}` : ''}</Text>
+              <Text style={styles.failedText}>{t('not_sent')}{o.lastError ? `: ${o.lastError}` : ''}</Text>
               <View style={styles.failedRow}>
-                <Pressable onPress={() => onRetry(o)}><Text style={styles.link}>Try again</Text></Pressable>
-                <Pressable onPress={() => onDiscard(o)}><Text style={[styles.link, { color: '#b91c1c' }]}>Delete</Text></Pressable>
+                <Pressable onPress={() => onRetry(o)}><Text style={styles.link}>{t('try_again')}</Text></Pressable>
+                <Pressable onPress={() => onDiscard(o)}><Text style={[styles.link, { color: '#b91c1c' }]}>{t('delete')}</Text></Pressable>
               </View>
             </View>
           ) : (
-            <Text style={styles.meta}>🕓 Waiting to send</Text>
+            <Text style={styles.meta}>🕓 {t('waiting')}</Text>
           )}
         </View>
       </View>
@@ -353,7 +379,7 @@ function RowView({ row, isPrivate, origin, token, onOpenWeb, onReply, onRetry, o
   const m = row.message as Record<string, any>;
   const own = Boolean(m.isOwn);
   const shown = describe(row.message);
-  const badge = m.senderBadge ? String(m.senderBadge) : m.senderLeader ? 'Leader' : '';
+  const badge = m.senderBadge ? String(m.senderBadge) : m.senderLeader ? t('leader') : '';
   const kind = m.kind as string | undefined;
   if (kind === 'JOINED') return <View style={styles.dayWrap}><Text style={styles.day}>{shown.text}</Text></View>;
 
@@ -361,7 +387,7 @@ function RowView({ row, isPrivate, origin, token, onOpenWeb, onReply, onRetry, o
     <View style={[styles.line, own ? styles.lineOwn : styles.lineOther]}>
       {!own && !isPrivate && <Avatar name={String(m.senderName ?? '')} url={m.senderPhotoUrl ?? null} origin={origin} token={token} />}
       <Pressable
-        onLongPress={() => shown.kind !== 'deleted' && onReply(row.message)}
+        onLongPress={() => onHold(row.message)}
         style={[styles.bubble, own ? styles.bubbleOwn : styles.bubbleOther, badge ? styles.bubbleLeader : null]}
       >
         {!own && !isPrivate && (
@@ -372,8 +398,8 @@ function RowView({ row, isPrivate, origin, token, onOpenWeb, onReply, onRetry, o
         )}
         {m.replyTo ? (
           <View style={styles.quote}>
-            <Text style={styles.quoteName} numberOfLines={1}>{String(m.replyTo.senderName ?? (m.replyTo.isOwn ? 'You' : ''))}</Text>
-            <Text style={styles.quoteText} numberOfLines={2}>{m.replyTo.deleted ? 'This message was deleted' : String(m.replyTo.body ?? (m.replyTo.attachmentMimeType ? 'Attachment' : ''))}</Text>
+            <Text style={styles.quoteName} numberOfLines={1}>{String(m.replyTo.senderName ?? (m.replyTo.isOwn ? t('you') : ''))}</Text>
+            <Text style={styles.quoteText} numberOfLines={2}>{m.replyTo.deleted ? t('deleted') : String(m.replyTo.body ?? (m.replyTo.attachmentMimeType ? t('attachment') : ''))}</Text>
           </View>
         ) : null}
         {shown.kind === 'deleted' ? (
@@ -389,18 +415,27 @@ function RowView({ row, isPrivate, origin, token, onOpenWeb, onReply, onRetry, o
             {shown.text ? <Text style={[styles.body, { marginTop: 6 }]}>{shown.text}</Text> : null}
           </View>
         ) : shown.kind === 'open' ? (
-          <Pressable onPress={onOpenWeb} style={styles.openBox} accessibilityRole="button">
+          <Pressable onPress={onOpenWeb} onLongPress={() => onHold(row.message)} style={styles.openBox} accessibilityRole="button">
             <Text style={styles.openText}>{shown.text}</Text>
-            <Text style={styles.openHint}>Tap to open in the web view</Text>
+            <Text style={styles.openHint}>{t('tap_web')}</Text>
           </Pressable>
         ) : (
           <Text style={styles.body}>{shown.text}</Text>
         )}
         <View style={styles.metaRow}>
-          {m.edited ? <Text style={styles.meta}>edited  </Text> : null}
+          {m.edited ? <Text style={styles.meta}>{t('edited')}  </Text> : null}
           <Text style={styles.meta}>{timeLabel(Date.parse(m.createdAt))}</Text>
           {own ? <Text style={[styles.tick, tickOf(m.status) === 'read' && styles.tickRead]}>{`  ${tickText(tickOf(m.status))}`}</Text> : null}
         </View>
+        {reactionsOf(row.message).length > 0 && shown.kind !== 'deleted' ? (
+          <View style={styles.reactions}>
+            {reactionsOf(row.message).map((r) => (
+              <Pressable key={r.emoji} onPress={() => onReact(row.message, r.emoji)} style={[styles.reaction, r.mine && styles.reactionMine]} accessibilityRole="button" accessibilityLabel={`${r.emoji} ${r.count}`}>
+                <Text style={styles.reactionText}>{r.emoji} {r.count}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
       </Pressable>
     </View>
   );
@@ -451,6 +486,10 @@ const styles = StyleSheet.create({
   openBox: { backgroundColor: '#eef2ff', borderRadius: 8, padding: 8 },
   openText: { fontSize: 15, color: '#0f172a' },
   openHint: { fontSize: 12, color: BLUE, marginTop: 2 },
+  reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
+  reaction: { backgroundColor: '#ffffff', borderRadius: 999, borderWidth: 1, borderColor: '#e2e8f0', paddingHorizontal: 8, paddingVertical: 3 },
+  reactionMine: { backgroundColor: '#dbe4ff', borderColor: '#80abff' },
+  reactionText: { fontSize: 13, color: '#0f172a' },
   metaRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 2 },
   meta: { fontSize: 11, color: '#64748b' },
   tick: { fontSize: 11, color: '#64748b', fontWeight: '700' },

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { clock } from '../core/chatView';
+import { t } from '../core/texts';
 import { sizeOfFile } from './media';
 
 // The recording row that replaces the message bar while a voice message is recorded: a red dot, the time, ✕ to throw it away and ➤
@@ -23,7 +24,7 @@ export function VoiceRecorder({ onDone, onCancel }: { onDone: (v: RecordedVoice)
       try {
         const permission = await requestRecordingPermissionsAsync();
         if (!permission.granted) {
-          Alert.alert('Microphone', 'Please allow the microphone for The God Nation in your phone settings to send voice messages.');
+          Alert.alert(t('microphone'), t('allow_microphone'));
           return onCancel();
         }
         await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
@@ -32,7 +33,7 @@ export function VoiceRecorder({ onDone, onCancel }: { onDone: (v: RecordedVoice)
         recorder.record();
         started.current = true;
       } catch {
-        Alert.alert('Voice message', 'The recording could not start. Please try again.');
+        Alert.alert(t('voice_message'), t('record_failed'));
         onCancel();
       }
     })();
@@ -60,7 +61,7 @@ export function VoiceRecorder({ onDone, onCancel }: { onDone: (v: RecordedVoice)
     if (!send || !uri || lengthMs < MIN_MS) return onCancel();
     const size = await sizeOfFile(uri);
     if (!size) {
-      Alert.alert('Voice message', 'The recording could not be saved. Please try again.');
+      Alert.alert(t('voice_message'), t('record_not_saved'));
       return onCancel();
     }
     onDone({ uri, mimeType: 'audio/mp4', name: `voice-${Date.now()}.m4a`, size, durationMs: lengthMs });
@@ -68,13 +69,13 @@ export function VoiceRecorder({ onDone, onCancel }: { onDone: (v: RecordedVoice)
 
   return (
     <View style={styles.row}>
-      <Pressable onPress={() => void finish(false)} hitSlop={10} style={styles.cancel} accessibilityRole="button" accessibilityLabel="Throw away this recording">
+      <Pressable onPress={() => void finish(false)} hitSlop={10} style={styles.cancel} accessibilityRole="button" accessibilityLabel={t('throw_away')}>
         <Text style={styles.cancelText}>✕</Text>
       </Pressable>
       <View style={styles.dot} />
       <Text style={styles.time}>{clock(seconds * 1000)}</Text>
-      <Text style={styles.hint} numberOfLines={1}>Recording…</Text>
-      <Pressable onPress={() => void finish(true)} style={styles.send} accessibilityRole="button" accessibilityLabel="Send the voice message">
+      <Text style={styles.hint} numberOfLines={1}>{t('recording')}</Text>
+      <Pressable onPress={() => void finish(true)} style={styles.send} accessibilityRole="button" accessibilityLabel={t('send_voice')}>
         <Text style={styles.sendText}>➤</Text>
       </Pressable>
     </View>
