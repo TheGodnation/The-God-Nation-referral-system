@@ -33,6 +33,19 @@ describe('knowing it is the Play Store version', () => {
     expect(isStoreApp()).toBe(true);
   });
 
+  it('the new phone app is always the Play version, and its web view never sets it for the browser', () => {
+    const win = window as Window & { ReactNativeWebView?: unknown };
+    win.ReactNativeWebView = { postMessage: () => {} };
+    try {
+      expect(isStoreApp()).toBe(true);
+      setUrl('?app=web');
+      expect(isStoreApp()).toBe(true);
+    } finally {
+      delete win.ReactNativeWebView;
+    }
+    expect(isStoreApp()).toBe(false);
+  });
+
   it('?app=play shows the Play version in any browser, and ?app=web leaves it', () => {
     setUrl('?app=play');
     expect(isStoreApp()).toBe(true);
