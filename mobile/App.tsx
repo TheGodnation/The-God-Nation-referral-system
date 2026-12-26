@@ -12,9 +12,11 @@ import Constants from 'expo-constants';
 import { WebView as RNWebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
 import { ALLOWED_HOSTS, ORIGIN, START_PATH, USER_AGENT_APP_NAME } from './src/config';
 import { decide, memberPath } from './src/core/urlGuard';
-import { chatClosedScript, openChatInWebScript, parseFromWeb, stateScript, type NativeState, type PushPermission } from './src/core/bridge';
+import { chatClosedScript, openChatInWebScript, openPageScript, parseFromWeb, stateScript, type NativeState, type PushPermission } from './src/core/bridge';
 import { TokenStore, type SecureStorage } from './src/core/tokens';
 import { MobileApi, enterUrl } from './src/core/api';
+import { InstallInvite } from './src/core/installInvite';
+import * as Application from 'expo-application';
 import * as push from './src/notifications';
 
 // The God Nation phone app (shell). It shows the website inside a web view, signs the member in with a one-time code (no typing
@@ -42,6 +44,8 @@ function Shell() {
   const canGoBack = useRef(false);
   const store = useMemo(() => new TokenStore(secureStorage, ORIGIN, (u, i) => fetch(u, i) as never), []);
   const api = useMemo(() => new MobileApi(store, ORIGIN, (u, i) => fetch(u, i) as never), [store]);
+  // Who invited this person, handed over by the Play Store after the install (Android).
+  const invite = useMemo(() => new InstallInvite(secureStorage, () => (Platform.OS === 'android' ? Application.getInstallReferrerAsync() : Promise.reject(new Error('no Play Store')))), []);
   const [source, setSource] = useState<{ uri: string } | null>(null);
   const [permission, setPermission] = useState<PushPermission>('undetermined');
   const [hasSession, setHasSession] = useState(false);
@@ -124,6 +128,11 @@ function Shell() {
     if (chatId) web.current?.injectJavaScript(openChatInWebScript(chatId));
     setChatId(null);
   }, [chatId]);
+  // From the chat's live card: the live event is a page of the website.
+  const openPage = useCallback((path: string) => {
+    web.current?.injectJavaScript(openPageScript(memberPath(path, GUARD)));
+    setChatId(null);
+  }, []);
 
   const nativeState: NativeState = useMemo(
     () => ({ push: permission, hasSession, version: VERSION, platform: PLATFORM, diag, chat: hasSession && chatSync !== null, chatPrivate: hasSession && chatSync !== null }),
@@ -165,8 +174,11 @@ function Shell() {
       setHasSession((await store.load()) !== null);
       const landing = push.tapThatOpenedTheApp(GUARD) ?? START_PATH;
       const code = await api.webCode(); // null when signed out, offline or the sign-in ended
+      const signedIn = (await store.load()) !== null;
+      if (signedIn) void invite.finished();
+      const start = signedIn || landing !== START_PATH ? landing : ((await invite.startPath()) ?? landing);
       if (!alive) return;
-      setSource({ uri: code ? enterUrl(ORIGIN, code, memberPath(landing, GUARD)) : `${ORIGIN}${memberPath(landing, GUARD)}` });
+      setSource({ uri: code ? enterUrl(ORIGIN, code, memberPath(landing, GUARD)) : `${ORIGIN}${memberPath(start, GUARD)}` });
       if (code) void registerAddress();
     })();
     const stopTap = push.onNotificationTap(GUARD, (path) => {
@@ -178,7 +190,7 @@ function Shell() {
       stopTap();
       stopToken();
     };
-  }, [api, store, registerAddress]);
+  }, [api, store, registerAddress, invite]);
 
   const closeChatRef = useRef(closeChat);
   closeChatRef.current = closeChat;
@@ -206,6 +218,7 @@ function Shell() {
       if (!m) return;
       if (m.type === 'gn-session') {
         await store.save(m);
+        void invite.finished();
         setHasSession(true);
         void registerAddress();
       } else if (m.type === 'gn-signed-out') {
@@ -229,7 +242,7 @@ function Shell() {
         if (result === 'granted') void registerAddress();
       }
     },
-    [api, store, registerAddress, chatStore, chatSync],
+    [api, store, registerAddress, chatStore, chatSync, invite],
   );
 
   if (!source) return <View style={styles.center}><ActivityIndicator size="large" color="#16349a" /></View>;
@@ -303,6 +316,7 @@ function Shell() {
             accessToken={() => store.accessToken()}
             onBack={closeChat}
             onOpenWeb={openChatInWeb}
+            onOpenPage={openPage}
           />
         </View>
       )}

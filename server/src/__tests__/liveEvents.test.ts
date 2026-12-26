@@ -11,12 +11,14 @@ import {
   LiveError,
   callNext,
   callPerson,
+  canStartIn,
   endEvent,
   enforceLiveEvents,
   eventState,
   extendTurn,
   heartbeat,
   joinPass,
+  liveAllowedIn,
   lowerHand,
   raiseHand,
   removeHand,
@@ -60,7 +62,7 @@ beforeEach(async () => {
   present.length = 0;
   setLiveDriverForTests(fakeDriver);
   setLiveClockForTests(() => new Date(t));
-  groupId = (await prisma.community.create({ data: { name: `Live Group ${Date.now()}${n}`, autoPlacementEligible: false } })).id;
+  groupId = (await prisma.community.create({ data: { name: `Live Test Group ${Date.now()}${n}`, autoPlacementEligible: false } })).id;
   host = await person('Host', { admin: true });
 });
 afterEach(() => {
@@ -83,6 +85,15 @@ describe('starting and joining', () => {
     const ev = await start();
     expect(ev).toMatchObject({ status: 'LIVE', doorOpen: false, turnSeconds: 180 });
     await expectError(start(), 409, 'ALREADY_LIVE');
+  });
+
+  it('while it is being tried out, only in a test group; the server can open it everywhere', async () => {
+    const hq = await prisma.community.create({ data: { name: '|| HQ ASSEMBLY ||', autoPlacementEligible: false } });
+    await expectError(startEvent({ hostPersonId: host.id, communityId: hq.id, title: 'x', notify: false }), 403, 'TEST_GROUP_ONLY');
+    expect(await canStartIn(hq.id, host.id)).toBe(false);
+    expect(await canStartIn(groupId, host.id)).toBe(true);
+    expect(await canStartIn(groupId, (await person('Plain', { groupId })).id)).toBe(false);
+    expect([liveAllowedIn('Test Group', ''), liveAllowedIn('Contest winners', ''), liveAllowedIn('|| HQ ASSEMBLY ||', 'all')]).toEqual([true, false, true]);
   });
 
   it('members of the group get a listening pass; the host a speaking pass; outsiders nothing', async () => {

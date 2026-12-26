@@ -24,6 +24,8 @@ export interface PublicSettings {
   };
   /** The switch for the phone app's own chat screen (false: the app uses the website's chat). Missing is treated as on. */
   nativeChat?: boolean;
+  /** True once the app is public in the Play Store: the join page then offers it on Android. */
+  playStore?: boolean;
   content: Record<string, string>;
   homeWallpaper?: { preset: string | null; imageUrl: string | null };
   chatWallpaper?: { preset: string | null; imageUrl: string | null };

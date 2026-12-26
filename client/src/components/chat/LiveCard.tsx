@@ -6,12 +6,13 @@ import { useEffect } from 'react';
 import { liveApi, useCurrentLive, type SoundService } from '../../lib/liveEvent';
 
 // The red "LIVE" card at the top of an assembly's chat: members join the live event from it; the National Coordinator (who is not
-// live yet) sees a small "Start a live event" button. See docs/live-events/design.html (screen 6).
-export function LiveCard({ communityId, canHost }: { communityId: string; canHost: boolean }) {
+// live yet) sees a small "Start a live event" button in the groups where the server allows it. The phone app's own chat screen opens this
+// page with ?live=start, straight on the form. See docs/live-events/design.html (screen 6).
+export function LiveCard({ communityId }: { communityId: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const live = useCurrentLive(communityId);
-  const [asking, setAsking] = useState(false);
+  const { event: live, canStart } = useCurrentLive(communityId);
+  const [asking, setAsking] = useState(() => new URLSearchParams(window.location.search).get('live') === 'start');
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -39,7 +40,7 @@ export function LiveCard({ communityId, canHost }: { communityId: string; canHos
       </Link>
     );
   }
-  if (!canHost) return null;
+  if (!canStart) return null;
   if (!asking) {
     return (
       <div className="mx-3 mt-2 text-right">

@@ -109,10 +109,26 @@ async function endCurrent(tx: Tx, ev: LiveEvent, now: Date, fx: Effects): Promis
 
 // ---------- starting and ending ----------
 
+/**
+ * Where a live event may be started. While live events are being tried out (the founder, 26 December 2026) only in a test group: a group
+ * with the word "test" in its name. Set LIVE_GROUPS=all on the server to open them in every group, Headquarters included.
+ */
+export function liveAllowedIn(groupName: string, setting = process.env.LIVE_GROUPS): boolean {
+  return String(setting ?? '').trim().toLowerCase() === 'all' || /\btest\b/i.test(groupName);
+}
+
+/** Whether this person sees the "Start a live event" button in this group. */
+export async function canStartIn(communityId: string, personId: string): Promise<boolean> {
+  if (!(await isCentralAdminPerson(personId))) return false;
+  const community = await prisma.community.findUnique({ where: { id: communityId }, select: { name: true } });
+  return Boolean(community && liveAllowedIn(community.name));
+}
+
 export async function startEvent(input: { hostPersonId: string; communityId: string; title: string; provider?: string; notify?: boolean }): Promise<LiveEvent> {
   if (!(await isCentralAdminPerson(input.hostPersonId))) throw new LiveError(403, 'Only the National Coordinator can start a live event.', 'NOT_HOST');
   const community = await prisma.community.findUnique({ where: { id: input.communityId }, select: { id: true, name: true } });
   if (!community) throw new LiveError(404, 'This group does not exist.');
+  if (!liveAllowedIn(community.name)) throw new LiveError(403, 'Live events are being tried out in the test group only for now.', 'TEST_GROUP_ONLY');
   const title = input.title.trim().slice(0, 120) || 'Live event';
   const choices = providerChoices();
   const provider: LiveProvider = isLiveProvider(input.provider) ? input.provider : choices.find((c) => c.isDefault)!.id;

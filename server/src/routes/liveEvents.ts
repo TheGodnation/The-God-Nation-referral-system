@@ -10,6 +10,7 @@ import {
   LiveError,
   callNext,
   callPerson,
+  canStartIn,
   currentEventOf,
   endEvent,
   eventState,
@@ -43,7 +44,7 @@ const handSchema = z.object({ handId: z.string().min(1).max(64) });
 router.get('/current', liveStateLimiter, asyncHandler(async (req, res) => {
   const communityId = String(req.query.communityId ?? '');
   if (!communityId) return res.status(400).json({ error: 'A group is needed.' });
-  res.json({ event: await currentEventOf(communityId, who(req)) });
+  res.json({ event: await currentEventOf(communityId, who(req)), canStart: await canStartIn(communityId, who(req)) });
 }));
 
 // Which sound services are set up (for the host's choice when starting an event) and which one is used unless another is picked.

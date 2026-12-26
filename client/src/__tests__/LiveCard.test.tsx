@@ -5,14 +5,16 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 let current: { id: string; title: string; hostName: string; doorOpen: boolean; startedAt: string } | null = null;
 const start = vi.hoisted(() => vi.fn());
 const providers = vi.hoisted(() => vi.fn());
-vi.mock('../lib/liveEvent', async (orig) => ({ ...(await orig<typeof import('../lib/liveEvent')>()), useCurrentLive: () => current, liveApi: { start, providers } }));
+vi.mock('../lib/liveEvent', async (orig) => ({ ...(await orig<typeof import('../lib/liveEvent')>()), useCurrentLive: () => ({ event: current, canStart }), liveApi: { start, providers } }));
 
-async function card(canHost: boolean) {
+let canStart = false;
+async function card(allowed: boolean) {
+  canStart = allowed;
   const { LiveCard } = await import('../components/chat/LiveCard');
   return render(
     <MemoryRouter initialEntries={['/chat']}>
       <Routes>
-        <Route path="/chat" element={<LiveCard communityId="g1" canHost={canHost} />} />
+        <Route path="/chat" element={<LiveCard communityId="g1" />} />
         <Route path="/member/live/:id" element={<div data-testid="live-page" />} />
       </Routes>
     </MemoryRouter>,
@@ -30,6 +32,19 @@ describe('the LIVE card in an assembly chat', () => {
     await card(false);
     expect(screen.queryByTestId('live-card')).toBeNull();
     expect(screen.queryByText(/Start a live event/)).toBeNull();
+  });
+
+  it('opens straight on the form when the phone app asks to start one, but never for someone who may not', async () => {
+    window.history.replaceState({}, '', '/chat?web=1&live=start');
+    try {
+      const first = await card(true);
+      expect(screen.getByLabelText('Title of the live event')).toBeInTheDocument();
+      first.unmount();
+      await card(false);
+      expect(screen.queryByLabelText('Title of the live event')).toBeNull();
+    } finally {
+      window.history.replaceState({}, '', '/');
+    }
   });
 
   it('links a member to the live event, saying whether the door is open', async () => {

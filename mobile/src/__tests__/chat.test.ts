@@ -99,6 +99,18 @@ function sync(fetchFn: any, token: string | null = 'T'.repeat(43)) {
   return { store, onUnauthorized, sync: new ChatSync({ store, origin: 'https://x.example', fetchFn, accessToken: async () => token, onUnauthorized }) };
 }
 
+describe('the live event of a group', () => {
+  it('says what is live and whether this person may start one; an unreachable server changes nothing', async () => {
+    const event = { id: 'e1', title: 'Evening prayer', hostName: 'Host', doorOpen: true, startedAt: 'x' };
+    const fetchFn = vi.fn().mockResolvedValueOnce(ok({ event, canStart: false })).mockResolvedValueOnce(ok({ event: null, canStart: true })).mockRejectedValueOnce(new Error('offline'));
+    const { sync: s } = sync(fetchFn);
+    expect(await s.liveNow('c1')).toEqual({ event: { id: 'e1', title: 'Evening prayer', hostName: 'Host', doorOpen: true }, canStart: false });
+    expect(fetchFn.mock.calls[0][0]).toBe('https://x.example/api/live-events/current?communityId=c1');
+    expect(await s.liveNow('c1')).toEqual({ event: null, canStart: true });
+    expect(await s.liveNow('c1')).toBeNull();
+  });
+});
+
 describe('refreshing a chat', () => {
   it('loads the latest page the first time, then only what is after the newest kept message, with the token and no cookie', async () => {
     const fetchFn = vi.fn()

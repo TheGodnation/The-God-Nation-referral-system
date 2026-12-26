@@ -35,6 +35,8 @@ router.get('/public', asyncHandler(async (_req, res) => {
     },
     // The switch for the phone app's own chat screen: set NATIVE_CHAT=off on the server to send everyone back to the website's chat.
     nativeChat: String(process.env.NATIVE_CHAT ?? 'on').toLowerCase() !== 'off',
+    // Set PLAY_STORE_PUBLIC=on once anyone can install the app: the join page then offers it on Android phones.
+    playStore: String(process.env.PLAY_STORE_PUBLIC ?? 'off').toLowerCase() === 'on',
     content: (settings?.content as Record<string, string> | null) ?? {},
     // Home page / chat background — a preset name, an uploaded image URL
     // (viewing it needs sign-in), or both null (the
