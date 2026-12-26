@@ -57,6 +57,7 @@ const MemberLoginConfirmPage = lazy(() =>
   import('./pages/MemberLoginConfirmPage').then((m) => (m ? { default: m.MemberLoginConfirmPage } : waitForReload())),
 );
 import { ShortLinkRedirect } from './components/ShortLinkRedirect';
+const MemberAppWelcomePage = lazy(() => import('./pages/MemberAppWelcomePage').then((m) => (m ? { default: m.MemberAppWelcomePage } : waitForReload())));
 const MemberSignupPage = lazy(() => import('./pages/MemberSignupPage').then((m) => (m ? { default: m.MemberSignupPage } : waitForReload())));
 const MemberCompleteProfilePage = lazy(() =>
   import('./pages/MemberCompleteProfilePage').then((m) => (m ? { default: m.MemberCompleteProfilePage } : waitForReload())),
@@ -165,6 +166,8 @@ export default function App() {
             <Route path="/member/login/confirm" element={<MemberLoginConfirmPage />} />
             <Route path="/member/password-help" element={<MemberPasswordHelpPage />} />
             <Route path="/member/join" element={<MemberSignupPage />} />
+            {/* The phone app's first screen for a newcomer. */}
+            <Route path="/member/hello" element={<MemberAppWelcomePage />} />
             <Route path="/f/:key" element={<ShortLinkRedirect lang="fr" />} />
             <Route path="/j/:key" element={<ShortLinkRedirect lang="en" />} />
             <Route path="/inscription" element={<ShortLinkRedirect lang="fr" to="/member/join?lang=fr" />} />
