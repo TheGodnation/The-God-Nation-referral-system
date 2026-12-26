@@ -345,7 +345,7 @@ export async function eventState(eventId: string, viewerPersonId: string) {
     speaking: speakingHand ? turn(speakingHand) : null,
     called: calledHand ? turn(calledHand) : null,
     line: waiting.map((h, i) => ({ handId: h.id, position: i + 1, invited: h.invited, ...card(h.personId) })),
-    me: { isHost, handId: myHand?.id ?? null, status: myHand?.status ?? null, position: myHand?.status === 'WAITING' ? waiting.findIndex((h) => h.id === myHand.id) + 1 : null },
+    me: { isHost, personId: viewerPersonId, handId: myHand?.id ?? null, status: myHand?.status ?? null, position: myHand?.status === 'WAITING' ? waiting.findIndex((h) => h.id === myHand.id) + 1 : null },
     listening: here.filter((p) => p.identity !== ev.hostPersonId).length,
     listeners: isHost ? here.filter((p) => p.identity !== ev.hostPersonId).map((p) => card(p.identity)) : undefined,
   };

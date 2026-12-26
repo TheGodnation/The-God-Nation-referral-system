@@ -5,7 +5,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 // way it always did. If the line cannot be opened (blocked, switched off on the server, bad network), the screens keep asking
 // every few seconds as before, so nothing depends on it.
 
-export type LivePoke = { k: 'g' | 'p' | '*'; id: string };
+export type LivePoke = { k: 'g' | 'p' | 'e' | '*'; id: string };
 
 const HEARTBEAT_MS = 30_000;
 const SILENT_LIMIT_MS = 70_000;

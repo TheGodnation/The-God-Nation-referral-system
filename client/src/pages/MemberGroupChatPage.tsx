@@ -26,6 +26,7 @@ import { TeachingTodayStrip } from '../components/chat/TeachingTodayStrip';
 import { TeachingLiveBanner } from '../components/chat/TeachingLiveBanner';
 import { ChatSearch, DeleteSelectedSheet, EditSheet, ForwardSheet, SelectionBar, copyableText, findAndJump } from '../components/chat/ChatActions';
 import { useMemberAuth } from '../lib/MemberAuthContext';
+import { LiveCard } from '../components/chat/LiveCard';
 import { isNativeShell, nativeChatSupported, onNativeChatClosed, openNativeChat } from '../lib/nativeShell';
 import { draftKeyFor } from '../lib/drafts';
 import { AssemblyAgreementCard } from '../components/chat/AssemblyAgreementCard';
@@ -855,6 +856,7 @@ function MemberGroupChatPageWeb() {
 
       {/* Who is in the assembly: the leaders in gold rings, some members, "+N" and "Everyone ›" (opens the assembly's page). */}
       <GroupPeopleStrip communityId={communityId} people={groupPeople} />
+      <LiveCard communityId={communityId} canHost={Boolean(member?.isCentralAdmin)} />
 
       <TeachingLiveBanner
         communityId={communityId}

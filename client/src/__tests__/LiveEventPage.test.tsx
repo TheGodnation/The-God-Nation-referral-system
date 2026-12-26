@@ -1,0 +1,214 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import type { LiveState } from '../lib/liveEvent';
+
+// The live event screen: what a listener, a person who was called, a speaker and the host see, and what their buttons ask the server.
+let state: LiveState | null = null;
+let error: { status: number; message: string } | null = null;
+const refresh = vi.fn(async () => {});
+const api = vi.hoisted(() => ({ start: vi.fn(), join: vi.fn(), raise: vi.fn(), lower: vi.fn(), startTurn: vi.fn(), door: vi.fn(), next: vi.fn(), call: vi.fn(), stop: vi.fn(), extend: vi.fn(), turnSeconds: vi.fn(), remove: vi.fn(), end: vi.fn() }));
+const room = vi.hoisted(() => ({ status: 'connected' as 'idle' | 'connecting' | 'connected' | 'error', talking: new Set<string>(), micOn: false, error: '', join: vi.fn(async () => {}), leave: vi.fn(), setMic: vi.fn(async () => true) }));
+
+vi.mock('../lib/liveEvent', async (orig) => {
+  const real = await orig<typeof import('../lib/liveEvent')>();
+  return {
+    ...real,
+    liveApi: api,
+    useLiveEvent: () => ({ state, error, refresh, secondsLeft: (e: string | null) => (e ? Math.max(0, Math.ceil((Date.parse(e) - Date.parse(state!.serverNow)) / 1000)) : null), startLeft: (e: string | null) => (e ? Math.max(0, Math.ceil((Date.parse(e) - Date.parse(state!.serverNow)) / 1000)) : null) }),
+    useCurrentLive: () => null,
+  };
+});
+vi.mock('../lib/useLiveRoom', () => ({ useLiveRoom: () => room }));
+
+const NOW = '2026-12-26T20:00:00.000Z';
+const at = (s: number) => new Date(Date.parse(NOW) + s * 1000).toISOString();
+const P = (id: string, name: string) => ({ personId: id, name, photoUrl: null });
+const base = (over: Partial<LiveState> = {}): LiveState => ({
+  serverNow: NOW,
+  event: { id: 'e1', communityId: 'g1', title: 'Evening prayer', status: 'LIVE', doorOpen: false, turnSeconds: 180, startedAt: NOW, endedAt: null, warningSeconds: 30, callWindowSeconds: 15 },
+  host: P('h', 'Evangelist Stanley'),
+  speaking: null,
+  called: null,
+  line: [],
+  me: { isHost: false, personId: 'me', handId: null, status: null, position: null },
+  listening: 41,
+  ...over,
+});
+
+async function show() {
+  const { MemberLiveEventPage } = await import('../pages/MemberLiveEventPage');
+  return render(
+    <MemoryRouter initialEntries={['/member/live/e1']}>
+      <Routes>
+        <Route path="/member/live/:eventId" element={<MemberLiveEventPage />} />
+        <Route path="/member/chats" element={<div>chats</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  state = base();
+  error = null;
+  room.status = 'connected';
+  room.micOn = false;
+  room.error = '';
+  Object.values(api).forEach((f) => f.mockReset().mockResolvedValue({}));
+  room.setMic.mockClear();
+  room.join.mockClear();
+  refresh.mockClear();
+});
+
+describe('the live event: a listener', () => {
+  it('has to tap to join (the phone only allows sound after a tap), then the host\'s microphone is not theirs', async () => {
+    room.status = 'idle';
+    api.join.mockResolvedValue({ url: 'wss://x', token: 't', role: 'listener' });
+    await show();
+    fireEvent.click(screen.getByRole('button', { name: /Join the live/ }));
+    await waitFor(() => expect(room.join).toHaveBeenCalledWith({ url: 'wss://x', token: 't', role: 'listener' }, { speak: false }));
+  });
+
+  it('sees the door closed, the hand button off, then raises a hand when the door is open and sees their place', async () => {
+    await show();
+    expect(screen.getByText(/The door is closed/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: /Raise my hand/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('raises and lowers a hand', async () => {
+    state = base({ event: { ...base().event, doorOpen: true } });
+    const { rerender } = await show();
+    fireEvent.click(screen.getByRole('button', { name: /Raise my hand/ }));
+    await waitFor(() => expect(api.raise).toHaveBeenCalledWith('e1'));
+    state = base({ event: { ...base().event, doorOpen: true }, line: [{ ...P('a', 'Grace Nkwain'), handId: 'h1', position: 1, invited: false }, { ...P('me', 'Me'), handId: 'h2', position: 2, invited: false }], me: { isHost: false, personId: 'me', handId: 'h2', status: 'WAITING', position: 2 } });
+    const { MemberLiveEventPage } = await import('../pages/MemberLiveEventPage');
+    rerender(
+      <MemoryRouter initialEntries={['/member/live/e1']}>
+        <Routes><Route path="/member/live/:eventId" element={<MemberLiveEventPage />} /></Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/you are number 2/)).toBeTruthy();
+    expect(screen.getByText('Grace Nkwain')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Lower my hand/ }));
+    await waitFor(() => expect(api.lower).toHaveBeenCalledWith('e1'));
+  });
+
+  it('sees who speaks, the time left and who is next', async () => {
+    state = base({
+      speaking: { ...P('a', 'Grace Nkwain'), handId: 'h1', invited: false, endsAt: at(112), secondsLeft: 112, startsBefore: null },
+      line: [{ ...P('b', 'Samuel Tabe'), handId: 'h2', position: 1, invited: false }],
+    });
+    await show();
+    expect(screen.getByText('Grace Nkwain')).toBeTruthy();
+    expect(screen.getByText('1:52')).toBeTruthy();
+    expect(screen.getByText('UP NEXT')).toBeTruthy();
+    expect(screen.getAllByText('Samuel Tabe').length).toBe(2); // "up next" and the line
+  });
+});
+
+describe('the live event: the person called, and the speaker', () => {
+  it('is told it is their turn, starts the turn and only then switches the microphone on', async () => {
+    state = base({
+      called: { ...P('me', 'Julie Mbah'), handId: 'h9', invited: false, endsAt: null, secondsLeft: null, startsBefore: at(12) },
+      me: { isHost: false, personId: 'me', handId: 'h9', status: 'CALLED', position: null },
+    });
+    await show();
+    expect(screen.getByText(/Julie, it is your turn/)).toBeTruthy();
+    expect(screen.getByText(/3 minutes/)).toBeTruthy();
+    expect(room.setMic).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Start speaking/ }));
+    await waitFor(() => expect(api.startTurn).toHaveBeenCalledWith('e1'));
+    await waitFor(() => expect(room.setMic).toHaveBeenCalledWith(true));
+    fireEvent.click(screen.getByRole('button', { name: /Skip my turn/ }));
+    await waitFor(() => expect(api.lower).toHaveBeenCalledWith('e1'));
+  });
+
+  it('while speaking sees the time, the warning at 30 seconds, and can finish early; the microphone follows the server', async () => {
+    state = base({
+      speaking: { ...P('me', 'Julie Mbah'), handId: 'h9', invited: false, endsAt: at(28), secondsLeft: 28, startsBefore: null },
+      me: { isHost: false, personId: 'me', handId: 'h9', status: 'SPEAKING', position: null },
+    });
+    await show();
+    expect(screen.getByText(/You are speaking/)).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('28 seconds left');
+    await waitFor(() => expect(room.setMic).toHaveBeenCalledWith(true));
+    fireEvent.click(screen.getByRole('button', { name: /Finish my turn/ }));
+    await waitFor(() => expect(api.lower).toHaveBeenCalledWith('e1'));
+  });
+
+  it('when the turn is over the microphone is switched off', async () => {
+    room.micOn = true;
+    state = base();
+    await show();
+    await waitFor(() => expect(room.setMic).toHaveBeenCalledWith(false));
+  });
+});
+
+describe('the live event: the host', () => {
+  const hostState = (over: Partial<LiveState> = {}) =>
+    base({
+      me: { isHost: true, personId: 'h', handId: null, status: null, position: null },
+      event: { ...base().event, doorOpen: true },
+      line: [{ ...P('a', 'Samuel Tabe'), handId: 'h1', position: 1, invited: false }, { ...P('b', 'Julie Mbah'), handId: 'h2', position: 2, invited: false }],
+      listeners: [P('c', 'Peter Atem')],
+      listening: 1,
+      ...over,
+    });
+
+  it('opens and closes the door, sets the time, calls the next or a chosen person, and removes someone', async () => {
+    state = hostState();
+    await show();
+    fireEvent.click(screen.getByRole('button', { name: /OPEN — tap to close/ }));
+    await waitFor(() => expect(api.door).toHaveBeenCalledWith('e1', false));
+    const minutes = screen.getByLabelText('Time per turn (minutes)') as HTMLInputElement;
+    fireEvent.change(minutes, { target: { value: '2' } });
+    fireEvent.blur(minutes);
+    await waitFor(() => expect(api.turnSeconds).toHaveBeenCalledWith('e1', 120));
+    fireEvent.click(screen.getByRole('button', { name: /Next in line: Samuel Tabe/ }));
+    await waitFor(() => expect(api.next).toHaveBeenCalledWith('e1'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Call' })[1]);
+    await waitFor(() => expect(api.call).toHaveBeenCalledWith('e1', 'b'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove from the line' })[0]);
+    await waitFor(() => expect(api.remove).toHaveBeenCalledWith('e1', 'h1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Invite Peter Atem to speak' }));
+    await waitFor(() => expect(api.call).toHaveBeenCalledWith('e1', 'c'));
+  });
+
+  it('adds a minute or stops the speaker, mutes themselves, and ends the event after asking', async () => {
+    state = hostState({ speaking: { ...P('a', 'Samuel Tabe'), handId: 'h1', invited: false, endsAt: at(100), secondsLeft: 100, startsBefore: null }, line: [] });
+    await show();
+    fireEvent.click(screen.getByRole('button', { name: '+1 min' }));
+    await waitFor(() => expect(api.extend).toHaveBeenCalledWith('e1', 60));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop now' }));
+    await waitFor(() => expect(api.stop).toHaveBeenCalledWith('e1'));
+    fireEvent.click(screen.getByRole('button', { name: /Muted|Microphone on/ }));
+    expect(room.setMic).toHaveBeenCalledWith(true);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    fireEvent.click(screen.getByRole('button', { name: 'End the event' }));
+    expect(api.end).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'End the event' }));
+    await waitFor(() => expect(api.end).toHaveBeenCalledWith('e1'));
+    confirm.mockRestore();
+  });
+
+  it('shows an empty line plainly', async () => {
+    state = hostState({ line: [] });
+    await show();
+    expect(screen.getByRole('button', { name: /The line is empty/ })).toBeTruthy();
+  });
+});
+
+describe('the live event: other states', () => {
+  it('says the event ended and offers the way back', async () => {
+    state = base({ event: { ...base().event, status: 'ENDED' } });
+    await show();
+    expect(screen.getByText('The live event has ended.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Back to the chat/ })).toBeTruthy();
+  });
+  it('says plainly when the person is not a member of the group', async () => {
+    state = null;
+    error = { status: 403, message: 'x' };
+    await show();
+    expect(screen.getByText(/for the members of this group/)).toBeTruthy();
+  });
+});

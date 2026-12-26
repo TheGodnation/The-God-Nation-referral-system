@@ -72,6 +72,7 @@ const MemberPrayerPage = lazy(() => import('./pages/MemberPrayerPage').then((m) 
 const MemberChatsPage = lazy(() => import('./pages/MemberChatsPage').then((m) => (m ? { default: m.MemberChatsPage } : waitForReload())));
 const MemberPrivateChatPage = lazy(() => import('./pages/MemberPrivateChatPage').then((m) => (m ? { default: m.MemberPrivateChatPage } : waitForReload())));
 const MemberGroupInfoPage = lazy(() => import('./pages/MemberGroupInfoPage').then((m) => (m ? { default: m.MemberGroupInfoPage } : waitForReload())));
+const MemberLiveEventPage = lazy(() => import('./pages/MemberLiveEventPage').then((m) => (m ? { default: m.MemberLiveEventPage } : waitForReload())));
 const MemberGroupChatPage = lazy(() => import('./pages/MemberGroupChatPage').then((m) => (m ? { default: m.MemberGroupChatPage } : waitForReload())));
 const MemberLearnPage = lazy(() => import('./pages/MemberLearnPage').then((m) => (m ? { default: m.MemberLearnPage } : waitForReload())));
 const MemberReaderPage = lazy(() => import('./pages/MemberReaderPage').then((m) => (m ? { default: m.MemberReaderPage } : waitForReload())));
@@ -248,6 +249,14 @@ export default function App() {
               element={
                 <RequireMember>
                   <MemberPinnedPage />
+                </RequireMember>
+              }
+            />
+            <Route
+              path="/member/live/:eventId"
+              element={
+                <RequireMember>
+                  <MemberLiveEventPage />
                 </RequireMember>
               }
             />
