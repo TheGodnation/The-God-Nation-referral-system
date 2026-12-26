@@ -15,7 +15,7 @@ import { CLIENT_URL } from './env';
 //
 // One server process holds the connections. With more than one server the signals would also need Redis (see the plan).
 
-export type Poke = { t: 'poke'; k: 'g' | 'p'; id: string };
+export type Poke = { t: 'poke'; k: 'g' | 'p' | 'e'; id: string };
 
 interface Conn {
   ws: WebSocket;
@@ -60,6 +60,12 @@ async function loadMemberships(conn: Conn): Promise<void> {
 /** Tells everyone on the line who belongs to this group's chat. */
 export function pokeCommunity(communityId: string): void {
   const message: Poke = { t: 'poke', k: 'g', id: communityId };
+  for (const c of conns) if (c.everything || c.communityIds.has(communityId)) send(c, message);
+}
+
+/** Tells everyone in this group that its live event changed (started, door, line, turn, ended). The id is the group's id. */
+export function pokeLiveEvent(communityId: string): void {
+  const message: Poke = { t: 'poke', k: 'e', id: communityId };
   for (const c of conns) if (c.everything || c.communityIds.has(communityId)) send(c, message);
 }
 

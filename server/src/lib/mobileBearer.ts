@@ -13,6 +13,8 @@ const ALLOWED = [
   // The first step of sending a photo or voice message to an assembly chat (the private one lives under the private routes below).
   /^\/api\/communities\/[A-Za-z0-9-]+\/attachments\/authorize$/,
   /^\/api\/private-messages\/conversations(\/|$)/,
+  // The live events (listening, raising a hand, the host's controls) from the phone app.
+  /^\/api\/live-events(\/|$)/,
   /^\/api\/member\/me\/community-memberships$/,
   // Pictures of people next to their messages (the route redirects to a short-lived signed link).
   /^\/api\/people\/[A-Za-z0-9-]+\/photo$/,

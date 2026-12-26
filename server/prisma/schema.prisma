@@ -1036,6 +1036,8 @@ model Person {
   settingsAsLiveAuthor                     Settings[]                                @relation("SettingsLiveAuthor")
   settingsAsDefaultReferrer                Settings[]                                @relation("SettingsDefaultReferrer")
   privateConversationsAsMember             PrivateConversation[]                     @relation("PrivateConversationMember")
+  hostedLiveEvents                         LiveEvent[]                               @relation("LiveEventHost")
+  liveHands                                LiveHand[]
   privateConversationsInitiated            PrivateConversation[]                     @relation("PrivateConversationInitiator")
   privateMessagesSent                      PrivateMessage[]
   privateConversationReads                 PrivateConversationRead[]
@@ -1119,6 +1121,7 @@ enum CommunityKind {
 
 model Community {
   id                    String                 @id @default(uuid())
+  liveEvents            LiveEvent[]
   kind                  CommunityKind          @default(ASSEMBLY)
   // The French name, written by the admin next to the English one (`name`). French speakers see it where the name
   // is shown; when empty they see the English name.
@@ -3920,10 +3923,10 @@ model GatheringWord {
   bumpedAt        DateTime?
   // Room translation (the founder, 12 December 2026): a voice recorded in one language only is written down and translated into the
   // other, so everyone can read it in their language (lib/gatheringTranslation.ts). Null until done.
-  spokenLang    Language?
-  transcript    String?
-  translated    String?
-  transcribedAt DateTime?
+  spokenLang      Language?
+  transcript      String?
+  translated      String?
+  transcribedAt   DateTime?
 
   event  AssemblyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
   person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
@@ -4100,32 +4103,32 @@ model PrayerVoice {
 
 // A member's voice sharing on a gathering's card: recorded in their language, the other language optional. Never translated.
 model GatheringSharing {
-  id           String    @id @default(uuid())
-  eventId      String
-  personId     String
-  enKey        String?   @unique
-  enMime       String?
-  enBytes      Int?
-  enDurationMs Int?
-  frKey        String?   @unique
-  frMime       String?
-  frBytes      Int?
-  frDurationMs Int?
+  id            String    @id @default(uuid())
+  eventId       String
+  personId      String
+  enKey         String?   @unique
+  enMime        String?
+  enBytes       Int?
+  enDurationMs  Int?
+  frKey         String?   @unique
+  frMime        String?
+  frBytes       Int?
+  frDurationMs  Int?
   // Written words with the sharing (the central admin only: "The founder's word").
-  note         String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  note          String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
   // The place in the line. A member's parts share one place (they stay together); a leader's items each have their own.
-  position     Int       @default(0)
+  position      Int       @default(0)
   // A leader muted it: nobody else hears or sees it (the author still sees it as usual). Nothing is deleted.
-  mutedAt      DateTime?
-  mutedById    String?
-  muteTold     Boolean   @default(false)
+  mutedAt       DateTime?
+  mutedById     String?
+  muteTold      Boolean   @default(false)
   // When it was played in the live room, per language (null = "not played live yet").
-  enPlayedAt   DateTime?
-  frPlayedAt   DateTime?
+  enPlayedAt    DateTime?
+  frPlayedAt    DateTime?
   // A leader's "play next": the one bumped first plays first.
-  bumpedAt     DateTime?
+  bumpedAt      DateTime?
   // Room translation (the founder, 12 December 2026): a voice recorded in one language only is written down and translated into the
   // other, so everyone can read it in their language (lib/gatheringTranslation.ts). Null until done.
   spokenLang    Language?
@@ -5662,7 +5665,6 @@ model GatheringSuspension {
   @@index([eventId, liftedAt])
 }
 
-
 // A phone alert (push notification) written and sent by the National Coordinator: to everyone, to the leaders, to one group
 // or to the students. Sent at once or at a chosen time. `reachable` / `delivered` are filled when it is sent.
 enum AdminAlertAudience {
@@ -5738,7 +5740,7 @@ model MobileSession {
   lastUsedAt      DateTime  @default(now())
   revokedAt       DateTime?
 
-  memberAccount MemberAccount @relation(fields: [memberAccountId], references: [id], onDelete: Cascade)
+  memberAccount MemberAccount  @relation(fields: [memberAccountId], references: [id], onDelete: Cascade)
   devices       MobileDevice[]
 
   @@index([memberAccountId])
@@ -5776,4 +5778,52 @@ model MobileDevice {
 
   @@index([personId])
   @@index([mobileSessionId])
+}
+
+// A live event (LiveKit): the host speaks, the members listen; when the door is open members raise a hand and speak one at a time,
+// in the order of the line, each for a limited time. The database is the one place that knows the line, the turn and the timer;
+// LiveKit only carries the sound (who may speak is set in LiveKit from here).
+model LiveEvent {
+  id           String    @id @default(uuid())
+  communityId  String
+  hostPersonId String
+  title        String
+  // "LIVE" or "ENDED"
+  status       String    @default("LIVE")
+  doorOpen     Boolean   @default(false)
+  // Seconds each speaker has (the host can change it, and add time to one turn).
+  turnSeconds  Int       @default(180)
+  roomName     String    @unique
+  startedAt    DateTime  @default(now())
+  endedAt      DateTime?
+
+  community  Community  @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  hostPerson Person     @relation("LiveEventHost", fields: [hostPersonId], references: [id], onDelete: Cascade)
+  hands      LiveHand[]
+
+  @@index([communityId, status])
+}
+
+// One person's place in the line of a live event. Only one open hand (WAITING, CALLED or SPEAKING) per person per event.
+model LiveHand {
+  id                String    @id @default(uuid())
+  eventId           String
+  personId          String
+  // "WAITING" (in the line), "CALLED" (told it is their turn, not yet started), "SPEAKING", "DONE", "SKIPPED" (did not take the turn),
+  // "REMOVED" (taken out of the line by the host or by themselves)
+  status            String    @default("WAITING")
+  // True when the host called a person who had not raised a hand.
+  invited           Boolean   @default(false)
+  raisedAt          DateTime  @default(now())
+  calledAt          DateTime?
+  speakingStartedAt DateTime?
+  // When the turn ends (set when speaking starts; the host can add time).
+  turnEndsAt        DateTime?
+  endedAt           DateTime?
+
+  event  LiveEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  person Person    @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, status, raisedAt])
+  @@index([personId])
 }
