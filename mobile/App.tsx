@@ -6,6 +6,7 @@ import { ChatSync } from './src/core/chatSync';
 import { LiveLine, type SocketLike } from './src/core/liveLine';
 import { openChatStore } from './src/core/expoSqliteDb';
 import { uploadFile } from './src/chat/media';
+import { removeAllCopies, removeCopies } from './src/chat/files';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
@@ -92,7 +93,7 @@ function Shell() {
   // The phone's own chat: its saved messages (a file on the phone), the talk with the server, and the live line.
   const chatStore = useMemo(() => {
     try {
-      const opened = openChatStore();
+      const opened = openChatStore(removeCopies);
       const kept = opened.getMeta('lang'); // the language the member read last time
       if (isLang(kept)) setLang(kept);
       return opened;
@@ -114,6 +115,21 @@ function Shell() {
     [store],
   );
   const [chatId, setChatId] = useState<string | null>(null);
+  /** Nothing of a member stays on the phone once their sign-in is over: chats, names, unsent messages, recordings, pictures. */
+  const forgetMember = useCallback(() => {
+    chatStore?.wipe();
+    removeAllCopies();
+    lastToken.current = null;
+    setChatId(null);
+    setHasSession(false);
+    void push.setBadge(0);
+  }, [chatStore]);
+  useEffect(() => {
+    store.onEnded = forgetMember; // ended from elsewhere: a new password, the account deleted...
+    return () => {
+      store.onEnded = undefined;
+    };
+  }, [store, forgetMember]);
   // The chat box stays where it is (above the phone's buttons); how much the keyboard covers of its bottom is measured and added as space.
   const measureChat = useCallback(() => {
     if (keyboardTop === null) return setChatCovered(0);
@@ -175,7 +191,9 @@ function Shell() {
     void push.ensureAndroidChannel();
     (async () => {
       setPermission(await push.pushPermission());
-      setHasSession((await store.load()) !== null);
+      const kept = (await store.load()) !== null;
+      setHasSession(kept);
+      if (!kept) chatStore?.wipe(); // nobody is signed in: nothing may be left from before
       const landing = push.tapThatOpenedTheApp(GUARD) ?? START_PATH;
       const code = await api.webCode(); // null when signed out, offline or the sign-in ended
       const signedIn = (await store.load()) !== null;
@@ -194,7 +212,7 @@ function Shell() {
       stopTap();
       stopToken();
     };
-  }, [api, store, registerAddress, invite]);
+  }, [api, store, registerAddress, invite, chatStore]);
 
   const closeChatRef = useRef(closeChat);
   closeChatRef.current = closeChat;
@@ -221,18 +239,15 @@ function Shell() {
       const m = parseFromWeb(e.nativeEvent.data);
       if (!m) return;
       if (m.type === 'gn-session') {
+        // A new sign-in starts clean: the person before may have been somebody else.
+        if ((await store.load()) === null) chatStore?.wipe();
         await store.save(m);
         void invite.finished();
         setHasSession(true);
         void registerAddress();
       } else if (m.type === 'gn-signed-out') {
-        if (lastToken.current) await api.unregisterDevice(lastToken.current);
-        lastToken.current = null;
+        forgetMember(); // the phone first: it must not wait for the network
         await api.signOut();
-        chatStore?.wipe(); // the next member must never see this member's saved chats
-        setChatId(null);
-        setHasSession(false);
-        void push.setBadge(0);
       } else if (m.type === 'gn-badge') {
         void push.setBadge(m.count);
       } else if (m.type === 'gn-open-chat') {
@@ -250,7 +265,7 @@ function Shell() {
         if (result === 'granted') void registerAddress();
       }
     },
-    [api, store, registerAddress, chatStore, chatSync, invite],
+    [api, store, registerAddress, chatStore, chatSync, invite, forgetMember],
   );
 
   if (!source) return <View style={styles.center}><ActivityIndicator size="large" color="#16349a" /></View>;

@@ -94,6 +94,36 @@ describe('the phone app tokens', () => {
     expect((await store.load())?.refreshToken).toBe('m'.repeat(43));
   });
 
+  it('tells the app when the server ended the sign-in, but not for a normal sign-out or a lost network', async () => {
+    const { store, now } = make(vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({}) }));
+    const ended = vi.fn();
+    store.onEnded = ended;
+    await store.save({ accessToken: A, refreshToken: R, expiresIn: 900 });
+    now.t += 950_000;
+    await store.accessToken();
+    expect(ended).not.toHaveBeenCalled();
+    expect(await store.accessToken()).toBeNull();
+    expect(ended).toHaveBeenCalledTimes(1);
+    await store.save({ accessToken: A, refreshToken: R, expiresIn: 900 });
+    await store.ended('z'.repeat(43)); // a late answer about an older sign-in
+    expect(await store.load()).not.toBeNull();
+    await store.clear();
+    expect(ended).toHaveBeenCalledTimes(1);
+  });
+
+  it('a renewal that was still running at sign-out never brings the sign-in back', async () => {
+    let answer: (v: unknown) => void = () => {};
+    const { store, now } = make(vi.fn(() => new Promise((r) => { answer = r; })));
+    await store.save({ accessToken: A, refreshToken: R, expiresIn: 900 });
+    now.t += 950_000;
+    const waiting = store.accessToken();
+    await new Promise((r) => setTimeout(r, 0));
+    await store.clear();
+    answer(ok({ accessToken: 'n'.repeat(43), refreshToken: 'm'.repeat(43), expiresIn: 900 }));
+    expect(await waiting).toBeNull();
+    expect(await store.load()).toBeNull();
+  });
+
   it('two requests at the same moment renew once', async () => {
     let calls = 0;
     const fetchFn = vi.fn(async () => {
@@ -197,5 +227,12 @@ describe('calls to the website', () => {
     off.fetchFn.mockImplementation(async () => { throw new TypeError('offline'); });
     await off.api.signOut();
     expect(off.storage.data.size).toBe(0);
+    // A network that never answers does not keep the phone signed in.
+    const slow = setup({});
+    await slow.store.save({ accessToken: A, refreshToken: R, expiresIn: 900 });
+    slow.fetchFn.mockImplementation(() => new Promise(() => {}));
+    void slow.api.signOut();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(slow.storage.data.size).toBe(0);
   });
 });

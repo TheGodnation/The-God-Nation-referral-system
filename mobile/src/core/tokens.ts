@@ -23,6 +23,10 @@ const RENEW_BEFORE_MS = 60 * 1000;
 
 export class TokenStore {
   private inFlight: Promise<string | null> | null = null;
+  /** Goes up at every sign-out, so a renewal that was still running can never bring the sign-in back. */
+  private signOuts = 0;
+  /** Called when the server ended this sign-in (new password, account deleted...): what the phone kept for the member must go. */
+  onEnded?: () => void;
 
   constructor(
     private readonly storage: SecureStorage,
@@ -50,7 +54,18 @@ export class TokenStore {
 
   async clear(): Promise<void> {
     this.inFlight = null;
+    this.signOuts += 1;
     await this.storage.remove(KEY).catch(() => {});
+  }
+
+  /**
+   * The server says this sign-in is over: the tokens are forgotten and the app is told. `token`: the one that was refused; a late answer
+   * about an older sign-in never ends the present one.
+   */
+  async ended(token?: string): Promise<void> {
+    if (token !== undefined && (await this.load())?.accessToken !== token) return;
+    await this.clear();
+    this.onEnded?.();
   }
 
   /** A working access token, renewed when needed; null when signed out (or the sign-in was ended). Never throws. */
@@ -68,6 +83,7 @@ export class TokenStore {
   }
 
   private async renew(current: StoredTokens): Promise<string | null> {
+    const before = this.signOuts;
     try {
       const res = await this.fetchFn(`${this.origin}/api/mobile/auth/refresh`, {
         method: 'POST',
@@ -75,11 +91,12 @@ export class TokenStore {
         body: JSON.stringify({ refreshToken: current.refreshToken }),
       });
       if (res.status === 401) {
-        await this.clear(); // the sign-in was ended
+        if (this.signOuts === before) await this.ended(); // the sign-in was ended
         return null;
       }
       if (!res.ok) return this.stillUsable(current);
       const next = await res.json();
+      if (this.signOuts !== before) return null; // signed out meanwhile
       if (typeof next?.accessToken !== 'string' || typeof next?.refreshToken !== 'string' || typeof next?.expiresIn !== 'number') return this.stillUsable(current);
       await this.save(next);
       return next.accessToken;

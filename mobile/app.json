@@ -24,6 +24,8 @@
         "backgroundImage": "./assets/android-icon-background.png"
       },
       "predictiveBackGestureEnabled": false,
+      "allowBackup": false,
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "permissions": [
         "RECORD_AUDIO",
         "CAMERA",
@@ -36,7 +38,8 @@
     "plugins": [
       "expo-secure-store",
       "expo-notifications",
-      ["expo-audio", { "microphonePermission": "Used to record voice messages in your chats." }],
+      ["expo-audio", { "microphonePermission": "Used to record voice messages in your chats.", "enableBackgroundPlayback": false }],
+      ["expo-sqlite", { "useSQLCipher": true }],
       ["expo-image-picker", { "photosPermission": "Used to choose photos to share in your chats.", "cameraPermission": "Used to take photos to share in your chats." }],
       [
         "expo-splash-screen",
