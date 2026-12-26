@@ -1,3 +1,5 @@
+import { isNativeShell } from '../lib/nativeShell';
+import { CommentsSheet } from './updates/CommentsSheet';
 import { ReactionsSheet, type ReactorList } from './ReactionsSheet';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -168,6 +170,9 @@ export function HeadquartersFeedCard({
   const body = expanded && detail ? (isFr ? detail.bodyFr || detail.bodyEn : detail.bodyEn) : isFr ? item.bodyFr || item.bodyEn : item.bodyEn;
   const [busy, setBusy] = useState(false);
   const [showWho, setShowWho] = useState(false);
+  // In the phone app the comments slide up over the page (see CommentsSheet).
+  const inApp = isNativeShell();
+  const [showComments, setShowComments] = useState(false);
   const date = new Date(item.publishedAt).toLocaleDateString(isFr ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
   // The central admin (who publishes these posts) can correct one from its ⋯ menu, like editing a
@@ -407,7 +412,7 @@ export function HeadquartersFeedCard({
         >
           {mine ? `${mine.emoji} ${t(`updates.reaction_${mine.type.toLowerCase()}`)}` : `👍 ${t('headquartersPosts.like')}`}
         </button>
-        <button type="button" onClick={expanded ? undefined : onOpen} className="flex-1 rounded-lg py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">
+        <button type="button" onClick={inApp ? () => setShowComments(true) : expanded ? undefined : onOpen} className="flex-1 rounded-lg py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">
           💬 {t('headquartersPosts.comment')}
         </button>
         {/* Every member can share the post with their own link (WhatsApp, Facebook...): whoever joins from it is counted as theirs. */}
@@ -430,7 +435,12 @@ export function HeadquartersFeedCard({
         )}
       </div>
 
-      {expanded && (
+      {inApp && showComments && (
+        <CommentsSheet title={item.commentCount > 0 ? t('headquartersPosts.comment_count', { count: item.commentCount }) : t('headquartersPosts.comments_title')} onClose={() => setShowComments(false)}>
+          <CommentThread postId={item.id} canComment endpoints={HEADQUARTERS_COMMENT_ENDPOINTS} onCountChange={(n) => onCommentCountChange?.(n)} docked />
+        </CommentsSheet>
+      )}
+      {expanded && !inApp && (
         <div className="mx-4 mb-3 mt-1 border-t border-slate-100 pt-3">
           <h4 className="mb-2 text-sm font-semibold text-brand-900">{t('headquartersPosts.comments_title')}</h4>
           {/* The same comments as member posts: Like (six reactions) and Reply under each comment. */}

@@ -141,7 +141,7 @@ describe('Headquarters posts in the Updates feed', () => {
     fireEvent.submit(box.closest('form')!);
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/hq1/comments'))).toBe(true));
     const sent = calls.find((c) => c.method === 'POST' && c.url.endsWith('/hq1/comments'))!;
-    expect(sent.body).toEqual({ body: 'Amen too', parentCommentId: 'c1' });
+    expect(sent.body).toEqual({ id: expect.any(String), body: 'Amen too', parentCommentId: 'c1' });
   });
 
   it('the central admin corrects a post from its ⋯ menu; members see no menu', async () => {

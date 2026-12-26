@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { signedOutPath } from '../lib/nativeShell';
+import { CommentOutboxSender } from './member/CommentOutboxSender';
 import { PresencePing } from './member/PresencePing';
 import { NativeSessionHandOver } from './member/NativeSessionHandOver';
 import { ConnectionBar } from './member/ConnectionBar';
@@ -40,6 +41,7 @@ export function RequireMember({ children }: { children: ReactNode }) {
       {children}
       <NativeSessionHandOver />
       <PresencePing />
+      <CommentOutboxSender />
       <ConnectionBar />
       <OfflinePrefetch />
       {/* A few seconds after the member is inside the community: the full-screen request to turn on notifications. */}

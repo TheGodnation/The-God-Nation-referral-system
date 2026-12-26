@@ -43,6 +43,12 @@ the app bundles for Android. Added 22 December 2026: no double rings (the browse
 Chat first (phone database with SQLite, outbox, ticks, native push opens the chat), then the voice player, Home, Me, Learn,
 the meditation and prayer room. The WebView shrinks with each screen. iPhone is submitted to Apple only after native chat exists.
 
+**Home (27 December 2026).** Measured before rebuilding it as a native screen (phone six times slower than a computer): posts showed in 0.5 s on a
+good network and offline, 3.4 s on a slow one, and scrolling was smooth. The page itself was therefore improved instead of rebuilt: saved posts show
+first (0.7 s on the slow network), comments wait for the network and are saved once (id made on the phone), and inside the app Home has one top
+line, comments that slide up and the three-dots menu (`docs/native-home/design.html`). Measure Learn, Me and People the same way before deciding to
+rebuild them. Part 2 of Home: creating a post offline and keeping a half-written one.
+
 ## Step 4 — live programmes inside the app
 Two-way live audio and video in the app (LiveKit). YouTube live card (LV1) stays an option until then.
 

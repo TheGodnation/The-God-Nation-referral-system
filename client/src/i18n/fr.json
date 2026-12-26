@@ -1913,6 +1913,7 @@
   },
   "memberHome": {
     "title": "Accueil",
+    "about_short": "À propos",
     "member_slider_title": "Découvrir des membres",
     "see_everyone": "Voir tout le monde"
   },
@@ -2045,6 +2046,8 @@
     "message_them": "Écrire / saluer"
   },
   "updates": {
+    "comment_waiting": "En attente d’internet. Il partira tout seul.",
+    "no_comments": "Pas encore de commentaires. Soyez le premier.",
     "report": "Signaler cette publication",
     "report_title": "Signaler cette publication",
     "report_help": "Dites-nous pourquoi cette publication ne respecte pas les normes chrétiennes. Un responsable va la regarder.",

@@ -98,7 +98,30 @@ describe('Comments with likes and replies', () => {
     fireEvent.change(screen.getByLabelText('Reply to Ada Obi'), { target: { value: 'Me too' } });
     fireEvent.submit(screen.getByLabelText('Reply to Ada Obi').closest('form')!);
     await waitFor(() =>
-      expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ body: 'Me too', parentCommentId: 'c1' }),
+      expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ id: expect.any(String), body: 'Me too', parentCommentId: 'c1' }),
     );
+  });
+});
+
+describe('inside the phone app', () => {
+  const win = window as Window & { ReactNativeWebView?: unknown };
+  afterEach(() => {
+    delete win.ReactNativeWebView;
+  });
+
+  it('comments slide up over the page and close with the Back button; reporting is under the three dots', async () => {
+    win.ReactNativeWebView = { postMessage: () => {} };
+    mockFetch(routes());
+    render(<UpdatesFeed wall />);
+    const card = await openComments();
+    const sheet = await screen.findByTestId('comments-sheet');
+    expect(await within(sheet).findByText('Who is coming?')).toBeInTheDocument();
+    expect(within(card).queryByText('Who is coming?')).toBeNull();
+    fireEvent.popState(window);
+    await waitFor(() => expect(screen.queryByTestId('comments-sheet')).toBeNull());
+    expect(within(card).queryByRole('button', { name: 'Report this post' })).toBeNull();
+    fireEvent.click(within(card).getByTestId('post-menu'));
+    fireEvent.click(within(card).getByRole('menuitem', { name: /Report this post/ }));
+    expect(within(card).getByTestId('report-form')).toBeInTheDocument();
   });
 });

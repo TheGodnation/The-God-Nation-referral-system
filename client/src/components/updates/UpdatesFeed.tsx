@@ -6,7 +6,10 @@ import { ReactionsSheet, type ReactorList } from '../ReactionsSheet';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api, ApiError } from '../../lib/api';
+import { api, ApiError, NetworkError, getSavedFirst } from '../../lib/api';
+import { isNativeShell } from '../../lib/nativeShell';
+import { dropComment, keepComment, newCommentId, onCommentOutbox, waitingFor, type WaitingComment } from '../../lib/commentOutbox';
+import { CommentsSheet } from './CommentsSheet';
 import { Avatar } from '../Avatar';
 import { useMemberAuth } from '../../lib/MemberAuthContext';
 import { TranslationNote } from '../TranslationNote';
@@ -575,6 +578,9 @@ function CommentForm({
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { member } = useMemberAuth();
+  // One id for what is in the box, kept through every retry: the server saves it once.
+  const commentId = useRef(newCommentId());
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -583,11 +589,21 @@ function CommentForm({
     setError(null);
     try {
       const voice = voiceRec && endpoints.voice ? await uploadVoice(endpoints.voice, voiceRec) : undefined;
-      await api.post(endpoints.create(postId), { body: draft.trim(), ...(voice ? { voice } : {}), ...(parent ? { parentCommentId: parent.id } : {}) });
+      await api.post(endpoints.create(postId), { id: commentId.current, body: draft.trim(), ...(voice ? { voice } : {}), ...(parent ? { parentCommentId: parent.id } : {}) });
       setDraft('');
       setVoiceRec(null);
+      commentId.current = newCommentId();
       onSent();
     } catch (err) {
+      // No network: a written comment waits on the phone and goes by itself later (see lib/commentOutbox.ts).
+      if (err instanceof NetworkError && !voiceRec && member?.personId) {
+        if (keepComment({ id: commentId.current, ownerId: member.personId, url: endpoints.create(postId), body: draft.trim(), ...(parent ? { parentCommentId: parent.id } : {}) })) {
+          setDraft('');
+          commentId.current = newCommentId();
+          onCancel?.();
+          return;
+        }
+      }
       setError(err instanceof ApiError ? err.message : t('updates.comment_failed'));
     } finally {
       setSending(false);
@@ -606,7 +622,7 @@ function CommentForm({
       )}
       <div className="flex flex-wrap gap-2">
         <input
-          className="flex-1 rounded-full border-0 bg-slate-100 px-4 py-2 text-[15px] outline-none focus:ring-2 focus:ring-brand-200"
+          className="min-w-0 flex-1 rounded-full border-0 bg-slate-100 px-4 py-2 text-[15px] outline-none focus:ring-2 focus:ring-brand-200"
           aria-label={(parent ? t('updates.reply_label', { name: parent.name }) : t('updates.comment_label')) ?? ''}
           placeholder={(parent ? t('updates.reply_placeholder') : t('updates.comment_placeholder')) ?? ''}
           value={draft}
@@ -637,9 +653,12 @@ export function CommentThread({
   canComment,
   onCountChange,
   endpoints = UPDATE_COMMENT_ENDPOINTS,
+  docked = false,
 }: {
   postId: string;
   canComment: boolean;
+  /** In the sheet of the phone app: the comments scroll and the writing line stays at the bottom. */
+  docked?: boolean;
   onCountChange: (n: number) => void;
   endpoints?: CommentEndpoints;
 }) {
@@ -648,17 +667,30 @@ export function CommentThread({
   const [error, setError] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<{ id: string; name: string } | null>(null);
 
+  const { member } = useMemberAuth();
+  const [waiting, setWaiting] = useState<WaitingComment[]>([]);
+
   function load() {
-    api
-      .get<{ items: CommentItem[] }>(endpoints.list(postId))
-      .then((res) => {
-        setItems(res.items);
-        onCountChange(res.items.length);
-      })
-      .catch(() => setError(t('updates.comments_failed')));
+    getSavedFirst<{ items: CommentItem[] }>(endpoints.list(postId), (res) => {
+      setItems(res.items);
+      setError(null);
+      onCountChange(res.items.length);
+    }).catch(() => setError(t('updates.comments_failed')));
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(load, [postId]);
+  // My comments still waiting for the network; when one has gone, the list is read again.
+  useEffect(() => {
+    let had = waitingFor(member?.personId, endpoints.create(postId));
+    setWaiting(had);
+    return onCommentOutbox(() => {
+      const now = waitingFor(member?.personId, endpoints.create(postId));
+      if (now.length < had.length) load();
+      had = now;
+      setWaiting(now);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [postId, member?.personId]);
 
   async function remove(id: string) {
     if (!window.confirm(t('updates.confirm_delete_comment') ?? '')) return;
@@ -680,8 +712,26 @@ export function CommentThread({
   const tops = all.filter((c) => !c.parentCommentId || !ids.has(c.parentCommentId));
   const repliesOf = (id: string) => all.filter((c) => c.parentCommentId === id);
 
+  const waitingList = waiting.map((w) => (
+    <div key={w.id} className="flex gap-2" data-testid="comment-waiting">
+      <Avatar name={member?.name ?? ''} photoUrl={member?.photoUrl ?? null} size={32} personId={null} />
+      <div className="min-w-0">
+        <div className="inline-block max-w-full whitespace-pre-wrap break-words rounded-2xl bg-brand-50 px-3 py-2 text-sm text-slate-800">{w.body}</div>
+        <p className={`mt-1 pl-2 text-xs font-semibold ${w.refused ? 'text-red-700' : 'text-brand-700'}`}>
+          {w.refused ? `${t('updates.comment_failed')} ${w.refused}` : `🕓 ${t('updates.comment_waiting')}`}
+          <button type="button" className="ml-3 text-red-700 hover:underline" onClick={() => dropComment(w.id)}>
+            {t('updates.delete')}
+          </button>
+        </p>
+      </div>
+    </div>
+  ));
+  const writing = canComment && <CommentForm endpoints={endpoints} postId={postId} parent={null} onSent={load} />;
+
   return (
-    <div className="space-y-3 border-t border-slate-100 pt-3">
+    <div className={docked ? 'flex min-h-0 flex-1 flex-col' : ''}>
+      <div className={docked ? 'min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-4 pt-1' : 'space-y-3 border-t border-slate-100 pt-3'}>
+      {docked && items?.length === 0 && waiting.length === 0 && <p className="py-6 text-center text-sm text-slate-500">{t('updates.no_comments')}</p>}
       {items === null && !error && <p className="text-sm text-slate-400">{t('updates.loading')}</p>}
       {tops.map((c) => (
         <div key={c.id} className="space-y-3">
@@ -724,8 +774,11 @@ export function CommentThread({
           )}
         </div>
       ))}
-      {canComment && <CommentForm endpoints={endpoints} postId={postId} parent={null} onSent={load} />}
+      {waitingList}
+      {!docked && writing}
       {error && <p className="text-sm text-red-700">{error}</p>}
+      </div>
+      {docked && writing && <div className="border-t border-slate-200 px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-2.5">{writing}</div>}
     </div>
   );
 }
@@ -897,6 +950,7 @@ function PostCard({
     setCounts(item.reactionCounts);
     setMyReaction(item.myReaction);
   }, [item.reactionCounts, item.myReaction]);
+  const inApp = isNativeShell();
   const [showWho, setShowWho] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [showComments, setShowComments] = useState(false);
@@ -1053,7 +1107,7 @@ function PostCard({
             {item.audience === 'FRIENDS' ? <span title={t('updates.friends_only_title') ?? ''} aria-label={t('updates.friends_only_title') ?? ''}>👥</span> : '🌍'}
           </p>
         </div>
-        {canReport && !reportDone && (
+        {!inApp && canReport && !reportDone && (
           <button
             type="button"
             className="rounded-full p-2 text-slate-500 hover:bg-slate-100"
@@ -1064,17 +1118,20 @@ function PostCard({
             ⚑
           </button>
         )}
-        {item.canDelete && (
+        {!inApp && item.canDelete && (
           <button type="button" className="rounded-full p-2 text-slate-500 hover:bg-slate-100" aria-label={t('updates.delete') ?? ''} title={t('updates.delete') ?? ''} onClick={remove}>
             🗑
           </button>
         )}
-        {item.canEdit && !editing && (
+        {(inApp || item.canEdit) && !editing && (
           <PostMenu
             items={[
-              { label: `✏️ ${t('updates.edit')}`, onSelect: startEdit },
+              // In the phone app reporting and deleting are here too (on the website they have their own small buttons).
+              ...(inApp && canReport && !reportDone ? [{ label: `⚑ ${t('updates.report')}`, onSelect: () => setReporting(true) }] : []),
+              ...(item.canEdit ? [{ label: `✏️ ${t('updates.edit')}`, onSelect: startEdit }] : []),
               // The National Coordinator can share their own posts (open to everyone) by link, to bring people in from WhatsApp.
-              ...(item.author.badge === 'NATIONAL_COORDINATOR' && item.audience !== 'FRIENDS' ? [{ label: `🔗 ${t('shareLink.button')}`, onSelect: () => setSharing(true) }] : []),
+              ...(item.canEdit && item.author.badge === 'NATIONAL_COORDINATOR' && item.audience !== 'FRIENDS' ? [{ label: `🔗 ${t('shareLink.button')}`, onSelect: () => setSharing(true) }] : []),
+              ...(inApp && item.canDelete ? [{ label: `🗑 ${t('updates.delete')}`, onSelect: () => void remove(), danger: true }] : []),
             ]}
             testId="post-menu"
           />
@@ -1241,13 +1298,18 @@ function PostCard({
         )}
       </div>
 
-      {showComments && (
-        <div className="px-4 pb-3">
-          <CommentThread postId={item.id} canComment={canReact} onCountChange={setCommentCount} />
-        </div>
-      )}
+      {showComments &&
+        (inApp ? (
+          <CommentsSheet title={commentCount > 0 ? t('updates.comment_count', { count: commentCount }) : t('updates.comments')} onClose={() => setShowComments(false)}>
+            <CommentThread postId={item.id} canComment={canReact} onCountChange={setCommentCount} docked />
+          </CommentsSheet>
+        ) : (
+          <div className="px-4 pb-3">
+            <CommentThread postId={item.id} canComment={canReact} onCountChange={setCommentCount} />
+          </div>
+        ))}
       {/* The newest comment under the post, then "View all comments" (opens the full thread here). */}
-      {!showComments && item.latestComment && (
+      {(inApp || !showComments) && item.latestComment && (
         <div className="px-3.5 pb-3 pt-1" data-testid="latest-comment">
           <div className="flex gap-2">
             <Avatar name={item.latestComment.author.name} photoUrl={item.latestComment.author.photoUrl} size={30} personId={item.latestComment.author.personId} />
@@ -1313,10 +1375,18 @@ export function UpdatesFeed({
   function load() {
     setError(null);
     setNewer(null);
-    api
-      .get<FeedResponse>(`/api/updates${query ? `?${query}` : ''}`)
-      .then(setData)
-      .catch(() => setError(t('updates.load_failed')));
+    // The posts already on the phone show at once; the fresh ones take their place when they come (older pages already scrolled to stay).
+    let first = true;
+    getSavedFirst<FeedResponse>(`/api/updates${query ? `?${query}` : ''}`, (fresh) => {
+      const again = !first;
+      first = false;
+      setError(null);
+      setData((prev) => {
+        if (!again || !prev || prev.items.length <= fresh.items.length || fresh.items.length === 0) return fresh;
+        const oldest = fresh.items[fresh.items.length - 1].createdAt;
+        return { ...prev, viewer: fresh.viewer, items: [...fresh.items, ...prev.items.filter((p) => p.createdAt < oldest)] };
+      });
+    }).catch(() => setError(t('updates.load_failed')));
   }
   // Also again when the app's language is switched: translations follow it.
   // eslint-disable-next-line react-hooks/exhaustive-deps

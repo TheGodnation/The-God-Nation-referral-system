@@ -676,6 +676,8 @@ router.get('/:id/comments', requireViewer, asyncHandler(async (req, res) => {
 
 const commentSchema = z
   .object({
+    // Made on the phone: a comment sent again after a lost answer is saved once.
+    id: z.string().uuid().optional(),
     body: z.string().trim().max(MAX_COMMENT_BODY).default(''),
     voice: voiceRefSchema.optional(),
     parentCommentId: z.string().uuid().optional(),
@@ -686,6 +688,12 @@ router.post('/:id/comments', updateCommentLimiter, requireCsrf, requireViewer, r
   const parsed = commentSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Write a comment first.' });
   if (!(await visiblePost(req.params.id, req.updatesViewer!))) return res.status(404).json({ error: 'Post not found.' });
+
+  if (parsed.data.id) {
+    const known = await prisma.updateComment.findUnique({ where: { id: parsed.data.id }, select: { id: true, postId: true, authorPersonId: true, parentCommentId: true } });
+    if (known && known.postId === req.params.id && known.authorPersonId === req.updatesViewer!.personId) return res.status(200).json({ id: known.id, parentCommentId: known.parentCommentId });
+    if (known) return res.status(409).json({ error: 'Please send this comment again.' });
+  }
 
   // A reply must answer a comment on this same post. Replying to a reply
   // attaches to the same top comment (one level, like Facebook).
@@ -706,7 +714,7 @@ router.post('/:id/comments', updateCommentLimiter, requireCsrf, requireViewer, r
   const voice = await checkedVoice(parsed.data.voice, req.updatesViewer!.personId!);
   if ('error' in voice) return res.status(400).json({ error: voice.error });
   const comment = await prisma.updateComment.create({
-    data: { postId: req.params.id, authorPersonId: req.updatesViewer!.personId!, body: parsed.data.body, parentCommentId, ...voice.data },
+    data: { ...(parsed.data.id ? { id: parsed.data.id } : {}), postId: req.params.id, authorPersonId: req.updatesViewer!.personId!, body: parsed.data.body, parentCommentId, ...voice.data },
     select: { id: true },
   });
   // Tell the post's author about a comment, and whoever was replied to about the reply

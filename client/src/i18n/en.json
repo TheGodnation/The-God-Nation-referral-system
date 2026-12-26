@@ -1913,6 +1913,7 @@
   },
   "memberHome": {
     "title": "Home",
+    "about_short": "About us",
     "member_slider_title": "Discover Members",
     "see_everyone": "See everyone"
   },
@@ -2045,6 +2046,8 @@
     "message_them": "Message / say hello"
   },
   "updates": {
+    "comment_waiting": "Waiting for internet. It will be sent by itself.",
+    "no_comments": "No comments yet. Be the first.",
     "report": "Report this post",
     "report_title": "Report this post",
     "report_help": "Tell us why this post does not follow Christian standards. A leader will look at it.",
