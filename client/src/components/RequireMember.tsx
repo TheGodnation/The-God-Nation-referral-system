@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useMemberAuth } from '../lib/MemberAuthContext';
+import { signedOutPath } from '../lib/nativeShell';
 import { PresencePing } from './member/PresencePing';
 import { NativeSessionHandOver } from './member/NativeSessionHandOver';
 import { ConnectionBar } from './member/ConnectionBar';
@@ -20,7 +21,7 @@ export function RequireMember({ children }: { children: ReactNode }) {
     return <div className="flex min-h-screen items-center justify-center text-slate-500">Loading…</div>;
   }
 
-  if (!member) return <Navigate to="/member/login" replace />;
+  if (!member) return <Navigate to={signedOutPath()} replace />;
 
   // A new member must finish the details form (name + location) before
   // entering the community — that's also when they are placed in a group.

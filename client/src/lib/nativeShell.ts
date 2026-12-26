@@ -89,6 +89,27 @@ export function nativeHasSession(): boolean {
   return w()?.__GN_NATIVE?.hasSession === true;
 }
 
+const APP_USED = 'godnation:app-signed-in';
+
+/** Remembers that somebody has already been inside the community in this phone app. */
+export function noteAppSignedIn(): void {
+  try {
+    localStorage.setItem(APP_USED, '1');
+  } catch {
+    /* no storage */
+  }
+}
+
+/** Where someone who is not signed in goes: a newcomer in the phone app gets the Welcome screen, everybody else the sign-in page. */
+export function signedOutPath(): '/member/hello' | '/member/login' {
+  if (!isNativeShell()) return '/member/login';
+  try {
+    return localStorage.getItem(APP_USED) ? '/member/login' : '/member/hello';
+  } catch {
+    return '/member/hello';
+  }
+}
+
 /** Calls back whenever the app changes what it knows. Returns how to stop. */
 export function onNativeState(cb: () => void): () => void {
   const win = w();
