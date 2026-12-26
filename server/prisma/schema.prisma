@@ -1038,6 +1038,7 @@ model Person {
   privateConversationsAsMember             PrivateConversation[]                     @relation("PrivateConversationMember")
   hostedLiveEvents                         LiveEvent[]                               @relation("LiveEventHost")
   liveHands                                LiveHand[]
+  liveCaptions                             LiveCaption[]
   privateConversationsInitiated            PrivateConversation[]                     @relation("PrivateConversationInitiator")
   privateMessagesSent                      PrivateMessage[]
   privateConversationReads                 PrivateConversationRead[]
@@ -5799,9 +5800,10 @@ model LiveEvent {
   startedAt    DateTime  @default(now())
   endedAt      DateTime?
 
-  community  Community  @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  hostPerson Person     @relation("LiveEventHost", fields: [hostPersonId], references: [id], onDelete: Cascade)
+  community  Community     @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  hostPerson Person        @relation("LiveEventHost", fields: [hostPersonId], references: [id], onDelete: Cascade)
   hands      LiveHand[]
+  captions   LiveCaption[]
 
   @@index([communityId, status])
 }
@@ -5828,4 +5830,22 @@ model LiveHand {
 
   @@index([eventId, status, raisedAt])
   @@index([personId])
+}
+
+// One line of the live captions: what a speaker said (a few seconds), in the language spoken and in the other one.
+model LiveCaption {
+  id              Int      @id @default(autoincrement())
+  eventId         String
+  speakerPersonId String
+  // The language spoken: "en" or "fr"
+  lang            String
+  original        String
+  en              String
+  fr              String
+  createdAt       DateTime @default(now())
+
+  event   LiveEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  speaker Person    @relation(fields: [speakerPersonId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, id])
 }

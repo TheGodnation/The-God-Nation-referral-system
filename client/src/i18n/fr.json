@@ -8606,6 +8606,10 @@
     "goLive": "Passer en direct maintenant",
     "cancel": "Annuler",
     "soundService": "Service audio",
-    "providerNotReady": "Ce direct utilise un service audio que cette version de l’application ne gère pas encore. Mettez l’application à jour ou réessayez plus tard."
+    "providerNotReady": "Ce direct utilise un service audio que cette version de l’application ne gère pas encore. Mettez l’application à jour ou réessayez plus tard.",
+    "captions": "Sous-titres",
+    "captionsOff": "Aucun",
+    "captionsWaiting": "Les sous-titres apparaîtront ici pendant que quelqu’un parle.",
+    "captionsAuto": "Traduction automatique"
   }
 }

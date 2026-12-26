@@ -477,6 +477,35 @@ export async function transcribeAudioOnly(audioBase64: string, mimeType: string,
   return { detectedLanguage: heard.detectedLanguage, transcript: heard.transcript.trim() };
 }
 
+const clipSchema = {
+  type: 'object',
+  properties: {
+    detectedLanguage: { type: 'string', enum: ['en', 'fr'] },
+    transcript: { type: 'string' },
+    translated: { type: 'string' },
+  },
+  required: ['detectedLanguage', 'transcript', 'translated'],
+};
+
+/**
+ * One short clip of a live event (a few seconds) written down and translated in ONE quick call (live captions need speed, so the light
+ * model and a single step, unlike the two-step version above). Returns null when nothing usable came back; an empty transcript means
+ * there was no speech in the clip.
+ */
+export async function transcribeAndTranslateClip(audioBase64: string, mimeType: string): Promise<AudioTranslationResult | null> {
+  if (audioBase64.length * 0.75 > 2 * 1024 * 1024) return null;
+  const prompt =
+    CONTEXT +
+    'This is a short clip (a few seconds) of a LIVE church meeting, spoken in English or in French. Do two things. ' +
+    '1) "transcript": write down exactly what is said, in the language spoken, with punctuation and capital letters; if there is no ' +
+    'speech (silence, breathing, noise), return an empty transcript and an empty "translated". Never invent words that were not said. ' +
+    '2) "translated": translate it into the other language (French if it was English, English if it was French), natural and short, as ' +
+    'a subtitle. Keep names (Evangelist, King\'s Tokens, The God Nation, Bible names) as they are. Reply with the JSON only.';
+  const result = await callGemini([{ role: 'user', parts: [{ text: prompt }, { inlineData: { mimeType, data: audioBase64 } }] }], clipSchema, { timeoutMs: 20000, attempts: 1 });
+  if (!result || !isLanguage(result.detectedLanguage) || typeof result.transcript !== 'string' || typeof result.translated !== 'string') return null;
+  return { detectedLanguage: result.detectedLanguage, transcript: result.transcript.trim(), translatedTranscript: result.translated.trim() };
+}
+
 let loggedAvailableModels = false;
 
 /**

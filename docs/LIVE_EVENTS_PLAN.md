@@ -17,8 +17,10 @@
 
 ## Two languages (question from the founder, 26 December 2026)
 
-Proposal (waiting for his agreement): everyone hears the original voice; a **caption panel** shows what is said in the reader's own language, a few seconds behind, marked "automatic translation". Each viewer chooses English, Français or Off. Design: `docs/live-events/captions-design.html`.
+Agreed by the founder on 26 December 2026 (built): everyone hears the original voice; a **caption panel** shows what is said in the reader's own language, a few seconds behind, marked "automatic translation". Each viewer chooses English, Français or Off. Design: `docs/live-events/captions-design.html`.
 - How: the speaker's device cuts the voice into short pieces at natural pauses (3 to 10 seconds) and sends each to the server; the server transcribes and translates it (the same Gemini pipeline already used for voice translation in the rooms), keeps the lines (so a transcript exists afterwards) and signals the listeners, whose screens fetch the new lines. A glossary (Evangelist, King's Tokens, God Nation, names) is added to the request.
 - The line of raised hands shows each person's language (EN / FR) so the host can alternate.
 - Later options: two language rooms with human interpreters (LiveKit supports several rooms); spoken translation (heavier and slower; not now).
 - Honest limits: a delay of about 3 to 8 seconds; accents, a bad line or Bible names can cause mistakes.
+
+**As built:** the speaker's page (the host, or the person whose turn it is) cuts the microphone into clips at natural pauses (3.5 to 9 seconds; silence is not sent) and posts them to `/api/live-events/:id/captions`; the server writes down and translates each clip in ONE call of the light Gemini model (`transcribeAndTranslateClip`), keeps it in `LiveCaption` (so a two-language transcript exists afterwards) and signals the group; every page reads the captions after the last one it has and shows them in English, Français or Off (the choice is kept on the phone). Only the host and the speaking person can post; the server accepts one clip per 1.2 seconds per event. If the translation service is busy a clip is skipped. Note: the Gemini key is on the free tier at present (see lib/translation.ts); about 7 clips a minute are sent while someone speaks.

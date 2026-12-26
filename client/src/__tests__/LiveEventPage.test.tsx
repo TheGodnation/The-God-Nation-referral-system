@@ -20,6 +20,12 @@ vi.mock('../lib/liveEvent', async (orig) => {
   };
 });
 vi.mock('../lib/useLiveRoom', () => ({ useLiveRoom: () => room }));
+let captionLines: import('../lib/useLiveCaptions').Caption[] = [];
+let captionChoice: 'en' | 'fr' | 'off' = 'en';
+const setCaptionChoice = vi.fn();
+vi.mock('../lib/useLiveCaptions', () => ({ useLiveCaptions: () => captionLines, useCaptionChoice: () => [captionChoice, setCaptionChoice] }));
+const senderOpts = vi.hoisted(() => ({ last: null as null | { active: boolean } }));
+vi.mock('../lib/useCaptionSender', () => ({ useCaptionSender: (o: { active: boolean }) => { senderOpts.last = o; } }));
 
 const NOW = '2026-12-26T20:00:00.000Z';
 const at = (s: number) => new Date(Date.parse(NOW) + s * 1000).toISOString();
@@ -51,6 +57,9 @@ async function show() {
 beforeEach(() => {
   state = base();
   error = null;
+  captionLines = [];
+  captionChoice = 'en';
+  setCaptionChoice.mockClear();
   room.status = 'connected';
   room.micOn = false;
   room.error = '';
@@ -210,5 +219,60 @@ describe('the live event: other states', () => {
     error = { status: 403, message: 'x' };
     await show();
     expect(screen.getByText(/for the members of this group/)).toBeTruthy();
+  });
+});
+
+describe('the live event: captions', () => {
+  const line = (id: number, lang: 'en' | 'fr', original: string, en: string, fr: string) => ({ id, speakerPersonId: 'a', speakerName: 'Julie', lang, original, en, fr, createdAt: NOW });
+
+  it('shows the newest line in the reader\'s language, the original small, and says it is automatic', async () => {
+    captionLines = [line(1, 'fr', 'Dieu est fidèle.', 'God is faithful.', 'Dieu est fidèle.')];
+    await show();
+    expect(screen.getByText('God is faithful.')).toBeTruthy();
+    expect(screen.getByText('Dieu est fidèle.')).toBeTruthy();
+    expect(screen.getByText(/Automatic translation/)).toBeTruthy();
+  });
+
+  it('a French reader sees the French text, and a line already in their language shows no second copy', async () => {
+    captionChoice = 'fr';
+    captionLines = [line(1, 'en', 'Be still.', 'Be still.', 'Restez tranquille.'), line(2, 'fr', 'Amen.', 'Amen.', 'Amen.')];
+    await show();
+    expect(screen.getByText('Restez tranquille.')).toBeTruthy();
+    expect(screen.getAllByText('Amen.').length).toBe(1);
+  });
+
+  it('lets the reader switch language or turn the captions off', async () => {
+    captionLines = [line(1, 'en', 'Be still.', 'Be still.', 'Restez tranquille.')];
+    await show();
+    fireEvent.click(screen.getByRole('button', { name: 'Français' }));
+    expect(setCaptionChoice).toHaveBeenCalledWith('fr');
+    fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+    expect(setCaptionChoice).toHaveBeenCalledWith('off');
+  });
+
+  it('shows no text when off, and a waiting note when nothing was said yet', async () => {
+    captionChoice = 'off';
+    captionLines = [line(1, 'en', 'Be still.', 'Be still.', 'Restez tranquille.')];
+    const { unmount } = await show();
+    expect(screen.queryByText('Be still.')).toBeNull();
+    unmount();
+    captionChoice = 'en';
+    captionLines = [];
+    await show();
+    expect(screen.getByText(/captions will appear here/)).toBeTruthy();
+  });
+
+  it('only the host (with the microphone on) sends the clips of their voice', async () => {
+    state = base({ me: { isHost: true, personId: 'h', handId: null, status: null, position: null } });
+    room.micOn = true;
+    await show();
+    expect(senderOpts.last?.active).toBe(true);
+    room.micOn = false;
+    await show();
+    expect(senderOpts.last?.active).toBe(false);
+    state = base();
+    room.micOn = true;
+    await show();
+    expect(senderOpts.last?.active).toBe(false); // a listener
   });
 });
