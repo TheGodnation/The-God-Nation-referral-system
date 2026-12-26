@@ -9,6 +9,7 @@ import { startPaymentReminderLoop } from './lib/paymentReminders';
 import { startEventReminderLoop } from './lib/eventReminders';
 import { startHealthWatch, recordServerError } from './lib/healthWatch';
 import { seedHqProgramme } from './lib/hqProgramme';
+import { cancelEveningOf26December } from './lib/cancelledEvening';
 import { startEscalationLoop } from './lib/escalations';
 import { startSchoolProgressLoop } from './lib/schoolProgressPost';
 import { startGivingPostLoop } from './lib/givingPost';
@@ -74,7 +75,8 @@ setInterval(() => {
 startTranslationRetryLoop();
 startLeaderAlertLoop();
 startPaymentReminderLoop();
-startEventReminderLoop();
+// Before the reminders start: the evening the founder cancelled stays cancelled.
+void cancelEveningOf26December().finally(() => startEventReminderLoop());
 // The server watching itself: alerts and the morning health note for the National Coordinator only.
 startHealthWatch();
 // The founder's HQ programme (Monday meditation, Saturday prayer): added once.
