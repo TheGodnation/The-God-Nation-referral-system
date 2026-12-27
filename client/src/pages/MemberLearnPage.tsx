@@ -17,7 +17,7 @@ import { ClayIcon } from '../components/avatar3d';
 import { NotificationBell } from '../components/NotificationBell';
 import { MemberNav } from '../components/member/MemberNav';
 import { api } from '../lib/api';
-import { cachedGet } from '../lib/cachedGet';
+import { cachedFirst } from '../lib/cachedGet';
 import { useStoreApp } from '../lib/storeApp';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 
@@ -90,9 +90,7 @@ function useFounder(): Founder | null {
   const { member } = useMemberAuth();
   const [founder, setFounder] = useState<Founder | null>(null);
   useEffect(() => {
-    cachedGet<{ founder: Founder | null }>('/api/member/contact/founder', `founder:${member?.personId ?? ''}`)
-      .then((r) => setFounder(r.data.founder))
-      .catch(() => setFounder(null));
+    cachedFirst<{ founder: Founder | null }>('/api/member/contact/founder', `founder:${member?.personId ?? ''}`, (r) => setFounder(r.founder)).catch(() => setFounder(null));
   }, [member?.personId]);
   return founder;
 }
@@ -216,13 +214,11 @@ function AcademyTab({ training, pending, waitingChat, onChanged }: { training: S
   // His title and name as members know him; the photo comes from his profile.
   const founderName = t('academy.founder_default');
 
-  function loadCertificate() {
-    cachedGet<CertificateInfo>('/api/member/certificate', `certificate:${member?.personId ?? ''}`)
-      .then((r) => setCert(r.data))
-      .catch(() => setCert(null));
+  function loadCertificate(again = true) {
+    cachedFirst<CertificateInfo>('/api/member/certificate', `certificate:${member?.personId ?? ''}`, setCert, again).catch(() => setCert(null));
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(loadCertificate, []);
+  useEffect(() => loadCertificate(false), []);
 
   const books = [...training.books].sort((a, b) => a.trainingOrder - b.trainingOrder);
   const total = programmeTotal(training) || books.length;
@@ -559,13 +555,15 @@ export function MemberLearnPage() {
   const [waitingChat, setWaitingChat] = useState<string | null>(null);
   const [pendingAgreement, setPendingAgreement] = useState(false);
 
-  function load() {
-    cachedGet<ExamWorld>('/api/member/exam-world', `exam-world:${member?.personId ?? ''}`)
-      .then((r) => {
-        setData(r.data);
-        setFromCache(r.fromCache);
+  function load(again = true) {
+    // What the phone has shows at once; the note about a saved copy comes only when there really is no internet.
+    cachedFirst<ExamWorld>(
+      '/api/member/exam-world',
+      `exam-world:${member?.personId ?? ''}`,
+      (world, fresh) => {
+        setData(world);
         setError(null);
-        if (!r.fromCache && r.data.training?.enrollment === 'REQUESTED') {
+        if (fresh && world.training?.enrollment === 'REQUESTED') {
           api
             .get<{ pending: boolean; conversationId: string | null }>('/api/member/training/agreement')
             .then((a) => {
@@ -574,11 +572,14 @@ export function MemberLearnPage() {
             })
             .catch(() => setWaitingChat(null));
         }
-      })
+      },
+      again,
+    )
+      .then((fresh) => setFromCache(!fresh))
       .catch(() => setError(t('learn.load_failed')));
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(load, []);
+  useEffect(() => load(false), []);
 
   const offering = data?.offering;
   const instructions = offering ? (isFr ? offering.instructionsFr || offering.instructionsEn : offering.instructionsEn) : null;

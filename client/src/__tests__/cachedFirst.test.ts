@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getLive = vi.fn();
 vi.mock('../lib/api', async (orig) => ({ ...(await orig<typeof import('../lib/api')>()), api: { getLive: (...a: unknown[]) => getLive(...a) } }));
+import { ApiError, NetworkError } from '../lib/api';
 import { cachedFirst } from '../lib/cachedGet';
 import { chatListKey, groupMetaKey, keepUnread } from '../lib/chatCache';
 
@@ -17,20 +18,22 @@ describe('the Chats page lists: the phone\'s copy at once, then the fresh one', 
     getLive.mockReturnValue(new Promise((r) => (answer = r)));
     const show = vi.fn();
     const done = cachedFirst('/x', 'k', show);
-    expect(show.mock.calls).toEqual([[{ n: 1 }]]);
+    expect(show.mock.calls).toEqual([[{ n: 1 }, false]]);
     answer({ n: 2 });
-    await done;
-    expect(show).toHaveBeenLastCalledWith({ n: 2 });
+    expect(await done).toBe(true);
+    expect(show).toHaveBeenLastCalledWith({ n: 2 }, true);
     expect(JSON.parse(localStorage.getItem('k')!)).toEqual({ n: 2 });
   });
 
-  it('is silent when the network fails behind a kept copy, and throws when there is nothing to show', async () => {
-    getLive.mockRejectedValue(new Error('down'));
+  it('says so when there is no internet behind a kept copy, and throws when there is nothing to show or the server refused', async () => {
+    getLive.mockRejectedValue(new NetworkError());
     const show = vi.fn();
-    await expect(cachedFirst('/x', 'k', show)).rejects.toThrow('down');
+    await expect(cachedFirst('/x', 'k', show)).rejects.toThrow();
     localStorage.setItem('k', JSON.stringify({ n: 1 }));
-    await cachedFirst('/x', 'k', show);
+    expect(await cachedFirst('/x', 'k', show)).toBe(false);
     expect(show).toHaveBeenCalledTimes(1);
+    getLive.mockRejectedValue(new ApiError(403, 'Not for you'));
+    await expect(cachedFirst('/x', 'k', show)).rejects.toThrow('Not for you');
   });
 
   it('a later look does not go back to the kept copy', async () => {
@@ -38,7 +41,7 @@ describe('the Chats page lists: the phone\'s copy at once, then the fresh one', 
     getLive.mockResolvedValue({ n: 2 });
     const show = vi.fn();
     await cachedFirst('/x', 'k', show, true);
-    expect(show.mock.calls).toEqual([[{ n: 2 }]]);
+    expect(show.mock.calls).toEqual([[{ n: 2 }, true]]);
   });
 
   it('reading a chat changes its number in the kept lists, and only its own', () => {

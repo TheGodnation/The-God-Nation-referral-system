@@ -220,7 +220,7 @@ export function MemberChatsPage() {
     const show = (r: { items: MembershipRow[] }) => {
       if (alive) setMemberships(r.items);
     };
-    (ownerId ? cachedFirst(path, membershipsKey(ownerId), show) : api.get<{ items: MembershipRow[] }>(path).then(show)).catch(() => alive && setMemberships([]));
+    (ownerId ? cachedFirst(path, membershipsKey(ownerId), show) : api.get<{ items: MembershipRow[] }>(path).then(show)).catch(() => alive && setMemberships((prev) => prev ?? []));
     return () => {
       alive = false;
     };

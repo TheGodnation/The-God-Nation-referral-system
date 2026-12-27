@@ -6,7 +6,7 @@ import { NotificationBell } from '../components/NotificationBell';
 import { MemberNav } from '../components/member/MemberNav';
 import { BookCover } from '../components/learn/BookCover';
 import { SchoolBook, SchoolSummary, TrainingStatusCard, currentBook, programmeTotal, useTr } from '../components/learn/schoolBits';
-import { cachedGet } from '../lib/cachedGet';
+import { cachedFirst } from '../lib/cachedGet';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { useStoreApp } from '../lib/storeApp';
 import { RichText } from '../lib/richText';
@@ -28,25 +28,20 @@ export function MemberSchoolPage() {
   const [cert, setCert] = useState<CertificateInfo | null>(null);
   const { member } = useMemberAuth();
 
-  function load() {
-    cachedGet<SchoolSummary>('/api/member/school', `school:${member?.personId ?? ''}`)
-      .then((r) => {
-        setData(r.data);
-        setFromCache(r.fromCache);
-      })
+  function load(again = true) {
+    cachedFirst<SchoolSummary>('/api/member/school', `school:${member?.personId ?? ''}`, setData, again)
+      .then((fresh) => setFromCache(!fresh))
       .catch(() => setError(t('learn.load_failed')));
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(load, []);
+  useEffect(() => load(false), []);
 
   // The diploma: an example, the request once every book is passed, and where it stands.
-  function loadCertificate() {
-    cachedGet<CertificateInfo>('/api/member/certificate', `certificate:${member?.personId ?? ''}`)
-      .then((r) => setCert(r.data))
-      .catch(() => {});
+  function loadCertificate(again = true) {
+    cachedFirst<CertificateInfo>('/api/member/certificate', `certificate:${member?.personId ?? ''}`, setCert, again).catch(() => {});
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(loadCertificate, []);
+  useEffect(() => loadCertificate(false), []);
 
   const books = data?.books ?? [];
   // The whole programme has 16 books, even while the last one is not on the site yet.

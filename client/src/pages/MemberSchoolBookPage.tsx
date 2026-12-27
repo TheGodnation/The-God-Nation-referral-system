@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
@@ -13,7 +13,7 @@ import { WaitingOrderLink } from '../components/learn/PayWithAgent';
 import { BookStatusLines, SchoolBook, SchoolSummary, TrainingStatusCard, useTr } from '../components/learn/schoolBits';
 import { NextBookChoice, waitingBook } from '../components/learn/NextBookChoice';
 import { ApiError } from '../lib/api';
-import { cachedGet } from '../lib/cachedGet';
+import { cachedFirst } from '../lib/cachedGet';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { bookKey, getInfo } from '../lib/offlineStore';
 import { useStoreApp } from '../lib/storeApp';
@@ -45,23 +45,40 @@ export function MemberSchoolBookPage() {
   const [data, setData] = useState<BookPage | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'notFound' | 'failed'>('loading');
   const [fromCache, setFromCache] = useState(false);
+  // Anything about paying waits for the server's own answer: a saved copy may not know of a payment just made.
+  const [fresh, setFresh] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
   const [coverOpen, setCoverOpen] = useState(false);
   const { member } = useMemberAuth();
   const ownerId = member?.personId ?? '';
 
-  function load() {
-    cachedGet<BookPage>(`/api/member/school/books/${bookId}`, `school-book:${ownerId}:${bookId}`)
-      .then((r) => {
-        setData(r.data);
-        setFromCache(r.fromCache);
+  const wanted = useRef('');
+  function load(again = true) {
+    // Another book was opened meanwhile: an answer that comes late is not shown over it.
+    wanted.current = bookId;
+    if (!again) setFresh(false);
+    const current = () => wanted.current === bookId;
+    cachedFirst<BookPage>(
+      `/api/member/school/books/${bookId}`,
+      `school-book:${ownerId}:${bookId}`,
+      (page, isFresh) => {
+        if (!current()) return;
+        setData(page);
+        setFresh(isFresh);
         setStatus('ready');
+      },
+      again,
+    )
+      .then((isFresh) => {
+        if (!current()) return;
+        setFromCache(!isFresh);
+        if (!isFresh) setFresh(false);
       })
-      .catch((err) => setStatus(err instanceof ApiError && err.status === 404 ? 'notFound' : 'failed'));
+      .catch((err) => current() && setStatus(err instanceof ApiError && err.status === 404 ? 'notFound' : 'failed'));
     if (ownerId) getInfo(bookKey(ownerId, bookId)).then((i) => setDownloaded(Boolean(i)));
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(load, [bookId]);
+  useEffect(() => load(false), [bookId]);
 
   const b = data?.book;
   const title = b ? tr(b.titleEn, b.titleFr) : '';
@@ -140,8 +157,8 @@ export function MemberSchoolBookPage() {
                   )}
                 </div>
                 {b.canRead && <p className="text-xs text-slate-500">{downloaded ? `✓ ${t('school.downloaded')}` : t('school.downloads_first_time')}</p>}
-                {!store && b.payment === 'CLAIMED' && !fromCache && <WaitingOrderLink bookId={b.id} />}
-                {!store && !b.payment && !fromCache && (data.payableCount ?? 0) > 1 && (
+                {!store && b.payment === 'CLAIMED' && fresh && <WaitingOrderLink bookId={b.id} />}
+                {!store && !b.payment && fresh && (data.payableCount ?? 0) > 1 && (
                   <PayManyPanel
                     price={data.price ?? 1200}
                     owedBooks={data.owed?.books ?? 0}
@@ -151,7 +168,7 @@ export function MemberSchoolBookPage() {
                     small
                   />
                 )}
-                {!store && !b.payment && !fromCache && (
+                {!store && !b.payment && fresh && (
                   <PayBookPanel
                     bookId={b.id}
                     bookNumber={b.trainingOrder}
@@ -164,7 +181,7 @@ export function MemberSchoolBookPage() {
               </div>
             ) : b.lockedBecause === 'NOT_STARTED' ? null : (
               // Closed until the books already read are paid for: right here, pay now or continue studying and pay later.
-              b.lockedBecause === 'PAYMENT' && !fromCache && waitingBook(data)?.id === b.id && <NextBookChoice summary={data} onDone={load} />
+              b.lockedBecause === 'PAYMENT' && fresh && waitingBook(data)?.id === b.id && <NextBookChoice summary={data} onDone={load} />
             )}
 
             {/* What the student becomes after reading this book: one short description per book (the Academy page carries the introduction). */}

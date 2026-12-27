@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '../Avatar';
 import { api } from '../../lib/api';
-import { cachedGet } from '../../lib/cachedGet';
+import { cachedFirst } from '../../lib/cachedGet';
 import { useMemberAuth } from '../../lib/MemberAuthContext';
 
 // Who is in an assembly: the leaders (the founder first) and the members, with who is online now. Shown inside the assembly chat
@@ -29,8 +29,10 @@ export function useGroupPeople(communityId: string): { people: GroupPerson[] | n
   useEffect(() => {
     let alive = true;
     const path = `/api/communities/${communityId}/conversation/members`;
-    (ownerId ? cachedGet<{ members: GroupPerson[] }>(path, `godnation:grouppeople:${ownerId}:${communityId}`).then((r) => r.data) : api.get<{ members: GroupPerson[] }>(path))
-      .then((r) => alive && setPeople(Array.isArray(r?.members) ? r.members : []))
+    const show = (r: { members: GroupPerson[] }) => {
+      if (alive) setPeople(Array.isArray(r?.members) ? r.members : []);
+    };
+    (ownerId ? cachedFirst<{ members: GroupPerson[] }>(path, `godnation:grouppeople:${ownerId}:${communityId}`, show, tick > 0) : api.get<{ members: GroupPerson[] }>(path).then(show))
       .catch(() => alive && setPeople((p) => p ?? []));
     return () => {
       alive = false;

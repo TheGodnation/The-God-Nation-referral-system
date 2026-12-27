@@ -16,7 +16,7 @@ import { WallHeader } from '../components/wall/WallHeader';
 import { PhotoGrid, WallTabs } from '../components/wall/PhotoGrid';
 import { UpdatesFeed } from '../components/updates/UpdatesFeed';
 import { MyResources } from '../components/MyResources';
-import { api } from '../lib/api';
+import { api, getSavedFirst } from '../lib/api';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { ProfileImageError, uploadProfileImage } from '../lib/profileImages';
 import { ImageCropper } from '../components/ImageCropper';
@@ -55,14 +55,8 @@ function Progress() {
   const [teachingQuizzes, setTeachingQuizzes] = useState<{ attemptId: string; title: string; percentage: number | null; passed: boolean | null; submittedAt: string | null }[]>([]);
 
   useEffect(() => {
-    api
-      .get<ExamWorld>('/api/member/exam-world')
-      .then(setData)
-      .catch(() => setFailed(true));
-    api
-      .get<{ items: typeof teachingQuizzes }>('/api/member/me/teaching-results')
-      .then((r) => setTeachingQuizzes(r.items))
-      .catch(() => {});
+    getSavedFirst<ExamWorld>('/api/member/exam-world', setData).catch(() => setFailed(true));
+    getSavedFirst<{ items: typeof teachingQuizzes }>('/api/member/me/teaching-results', (r) => setTeachingQuizzes(r.items)).catch(() => {});
   }, []);
 
   const tr = (en: string, fr: string | null) => (isFr ? fr || en : en);
@@ -172,19 +166,13 @@ export function MemberMePage() {
   const [cropFor, setCropFor] = useState<{ kind: 'cover' | 'photo'; file: File } | null>(null);
 
   useEffect(() => {
-    api
-      .get<{ items: MembershipRow[] }>('/api/member/me/community-memberships')
-      // Only the assemblies they belong to (not the ones the National Coordinator opens as such).
-      .then((r) => setGroups(r.items.filter((g) => !(g as { asCoordinator?: boolean }).asCoordinator)))
-      .catch(() => {});
+    // Only the assemblies they belong to (not the ones the National Coordinator opens as such).
+    getSavedFirst<{ items: MembershipRow[] }>('/api/member/me/community-memberships', (r) => setGroups(r.items.filter((g) => !(g as { asCoordinator?: boolean }).asCoordinator))).catch(() => {});
     if (member?.personId) {
-      api
-        .get<{ referredCount: number; communityCount: number }>(`/api/member/people/${member.personId}`)
-        .then((r) => {
-          setReferredCount(r.referredCount);
-          setCommunityCount(r.communityCount);
-        })
-        .catch(() => {});
+      getSavedFirst<{ referredCount: number; communityCount: number }>(`/api/member/people/${member.personId}`, (r) => {
+        setReferredCount(r.referredCount);
+        setCommunityCount(r.communityCount);
+      }).catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [member?.personId]);

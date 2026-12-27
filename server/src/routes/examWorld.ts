@@ -50,34 +50,34 @@ router.get('/exam-world', requireMember, asyncHandler(async (req, res) => {
   });
 
   const examIds = devotionals.flatMap((d) => d.assessments.map((a) => a.id));
-  const attempts = examIds.length
-    ? await prisma.attempt.findMany({
-        where: { personId, assessmentId: { in: examIds }, status: 'SUBMITTED' },
-        orderBy: { attemptNumber: 'asc' },
-        select: { assessmentId: true, percentage: true, passed: true, attemptNumber: true },
-      })
-    : [];
-
-  const [settings, training, myOfferings] = await Promise.all([
+  // Everything the page needs, asked together.
+  const [attempts, settings, training, myOfferings, sentRows, isAdmin, rhythm] = await Promise.all([
+    examIds.length
+      ? prisma.attempt.findMany({
+          where: { personId, assessmentId: { in: examIds }, status: 'SUBMITTED' },
+          orderBy: { attemptNumber: 'asc' },
+          select: { assessmentId: true, percentage: true, passed: true, attemptNumber: true },
+        })
+      : [],
     prisma.settings.findUnique({ where: { id: 'singleton' }, select: { offeringInstructionsEn: true, offeringInstructionsFr: true } }),
     trainingSummary(personId),
     prisma.devotionalOffering.findMany({
       where: { personId, devotionalId: { in: devotionals.map((d) => d.id) } },
       select: { devotionalId: true },
     }),
+    // Which of these monthly books were sent to this member.
+    prisma.bookDelivery.findMany({
+      where: { personId, bookId: { in: devotionals.map((d) => d.book?.id).filter((id): id is string => Boolean(id)) } },
+      select: { bookId: true },
+    }),
+    isCentralAdminPerson(personId),
+    clinicRhythm(),
   ]);
   const gaveFor = new Set(myOfferings.map((o) => o.devotionalId));
+  const sentSet = new Set(sentRows.map((r) => r.bookId));
 
   const now = Date.now();
   const DAY = 24 * 60 * 60 * 1000;
-  // Which of these monthly books were sent to this member.
-  const sentRows = await prisma.bookDelivery.findMany({
-    where: { personId, bookId: { in: devotionals.map((d) => d.book?.id).filter((id): id is string => Boolean(id)) } },
-    select: { bookId: true },
-  });
-  const sentSet = new Set(sentRows.map((r) => r.bookId));
-  const isAdmin = await isCentralAdminPerson(personId);
-  const rhythm = await clinicRhythm();
   const clinicOpensAt = (d: { startDate: Date }, a: { weekNumber: number | null }) => (a.weekNumber === null ? 0 : d.startDate.getTime() + (a.weekNumber - 1) * rhythm.examEveryDays * DAY);
 
   res.json({
