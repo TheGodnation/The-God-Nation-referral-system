@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../lib/api';
-import { cachedGet } from '../../lib/cachedGet';
+import { cachedFirst } from '../../lib/cachedGet';
 import { useMemberAuth } from '../../lib/MemberAuthContext';
 import { useStoreApp } from '../../lib/storeApp';
 import { Avatar } from '../Avatar';
@@ -404,9 +404,7 @@ export function ContinueStudy() {
   const [summary, setSummary] = useState<SchoolSummary | null>(null);
   useEffect(() => {
     let alive = true;
-    cachedGet<{ training?: SchoolSummary }>('/api/member/exam-world', `exam-world:${member?.personId ?? ''}`)
-      .then((r) => alive && setSummary(r.data?.training ?? null))
-      .catch(() => {});
+    cachedFirst<{ training?: SchoolSummary }>('/api/member/exam-world', `exam-world:${member?.personId ?? ''}`, (r) => alive && setSummary(r?.training ?? null)).catch(() => {});
     return () => {
       alive = false;
     };

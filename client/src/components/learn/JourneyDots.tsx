@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { cachedGet } from '../../lib/cachedGet';
+import { cachedFirst } from '../../lib/cachedGet';
 import { useMemberAuth } from '../../lib/MemberAuthContext';
 import { programmeTotal, type SchoolSummary } from './schoolBits';
 
@@ -30,9 +30,7 @@ export function useMyJourney(enabled = true): Journey | null {
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    cachedGet<{ training?: SchoolSummary }>('/api/member/exam-world', `exam-world:${member?.personId ?? ''}`)
-      .then((r) => alive && setJourney(journeyOf(r.data?.training ?? null)))
-      .catch(() => {});
+    cachedFirst<{ training?: SchoolSummary }>('/api/member/exam-world', `exam-world:${member?.personId ?? ''}`, (r) => alive && setJourney(journeyOf(r?.training ?? null))).catch(() => {});
     return () => {
       alive = false;
     };

@@ -5,7 +5,7 @@ import { PageShell } from '../components/PageShell';
 import { NotificationBell } from '../components/NotificationBell';
 import { MemberNav } from '../components/member/MemberNav';
 import { PersonCard, type PersonCardData } from '../components/people/PersonCard';
-import { api } from '../lib/api';
+import { api, getSavedFirst } from '../lib/api';
 import { OurLeadersCard } from '../components/member/OurLeadersCard';
 import { FriendFace, PersonTile, RequestCard } from '../components/people/PeopleBits';
 
@@ -58,10 +58,11 @@ export function MemberPeoplePage() {
   const [policyOpen, setPolicyOpen] = useState(false);
 
   useEffect(() => {
-    api.get<{ incoming: PersonCardData[] }>('/api/member/friends/requests').then((r) => setIncoming(r.incoming)).catch(() => setIncoming([]));
-    api.get<{ items: PersonCardData[] }>('/api/member/people/near').then((r) => setNear(r.items)).catch(() => setNear([]));
-    api.get<{ items: PersonCardData[] }>('/api/member/people/suggested').then((r) => setSuggested(r.items)).catch(() => setSuggested([]));
-    api.get<{ items: PersonCardData[] }>('/api/member/friends').then((r) => setFriends(r.items)).catch(() => setFriends([]));
+    // What the phone has shows at once; the fresh answer takes its place when it comes.
+    getSavedFirst<{ incoming: PersonCardData[] }>('/api/member/friends/requests', (r) => setIncoming(r.incoming)).catch(() => setIncoming([]));
+    getSavedFirst<{ items: PersonCardData[] }>('/api/member/people/near', (r) => setNear(r.items)).catch(() => setNear([]));
+    getSavedFirst<{ items: PersonCardData[] }>('/api/member/people/suggested', (r) => setSuggested(r.items)).catch(() => setSuggested([]));
+    getSavedFirst<{ items: PersonCardData[] }>('/api/member/friends', (r) => setFriends(r.items)).catch(() => setFriends([]));
     api
       .get<{ friendRequestPolicy: 'EVERYONE' | 'SAME_GROUP' }>('/api/member/me/social-settings')
       .then((r) => setPolicy(r.friendRequestPolicy))

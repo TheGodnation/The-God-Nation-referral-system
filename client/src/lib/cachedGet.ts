@@ -66,11 +66,12 @@ export async function cachedGet<T>(path: string, cacheKey: string): Promise<{ da
 }
 
 /**
- * For the lists people open all the time (the Chats page): the phone's copy is handed over AT ONCE, then the network's answer when
- * it comes, so `show` may be called twice. With a copy shown, a failure is silent (the copy stays); without one it is thrown.
+ * For the pages people open all the time (Chats, Learn): the phone's copy is handed over AT ONCE (`fresh` false), then the network's
+ * answer when it comes (`fresh` true), so `show` may be called twice. Resolves true when the fresh answer came, false when there is
+ * no internet and what is on the screen stays; throws when there is nothing to show or the server refused.
  * `again`: a later look while the page is already showing (the copy is not handed over a second time).
  */
-export async function cachedFirst<T>(path: string, cacheKey: string, show: (data: T) => void, again = false): Promise<void> {
+export async function cachedFirst<T>(path: string, cacheKey: string, show: (data: T, fresh: boolean) => void, again = false): Promise<boolean> {
   let kept: T | null = null;
   if (!again) {
     try {
@@ -79,13 +80,13 @@ export async function cachedFirst<T>(path: string, cacheKey: string, show: (data
     } catch {
       kept = null;
     }
-    if (kept !== null) show(kept);
+    if (kept !== null) show(kept, false);
   }
   let data: T;
   try {
     data = await api.getLive<T>(path);
   } catch (err) {
-    if (kept !== null || again) return;
+    if ((kept !== null || again) && isOfflineError(err)) return false;
     throw err;
   }
   try {
@@ -93,5 +94,6 @@ export async function cachedFirst<T>(path: string, cacheKey: string, show: (data
   } catch {
     // No room: it simply isn't kept.
   }
-  show(data);
+  show(data, true);
+  return true;
 }

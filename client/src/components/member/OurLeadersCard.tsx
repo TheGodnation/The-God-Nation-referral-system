@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api } from '../../lib/api';
+import { api, getSavedFirst } from '../../lib/api';
 import { Avatar } from '../Avatar';
 
 interface Face {
@@ -20,13 +20,10 @@ export function OurLeadersCard() {
   const [total, setTotal] = useState(0);
 
   useEffect(() => {
-    api
-      .get<{ items: Face[]; total?: number }>('/api/member/leadership-directory/faces')
-      .then((res) => {
-        setFaces(res.items.slice(0, 6));
-        setTotal(res.total ?? res.items.length);
-      })
-      .catch(() => setFaces([]));
+    getSavedFirst<{ items: Face[]; total?: number }>('/api/member/leadership-directory/faces', (res) => {
+      setFaces(res.items.slice(0, 6));
+      setTotal(res.total ?? res.items.length);
+    }).catch(() => setFaces([]));
   }, []);
 
   // A dark blue card with a gold line: the most important way in on the People page.

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { PageShell } from '../PageShell';
 import { MemberNav } from './MemberNav';
 import { programmeTotal, type SchoolSummary } from '../learn/schoolBits';
-import { cachedGet } from '../../lib/cachedGet';
+import { cachedFirst } from '../../lib/cachedGet';
 import { useMemberAuth } from '../../lib/MemberAuthContext';
 
 // What a member who is not yet a leader sees when they open "My Leadership
@@ -17,9 +17,7 @@ export function LeadershipLockedPage() {
 
   useEffect(() => {
     let alive = true;
-    cachedGet<SchoolSummary>('/api/member/school', `school:${member?.personId ?? ''}`)
-      .then((r) => alive && setSchool(r.data))
-      .catch(() => {});
+    cachedFirst<SchoolSummary>('/api/member/school', `school:${member?.personId ?? ''}`, (r) => alive && setSchool(r)).catch(() => {});
     return () => {
       alive = false;
     };
