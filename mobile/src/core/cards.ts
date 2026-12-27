@@ -8,7 +8,10 @@ export type Level = 'EXCELLENT' | 'VERY_GOOD' | 'GOOD' | 'KEEP_GROWING';
 export const LEVELS: Level[] = ['EXCELLENT', 'VERY_GOOD', 'GOOD', 'KEEP_GROWING'];
 export interface Rating { teacher: string; topic: string; total: number; counts: Record<Level, number>; mine: Level | null; own: boolean; canRate: boolean; quiz: RatingQuiz | null }
 /** The three questions of a daily scripture teaching, and who answered them. */
-export interface RatingQuiz { turnId: string; voiceId: string | null; open: boolean; ready: boolean; mine: string; answered: number; people: { personId: string; name: string; line: string }[] }
+export interface RatingQuiz {
+  turnId: string; voiceId: string | null; teacherPhoto: string | null; open: boolean; ready: boolean; mine: string; mineTokens: string; answered: number;
+  people: { personId: string; name: string; photoUrl: string | null; level: Level | null; score: string; tokens: string }[];
+}
 
 export type Card =
   | { type: 'teaching'; title: string; parts: string; status: string; tone: 'good' | 'warn' | 'next' | 'plain'; totals: string; to: string }
@@ -38,15 +41,20 @@ function quizOf(v: unknown, raters: unknown): RatingQuiz | null {
   const q = obj(v);
   const turnId = safeId(q?.turnId);
   if (!q || !turnId) return null;
-  const score = (x: Record<string, any>) => `${t('q_score', { correct: String(num(x.correct)) })}${num(x.tokens) > 0 ? ` · 👑 ${tokens(num(x.tokens))}` : ''}`;
   const people = (Array.isArray(q.people) ? q.people : []).map(obj).filter((p): p is Record<string, any> => Boolean(p && typeof p.personId === 'string'));
-  const answers = new Map(people.map((p) => [p.personId as string, score(p)]));
   const rated = (Array.isArray(raters) ? raters : []).map(obj).filter((p): p is Record<string, any> => Boolean(p && typeof p.personId === 'string' && LEVELS.includes(p.level)));
+  const score = (x?: Record<string, any> | null) => (x ? t('q_score', { correct: String(num(x.correct)) }) : '');
+  const crown = (x?: Record<string, any> | null) => (x && num(x.tokens) > 0 ? `👑 ${tokens(num(x.tokens))}` : '');
+  const row = (p: Record<string, any>, level: Level | null) => {
+    const answer = people.find((a) => a.personId === p.personId);
+    return { personId: p.personId as string, name: str(p.name), photoUrl: str(p.photoUrl) || null, level, score: score(answer), tokens: crown(answer) };
+  };
   const mine = obj(q.mine);
   return {
-    turnId, voiceId: safeId(q.voiceId), open: q.state === 'OPEN' || q.state === 'PREPARING', ready: q.state === 'OPEN', mine: mine ? t('q_you', { score: score(mine) }) : '', answered: num(q.answered),
+    turnId, voiceId: safeId(q.voiceId), teacherPhoto: str(obj(q.teacher)?.photoUrl) || null, open: q.state === 'OPEN' || q.state === 'PREPARING', ready: q.state === 'OPEN',
+    mine: mine ? t('q_you', { score: score(mine) }) : '', mineTokens: crown(mine), answered: num(q.answered),
     // Everyone who gave a remark (with their score), then those who only answered.
-    people: [...rated.map((p) => ({ personId: p.personId, name: str(p.name), line: [t(`r_${p.level as Level}`), answers.get(p.personId)].filter(Boolean).join(' · ') })), ...people.filter((p) => !rated.some((r) => r.personId === p.personId)).map((p) => ({ personId: p.personId, name: str(p.name), line: score(p) }))],
+    people: [...rated.map((p) => row(p, p.level as Level)), ...people.filter((p) => !rated.some((r) => r.personId === p.personId)).map((p) => row(p, null))],
   };
 }
 

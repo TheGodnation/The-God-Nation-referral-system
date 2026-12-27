@@ -471,6 +471,8 @@ export interface ScriptureQuizInfo {
   turnId: string;
   /** The attachment of the teaching's voice message (a phone that played it to the end opens the questions at once). */
   voiceId: string | null;
+  /** For their photo on the card. */
+  teacher: { personId: string; photoUrl: string | null };
   state: QuizState;
   answered: number;
   mine: { correct: number; tokens: number } | null;
@@ -508,7 +510,7 @@ export async function scriptureCards(viewerId: string, messageIds: string[], lan
       coordinator: chief ? { name: chief.name, level: chief.level } : null,
       isOwnTeaching: own,
       canRate: !own,
-      quiz: { turnId: t.id, voiceId: voices.get(t.voiceMessageId ?? '') ?? null, state: quizState(t, now), answered: people.length, mine: mine ? { correct: mine.correct, tokens: mine.tokens } : null, people },
+      quiz: { turnId: t.id, voiceId: voices.get(t.voiceMessageId ?? '') ?? null, teacher: { personId: t.personId, photoUrl: profilePhotoPath(t.person) }, state: quizState(t, now), answered: people.length, mine: mine ? { correct: mine.correct, tokens: mine.tokens } : null, people },
     });
   }
   return out;

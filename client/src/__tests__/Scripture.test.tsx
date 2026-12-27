@@ -46,6 +46,25 @@ describe('the card in the group', () => {
   it('a leader\'s teaching has no questions: the card is as before', () => {
     show(card({ quiz: undefined }));
     expect(screen.queryByTestId('quiz-open')).toBeNull();
+    expect(screen.getByText(/Marie Example has finished teaching Psalm 23:1-3/)).toBeInTheDocument();
+  });
+
+  it('the scripture and the teacher are at the top; a remark is chosen and taken back; a long list opens', async () => {
+    const many = Array.from({ length: 10 }, (_, i) => ({ personId: `x${i}`, name: `Person ${i}`, photoUrl: null, level: 'GOOD' as const }));
+    api.post.mockResolvedValueOnce({ card: card({ myLevel: 'GOOD', raters: many }) }).mockRejectedValueOnce(new ApiError(500, 'No network'));
+    show(card({ raters: many }));
+    const box = screen.getByTestId('rating-card-c1');
+    expect(box).toHaveTextContent("Daily Scripture TeachingPsalm 23:1-3");
+    expect(box).toHaveTextContent('Marie Examplehas finished teaching');
+    fireEvent.click(screen.getByText('Good', { selector: 'button' }));
+    await waitFor(() => expect(screen.getByText('Good', { selector: 'button' })).toHaveAttribute('aria-pressed', 'true'));
+    expect(api.post).toHaveBeenLastCalledWith('/api/member/teaching-rota/rate', { messageId: 'c1', level: 'GOOD' });
+    fireEvent.click(screen.getByText('Good', { selector: 'button' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No network');
+    expect(api.post).toHaveBeenLastCalledWith('/api/member/teaching-rota/rate', { messageId: 'c1', level: null });
+    expect(screen.getAllByRole('listitem')).toHaveLength(8);
+    fireEvent.click(screen.getByTestId('rating-raters-toggle'));
+    expect(screen.getAllByRole('listitem')).toHaveLength(12);
   });
 
   it('the questions open over the chat once the teaching was listened to, one at a time; then the result, on the card too', async () => {
@@ -63,7 +82,7 @@ describe('the card in the group', () => {
     expect(await screen.findByText(/50 King's Tokens/)).toBeInTheDocument();
     expect(api.post).toHaveBeenCalledWith('/api/scripture-turns/t1/quiz', { choices: [1, 1, 1] });
     fireEvent.click(screen.getByTestId('quiz-back'));
-    expect(screen.getByTestId('quiz-done')).toHaveTextContent('You: 3 out of 3 · 👑 50');
+    expect(screen.getByTestId('quiz-done')).toHaveTextContent('You: 3 out of 3👑 50');
     expect(screen.getByTestId('rating-raters')).toHaveTextContent('Me Example');
   });
 
@@ -71,7 +90,7 @@ describe('the card in the group', () => {
     api.get.mockImplementation(async (path: string) => (path.endsWith('/quiz') ? quiz() : { url: 'https://files.example/voice' }));
     show(card());
     fireEvent.click(screen.getByTestId('quiz-open'));
-    const audio = (await screen.findByLabelText('Marie Example')) as HTMLAudioElement;
+    const audio = (await screen.findByLabelText('Marie Example', { selector: 'audio' })) as HTMLAudioElement;
     const at = (s: number) => { Object.defineProperty(audio, 'currentTime', { value: s, configurable: true, writable: true }); fireEvent.timeUpdate(audio); };
     at(1);
     at(99);

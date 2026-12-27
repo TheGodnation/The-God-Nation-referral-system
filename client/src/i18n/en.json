@@ -8680,6 +8680,10 @@
     "remove_confirm": "Remove this live teaching from the room for everyone?"
   },
   "scripture": {
+    "has_taught": "has finished teaching",
+    "names_tokens": "Names and King's Tokens",
+    "show_everyone": "Show everyone ({{count}})",
+    "before": "Question before",
     "questions_3": "3 questions",
     "on_teaching": "on what {{name}} taught",
     "listen_first": "Listen first, then tap here",

@@ -52,10 +52,10 @@ describe('the special cards', () => {
 describe('the daily scripture teaching', () => {
   const at = '2027-02-01T05:00:00.000Z';
   it('the card carries the three questions, and everyone with their remark, score and King\'s Tokens', () => {
-    const quiz = { turnId: 't1', voiceId: 'a1', state: 'OPEN', answered: 2, mine: { correct: 3, tokens: 50 }, people: [{ personId: 'p', name: 'Paul', correct: 3, tokens: 50 }, { personId: 'r', name: 'Ruth', correct: 2, tokens: 20 }] };
+    const quiz = { turnId: 't1', voiceId: 'a1', teacher: { personId: 'm', photoUrl: '/api/p/m.jpg' }, state: 'OPEN', answered: 2, mine: { correct: 3, tokens: 50 }, people: [{ personId: 'p', name: 'Paul', correct: 3, tokens: 50 }, { personId: 'r', name: 'Ruth', correct: 2, tokens: 20 }] };
     const r = ratingOf({ teacherName: 'Marie', topic: 'Psalm 23', total: 1, counts: { EXCELLENT: 1 }, raters: [{ personId: 'p', name: 'Paul', level: 'EXCELLENT' }], myLevel: null, canRate: true, quiz })!;
-    expect(r.quiz).toMatchObject({ turnId: 't1', voiceId: 'a1', open: true, ready: true, mine: 'You: 3 out of 3 · 👑 50' });
-    expect(r.quiz!.people.map((p) => p.line)).toEqual(['Excellent · 3 out of 3 · 👑 50', '2 out of 3 · 👑 20']);
+    expect(r.quiz).toMatchObject({ turnId: 't1', voiceId: 'a1', open: true, ready: true, mine: 'You: 3 out of 3', mineTokens: '👑 50', teacherPhoto: '/api/p/m.jpg' });
+    expect(r.quiz!.people.map((p) => [p.name, p.level, p.score, p.tokens])).toEqual([['Paul', 'EXCELLENT', '3 out of 3', '👑 50'], ['Ruth', null, '2 out of 3', '👑 20']]);
     expect(ratingOf({ teacherName: 'Marie', topic: 'x' })!.quiz).toBeNull();
     expect(ratingOf({ quiz: { turnId: '../x', state: 'OPEN' } })!.quiz).toBeNull();
   });
