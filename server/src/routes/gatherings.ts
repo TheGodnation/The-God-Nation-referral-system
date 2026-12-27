@@ -11,6 +11,7 @@ import { createDownloadUrl, isStorageConfigured } from '../lib/storage';
 import { GatheringError, gatheringInfo, markPresence, removeSharing, saveSharing } from '../lib/gatherings';
 import { forgetSharedReads } from '../lib/roomShare';
 import { addComment, addWord, adjustMeditation, amen, closeWithoutWord, finishMeditation, ping, react, removeComment, setStep, setTopicsOpen, startMeditation } from '../lib/gatheringRoom';
+import { turnRoomLiveOff, turnRoomLiveOn } from '../lib/roomLive';
 import { liftSuspension, moveSharing, muteItem, playControl, setPaused, skip, suspendPerson, voiceKey } from '../lib/gatheringQueue';
 import { addTopic, amenRound, joinRound, leaderCandidates, prayerAudioKey, removeTopic, sendMix, sendSmallMix, sendVoice, setLeaders, startRound } from '../lib/prayerRounds';
 
@@ -182,6 +183,14 @@ router.get('/:eventId/audio', asyncHandler(async (req, res) => {
 
 const stepSchema = z.object({ step: z.enum(['WELCOME', 'MEDITATE', 'WORD', 'SHARING', 'TOPICS', 'PRAYER']) });
 router.put('/:eventId/step', socialMutationLimiter, requireCsrf, action((req, personId) => setStep(personId, req.params.eventId, stepSchema.parse(req.body).step)));
+
+// The live inside the room, on and off as often as the National Coordinator wants (in our app, or a YouTube live).
+const liveOnSchema = z.discriminatedUnion('by', [
+  z.object({ by: z.literal('app'), provider: z.enum(['livekit', 'agora', 'daily']).optional() }),
+  z.object({ by: z.literal('youtube'), link: z.string().max(500).optional() }),
+]);
+router.post('/:eventId/live', socialMutationLimiter, requireCsrf, action((req, personId) => turnRoomLiveOn(personId, req.params.eventId, liveOnSchema.parse(req.body)), 201));
+router.delete('/:eventId/live', socialMutationLimiter, requireCsrf, action((req, personId) => turnRoomLiveOff(personId, req.params.eventId)));
 
 // The meditation countdown, and the opening of the prayer requests: all the leader's.
 router.post('/:eventId/meditation', socialMutationLimiter, requireCsrf, action((req, personId) => startMeditation(personId, req.params.eventId, z.object({ minutes: z.number().int() }).parse(req.body).minutes)));

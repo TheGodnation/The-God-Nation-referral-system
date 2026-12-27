@@ -124,11 +124,11 @@ export async function canStartIn(communityId: string, personId: string): Promise
   return Boolean(community && liveAllowedIn(community.name));
 }
 
-export async function startEvent(input: { hostPersonId: string; communityId: string; title: string; provider?: string; notify?: boolean }): Promise<LiveEvent> {
+export async function startEvent(input: { hostPersonId: string; communityId: string; title: string; provider?: string; notify?: boolean; /** The Meditation and Prayer Room it is turned on in (roomLive.ts has checked that it may be). */ gatheringId?: string }): Promise<LiveEvent> {
   if (!(await isCentralAdminPerson(input.hostPersonId))) throw new LiveError(403, 'Only the National Coordinator can start a live event.', 'NOT_HOST');
   const community = await prisma.community.findUnique({ where: { id: input.communityId }, select: { id: true, name: true } });
   if (!community) throw new LiveError(404, 'This group does not exist.');
-  if (!liveAllowedIn(community.name)) throw new LiveError(403, 'Live events are being tried out in the test group only for now.', 'TEST_GROUP_ONLY');
+  if (!input.gatheringId && !liveAllowedIn(community.name)) throw new LiveError(403, 'Live events are being tried out in the test group only for now.', 'TEST_GROUP_ONLY');
   const title = input.title.trim().slice(0, 120) || 'Live event';
   const choices = providerChoices();
   const provider: LiveProvider = isLiveProvider(input.provider) ? input.provider : choices.find((c) => c.isDefault)!.id;
@@ -136,7 +136,7 @@ export async function startEvent(input: { hostPersonId: string; communityId: str
   const existing = await prisma.liveEvent.findFirst({ where: { communityId: input.communityId, status: 'LIVE' } });
   if (existing) throw new LiveError(409, 'A live event is already going on in this group.', 'ALREADY_LIVE');
   const ev = await prisma.liveEvent.create({
-    data: { communityId: input.communityId, hostPersonId: input.hostPersonId, title, provider, roomName: `ge-${crypto.randomBytes(9).toString('hex')}`, turnSeconds: DEFAULT_TURN_SECONDS },
+    data: { communityId: input.communityId, hostPersonId: input.hostPersonId, title, provider, roomName: `ge-${crypto.randomBytes(9).toString('hex')}`, turnSeconds: DEFAULT_TURN_SECONDS, gatheringId: input.gatheringId ?? null },
   });
   pokeLiveEvent(ev.communityId);
   if (input.notify !== false) {
@@ -152,9 +152,10 @@ export async function startEvent(input: { hostPersonId: string; communityId: str
   return ev;
 }
 
-export async function endEvent(eventId: string, hostPersonId: string): Promise<void> {
+/** `hostPersonId` null: the room it was held in was closed (it ends by itself). */
+export async function endEvent(eventId: string, hostPersonId: string | null): Promise<void> {
   await act(eventId, async (tx, ev, now, fx) => {
-    requireHost(ev, hostPersonId);
+    if (hostPersonId !== null) requireHost(ev, hostPersonId);
     if (ev.status === 'ENDED') return;
     await tx.liveHand.updateMany({ where: { eventId, status: 'SPEAKING' }, data: { status: 'DONE', endedAt: now } });
     await tx.liveHand.updateMany({ where: { eventId, status: { in: ['WAITING', 'CALLED'] } }, data: { status: 'REMOVED', endedAt: now } });
@@ -376,10 +377,10 @@ export async function eventState(eventId: string, viewerPersonId: string) {
   };
 }
 
-/** The live event of a group, if one is going on now (for the card in the chat). */
+/** The live event of a group, if one is going on now (for the card in the chat). A live inside the prayer room is joined from the room's own card. */
 export async function currentEventOf(communityId: string, viewerPersonId: string): Promise<{ id: string; title: string; hostName: string; doorOpen: boolean; startedAt: string } | null> {
   if (!(await hasConversationAccess(viewerPersonId, communityId))) throw new LiveError(403, 'This is for the members of this group.', 'NO_ACCESS');
-  const ev = await prisma.liveEvent.findFirst({ where: { communityId, status: 'LIVE' }, include: { hostPerson: { select: { name: true } } } });
+  const ev = await prisma.liveEvent.findFirst({ where: { communityId, status: 'LIVE', gatheringId: null }, include: { hostPerson: { select: { name: true } } } });
   return ev ? { id: ev.id, title: ev.title, hostName: ev.hostPerson.name, doorOpen: ev.doorOpen, startedAt: ev.startedAt.toISOString() } : null;
 }
 

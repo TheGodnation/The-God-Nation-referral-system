@@ -31,6 +31,7 @@ import { playNext, playNow, queueView, syncQueue } from './gatheringQueue';
 import { suspendedIds, suspensionOf } from './gatheringSuspension';
 import { reactionTallies, reactionsOf } from './reactionTally';
 import { getHeadquartersCommunityId } from './tree';
+import { endRoomLive, roomLiveNow, roomLiveView } from './roomLive';
 
 // The Meditation and Prayer Room (decided by the central admin on 10 December 2026). Meditation always comes first; after it the
 // day's leaders steer the room live: their word, the sharings, the prayer, then a closing word that everyone goes to at once.
@@ -186,6 +187,7 @@ async function closeRoom(eventId: string, now: Date, by: { personId: string } | 
   if (claimed.count === 0) return false;
   // Whatever was playing live stops for everyone.
   await prisma.gatheringPlayhead.deleteMany({ where: { eventId } });
+  await endRoomLive(eventId).catch((err) => console.warn('[room] the live could not be ended', String(err?.message ?? err).slice(0, 120)));
   const event = await prisma.assemblyEvent.findUniqueOrThrow({ where: { id: eventId }, select: { communityId: true, title: true, titleFr: true } });
   // Presence is final now: whoever was there long enough (and did one thing) is rewarded.
   const presences = await prisma.gatheringPresence.findMany({ where: { eventId, minutes: { gt: 0 } }, select: { id: true, personId: true } });
@@ -374,7 +376,9 @@ export async function roomInfo(event: Event, viewerId: string, canLead: boolean,
   const t = now.getTime();
   const step = stepNow(event, t);
   // The queue moves on by itself (the next voice starts when the one playing has ended).
-  await shared('sync', () => syncQueue(event.id, step, event.queuePaused, now));
+  // While the live is on, the recorded voices wait: nobody hears two things at once.
+  const live = await shared('live', () => roomLiveNow(event));
+  await shared('sync', () => syncQueue(event.id, step, event.queuePaused || Boolean(live.app || live.youtube), now));
   const [founder, hidden, mySuspension, queue] = await Promise.all([
     shared('founder', centralAdminPerson),
     suspendedIds(event.id, now, shared),
@@ -475,5 +479,6 @@ export async function roomInfo(event: Event, viewerId: string, canLead: boolean,
     meName,
     me: { minutes: myMinutes, required, counted, amen: Boolean(mine?.amenAt), reacted: reacted > 0, suspended: Boolean(mySuspension?.told) },
     canLead,
+    live: await roomLiveView(event, live, viewerId, canLead, shared),
   };
 }
