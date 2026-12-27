@@ -8680,6 +8680,10 @@
     "remove_confirm": "Retirer cet enseignement de la salle pour tout le monde ?"
   },
   "scripture": {
+    "has_taught": "a terminé d’enseigner",
+    "names_tokens": "Noms et King's Tokens",
+    "show_everyone": "Voir tout le monde ({{count}})",
+    "before": "Question précédente",
     "questions_3": "3 questions",
     "on_teaching": "sur ce que {{name}} a enseigné",
     "listen_first": "Écoutez d’abord, puis touchez ici",

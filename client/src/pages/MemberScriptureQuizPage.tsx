@@ -10,7 +10,7 @@ export function MemberScriptureQuizPage() {
   return (
     <PageShell minimal>
       <section className="mx-auto max-w-md px-4 py-6">
-        <div className="card">
+        <div className="card overflow-hidden !p-0">
           <ScriptureQuiz turnId={turnId} heardAlready={query.get('heard') === '1'} onClose={() => (window.history.length > 1 ? navigate(-1) : navigate('/member/chats', { replace: true }))} />
         </div>
       </section>

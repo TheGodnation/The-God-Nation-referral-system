@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Alert, AppState, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ServerMessage } from '../core/chatStore';
 import { wasHeard } from './voice';
-import { gatheringOf, LEVELS, ratedLine, ratingOf, type Card, type Gathering, type Level, type Rating } from '../core/cards';
+import { gatheringOf, LEVELS, ratedLine, ratingOf, type Card, type Gathering, type Level, type Rating, type RatingQuiz } from '../core/cards';
 import { plural, t } from '../core/texts';
 import { Avatar } from './Avatar';
 
@@ -53,7 +53,7 @@ export function CardView({ message, card, origin, token, acts, onHold }: Props) 
     );
   }
   if (card.type === 'gathering') return <GatheringView eventId={card.eventId} origin={origin} token={token} acts={acts} onHold={onHold} />;
-  return <RatingView message={message} rating={card.rating} acts={acts} onHold={onHold} />;
+  return <RatingView message={message} rating={card.rating} origin={origin} token={token} acts={acts} onHold={onHold} />;
 }
 
 const GoldButton = ({ label }: { label: string }) => <View style={styles.gold}><Text style={styles.goldText}>{label}</Text></View>;
@@ -111,12 +111,19 @@ function GatheringView({ eventId, origin, token, acts, onHold }: { eventId: stri
 
 const TONE: Record<Level, string> = { EXCELLENT: '#15803d', VERY_GOOD: '#047857', GOOD: '#0369a1', KEEP_GROWING: '#b45309' };
 
-function RatingView({ message, rating, acts, onHold }: { message: ServerMessage; rating: Rating; acts: CardActs; onHold: () => void }) {
+/** On the card of a scripture teaching each remark has a soft colour of its own; the chosen one is full. */
+const SOFT: Record<Level, { back: string; line: string; ink: string; full: string }> = {
+  EXCELLENT: { back: '#e7f7ec', line: '#a7dfb9', ink: '#14693a', full: '#17803f' },
+  VERY_GOOD: { back: '#e3f7f4', line: '#99ddd4', ink: '#0b655c', full: '#0f766e' },
+  GOOD: { back: '#e6f1fe', line: '#a9cdf8', ink: '#1a4f97', full: '#1d4ed8' },
+  KEEP_GROWING: { back: '#fff4dd', line: '#f3d28d', ink: '#8a5207', full: '#a85f06' },
+};
+
+type RatingProps = { message: ServerMessage; rating: Rating; origin: string; token: string | null; acts: CardActs; onHold: () => void };
+
+function RatingView({ message, rating, origin, token, acts, onHold }: RatingProps) {
   const [now, setNow] = useState(rating);
   const [busy, setBusy] = useState(false);
-  const [all, setAll] = useState(false);
-  const quiz = now.quiz;
-  const ask = () => quiz && acts.onOpenPage(`/member/scripture/${quiz.turnId}${wasHeard(quiz.voiceId) ? '?heard=1' : ''}`);
   const key = JSON.stringify(rating);
   useEffect(() => setNow(JSON.parse(key) as Rating), [key]);
   const choose = async (level: Level) => {
@@ -127,39 +134,94 @@ function RatingView({ message, rating, acts, onHold }: { message: ServerMessage;
     if (card) setNow(card);
     else Alert.alert('', t('r_failed'));
   };
+  const quiz = now.quiz;
+  const levels = (
+    <View style={styles.levels}>
+      {LEVELS.map((l) => {
+        const mine = now.mine === l;
+        const look = quiz ? { backgroundColor: mine ? SOFT[l].full : SOFT[l].back, borderColor: mine ? SOFT[l].full : SOFT[l].line, borderRadius: 13 } : mine ? { backgroundColor: TONE[l], borderColor: TONE[l] } : null;
+        return (
+          <Pressable key={l} onPress={() => void choose(l)} disabled={busy} style={[styles.level, look]} accessibilityRole="button" accessibilityState={{ selected: mine }}>
+            <Text style={[styles.levelText, quiz && { color: SOFT[l].ink }, mine && { color: '#ffffff' }]}>{t(`r_${l}`)}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+  if (quiz) return <ScriptureView now={now} quiz={quiz} levels={levels} origin={origin} token={token} acts={acts} onHold={onHold} />;
   return (
     <Pressable accessible={false} onLongPress={onHold} style={[styles.card, styles.rating]}>
       <Text style={styles.ratingTitle}>📖 {t('r_title', { name: now.teacher, topic: now.topic })}</Text>
       {now.canRate ? (
         <>
           <Text style={styles.small}>{t('r_listen')}</Text>
-          <View style={styles.levels}>
-            {LEVELS.map((l) => {
-              const mine = now.mine === l;
-              return (
-                <Pressable key={l} onPress={() => void choose(l)} disabled={busy} style={[styles.level, mine && { backgroundColor: TONE[l], borderColor: TONE[l] }]} accessibilityRole="button" accessibilityState={{ selected: mine }}>
-                  <Text style={[styles.levelText, mine && { color: '#ffffff' }]}>{t(`r_${l}`)}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          {levels}
           {now.mine ? <Text style={styles.small}>✓ {t('r_chose', { level: t(`r_${now.mine}`) })}. {t('r_again')}</Text> : null}
         </>
       ) : now.own ? <Text style={styles.small}>{t('r_own')}</Text> : null}
-      {quiz?.mine ? (
-        <Pressable onPress={ask} style={[styles.quiz, { backgroundColor: '#047857' }]} accessibilityRole="button"><Text style={styles.quizTitle}>✓ {quiz.mine}</Text></Pressable>
-      ) : quiz?.open ? (
-        <Pressable onPress={ask} style={styles.quiz} accessibilityRole="button">
-          <Text style={styles.quizTitle}><Text style={{ color: '#f2c94c' }}>❓ {t('q_3')}</Text> {t('q_on', { name: now.teacher.split(' ')[0] ?? '' })}</Text>
-          <Text style={styles.quizSub}>{t(now.own ? 'q_see' : quiz.ready ? 'q_listen' : 'q_preparing')}</Text>
-        </Pressable>
-      ) : null}
-      <Text style={[styles.small, { marginTop: 8, fontWeight: '700' }]}>{ratedLine(now)}{quiz && quiz.answered > 0 ? ` · ${plural('q_answered_one', 'q_answered_other', quiz.answered)}` : ''}</Text>
+      <Text style={[styles.small, { marginTop: 8, fontWeight: '700' }]}>{ratedLine(now)}</Text>
       {now.total > 0 ? <Text style={styles.small}>{LEVELS.filter((l) => now.counts[l] > 0).map((l) => `${t(`r_${l}`)}: ${now.counts[l]}`).join(' · ')}</Text> : null}
-      {quiz ? (all ? quiz.people : quiz.people.slice(0, 5)).map((p) => (
-        <View key={p.personId} style={styles.person}><Text style={styles.personName} numberOfLines={1}>{p.name}</Text><Text style={styles.personLine}>{p.line}</Text></View>
-      )) : null}
-      {quiz && !all && quiz.people.length > 5 ? <Pressable onPress={() => setAll(true)} hitSlop={8} accessibilityRole="button"><Text style={[styles.small, { textDecorationLine: 'underline' }]}>{t('q_all', { count: String(quiz.people.length) })}</Text></Pressable> : null}
+    </Pressable>
+  );
+}
+
+/** The card after a daily scripture teaching, drawn like the website's (docs/scripture-teachers/card-colours.html). */
+function ScriptureView({ now, quiz, levels, origin, token, acts, onHold }: Omit<RatingProps, 'message' | 'rating'> & { now: Rating; quiz: RatingQuiz; levels: ReactNode }) {
+  const [all, setAll] = useState(false);
+  const ask = () => acts.onOpenPage(`/member/scripture/${quiz.turnId}${wasHeard(quiz.voiceId) ? '?heard=1' : ''}`);
+  return (
+    <Pressable accessible={false} onLongPress={onHold} style={[styles.card, { backgroundColor: '#f3f9ff' }]}>
+      <View style={styles.sHead}>
+        <Text style={styles.kicker}>{t('q_program').toUpperCase()}</Text>
+        <Text style={styles.sTitle}>{now.topic.charAt(0).toUpperCase() + now.topic.slice(1)}</Text>
+        <View style={styles.sWho}>
+          <View style={styles.sRing}><Avatar name={now.teacher} url={quiz.teacherPhoto} origin={origin} token={token} size={38} bare /></View>
+          <View style={{ flex: 1 }}><Text style={styles.sName} numberOfLines={1}>{now.teacher}</Text><Text style={styles.sTaught}>{t('q_has_taught')}</Text></View>
+        </View>
+      </View>
+      <View style={styles.body}>
+        {now.canRate ? (
+          <>
+            {now.mine ? <Text style={[styles.small, { fontWeight: '700', color: SOFT.EXCELLENT.ink }]}>✓ {t('r_chose', { level: t(`r_${now.mine}`) })}</Text> : <Text style={styles.small}>{t('r_listen')}</Text>}
+            {levels}
+            {now.mine ? <Text style={styles.small}>{t('r_again')}</Text> : null}
+          </>
+        ) : now.own ? <Text style={styles.small}>{t('r_own')}</Text> : null}
+        {quiz.mine ? (
+          <Pressable onPress={ask} style={[styles.quiz, { backgroundColor: '#0d6b45' }]} accessibilityRole="button">
+            <Text style={[styles.quizTitle, { flex: 1, color: '#ffffff' }]}>✓ {quiz.mine}</Text>
+            {quiz.mineTokens ? <Text style={styles.crown}>{quiz.mineTokens}</Text> : null}
+          </Pressable>
+        ) : quiz.open ? (
+          <Pressable onPress={ask} style={styles.quiz} accessibilityRole="button">
+            <View style={styles.quizMark}><Text style={styles.quizMarkText} allowFontScaling={false}>?</Text></View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.quizTitle}>{t('q_3')} <Text style={{ fontSize: 14, fontWeight: '600' }}>{t('q_on', { name: now.teacher.split(' ')[0] ?? '' })}</Text></Text>
+              <Text style={styles.quizSub}>{t(now.own ? 'q_see' : quiz.ready ? 'q_listen' : 'q_preparing')}</Text>
+            </View>
+            <Text style={styles.quizGo}>›</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <View style={styles.sLow}>
+        <Text style={styles.sLowTitle}>{t('q_names')}</Text>
+        <Text style={styles.sLowLine}>{ratedLine(now)}{quiz.answered > 0 ? ` · ${plural('q_answered_one', 'q_answered_other', quiz.answered)}` : ''}</Text>
+        {now.total > 0 ? <View style={styles.sCounts}>{LEVELS.filter((l) => now.counts[l] > 0).map((l) => <Text key={l} style={[styles.tag, { backgroundColor: SOFT[l].back, color: SOFT[l].ink }]}>{now.counts[l]} × {t(`r_${l}`)}</Text>)}</View> : null}
+        {(all ? quiz.people : quiz.people.slice(0, 5)).map((p) => (
+          <View key={p.personId} style={styles.person}>
+            <Avatar name={p.name} url={p.photoUrl} origin={origin} token={token} size={32} bare />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.personName} numberOfLines={1}>{p.name}</Text>
+              <View style={styles.personUnder}>
+                {p.level ? <Text style={[styles.tag, { backgroundColor: SOFT[p.level].back, color: SOFT[p.level].ink }]}>{t(`r_${p.level}`)}</Text> : null}
+                {p.score ? <Text style={styles.personLine}>{p.score}</Text> : null}
+              </View>
+            </View>
+            {p.tokens ? <Text style={styles.crown}>{p.tokens}</Text> : null}
+          </View>
+        ))}
+        {!all && quiz.people.length > 5 ? <Pressable onPress={() => setAll(true)} hitSlop={8} accessibilityRole="button"><Text style={styles.sAll}>{t('q_all', { count: String(quiz.people.length) })}</Text></Pressable> : null}
+      </View>
     </Pressable>
   );
 }
@@ -204,12 +266,29 @@ const styles = StyleSheet.create({
   scripture: { fontSize: 15.5, lineHeight: 23, fontStyle: 'italic', color: '#1e293b', paddingHorizontal: 14, paddingTop: 12 },
   people: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
   rating: { backgroundColor: '#f0f9ff', borderWidth: 1, borderColor: '#bae6fd', padding: 14 },
-  quiz: { backgroundColor: '#0f2260', borderRadius: 13, paddingHorizontal: 12, paddingVertical: 10, marginTop: 9 },
-  quizTitle: { color: '#ffffff', fontSize: 15, fontWeight: '700' },
-  quizSub: { color: '#dbe4ff', fontSize: 12.5, marginTop: 1 },
-  person: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, borderTopWidth: 1, borderTopColor: '#e0f2fe', paddingVertical: 5, marginTop: 2 },
-  personName: { flexShrink: 1, fontSize: 14, fontWeight: '600', color: '#0f172a' },
-  personLine: { flexShrink: 1, fontSize: 13, color: '#475569', textAlign: 'right' },
+  sHead: { backgroundColor: '#14297d', borderBottomWidth: 4, borderBottomColor: '#f2c94c', paddingHorizontal: 15, paddingTop: 13, paddingBottom: 14 },
+  sTitle: { color: '#ffffff', fontSize: 22, fontWeight: '800', marginTop: 2 },
+  sWho: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
+  sRing: { borderWidth: 2, borderColor: '#f2c94c', borderRadius: 21 },
+  sName: { color: '#ffffff', fontSize: 15.5, fontWeight: '800' },
+  sTaught: { color: '#cfdcff', fontSize: 13.5 },
+  sLow: { backgroundColor: '#c9e8fd', paddingHorizontal: 12, paddingTop: 12, paddingBottom: 14 },
+  sLowTitle: { fontSize: 15, fontWeight: '800', color: '#0f2260' },
+  sLowLine: { fontSize: 13, color: '#24507c', marginTop: 1 },
+  sCounts: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
+  sAll: { fontSize: 13, fontWeight: '700', color: '#122a78', textDecorationLine: 'underline', marginTop: 8 },
+  quiz: { flexDirection: 'row', alignItems: 'center', gap: 11, backgroundColor: '#f3c94f', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 11, marginTop: 11 },
+  quizMark: { width: 42, height: 42, borderRadius: 13, backgroundColor: '#0f2260', alignItems: 'center', justifyContent: 'center' },
+  quizMarkText: { color: '#f6d774', fontSize: 21, fontWeight: '900' },
+  quizTitle: { color: '#0a1740', fontSize: 16, fontWeight: '800' },
+  quizSub: { color: '#3d3208', fontSize: 13, marginTop: 1 },
+  quizGo: { color: '#0a1740', fontSize: 24, fontWeight: '700' },
+  crown: { backgroundColor: '#f8dc83', color: '#5b3b00', fontSize: 13, fontWeight: '800', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4, overflow: 'hidden' },
+  tag: { fontSize: 11.5, fontWeight: '800', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#ffffff', borderRadius: 14, paddingHorizontal: 8, paddingVertical: 7, marginTop: 6 },
+  personName: { fontSize: 14.5, fontWeight: '700', color: '#0f172a' },
+  personUnder: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 3, marginTop: 3 },
+  personLine: { fontSize: 12.5, color: '#475569' },
   ratingTitle: { fontSize: 15.5, fontWeight: '700', color: '#082f49' },
   levels: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 8 },
   level: { flexGrow: 1, flexBasis: '45%', minHeight: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, backgroundColor: '#ffffff', paddingHorizontal: 6 },

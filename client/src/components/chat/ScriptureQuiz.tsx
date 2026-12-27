@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../lib/api';
 import { noteHeard, wasHeard } from '../../lib/heardVoices';
 import { useMemberAuth } from '../../lib/MemberAuthContext';
+import { SCRIPTURE_GOLD, SCRIPTURE_HEAD } from './scriptureLook';
 
 // The three questions of a daily scripture teaching (server: lib/scriptureTurns.ts): first the teaching is listened to (in the chat, or
-// here), then the questions come one at a time, then the result with the right answers. One try. Drawing: docs/scripture-teachers.
+// here), then the questions come one at a time, then the result with the right answers. One try. Drawing: docs/scripture-teachers/card-colours.html. It fills its frame to the edges.
 
 interface Text2 { textEn: string; textFr: string }
 interface Quiz {
@@ -21,6 +22,16 @@ interface Quiz {
   rewards: { each: number; allRight: number };
 }
 type Mine = { correct: number; tokens: number };
+
+/** The dark blue top: a small gold line, the scripture, and what comes under it. */
+const Head = ({ kicker, title, children }: { kicker: string; title: string; children?: ReactNode }) => (
+  <div className={`${SCRIPTURE_HEAD} px-4 pb-4 pt-5`}>
+    <p className="text-[11.5px] font-extrabold uppercase tracking-[0.12em] text-[#f6d774]">{kicker}</p>
+    {title && <p className="mt-0.5 break-words text-[22px] font-extrabold leading-tight tracking-tight">{title}</p>}
+    {children}
+  </div>
+);
+const Body = ({ children }: { children: ReactNode }) => <div className="bg-[linear-gradient(180deg,#eaf4ff,#fff_14rem)] px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4">{children}</div>;
 
 export function ScriptureQuiz({ turnId, onClose, onAnswered, heardAlready = false }: { turnId: string; /** Listened to in the phone app's own chat. */ heardAlready?: boolean; onClose: () => void; onAnswered?: (mine: Mine, me: { personId: string; name: string; photoUrl: string | null } | null) => void }) {
   const { t, i18n } = useTranslation();
@@ -55,55 +66,59 @@ export function ScriptureQuiz({ turnId, onClose, onAnswered, heardAlready = fals
     return () => window.clearInterval(id);
   }, [waiting, load]);
 
-  if (!quiz) return <p className="py-6 text-center text-slate-600">{failed ? <button type="button" className="btn-secondary" onClick={() => void load()}>{t('room.try_again')}</button> : t('common.loading')}</p>;
-  const back = <button type="button" className="mt-4 w-full rounded-2xl bg-gold-400 py-3.5 text-[16px] font-black text-brand-900" onClick={onClose} data-testid="quiz-back">{t('scripture.back')}</button>;
-  const kicker = (text: string) => <p className="text-[12px] font-extrabold uppercase tracking-wide text-slate-500">{text}{quiz.scripture && ` · ${quiz.scripture}`}</p>;
+  if (!quiz) return <p className="px-4 py-10 text-center text-slate-600">{failed ? <button type="button" className="btn-secondary" onClick={() => void load()}>{t('room.try_again')}</button> : t('common.loading')}</p>;
+  const back = <button type="button" className={`${SCRIPTURE_GOLD} mt-4 w-full rounded-2xl py-3.5 text-[16px] font-extrabold`} onClick={onClose} data-testid="quiz-back">{t('scripture.back')}</button>;
 
   if (quiz.result || quiz.own || quiz.state === 'CLOSED' || quiz.state === 'NONE') {
     const r = quiz.result;
     return (
       <div data-testid="quiz-result">
         {r ? (
-          <div className="text-center">
-            <p className="text-[44px] leading-none">{r.correct === quiz.questions.length ? '🎉' : '🙏'}</p>
-            <p className="mt-2 text-[23px] font-black text-brand-900">{t('scripture.score', { correct: r.correct, total: quiz.questions.length })}</p>
-            <p className="text-[15px] text-slate-700">{t(r.correct === quiz.questions.length ? 'scripture.all_right' : 'scripture.some_right')}</p>
+          <div className={`${SCRIPTURE_HEAD} px-4 pb-5 pt-6 text-center`}>
+            <div aria-hidden className="mx-auto grid h-[104px] w-[104px] place-items-center rounded-full" style={{ background: `conic-gradient(#f2c94c ${(r.correct / Math.max(1, quiz.questions.length)) * 100}%, rgba(255,255,255,.22) 0)` }}>
+              <span className="grid h-[84px] w-[84px] place-items-center rounded-full bg-[#112766] text-[28px] font-extrabold">{r.correct}/{quiz.questions.length}</span>
+            </div>
+            <p className="mt-2.5 text-[21px] font-extrabold">{t('scripture.score', { correct: r.correct, total: quiz.questions.length })}</p>
+            <p className="text-[15px] text-[#cfdcff]">{t(r.correct === quiz.questions.length ? 'scripture.all_right' : 'scripture.some_right')}</p>
             {r.tokens > 0 && (
-              <p className="mt-3 rounded-2xl bg-amber-50 px-3 py-2.5 text-[14px] text-slate-700">
-                <b className="block text-[18px] text-amber-800">👑 {t('scripture.tokens', { n: r.tokens })}</b>
-                {t('scripture.how_tokens', { each: quiz.rewards.each, more: quiz.rewards.allRight })}
-              </p>
+              <>
+                <p className={`${SCRIPTURE_GOLD} mt-3 inline-block rounded-full px-4 py-2 text-[16.5px] font-extrabold`}>👑 {t('scripture.tokens', { n: r.tokens })}</p>
+                <p className="mt-1.5 text-[13px] text-[#cfdcff]">{t('scripture.how_tokens', { each: quiz.rewards.each, more: quiz.rewards.allRight })}</p>
+              </>
             )}
           </div>
-        ) : quiz.own ? (
-          kicker(t('scripture.your_questions'))
         ) : (
-          <p className="py-4 text-center text-slate-600">{t(quiz.state === 'CLOSED' ? 'scripture.closed' : 'scripture.none')}</p>
+          <Head kicker={quiz.own ? t('scripture.your_questions') : quiz.teacher} title={quiz.scripture} />
         )}
-        <ol className="mt-3 space-y-2.5">
-          {quiz.questions.map((q, i) => (
-            <li key={i} className="rounded-xl border border-slate-200 p-3 text-[14px]">
-              <p className="font-bold text-slate-900">{i + 1}. {say(q)}</p>
-              {q.correctIndex !== undefined && <p className="mt-1 font-semibold text-emerald-700">✓ {say(q.options[q.correctIndex])}</p>}
-              {q.chosen !== undefined && q.chosen !== q.correctIndex && <p className="text-slate-500">{t('scripture.you_said', { answer: say(q.options[q.chosen]) })}</p>}
-            </li>
-          ))}
-        </ol>
-        {quiz.own && quiz.state === 'PREPARING' && <p className="py-3 text-center text-slate-600">{t('scripture.preparing')}</p>}
-        {back}
+        <Body>
+          {!r && !quiz.own && <p className="py-4 text-center text-slate-600">{t(quiz.state === 'CLOSED' ? 'scripture.closed' : 'scripture.none')}</p>}
+          <ol className="space-y-2.5">
+            {quiz.questions.map((q, i) => (
+              <li key={i} className="rounded-2xl border-[1.5px] border-[#d5e0f3] bg-white p-3 text-[14.5px] leading-snug">
+                <p className="font-bold text-slate-900">{i + 1}. {say(q)}</p>
+                {q.correctIndex !== undefined && <p className="mt-1 font-bold text-[#0d6b45]">✓ {say(q.options[q.correctIndex])}</p>}
+                {q.chosen !== undefined && q.chosen !== q.correctIndex && <p className="mt-0.5 text-slate-600">{t('scripture.you_said', { answer: say(q.options[q.chosen]) })}</p>}
+              </li>
+            ))}
+          </ol>
+          {quiz.own && quiz.state === 'PREPARING' && <p className="py-3 text-center text-slate-600">{t('scripture.preparing')}</p>}
+          {back}
+        </Body>
       </div>
     );
   }
 
   if (!heard && quiz.voice) return (
     <div data-testid="quiz-listen">
-      {kicker(quiz.teacher)}
-      <p className="mt-1 text-[19px] font-extrabold leading-snug text-brand-900">{t('scripture.listen_title')}</p>
-      <Listen quiz={quiz} onHeard={() => { noteHeard(quiz.voice!.attachmentId); setHeard(true); }} />
-      {back}
+      <Head kicker={quiz.teacher} title={quiz.scripture} />
+      <Body>
+        <p className="text-[19px] font-extrabold leading-snug text-brand-900">{t('scripture.listen_title')}</p>
+        <Listen quiz={quiz} onHeard={() => { noteHeard(quiz.voice!.attachmentId); setHeard(true); }} />
+        {back}
+      </Body>
     </div>
   );
-  if (quiz.state === 'PREPARING') return <div data-testid="quiz-waiting"><p className="py-6 text-center text-[16px] font-semibold text-slate-700">⏳ {t('scripture.preparing_long')}</p>{back}</div>;
+  if (quiz.state === 'PREPARING') return <div data-testid="quiz-waiting"><Head kicker={quiz.teacher} title={quiz.scripture} /><Body><p className="py-6 text-center text-[16px] font-semibold text-slate-700">⏳ {t('scripture.preparing_long')}</p>{back}</Body></div>;
 
   const q = quiz.questions[at];
   const chosen = choices[at];
@@ -124,22 +139,27 @@ export function ScriptureQuiz({ turnId, onClose, onAnswered, heardAlready = fals
   };
   return (
     <div data-testid="quiz-question">
-      {kicker(t('scripture.question_of', { n: at + 1, total: quiz.questions.length }))}
-      <p className="mt-1.5 text-[19px] font-extrabold leading-snug text-brand-900">{say(q)}</p>
-      <div className="mt-3 space-y-2" role="radiogroup" aria-label={say(q)}>
-        {q.options.map((o, i) => (
-          <button key={i} type="button" role="radio" aria-checked={chosen === i} onClick={() => setChoices((c) => { const n = [...c]; n[at] = i; return n; })} className={`block w-full rounded-2xl border-2 px-4 py-3 text-left text-[15.5px] font-semibold ${chosen === i ? 'border-brand-700 bg-brand-50 text-brand-900' : 'border-slate-200 bg-white text-slate-800'}`}>
-            {say(o)}
+      <Head kicker={t('scripture.question_of', { n: at + 1, total: quiz.questions.length })} title={quiz.scripture}>
+        <div aria-hidden className="mt-3 flex gap-1.5">{quiz.questions.map((_, i) => <span key={i} className={`h-[7px] flex-1 rounded-full transition-colors ${i <= at ? 'bg-gold-400' : 'bg-white/25'}`} />)}</div>
+      </Head>
+      <Body>
+        <p className="text-[19.5px] font-extrabold leading-snug text-brand-900">{say(q)}</p>
+        <div className="mt-3.5 space-y-2.5" role="radiogroup" aria-label={say(q)}>
+          {q.options.map((o, i) => (
+            <button key={i} type="button" role="radio" aria-checked={chosen === i} onClick={() => setChoices((c) => { const n = [...c]; n[at] = i; return n; })} className={`flex w-full items-center gap-3 rounded-[17px] border-2 px-3 py-2.5 text-left text-[15.5px] font-semibold ${chosen === i ? 'border-[#1a37a0] bg-[#e8effe] text-brand-900 shadow-md' : 'border-[#d5e0f3] bg-white text-slate-800'}`}>
+              <span aria-hidden className={`grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[11px] font-extrabold ${chosen === i ? 'bg-[#1a37a0] text-white' : 'bg-[#e3ecfd] text-[#1a37a0]'}`}>{'ABCDEF'[i]}</span>
+              <span className="min-w-0 flex-1">{say(o)}</span>
+            </button>
+          ))}
+        </div>
+        {error && <p role="alert" className="mt-2 text-[13px] text-red-700">{error}</p>}
+        <div className="mt-4 flex gap-2">
+          {at > 0 && <button type="button" aria-label={t('scripture.before')} className="rounded-2xl border-2 border-[#d5e0f3] bg-white px-4 py-3 font-bold text-slate-700" onClick={() => setAt(at - 1)}>←</button>}
+          <button type="button" disabled={chosen === undefined || busy} onClick={() => void next()} className={`${SCRIPTURE_GOLD} flex-1 rounded-2xl py-3.5 text-[16.5px] font-extrabold disabled:opacity-40`} data-testid="quiz-next">
+            {t(last ? 'scripture.finish' : 'scripture.next')}
           </button>
-        ))}
-      </div>
-      {error && <p role="alert" className="mt-2 text-[13px] text-red-700">{error}</p>}
-      <div className="mt-4 flex gap-2">
-        {at > 0 && <button type="button" className="rounded-2xl border-2 border-slate-200 px-4 py-3 font-bold text-slate-700" onClick={() => setAt(at - 1)}>←</button>}
-        <button type="button" disabled={chosen === undefined || busy} onClick={() => void next()} className="flex-1 rounded-2xl bg-gold-400 py-3.5 text-[16px] font-black text-brand-900 disabled:opacity-40" data-testid="quiz-next">
-          {t(last ? 'scripture.finish' : 'scripture.next')}
-        </button>
-      </div>
+        </div>
+      </Body>
     </div>
   );
 }
@@ -190,8 +210,8 @@ export function ScriptureQuizSheet({ turnId, onClose, onAnswered }: { turnId: st
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={t('scripture.questions_3')}>
       <button type="button" aria-label={t('gathering.close')} className="absolute inset-0 bg-slate-900/55" onClick={onClose} />
-      <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-[24px] bg-white px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
-        <div className="mx-auto mb-3 h-[5px] w-[42px] rounded-full bg-slate-300" />
+      <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-[24px] bg-white">
+        <div className="absolute left-1/2 top-2 h-[5px] w-[42px] -translate-x-1/2 rounded-full bg-slate-300/70" />
         <ScriptureQuiz turnId={turnId} onClose={onClose} onAnswered={onAnswered} />
       </div>
     </div>
