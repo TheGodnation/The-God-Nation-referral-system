@@ -9,6 +9,7 @@ import { wantsFrench } from '../lib/communityName';
 import { canSeeEvents } from '../lib/events';
 import { createDownloadUrl, isStorageConfigured } from '../lib/storage';
 import { GatheringError, gatheringInfo, markPresence, removeSharing, saveSharing } from '../lib/gatherings';
+import { forgetSharedReads } from '../lib/roomShare';
 import { addComment, addWord, adjustMeditation, amen, closeWithoutWord, finishMeditation, ping, react, removeComment, setStep, setTopicsOpen, startMeditation } from '../lib/gatheringRoom';
 import { liftSuspension, moveSharing, muteItem, playControl, setPaused, skip, suspendPerson, voiceKey } from '../lib/gatheringQueue';
 import { addTopic, amenRound, joinRound, leaderCandidates, prayerAudioKey, removeTopic, sendMix, sendSmallMix, sendVoice, setLeaders, startRound } from '../lib/prayerRounds';
@@ -34,11 +35,18 @@ function fail(res: Response, err: unknown) {
   throw err;
 }
 
+/** The card after a change: what the phones shared until now is forgotten first, so the change is in this answer and in everybody's next one. */
+const card = async (req: Request, personId: string) => {
+  forgetSharedReads(req.params.eventId);
+  return gatheringInfo(req.params.eventId, personId, wantsFrench(req) ? 'fr' : 'en', undefined, { shared: true });
+};
+
 router.get('/:eventId', asyncHandler(async (req, res) => {
   const personId = await allowed(req, res);
   if (!personId) return;
   try {
-    res.json(await gatheringInfo(req.params.eventId, personId, wantsFrench(req) ? 'fr' : 'en'));
+    // A phone looking again: what is the same for everybody in the room is read once a second for all of them.
+    res.json(await gatheringInfo(req.params.eventId, personId, wantsFrench(req) ? 'fr' : 'en', undefined, { shared: true }));
   } catch (err) {
     fail(res, err);
   }
@@ -53,7 +61,7 @@ router.post('/:eventId/presence', socialMutationLimiter, requireCsrf, asyncHandl
   if (!parsed.success) return res.status(400).json({ error: 'Invalid request.' });
   try {
     const { tokens } = await markPresence(personId, req.params.eventId, parsed.data.phase);
-    res.json({ tokens, card: await gatheringInfo(req.params.eventId, personId, wantsFrench(req) ? 'fr' : 'en') });
+    res.json({ tokens, card: await card(req, personId) });
   } catch (err) {
     fail(res, err);
   }
@@ -78,7 +86,7 @@ router.post('/:eventId/sharings', socialMutationLimiter, requireCsrf, asyncHandl
   if (!parsed.success) return res.status(400).json({ error: 'Invalid sharing.' });
   try {
     await saveSharing(personId, req.params.eventId, parsed.data);
-    res.status(201).json(await gatheringInfo(req.params.eventId, personId, wantsFrench(req) ? 'fr' : 'en'));
+    res.status(201).json(await card(req, personId));
   } catch (err) {
     fail(res, err);
   }
@@ -89,7 +97,7 @@ router.delete('/:eventId/sharings/:sharingId', socialMutationLimiter, requireCsr
   if (!personId) return;
   try {
     await removeSharing(personId, req.params.eventId, req.params.sharingId);
-    res.json(await gatheringInfo(req.params.eventId, personId, wantsFrench(req) ? 'fr' : 'en'));
+    res.json(await card(req, personId));
   } catch (err) {
     fail(res, err);
   }
@@ -111,7 +119,6 @@ router.get('/:eventId/sharings/:sharingId/url', asyncHandler(async (req, res) =>
 
 // ---- The prayer card: leaders of the day, prayer topics, praying together ----
 
-const card = async (req: Request, personId: string) => gatheringInfo(req.params.eventId, personId, wantsFrench(req) ? 'fr' : 'en');
 
 /** Runs a change and answers with the card as it now is. */
 function action(run: (req: Request, personId: string) => Promise<unknown>, status = 200) {

@@ -16,6 +16,9 @@ import { execSync } from 'child_process';
 import { beforeAll, beforeEach, afterAll } from 'vitest';
 import { prisma } from '../lib/prisma';
 
+// Tests write to the database directly and look at once; the room's one-second sharing has its own test (roomShare.test.ts).
+process.env.ROOM_SHARE = 'off';
+
 // Hard safety guard: never let this suite run (and TRUNCATE) against
 // anything that isn't clearly a test database.
 if (!/test/i.test(process.env.DATABASE_URL || '')) {

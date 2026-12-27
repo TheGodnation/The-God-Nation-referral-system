@@ -1,3 +1,4 @@
+import { readOnce, type ReadOnce } from './roomShare';
 import { prisma } from './prisma';
 import { isCentralAdminPerson } from './centralAdmin';
 import { profilePhotoPath } from './profilePhoto';
@@ -268,21 +269,29 @@ export async function prayerAudioKey(viewerId: string, eventId: string, what: 't
 const personSelect = { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } as const;
 const clipOf = (key: string | null, ms: number | null, bytes: number | null) => (key ? { durationMs: ms ?? 0, byteSize: bytes ?? 0 } : null);
 
+/** The leaders, prayer topics and prayers of the gathering, the same for everybody in the room. */
+export function prayerRows(eventId: string, shared: ReadOnce) {
+  return shared('prayer', async () => {
+    const [leaders, topics, rounds] = await Promise.all([
+      prisma.gatheringLeader.findMany({ where: { eventId }, orderBy: [{ role: 'asc' }, { createdAt: 'asc' }], include: { person: { select: personSelect } } }),
+      prisma.prayerTopic.findMany({ where: { eventId }, orderBy: { createdAt: 'asc' }, include: { person: { select: personSelect } } }),
+      prisma.prayerRound.findMany({
+        where: { eventId },
+        orderBy: { startedAt: 'asc' },
+        include: { startedBy: { select: { name: true } }, voices: { orderBy: { joinedAt: 'asc' }, include: { person: { select: personSelect } } } },
+      }),
+    ]);
+    return { leaders, topics, rounds };
+  });
+}
+
 /** The prayer part of the card: the day's leaders, the topics and the times of praying together. */
-export async function prayerInfo(event: Event, viewerId: string, isAdmin: boolean, now = new Date()) {
-  const leaders = await prisma.gatheringLeader.findMany({ where: { eventId: event.id }, orderBy: [{ role: 'asc' }, { createdAt: 'asc' }], include: { person: { select: personSelect } } });
+export async function prayerInfo(event: Event, viewerId: string, isAdmin: boolean, now = new Date(), shared: ReadOnce = readOnce(), own: ReadOnce = readOnce()) {
+  const { leaders, topics, rounds } = await prayerRows(event.id, shared);
   const canLead = isAdmin || leaders.some((l) => l.personId === viewerId);
   const leaderList = leaders.map((l) => ({ personId: l.personId, name: l.person.name, photoUrl: profilePhotoPath(l.person), role: l.role }));
-  const [topics, rounds] = await Promise.all([
-    prisma.prayerTopic.findMany({ where: { eventId: event.id }, orderBy: { createdAt: 'asc' }, include: { person: { select: personSelect } } }),
-    prisma.prayerRound.findMany({
-      where: { eventId: event.id },
-      orderBy: { startedAt: 'asc' },
-      include: { startedBy: { select: { name: true } }, voices: { orderBy: { joinedAt: 'asc' }, include: { person: { select: personSelect } } } },
-    }),
-  ]);
   const t = now.getTime();
-  const roundTallies = await reactionTallies(event.id, viewerId, rounds.map((r) => r.id));
+  const roundTallies = await reactionTallies(event.id, viewerId, rounds.map((r) => r.id), shared, own);
   const visible = topics.filter((x) => !x.private || canLead || x.personId === viewerId);
   const visibleIds = new Set(visible.map((x) => x.id));
   const roundItems = rounds.map((r, index) => {

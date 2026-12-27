@@ -1,3 +1,4 @@
+import { readOnce, type ReadOnce } from './roomShare';
 import { translationView } from './gatheringTranslation';
 import { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
@@ -53,10 +54,10 @@ export interface QItem {
 const personSelect = { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } as const;
 
 /** Every voice of the room (the closing word is not in the queue), in the order they are shown: the order they were sent. */
-export async function loadQueue(eventId: string): Promise<QItem[]> {
+export async function loadQueue(eventId: string, shared: ReadOnce = readOnce()): Promise<QItem[]> {
   const [sharings, words] = await Promise.all([
-    prisma.gatheringSharing.findMany({ where: { eventId }, include: { person: { select: personSelect } } }),
-    prisma.gatheringWord.findMany({ where: { eventId, kind: { notIn: ['CLOSING', 'WELCOME', 'GUIDE', 'DIRECTION', 'TEACHING', 'PRAYER_CALL'] } }, include: { person: { select: personSelect } } }),
+    shared('queue-sharings', () => prisma.gatheringSharing.findMany({ where: { eventId }, include: { person: { select: personSelect } } })),
+    shared('queue-words', () => prisma.gatheringWord.findMany({ where: { eventId, kind: { notIn: ['CLOSING', 'WELCOME', 'GUIDE', 'DIRECTION', 'TEACHING', 'PRAYER_CALL'] } }, include: { person: { select: personSelect } } })),
   ]);
   const posOf = new Map(sharings.map((s) => [s.id, s.position]));
   const clip = (key: string | null, ms: number | null) => (key ? { durationMs: ms ?? 0 } : null);
@@ -316,9 +317,14 @@ export interface HeadView {
   durationMs: number;
 }
 
-export async function queueView(eventId: string, viewerId: string, canLead: boolean, paused: boolean, now: Date) {
-  const [items, heads, hidden, founder] = await Promise.all([loadQueue(eventId), prisma.gatheringPlayhead.findMany({ where: { eventId } }), suspendedIds(eventId, now), centralAdminPerson()]);
-  const tallies = await reactionTallies(eventId, viewerId, items.map((i) => i.id));
+export async function queueView(eventId: string, viewerId: string, canLead: boolean, paused: boolean, now: Date, shared: ReadOnce = readOnce(), own: ReadOnce = readOnce()) {
+  const [items, heads, hidden, founder] = await Promise.all([
+    loadQueue(eventId, shared),
+    shared('playheads', () => prisma.gatheringPlayhead.findMany({ where: { eventId } })),
+    suspendedIds(eventId, now, shared),
+    shared('founder', centralAdminPerson),
+  ]);
+  const tallies = await reactionTallies(eventId, viewerId, items.map((i) => i.id), shared, own);
   const seen = items.filter((i) => canLead || i.personId === viewerId || (!i.mutedAt && !hidden.has(i.personId)));
   const itemOf = (type: string, id: string) => items.find((i) => i.type === type && i.id === id);
   const headOf = (lang: Lang): HeadView | null => {

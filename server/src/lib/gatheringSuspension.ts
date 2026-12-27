@@ -1,3 +1,4 @@
+import { readOnce, type ReadOnce } from './roomShare';
 import { prisma } from './prisma';
 
 // A person the central admin paused in the room. Only queries here (the actions are in gatheringQueue.ts), so that every part of
@@ -25,12 +26,12 @@ export async function activeSuspensions(eventId: string, now = new Date(), perso
 }
 
 /** The person's suspension, if any (the one they were told about first). */
-export async function suspensionOf(personId: string, eventId: string, now = new Date()): Promise<ActiveSuspension | null> {
-  const rows = await activeSuspensions(eventId, now, personId);
+export async function suspensionOf(personId: string, eventId: string, now = new Date(), shared?: ReadOnce): Promise<ActiveSuspension | null> {
+  const rows = shared ? (await shared('suspensions', () => activeSuspensions(eventId, now))).filter((s) => s.personId === personId) : await activeSuspensions(eventId, now, personId);
   return rows.find((r) => r.told) ?? rows[0] ?? null;
 }
 
 /** Everyone paused in this room: what they send stays hidden from the others. */
-export async function suspendedIds(eventId: string, now = new Date()): Promise<Set<string>> {
-  return new Set((await activeSuspensions(eventId, now)).map((s) => s.personId));
+export async function suspendedIds(eventId: string, now = new Date(), shared: ReadOnce = readOnce()): Promise<Set<string>> {
+  return new Set((await shared('suspensions', () => activeSuspensions(eventId, now))).map((s) => s.personId));
 }
