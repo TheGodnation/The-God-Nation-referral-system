@@ -122,7 +122,7 @@ function Recording({ on }: { on: boolean }) {
   return null;
 }
 
-describe('recording while the live is on', () => {
+describe('recording and the live', () => {
   it('silences the live on this phone only while its person records', async () => {
     sound.status = 'connected';
     sound.setQuiet.mockClear();
@@ -149,19 +149,15 @@ describe('recording while the live is on', () => {
     </MemoryRouter>
   );
 
-  it('the page says only "listen to the live", and people can still record; prayer points and the live off are as before', () => {
+  it('the page says only "listen to the live", and recording opens when the live is off; prayer points are as before', () => {
     const { rerender } = render(show(room()));
     expect(screen.getByTestId('room-live')).toHaveTextContent('7 people here');
     expect(screen.getByTestId('now-line')).toHaveTextContent('listen to the live');
     expect(screen.queryByTestId('room-status')).toBeNull();
     expect(screen.queryByTestId('room-banner')).toBeNull();
     expect(screen.queryByTestId('share-guide')).toBeNull();
-    expect(screen.getByTestId('gathering-share')).toBeInTheDocument();
-    expect(screen.getByTestId('share-in-live')).toHaveTextContent('plays when the live is off');
-
-    // The teacher is speaking: no recording button on their own screen.
-    rerender(show(room({ canLead: true, live: { ...off, youtube: 'dQw4w9WgXcQ', canSwitch: true } })));
     expect(screen.queryByTestId('gathering-share')).toBeNull();
+    expect(screen.getByTestId('share-in-live')).toHaveTextContent('when the live is over');
 
     rerender(show(room({ step: 'TOPICS', topicsOpen: true })));
     expect(screen.getByTestId('room-banner')).toHaveTextContent('Prayer topics');
@@ -170,5 +166,6 @@ describe('recording while the live is on', () => {
     expect(screen.getByTestId('room-status')).toHaveTextContent('Everyone is sharing');
     expect(screen.getByTestId('now-line')).toHaveTextContent('Speak for 5 minutes at most');
     expect(screen.queryByTestId('share-in-live')).toBeNull();
+    expect(screen.getByTestId('gathering-share')).toBeInTheDocument();
   });
 });

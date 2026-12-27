@@ -272,10 +272,10 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
       : t('room.status_sharing');
   const myParts = room.queue.items.filter((i) => i.isOwn && i.kind === 'SHARING').length;
   const paused = Boolean(room.me.suspended);
-  // While the live is on people may record too: the live is quiet on their phone meanwhile, and their voice plays when the live is off (not on the
-  // teacher's own screen: they are speaking).
+  // While the live is on everyone listens; recording opens when it is off (the founder, 27 December 2026). Someone already recording when
+  // it starts may finish: the live is quiet on their phone until then (lib/liveQuiet.ts).
   const liveOn = Boolean(room.live?.app || room.live?.youtube);
-  const canShare = room.sharingsOn && info.sharingOpen && !closed && !paused && !(liveOn && room.live?.canSwitch) && (leader || myParts < 3);
+  const canShare = room.sharingsOn && info.sharingOpen && !closed && !paused && !liveOn && (leader || myParts < 3);
   const amenOpen = closed || now >= endsAt;
   // "👉 Now: …": the one thing to do, in a few words, for whoever is looking at the screen.
   const roundMine = active?.mine.joined ?? false;
@@ -474,7 +474,7 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
           )}
 
           {/* The one big button. */}
-          {canShare && !teachingLive && myParts === 0 && (
+          {canShare && myParts === 0 && (
             <div className="text-center" data-testid="share-guide">
               <p className="text-[22px] font-black leading-snug">{t('room.share_title')}</p>
               <p className="text-[14px] font-semibold text-indigo-200">{t('room.share_title_sub')}</p>
@@ -495,7 +495,7 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
               {myParts === 0 && <small className="block text-[12.5px] font-bold opacity-75">{t('room.share_big_sub')} 👆</small>}
             </button>
           )}
-          {canShare && teachingLive && <p className="-mt-1 text-center text-[12.5px] font-semibold text-indigo-200" data-testid="share-in-live">{t('roomlive.share_note')}</p>}
+          {teachingLive && !leader && room.sharingsOn && <p className="text-center text-[13px] font-semibold text-indigo-200" data-testid="share-in-live">{t('roomlive.share_note')}</p>}
           {amenOpen && !room.me.amen && (
             <button type="button" onClick={() => void act(`${base}/amen`, 'post')} className="w-full rounded-[20px] bg-green-600 py-4 text-[19px] font-black text-white active:scale-[0.99]" data-testid="room-amen">
               🙏 {t('room.amen_big')}
