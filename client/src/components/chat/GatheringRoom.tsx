@@ -10,6 +10,7 @@ import { GatheringRecorder } from './GatheringRecorder';
 import { REACTION_EMOJI, type GatheringInfo, type LeaderWord, type ReactionKind, type RoomWord } from './GatheringCard';
 import { ReactionPanel } from './ReactionPanel';
 import { RoomTranslation } from './RoomTranslation';
+import { RoomLive } from '../live/RoomLive';
 import type { ReactionAim, ReactionTarget } from './RoomQueue';
 
 // The Meditation and Prayer Room (decided by the central admin on 10 December 2026): a full-screen room, simple enough for anyone.
@@ -184,7 +185,9 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
   }, [welcomePop]);
 
   useEffect(() => {
-    commentsEnd.current?.scrollIntoView?.({ block: 'nearest' });
+    // Only the comments' own box moves to its newest line: the room itself stays where the person is reading (the live is at the top).
+    const box = commentsEnd.current?.parentElement;
+    if (box) box.scrollTop = box.scrollHeight;
   }, [room.comments.length]);
 
   async function run<T>(fn: () => Promise<T>) {
@@ -269,7 +272,9 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
       : t('room.status_sharing');
   const myParts = room.queue.items.filter((i) => i.isOwn && i.kind === 'SHARING').length;
   const paused = Boolean(room.me.suspended);
-  const canShare = room.sharingsOn && info.sharingOpen && !closed && !paused && (leader || myParts < 3);
+  // While the live is on everyone listens (a recording made now would catch its sound): recording comes back when it is off.
+  const liveOn = Boolean(room.live?.app || room.live?.youtube);
+  const canShare = room.sharingsOn && info.sharingOpen && !closed && !paused && !liveOn && (leader || myParts < 3);
   const amenOpen = closed || now >= endsAt;
   // "👉 Now: …": the one thing to do, in a few words, for whoever is looking at the screen.
   const roundMine = active?.mine.joined ?? false;
@@ -277,6 +282,8 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
     ? null
     : active
     ? { text: roundMine ? t('room.now_praying') : t('room.now_join'), sub: roundMine ? t('room.now_praying_sub') : t('room.now_join_sub') }
+    : liveOn && !leader && step !== 'TOPICS'
+    ? { text: t('roomlive.now_listen'), sub: room.live?.app ? t('roomlive.now_listen_app') : t('roomlive.now_listen_youtube') }
     : step === 'TOPICS' && !leader
     ? { text: t('room.now_topics'), sub: t('room.topic_consent') }
     : step === 'WELCOME'
@@ -369,6 +376,7 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
         </div>
 
         <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-24 pt-3">
+          {!closed && room.live && <RoomLive live={room.live} communityId={info.communityId} turnOn={async (body) => onInfo(await api.post<GatheringInfo>(`${base}/live`, body))} turnOff={async () => onInfo(await api.delete<GatheringInfo>(`${base}/live`))} />}
           {joinedLine && (
             <p className="rounded-full bg-white/10 px-3 py-1.5 text-center text-[12.5px] font-bold text-indigo-100" data-testid="room-joined">
               👋 {joinedLine}

@@ -1,0 +1,114 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ApiError } from '../lib/api';
+import type { LiveState } from '../lib/liveEvent';
+import { RoomLive } from '../components/live/RoomLive';
+
+// The live inside the prayer room: the National Coordinator's switch, and what the people in the room see and tap.
+let state: LiveState | null = null;
+const refresh = vi.fn(async () => {});
+const api = vi.hoisted(() => ({ providers: vi.fn(), here: vi.fn(), join: vi.fn(), raise: vi.fn(), lower: vi.fn(), startTurn: vi.fn(), sendCaption: vi.fn() }));
+const sound = vi.hoisted(() => ({ status: 'idle' as 'idle' | 'connected', talking: new Set<string>(), micOn: false, error: '', join: vi.fn(async () => {}), leave: vi.fn(), setMic: vi.fn(async () => true), localTrack: () => null }));
+vi.mock('../lib/liveEvent', async (orig) => ({ ...(await orig<typeof import('../lib/liveEvent')>()), liveApi: api, useLiveEvent: () => ({ state, error: null, refresh, secondsLeft: () => 100, startLeft: () => 12 }) }));
+vi.mock('../lib/useLiveRoom', () => ({ useLiveRoom: () => sound }));
+vi.mock('../lib/useLiveCaptions', () => ({ useLiveCaptions: () => [], useCaptionChoice: () => ['en', vi.fn()] }));
+vi.mock('../lib/useCaptionSender', () => ({ useCaptionSender: () => {} }));
+
+const P = (id: string, name: string) => ({ personId: id, name, photoUrl: null });
+const base = (over: Partial<LiveState> = {}): LiveState => ({
+  serverNow: new Date().toISOString(),
+  event: { id: 'l1', communityId: 'g1', provider: 'livekit', title: 'Meditation', status: 'LIVE', doorOpen: false, turnSeconds: 180, startedAt: '', endedAt: null, warningSeconds: 30, callWindowSeconds: 15 },
+  host: P('h', 'Evangelist Stanley'), speaking: null, called: null, line: [],
+  me: { isHost: false, personId: 'me', handId: null, status: null, position: null }, listening: 4, ...over,
+});
+const off = { app: null, youtube: null, canSwitch: false, lastYoutube: null };
+const app = (id = 'l1') => ({ ...off, app: { id, provider: 'livekit' } });
+const turnOn = vi.fn(async (_b: unknown) => {});
+const turnOff = vi.fn(async () => {});
+const view = (live: typeof off | ReturnType<typeof app> | Record<string, unknown>) => <RoomLive live={live as never} communityId="g1" turnOn={turnOn} turnOff={turnOff} />;
+
+beforeEach(() => {
+  state = base();
+  sound.status = 'idle';
+  sound.join.mockClear();
+  Object.values(api).forEach((f) => f.mockReset().mockResolvedValue({}));
+  api.providers.mockResolvedValue({ providers: [{ id: 'livekit', label: 'LiveKit', configured: true, isDefault: true }, { id: 'agora', label: 'Agora', configured: true, isDefault: false }, { id: 'daily', label: 'Daily', configured: false, isDefault: false }] });
+  api.join.mockResolvedValue({ role: 'listener', provider: 'livekit' });
+  turnOn.mockReset().mockResolvedValue(undefined);
+  turnOff.mockClear();
+});
+
+describe('the live switch', () => {
+  it('members never see it; with the live off the room is as before', () => {
+    const { container } = render(view(off));
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('goes live in our app with the chosen sound service', async () => {
+    render(view({ ...off, canSwitch: true }));
+    expect(screen.getByTestId('live-switch-state')).toHaveTextContent('LIVE OFF');
+    fireEvent.click(await screen.findByRole('radio', { name: 'Agora' }));
+    expect(screen.queryByRole('radio', { name: 'Daily' })).toBeNull();
+    fireEvent.click(screen.getByTestId('live-on-app'));
+    await waitFor(() => expect(turnOn).toHaveBeenCalledWith({ by: 'app', provider: 'agora' }));
+  });
+
+  it('goes live by YouTube with a link, says when the link is wrong, and turns the live off', async () => {
+    turnOn.mockRejectedValueOnce(new ApiError(400, 'This is not a YouTube link.', 'BAD_LINK'));
+    const { rerender } = render(view({ ...off, canSwitch: true }));
+    fireEvent.click(screen.getByTestId('live-on-youtube'));
+    fireEvent.change(screen.getByTestId('live-link'), { target: { value: 'hello' } });
+    fireEvent.click(screen.getByTestId('live-link-go'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('not a YouTube link');
+    fireEvent.change(screen.getByTestId('live-link'), { target: { value: 'https://youtube.com/live/dQw4w9WgXcQ' } });
+    fireEvent.click(screen.getByTestId('live-link-go'));
+    await waitFor(() => expect(turnOn).toHaveBeenLastCalledWith({ by: 'youtube', link: 'https://youtube.com/live/dQw4w9WgXcQ' }));
+    await act(async () => rerender(view({ ...off, youtube: 'dQw4w9WgXcQ', canSwitch: true, lastYoutube: 'dQw4w9WgXcQ' })));
+    expect(screen.getByTestId('live-switch-state')).toHaveTextContent('LIVE ON');
+    // The teacher's own phone does not play it.
+    expect(screen.queryByTestId('youtube-live')).toBeNull();
+    fireEvent.click(screen.getByTestId('live-off'));
+    await waitFor(() => expect(turnOff).toHaveBeenCalled());
+  });
+});
+
+describe('the live for the people in the room', () => {
+  it('YouTube shows at the top, with a way to open it in YouTube', () => {
+    render(view({ ...off, youtube: 'dQw4w9WgXcQ' }));
+    expect(screen.getByTitle('The live')).toHaveAttribute('src', expect.stringContaining('/embed/dQw4w9WgXcQ'));
+    expect(screen.getByText('Open in YouTube')).toHaveAttribute('href', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  });
+
+  it('one tap joins; the next live of the evening starts by itself', async () => {
+    const { rerender } = render(view(app('l1')));
+    expect(sound.join).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('room-live-join'));
+    await waitFor(() => expect(sound.join).toHaveBeenCalledTimes(1));
+    await act(async () => rerender(view(off)));
+    await act(async () => rerender(view(app('l2'))));
+    await waitFor(() => expect(sound.join).toHaveBeenCalledTimes(2));
+    expect(api.join).toHaveBeenLastCalledWith('l2');
+  });
+
+  it('raises a hand only when the door is open, and is told when it is their turn', async () => {
+    sound.status = 'connected';
+    const { rerender } = render(view(app()));
+    expect(screen.queryByTestId('room-live-raise')).toBeNull();
+    state = base({ event: { ...base().event, doorOpen: true } });
+    rerender(view(app()));
+    fireEvent.click(screen.getByTestId('room-live-raise'));
+    await waitFor(() => expect(api.raise).toHaveBeenCalledWith('l1'));
+    state = base({ called: { ...P('me', 'Marie Test'), handId: 'x', invited: false, endsAt: null, secondsLeft: null, startsBefore: '' } });
+    rerender(view(app()));
+    fireEvent.click(screen.getByText(/Start speaking/, { selector: 'button' }));
+    await waitFor(() => expect(api.startTurn).toHaveBeenCalledWith('l1'));
+  });
+
+  it('the host has the controls here, without a second "End" button', () => {
+    sound.status = 'connected';
+    state = base({ me: { isHost: true, personId: 'h', handId: null, status: null, position: null }, listeners: [] });
+    render(view({ ...app(), canSwitch: true }));
+    expect(screen.getByText(/CLOSED — tap to open/)).toBeInTheDocument();
+    expect(screen.queryByText('End the event')).toBeNull();
+  });
+});

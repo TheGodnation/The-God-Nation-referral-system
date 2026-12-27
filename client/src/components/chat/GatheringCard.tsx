@@ -170,6 +170,8 @@ export interface RoomInfo {
   meName?: string | null;
   me: { minutes: number; required: number; counted: boolean; amen: boolean; reacted: boolean; suspended?: boolean };
   canLead: boolean;
+  /** The live inside the room: held in our app (people can speak too) or by YouTube; the switch is the National Coordinator's. */
+  live?: { app: { id: string; provider: string } | null; youtube: string | null; canSwitch: boolean; lastYoutube: string | null };
   /** The live line of voices, with what each language list is playing now. */
   queue: RoomQueue;
 }

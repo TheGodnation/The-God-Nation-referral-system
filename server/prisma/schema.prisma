@@ -3838,6 +3838,9 @@ model AssemblyEvent {
   meditationEndsAt      DateTime?
   meditationAlertedAt   DateTime?
   closingMinutes        Int?
+  // The live inside the room by YouTube (27 December 2026): the video, and whether it is on now (it is kept when turned off, to turn on again).
+  liveVideoId           String?
+  liveVideoOn           Boolean        @default(false)
   // "How we meditate today" (the leader's directions) and "Think about" (a few questions, one per line), in English and French.
   directionEn           String?
   directionFr           String?
@@ -3861,6 +3864,7 @@ model AssemblyEvent {
   suspensions    GatheringSuspension[]
   prayerTopics   PrayerTopic[]
   prayerRounds   PrayerRound[]
+  liveEvents     LiveEvent[]
 
   @@unique([seriesId, startsAt])
   @@index([communityId, startsAt])
@@ -5797,15 +5801,19 @@ model LiveEvent {
   roomName     String    @unique
   // Which sound service carries this event: "livekit", "agora" or "daily" (chosen when the event starts; it keeps it until it ends).
   provider     String    @default("livekit")
+  // The Meditation and Prayer Room it is held in, when it was turned on there (each "live on" is its own event). Null: a live event of its own.
+  gatheringId  String?
   startedAt    DateTime  @default(now())
   endedAt      DateTime?
 
-  community  Community     @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  hostPerson Person        @relation("LiveEventHost", fields: [hostPersonId], references: [id], onDelete: Cascade)
+  community  Community      @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  hostPerson Person         @relation("LiveEventHost", fields: [hostPersonId], references: [id], onDelete: Cascade)
+  gathering  AssemblyEvent? @relation(fields: [gatheringId], references: [id], onDelete: Cascade)
   hands      LiveHand[]
   captions   LiveCaption[]
 
   @@index([communityId, status])
+  @@index([gatheringId, status])
 }
 
 // One person's place in the line of a live event. Only one open hand (WAITING, CALLED or SPEAKING) per person per event.

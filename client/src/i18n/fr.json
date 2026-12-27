@@ -8642,5 +8642,26 @@
     "captionsOff": "Aucun",
     "captionsWaiting": "Les sous-titres apparaîtront ici pendant que quelqu’un parle.",
     "captionsAuto": "Traduction automatique"
+  },
+  "roomlive": {
+    "on": "DIRECT ALLUMÉ",
+    "off": "DIRECT ÉTEINT",
+    "only_you": "Vous seul(e) voyez ceci",
+    "hint_off": "Personne ne vous entend. Les gens peuvent enregistrer et partager.",
+    "hint_app": "Tous ceux qui sont dans la salle vous entendent. Ouvrez la porte à ceux qui veulent parler.",
+    "hint_youtube": "Votre direct YouTube s’affiche en haut de la salle de chacun.",
+    "btn_off": "Éteindre le direct",
+    "btn_app": "Direct dans notre application",
+    "btn_app_sub": "Les gens peuvent aussi parler",
+    "btn_youtube": "Direct par YouTube",
+    "btn_youtube_sub": "Vous seul(e) parlez",
+    "link_label": "Collez le lien de votre direct YouTube",
+    "link_go": "L’afficher dans la salle",
+    "open_youtube": "Ouvrir dans YouTube",
+    "video_title": "Le direct",
+    "member_live": "{{name}} est en direct",
+    "now_listen": "écoutez le direct",
+    "now_listen_app": "Quand la porte est ouverte, levez la main pour parler.",
+    "now_listen_youtube": "Il s’affiche en haut de cette page."
   }
 }

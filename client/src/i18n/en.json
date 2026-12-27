@@ -8642,5 +8642,26 @@
     "captionsOff": "Off",
     "captionsWaiting": "The captions will appear here while someone speaks.",
     "captionsAuto": "Automatic translation"
+  },
+  "roomlive": {
+    "on": "LIVE ON",
+    "off": "LIVE OFF",
+    "only_you": "Only you see this",
+    "hint_off": "Nobody hears you. People can record and share.",
+    "hint_app": "Everyone in the room hears you. Open the door for those who want to speak.",
+    "hint_youtube": "Your YouTube live is showing at the top of everyone’s room.",
+    "btn_off": "Turn the live off",
+    "btn_app": "Go live in our app",
+    "btn_app_sub": "People can speak too",
+    "btn_youtube": "Go live by YouTube",
+    "btn_youtube_sub": "Only you speak",
+    "link_label": "Paste the link of your YouTube live",
+    "link_go": "Show it in the room",
+    "open_youtube": "Open in YouTube",
+    "video_title": "The live",
+    "member_live": "{{name}} is live",
+    "now_listen": "listen to the live",
+    "now_listen_app": "When the door is open, raise your hand to speak.",
+    "now_listen_youtube": "It shows at the top of this page."
   }
 }
