@@ -12,7 +12,7 @@ import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
 import { WebView as RNWebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
 import { ALLOWED_HOSTS, ORIGIN, START_PATH, USER_AGENT_APP_NAME } from './src/config';
-import { decide, memberPath } from './src/core/urlGuard';
+import { decide, linkedPage, memberPath } from './src/core/urlGuard';
 import { chatClosedScript, openChatInWebScript, openPageScript, parseFromWeb, stateScript, type NativeState, type PushPermission } from './src/core/bridge';
 import { TokenStore, type SecureStorage } from './src/core/tokens';
 import { MobileApi, enterUrl } from './src/core/api';
@@ -194,22 +194,34 @@ function Shell() {
       const kept = (await store.load()) !== null;
       setHasSession(kept);
       if (!kept) chatStore?.wipe(); // nobody is signed in: nothing may be left from before
-      const landing = push.tapThatOpenedTheApp(GUARD) ?? START_PATH;
+      // Opened by a tapped notification, by a link of our website (WhatsApp, an e-mail...), or simply by its icon.
+      const link = linkedPage(await Linking.getInitialURL().catch(() => null), GUARD);
+      const landing = push.tapThatOpenedTheApp(GUARD) ?? link ?? START_PATH;
       const code = await api.webCode(); // null when signed out, offline or the sign-in ended
       const signedIn = (await store.load()) !== null;
       if (signedIn) void invite.finished();
       const start = signedIn || landing !== START_PATH ? landing : ((await invite.startPath()) ?? landing);
       if (!alive) return;
-      setSource({ uri: code ? enterUrl(ORIGIN, code, memberPath(landing, GUARD)) : `${ORIGIN}${memberPath(start, GUARD)}` });
+      // The one-time code can only land on a member page; a public page (a shared post, an invitation) opens as it is.
+      if (link !== null && start === link && (!code || !link.startsWith('/member/'))) setSource({ uri: `${ORIGIN}${link}` });
+      else setSource({ uri: code ? enterUrl(ORIGIN, code, memberPath(landing, GUARD)) : `${ORIGIN}${memberPath(start, GUARD)}` });
       if (code) void registerAddress();
     })();
     const stopTap = push.onNotificationTap(GUARD, (path) => {
       web.current?.injectJavaScript(`window.location.assign(${JSON.stringify(path)});true;`);
     });
+    // A link of our website tapped while the app is already open: its page comes in front, over the phone's own chat too.
+    const links = Linking.addEventListener('url', (e) => {
+      const page = linkedPage(e.url, GUARD);
+      if (!page) return;
+      setChatId(null);
+      web.current?.injectJavaScript(`window.location.assign(${JSON.stringify(page)});true;`);
+    });
     const stopToken = push.onAddressChanged((a) => void api.registerDevice(a.platform, a.token, VERSION).then((ok) => ok && (lastToken.current = a.token)));
     return () => {
       alive = false;
       stopTap();
+      links.remove();
       stopToken();
     };
   }, [api, store, registerAddress, invite, chatStore]);

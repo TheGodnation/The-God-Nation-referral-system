@@ -51,3 +51,21 @@ export function memberPath(to: unknown, cfg: GuardConfig, fallback = '/member/ch
   if (!/^\/member\/[A-Za-z0-9/_\-?=&.%]*$/.test(path) || path.includes('//') || path.includes('..')) return fallback;
   return path;
 }
+
+/**
+ * A link of our own website tapped somewhere else (WhatsApp, an e-mail...) that the phone gave to the app: the page to show, as a path.
+ * Any page a visitor may open is fine (a shared post, an invitation, a member page); the server's own addresses (/api/...) never are,
+ * so that nobody can make the app sign in or act through a link.
+ */
+export function linkedPage(url: unknown, cfg: GuardConfig): string | null {
+  if (typeof url !== 'string' || url.length > 2000 || !/^https:/i.test(url) || !isOwnPage(url, cfg)) return null;
+  const u = parse(url)!;
+  let plain: string;
+  try {
+    plain = decodeURIComponent(u.pathname).toLowerCase();
+  } catch {
+    return null;
+  }
+  if (plain.includes('//') || plain.includes('..') || plain.includes('\\') || /^\/api(\/|$)/.test(plain)) return null;
+  return `${u.pathname}${u.search}${u.hash}`;
+}
