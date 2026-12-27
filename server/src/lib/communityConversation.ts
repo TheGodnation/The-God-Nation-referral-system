@@ -1,6 +1,7 @@
 import { agreementRequired } from './assemblyAgreement';
 import { isCentralAdminPerson } from './centralAdmin';
 import { prisma } from './prisma';
+import { aboutPerson } from './viewerCache';
 import { findActiveScopedRole, personBelongsToContext } from './leadership';
 import { activeMute } from './sanctions';
 
@@ -78,6 +79,12 @@ export async function standingIn(personId: string, communityId: string) {
   };
 }
 export type Standing = Awaited<ReturnType<typeof standingIn>>;
+
+/** The same for reading a chat, kept for a moment (viewerCache.ts). Never for deciding whether somebody may write. */
+export const standingToRead = (personId: string, communityId: string) => aboutPerson(`standing:${personId}:${communityId}`, () => standingIn(personId, communityId));
+/** From when this person sees the chat, for reading it (kept with their standing). */
+export const cutoffToRead = (s: Standing, personId: string, conversationId: string, newMemberHistoryFrom: Date | null) =>
+  aboutPerson(`cutoff:${personId}:${conversationId}:${newMemberHistoryFrom?.getTime() ?? ''}`, () => historyCutoffOf(s, conversationId, newMemberHistoryFrom));
 
 export function postingBlockOf(postingPolicy: string | null, s: Standing, kind: PostKind = 'any'): PostingBlock | null {
   if (postingPolicy === null) return 'NOT_FOUND';

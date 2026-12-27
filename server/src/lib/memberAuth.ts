@@ -2,6 +2,7 @@ import { touchLastSeen } from './presence';
 import crypto from 'crypto';
 import type { Request, Response, NextFunction } from 'express';
 import { prisma } from './prisma';
+import { aboutSignIn } from './viewerCache';
 import { hashToken } from './auth';
 import { isProd, MEMBER_SESSION_MAX_AGE_MS } from './env';
 import type { Language } from '@prisma/client';
@@ -84,14 +85,14 @@ export async function loadMemberSession(req: Request, res: Response, next: NextF
     if (!token || typeof token !== 'string') return next();
 
     const tokenHash = hashToken(token);
-    const session = await prisma.memberSession.findUnique({ where: { tokenHash } });
-    if (!session || session.expiresAt < new Date()) return next();
-
-    const account = await prisma.memberAccount.findUnique({
-      where: { id: session.memberAccountId },
-      include: { person: true },
+    const found = await aboutSignIn(`web:${tokenHash}`, async () => {
+      const session = await prisma.memberSession.findUnique({ where: { tokenHash } });
+      if (!session) return null;
+      const account = await prisma.memberAccount.findUnique({ where: { id: session.memberAccountId }, include: { person: true } });
+      return account ? { session, account, noted: 0 } : null;
     });
-    if (!account) return next();
+    if (!found || found.session.expiresAt < new Date()) return next();
+    const { session, account } = found;
 
     req.member = {
       memberAccountId: account.id,
@@ -117,14 +118,17 @@ export async function loadMemberSession(req: Request, res: Response, next: NextF
       joinedAt: account.createdAt,
     };
     req.memberSessionToken = token;
-    touchLastSeen(account.personId, account.person.lastSeenAt);
+    // Once for each reading of the sign-in, not at every request.
+    const first = found.noted === 0;
+    found.noted += 1;
+    if (first) touchLastSeen(account.personId, account.person.lastSeenAt);
 
     // Rolling sign-in: at most once a day, push the expiry 90 days ahead and
     // refresh the cookie, so someone who uses the app stays signed in.
     const now = Date.now();
     const renewDue = session.expiresAt.getTime() - now < MEMBER_SESSION_MAX_AGE_MS - 24 * 60 * 60 * 1000;
     const newExpiry = new Date(now + MEMBER_SESSION_MAX_AGE_MS);
-    prisma.memberSession
+    if (first || renewDue) prisma.memberSession
       .update({ where: { id: session.id }, data: { lastActivityAt: new Date(), ...(renewDue ? { expiresAt: newExpiry } : {}) } })
       .catch(() => {});
     if (renewDue) {
