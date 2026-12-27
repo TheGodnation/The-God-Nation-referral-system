@@ -1,6 +1,7 @@
-// Everybody in the Meditation and Prayer Room asks for the same room every few seconds. What is the same for all of them (the voices,
-// the words, the comments, the prayers ...) is read once and shared for a second, so that a full room costs the server little more
-// than one person in it. What belongs to one person (their presence, their reactions) is always read for them.
+// Everybody in the Meditation and Prayer Room asks for the same room every few seconds, and a new message in an assembly's chat makes
+// every open phone ask at the same moment. What is the same for all of them (the voices, the words, the comments, the messages ...) is
+// read once and shared for a second, so that a full room or chat costs the server little more than one person in it. What belongs to
+// one person (their presence, their reactions, what they may see) is always read and decided for them.
 
 /** Reads something once: the same name gives the same answer. */
 export type ReadOnce = <T>(name: string, read: () => Promise<T>) => Promise<T>;
@@ -22,7 +23,7 @@ export function readOnce(): ReadOnce {
 
 const rooms = new Map<string, { until: number; once: ReadOnce }>();
 
-/** The readings shared by the phones in this room at this moment. ROOM_SHARE=off (server setting) reads everything for each phone, as before. */
+/** The readings shared by the phones in this room or chat (its id) at this moment. ROOM_SHARE=off (server setting) reads everything for each phone, as before. */
 export function sharedReads(eventId: string, now = Date.now()): ReadOnce {
   if (process.env.ROOM_SHARE === 'off') return readOnce();
   const current = rooms.get(eventId);
@@ -33,7 +34,7 @@ export function sharedReads(eventId: string, now = Date.now()): ReadOnce {
   return once;
 }
 
-/** Something changed in the room: the next phone reads it anew. */
+/** Something changed in the room or chat: the next phone reads it anew. */
 export function forgetSharedReads(eventId: string): void {
   rooms.delete(eventId);
 }

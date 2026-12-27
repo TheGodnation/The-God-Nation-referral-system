@@ -1,7 +1,7 @@
 import { agreementRequired } from './assemblyAgreement';
 import { isCentralAdminPerson } from './centralAdmin';
 import { prisma } from './prisma';
-import { findActiveScopedRole, personBelongsToContext, isCommunityAdministrator } from './leadership';
+import { findActiveScopedRole, personBelongsToContext } from './leadership';
 import { activeMute } from './sanctions';
 
 /**
@@ -51,28 +51,46 @@ export async function canPostCommunityMessage(personId: string, communityId: str
  * Why personId may not post here now (null when they may). `kind` is what they are sending: a voice note ('voice'), anything
  * else ('text': text, photos, files), or not known yet ('any': the writing box, typing). The central admin always may.
  */
-export async function postingBlock(personId: string, communityId: string, kind: PostKind = 'any'): Promise<'NOT_FOUND' | 'MUTED' | 'STOPPED' | 'AGREEMENT' | 'ADMIN_ONLY' | 'VOICE_ONLY' | 'LEADERS_ONLY' | 'NO_ACCESS' | null> {
-  // Asked together (this runs each time a chat is opened or refreshed), then decided in the order below.
-  const [community, central, access, mute, mustAgree] = await Promise.all([
-    prisma.community.findUnique({ where: { id: communityId }, select: { postingPolicy: true } }),
+export async function postingBlock(personId: string, communityId: string, kind: PostKind = 'any'): Promise<PostingBlock | null> {
+  // Asked together, then decided in the order below.
+  const [community, standing] = await Promise.all([prisma.community.findUnique({ where: { id: communityId }, select: { postingPolicy: true } }), standingIn(personId, communityId)]);
+  return postingBlockOf(community?.postingPolicy ?? null, standing, kind);
+}
+export type PostingBlock = 'NOT_FOUND' | 'MUTED' | 'STOPPED' | 'AGREEMENT' | 'ADMIN_ONLY' | 'VOICE_ONLY' | 'LEADERS_ONLY' | 'NO_ACCESS';
+
+/** Where a person stands in an assembly right now, read in one go: what they may see and do there follows from it. */
+export async function standingIn(personId: string, communityId: string) {
+  const [central, role, membership, mute, mustAgree] = await Promise.all([
     isCentralAdminPerson(personId),
-    hasConversationAccess(personId, communityId),
+    findActiveScopedRole(personId, 'COMMUNITY', communityId),
+    prisma.communityMembership.findUnique({ where: { personId_communityId: { personId, communityId } }, select: { status: true, joinedAt: true } }),
     activeMute(personId, communityId),
     agreementRequired(personId, communityId),
   ]);
-  if (!community) return 'NOT_FOUND';
-  if (central) return access ? null : 'NO_ACCESS';
+  return {
+    central,
+    /** As hasConversationAccess and isCommunityAdministrator. */
+    access: membership?.status === 'ACTIVE' || Boolean(role) || central,
+    administrator: Boolean(role) || central,
+    joinedAt: membership?.joinedAt ?? null,
+    mute,
+    mustAgree,
+  };
+}
+export type Standing = Awaited<ReturnType<typeof standingIn>>;
+
+export function postingBlockOf(postingPolicy: string | null, s: Standing, kind: PostKind = 'any'): PostingBlock | null {
+  if (postingPolicy === null) return 'NOT_FOUND';
+  if (s.central) return null;
   // A muted or stopped person can read but not write (see lib/sanctions.ts).
-  if (mute) return mute.silent ? 'STOPPED' : 'MUTED';
+  if (s.mute) return s.mute.silent ? 'STOPPED' : 'MUTED';
   // A new member who has not yet agreed to the assembly's rules can read and react, but not post or reply.
-  if (mustAgree) return 'AGREEMENT';
+  if (s.mustAgree) return 'AGREEMENT';
   // The central admin's switch: only the central admin posts, or only voice notes go through.
-  if (community.postingPolicy === 'ADMIN_ONLY') return 'ADMIN_ONLY';
-  if (community.postingPolicy === 'VOICE_ONLY' && kind === 'text') return 'VOICE_ONLY';
-  if (community.postingPolicy === 'LEADERS_ONLY') {
-    return (await isCommunityAdministrator(personId, communityId)) ? null : 'LEADERS_ONLY';
-  }
-  return access ? null : 'NO_ACCESS';
+  if (postingPolicy === 'ADMIN_ONLY') return 'ADMIN_ONLY';
+  if (postingPolicy === 'VOICE_ONLY' && kind === 'text') return 'VOICE_ONLY';
+  if (postingPolicy === 'LEADERS_ONLY') return s.administrator ? null : 'LEADERS_ONLY';
+  return s.access ? null : 'NO_ACCESS';
 }
 
 /**
@@ -211,6 +229,13 @@ export async function historyCutoffsFor(personId: string, conversations: { id: s
     }),
   );
   return new Map(entries);
+}
+
+/** The same rule when the person's standing is already known. */
+export async function historyCutoffOf(s: Standing, conversationId: string, newMemberHistoryFrom: Date | null): Promise<Date | null> {
+  if (s.administrator || !s.joinedAt) return null;
+  if (newMemberHistoryFrom && s.joinedAt < newMemberHistoryFrom) return null;
+  return oldestShownBefore(conversationId, s.joinedAt);
 }
 
 async function oldestShownBefore(conversationId: string, joinedAt: Date): Promise<Date | null> {

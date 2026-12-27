@@ -1,7 +1,7 @@
-import { agreementRequired } from '../lib/assemblyAgreement';
+import { forgetSharedReads, sharedReads } from '../lib/roomShare';
 import { agreeToAssembly } from '../lib/assemblyAgreeing';
 import { communityNameFor, wantsFrench } from '../lib/communityName';
-import { allowWriting, muteNotice, SanctionError, stopWriting, stoppedIn } from '../lib/sanctions';
+import { allowWriting, muteNotice, noticeOf, SanctionError, stopWriting, stoppedIn } from '../lib/sanctions';
 import { appLanguage } from '../lib/appLanguage';
 import { cardStatesFor, cardTotalsFor } from '../lib/teachings';
 import { badgeOf, centralAdminAmong, isCentralAdminPerson } from '../lib/centralAdmin';
@@ -35,6 +35,9 @@ import {
   markCommunityConversationRead,
   getCommunityConversationUnreadCount,
   historyCutoffFor,
+  historyCutoffOf,
+  postingBlockOf,
+  standingIn,
   hideMessageForPerson,
 } from '../lib/communityConversation';
 import {
@@ -186,6 +189,20 @@ async function requireConversationActor(req: Request, res: Response, next: NextF
 
 router.use(requireConversationActor);
 
+// After any change made here, the phones' shared reading of this chat is thrown away before the answer goes out: whoever made the
+// change sees it when they look again. (A "read" mark or "typing" changes nothing the phones share.)
+router.use((req, res, next) => {
+  if (req.method !== 'GET' && !/\/(read|typing|recording)$/.test(req.path)) {
+    const communityId = req.path.split('/')[1];
+    const send = res.json.bind(res);
+    res.json = (body) => {
+      forgetSharedReads(communityId);
+      return send(body);
+    };
+  }
+  next();
+});
+
 // GET /api/communities/:communityId/conversation/teaching-today — who teaches in this group today (Cameroon date), for the line at
 // the top of the chat. Anyone who can read the chat can see it.
 router.get('/:communityId/conversation/teaching-today', asyncHandler(async (req, res) => {
@@ -224,27 +241,33 @@ router.get('/:communityId/conversation', asyncHandler(async (req, res) => {
   const { communityId } = req.params;
   const personId = req.conversationActorPersonId!;
 
-  // The questions that do not need each other's answers are asked together: the Chats page asks this for every assembly.
-  const [exists, access] = await Promise.all([contextTargetExists('COMMUNITY', communityId), hasConversationAccess(personId, communityId)]);
-  if (!exists) {
+  // The questions that do not need each other's answers are asked together, and what is the same for everybody is read once for all
+  // the phones asking at that moment: the Chats page asks this for every assembly, and again at every new message.
+  const shared = sharedReads(communityId);
+  const [community, me] = await Promise.all([
+    shared('card-community', () =>
+      prisma.community.findUnique({
+        where: { id: communityId },
+        select: { id: true, name: true, nameFr: true, photoStorageKey: true, photoUpdatedAt: true, aboutEn: true, aboutFr: true, postingPolicy: true },
+      }),
+    ),
+    standingIn(personId, communityId),
+  ]);
+  if (!community) {
     return res.status(404).json({ error: 'Community not found.' });
   }
-  if (!access) {
+  if (!me.access) {
     return res.status(403).json({ error: 'You do not have access to this community\'s conversation.' });
   }
 
-  const [conversation, viewerPerson] = await Promise.all([
-    getOrCreateConversation(communityId),
+  const [conversation, settings, viewerPerson] = await Promise.all([
+    shared('conversation', () => getOrCreateConversation(communityId)),
+    shared('settings', () => prisma.settings.findUnique({ where: { id: 'singleton' }, select: { newMemberHistoryFrom: true } })),
     prisma.person.findUnique({ where: { id: personId }, select: { preferredLanguage: true } }),
   ]);
-  const cutoff = await historyCutoffFor(personId, communityId, conversation.id);
-  const [unreadCount, isAdministrator, community, last, pins, canPostTeaching, central, faces, mustAgree] = await Promise.all([
+  const cutoff = await historyCutoffOf(me, conversation.id, settings?.newMemberHistoryFrom ?? null);
+  const [unreadCount, last, pins, canPostTeaching, faces] = await Promise.all([
     getCommunityConversationUnreadCount(personId, conversation.id, communityId, cutoff),
-    isCommunityAdministrator(personId, communityId),
-    prisma.community.findUnique({
-      where: { id: communityId },
-      select: { id: true, name: true, nameFr: true, photoStorageKey: true, photoUpdatedAt: true, aboutEn: true, aboutFr: true, postingPolicy: true },
-    }),
     prisma.message.findFirst({
       where: { conversationId: conversation.id, kind: 'USER', NOT: { hiddenFor: { some: { personId } } }, ...(cutoff ? { createdAt: { gte: cutoff } } : {}) },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -252,34 +275,32 @@ router.get('/:communityId/conversation', asyncHandler(async (req, res) => {
     }),
     // Pinned messages are shown to everyone in the assembly, newcomers too, whatever their age.
     pinsFor(conversation.id, personId, appLanguage(req, viewerPerson?.preferredLanguage)),
-    canTeachIn(personId, communityId),
-    isCentralAdminPerson(personId),
-    groupFaces(communityId),
-    agreementRequired(personId, communityId),
+    me.central || canTeachIn(personId, communityId),
+    shared('faces', () => groupFaces(communityId)),
   ]);
   res.json({
     id: conversation.id,
     communityId: conversation.communityId,
     createdAt: conversation.createdAt,
     unreadCount,
-    isAdministrator,
+    isAdministrator: me.administrator,
     // The central admin's profile, and teachers the central admin allowed in this group, can post a teaching here.
     canPostTeaching,
     // The same profile can also add people and make sub-assemblies (communityManage.ts).
-    canManage: central,
+    canManage: me.central,
     // ...and pin messages to the top of the chat.
-    canPin: central,
+    canPin: me.central,
     // Who can write in the group (the central admin changes it on the group info page).
-    postingPolicy: community?.postingPolicy ?? 'EVERYONE',
+    postingPolicy: community.postingPolicy,
     pins,
     // The Chats list's group card: who is in it, a few faces, and whether this person still has to agree before writing.
     ...faces,
-    agreementRequired: mustAgree,
+    agreementRequired: me.mustAgree,
     // For the WhatsApp-style chat list and chat header.
-    name: community ? communityNameFor(community, wantsFrench(req)) : null,
-    photoUrl: community ? groupPhotoPath(community) : null,
-    aboutEn: community?.aboutEn ?? null,
-    aboutFr: community?.aboutFr ?? null,
+    name: communityNameFor(community, wantsFrench(req)),
+    photoUrl: groupPhotoPath(community),
+    aboutEn: community.aboutEn ?? null,
+    aboutFr: community.aboutFr ?? null,
     lastMessage: last
       ? {
           senderName: last.sender.name,
@@ -315,15 +336,18 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
   const { communityId } = req.params;
   const personId = req.conversationActorPersonId!;
 
-  // Opening a chat must be quick: questions that do not need each other's answers are asked together.
-  const [community, access] = await Promise.all([
-    prisma.community.findUnique({ where: { id: communityId }, select: { postingPolicy: true } }),
-    hasConversationAccess(personId, communityId),
+  // Opening a chat must be quick: questions that do not need each other's answers are asked together. And a new message makes every
+  // open phone ask at once: what is the same for everybody is read once for all of them (see lib/roomShare.ts); who this person is
+  // here, and what they may see, is always read for them.
+  const shared = sharedReads(communityId);
+  const [community, me] = await Promise.all([
+    shared('community', () => prisma.community.findUnique({ where: { id: communityId }, select: { postingPolicy: true } })),
+    standingIn(personId, communityId),
   ]);
   if (!community) {
     return res.status(404).json({ error: 'Community not found.' });
   }
-  if (!access) {
+  if (!me.access) {
     return res.status(403).json({ error: 'You do not have access to this community\'s conversation.' });
   }
 
@@ -333,28 +357,39 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
   }
   const limit = Math.min(parsed.data.limit ?? DEFAULT_MESSAGE_PAGE_SIZE, MAX_MESSAGE_PAGE_SIZE);
 
-  const conversation = await getOrCreateConversation(communityId);
-  // A newcomer sees only the last 30 earlier messages and what came since.
-  const cutoff = await historyCutoffFor(personId, communityId, conversation.id);
-
   // `before` (older messages) or `after` (what is new) must be a message of THIS conversation.
   const cursorId = parsed.data.before || parsed.data.after || null;
-  const cursorMessage = cursorId ? await prisma.message.findUnique({ where: { id: cursorId }, select: { id: true, createdAt: true, conversationId: true } }) : null;
+  const [conversation, settings, cursorMessage] = await Promise.all([
+    shared('conversation', () => getOrCreateConversation(communityId)),
+    shared('settings', () => prisma.settings.findUnique({ where: { id: 'singleton' }, select: { newMemberHistoryFrom: true } })),
+    cursorId ? shared(`message:${cursorId}`, () => prisma.message.findUnique({ where: { id: cursorId }, select: { id: true, createdAt: true, conversationId: true } })) : null,
+  ]);
   if (cursorId && (!cursorMessage || cursorMessage.conversationId !== conversation.id)) {
     return res.status(400).json({ error: 'Invalid pagination cursor.' });
   }
   const cursor = parsed.data.before ? cursorMessage : null;
   const afterCursor = parsed.data.before ? null : cursorMessage;
+  const [cutoff, hiddenHere] = await Promise.all([
+    // A newcomer sees only the last 30 earlier messages and what came since.
+    historyCutoffOf(me, conversation.id, settings?.newMemberHistoryFrom ?? null),
+    prisma.messageHiddenForPerson.count({ where: { personId, message: { conversationId: conversation.id } } }),
+  ]);
+  // Most people see the same messages, read once for all. Someone who hid a message, or a newcomer looking from before their first
+  // message, has their own reading.
+  const sameForAll = hiddenHere === 0 && !(cutoff && afterCursor && afterCursor.createdAt < cutoff);
+  const seenByMe = <T extends { createdAt: Date }>(found: T[]) => (cutoff ? found.filter((m) => m.createdAt >= cutoff) : found);
+  const mine = sameForAll ? {} : { NOT: { hiddenFor: { some: { personId } } } };
+  const since = sameForAll ? null : cutoff;
 
-  const rowsWanted = prisma.message.findMany({
+  const readRows = () => prisma.message.findMany({
     where: {
       conversationId: conversation.id,
       // Phase 3M.8C: a message this Person personally hid ("delete for me")
       // never appears in their own view again — other participants' queries
       // are completely unaffected, since this filters on personId, not on
       // the shared Message row itself.
-      NOT: { hiddenFor: { some: { personId } } },
-      ...(cutoff ? { AND: [{ createdAt: { gte: cutoff } }] } : {}),
+      ...mine,
+      ...(since ? { AND: [{ createdAt: { gte: since } }] } : {}),
       ...(cursor
         ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] }
         : {}),
@@ -374,53 +409,47 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
     take: limit + 1,
   });
 
-  const recentWanted = afterCursor
-    ? prisma.message.findMany({
-        where: { conversationId: conversation.id, NOT: { hiddenFor: { some: { personId } } }, ...(cutoff ? { createdAt: { gte: cutoff } } : {}) },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        // The latest 60: reactions, ticks, edits and deletions on them refresh by themselves.
-        take: 60,
-        select: {
-          id: true,
-          createdAt: true,
-          deletedAt: true,
-          deletedByPersonId: true,
-          editedAt: true,
-          body: true,
-          senderPersonId: true,
-          detectedLanguage: true,
-          translatedBody: true,
-          transcribedLanguage: true,
-          transcribedBody: true,
-          translatedTranscript: true,
-          reactions: { select: { emoji: true, personId: true } },
-        },
-      })
-    : null;
+  const readRecent = () => prisma.message.findMany({
+    where: { conversationId: conversation.id, ...mine, ...(since ? { createdAt: { gte: since } } : {}) },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    // The latest 60: reactions, ticks, edits and deletions on them refresh by themselves.
+    take: 60,
+    select: {
+      id: true,
+      createdAt: true,
+      deletedAt: true,
+      deletedByPersonId: true,
+      editedAt: true,
+      body: true,
+      senderPersonId: true,
+      detectedLanguage: true,
+      translatedBody: true,
+      transcribedLanguage: true,
+      transcribedBody: true,
+      translatedTranscript: true,
+      reactions: { select: { emoji: true, personId: true } },
+    },
+  });
   // Ticks on the viewer's own messages, how many are online, and who is
   // typing — the WhatsApp details.
-  const [rows, recentRows, unreadCount, isAdministrator, canPost, audience, reads, viewerPerson, groupLeaders, mustAgree, mute, stoppedPeople] = await Promise.all([
-    rowsWanted,
-    recentWanted,
+  const [rows, recentRows, unreadCount, audience, reads, viewerPerson, groupLeaders, stoppedPeople] = await Promise.all([
+    sameForAll ? shared(`rows:${cursor ? 'before' : 'after'}:${cursorId}:${limit}`, readRows).then(seenByMe) : readRows(),
+    afterCursor ? (sameForAll ? shared('recent', readRecent).then(seenByMe) : readRecent()) : null,
     getCommunityConversationUnreadCount(personId, conversation.id, communityId, cutoff),
-    isCommunityAdministrator(personId, communityId),
-    // Community Posting Policy — a read-only hint so the client can hide/
-    // disable its composer without a failed round-trip; never itself an
-    // authorization decision (see the POST route below, which independently
-    // re-checks canPostCommunityMessage on every send regardless of this).
-    canPostCommunityMessage(personId, communityId),
-    communityAudience(communityId),
-    prisma.communityConversationRead.findMany({ where: { conversationId: conversation.id }, select: { personId: true, lastReadAt: true } }),
+    shared('audience', () => communityAudience(communityId)),
+    shared('reads', () => prisma.communityConversationRead.findMany({ where: { conversationId: conversation.id }, select: { personId: true, lastReadAt: true } })),
     prisma.person.findUnique({ where: { id: personId }, select: { preferredLanguage: true } }),
     // The group's leaders, so their messages carry "★ Leader" (the central admin keeps their own badge).
-    prisma.roleAssignment.findMany({ where: { communityId, roleType: 'SCOPED_LEADER', status: 'ACTIVE' }, select: { personId: true } }),
-    agreementRequired(personId, communityId),
-    muteNotice(personId, communityId),
+    shared('leaders', () => prisma.roleAssignment.findMany({ where: { communityId, roleType: 'SCOPED_LEADER', status: 'ACTIVE' }, select: { personId: true } })),
     // For the central admin: who is stopped from writing here (shown with a 🚫 by their name).
-    isCentralAdminPerson(personId).then(async (central) =>
-      central ? prisma.person.findMany({ where: { id: { in: await stoppedIn(communityId) } }, select: { id: true, name: true } }) : undefined,
-    ),
+    me.central ? stoppedIn(communityId).then((ids) => prisma.person.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })) : undefined,
   ]);
+  const isAdministrator = me.administrator;
+  // Community Posting Policy — a read-only hint so the client can hide/
+  // disable its composer without a failed round-trip; never itself an
+  // authorization decision (see the POST route below, which independently
+  // re-checks canPostCommunityMessage on every send regardless of this).
+  const canPost = postingBlockOf(community.postingPolicy, me) === null;
 
   const hasMore = afterCursor ? false : rows.length > limit;
   // More new messages than one page: the app simply reloads the latest page.
@@ -429,16 +458,17 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
   const leaderIds = new Set(groupLeaders.map((l) => l.personId));
   const readAtByPerson = new Map(reads.map((r) => [r.personId, r.lastReadAt]));
   const viewerLanguage = appLanguage(req, viewerPerson?.preferredLanguage);
+  const senders = [...new Set(page.map((m) => m.senderPersonId))].sort();
   const teachings = page.flatMap((m) => (m.teaching ? [m.teaching] : []));
   const cardLanguage = viewerLanguage === 'fr' ? 'fr' : 'en';
   const idsOfKind = (kind: string) => page.filter((m) => m.kind === kind).map((m) => m.id);
   // The parts of a teaching series on this page: whether the teaching is still going on (the red "is teaching" line on its card).
   const seriesIds = [...new Set(page.map((m) => m.teachingSeriesId).filter((x): x is string => Boolean(x)))];
   const [coordinators, cardStates, cardTotals, ratingCards, gatheringCards, dailyCards, runningSeries] = await Promise.all([
-    centralAdminAmong(page.map((m) => m.senderPersonId)),
+    shared(`coordinators:${senders.join()}`, () => centralAdminAmong(senders)),
     // Teachings in this page: the card shows where the viewer is with each.
     cardStatesFor(personId, teachings),
-    cardTotalsFor(teachings),
+    shared(`totals:${teachings.map((x) => x.id).join()}`, () => cardTotalsFor(teachings)),
     ratingCardInfos(personId, idsOfKind('TEACHING_RATING'), cardLanguage),
     gatheringCardEvents(idsOfKind('GATHERING')),
     dailyCardInfos(personId, idsOfKind('DAILY_READING'), cardLanguage),
@@ -554,9 +584,9 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
     isAdministrator,
     canPost,
     // True while a new member has not yet agreed to this assembly's rules: they can read and react, not post or reply.
-    agreementRequired: mustAgree,
+    agreementRequired: me.mustAgree,
     // Set when the viewer is muted here: why, until when, and whether they already asked for excuse (a stop: nothing more).
-    mute,
+    mute: noticeOf(me.mute),
     // The central admin's switch (everyone / voice notes only / only the central admin).
     postingPolicy: community.postingPolicy,
     stoppedPersonIds: stoppedPeople?.map((r) => r.id),
