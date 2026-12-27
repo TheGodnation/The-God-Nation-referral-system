@@ -4,6 +4,7 @@ import { LiveError, endEvent, liveAllowedIn, startEvent } from './liveEvents';
 import { isCentralAdminPerson } from './centralAdmin';
 import { parseYoutubeVideoId } from './updates';
 import type { ReadOnce } from './roomShare';
+import { keepYoutube, recordingReady } from './liveRecording';
 
 // The live inside the Meditation and Prayer Room (the founder, 27 December 2026): the National Coordinator turns the live on to teach,
 // off while people record what they understood, on again to hear them or to pray, as often as wanted in one evening.
@@ -13,7 +14,7 @@ import type { ReadOnce } from './roomShare';
 
 type Room = { id: string; communityId: string; closedAt: Date | null; cancelledAt?: Date | null; liveVideoId: string | null; liveVideoOn: boolean };
 
-export interface RoomLiveNow { app: { id: string; provider: string } | null; youtube: string | null }
+export interface RoomLiveNow { app: { id: string; provider: string; /** Everyone is told: "This live is recorded". */ recorded: boolean } | null; youtube: string | null }
 
 /** Where the live may be turned on in a room: like the live events, a test group only, until ROOM_LIVE=all (rooms only) or LIVE_GROUPS=all. */
 export function roomLiveAllowedIn(groupName: string, setting = process.env.ROOM_LIVE): boolean {
@@ -23,7 +24,7 @@ export function roomLiveAllowedIn(groupName: string, setting = process.env.ROOM_
 export async function roomLiveNow(room: Room): Promise<RoomLiveNow> {
   if (room.closedAt) return { app: null, youtube: null };
   const app = await prisma.liveEvent.findFirst({ where: { gatheringId: room.id, status: 'LIVE' }, orderBy: { startedAt: 'desc' }, select: { id: true, provider: true } });
-  return { app, youtube: !app && room.liveVideoOn ? room.liveVideoId : null };
+  return { app: app && { ...app, recorded: await recordingReady() }, youtube: !app && room.liveVideoOn ? room.liveVideoId : null };
 }
 
 /** What the room shows, and (for the National Coordinator) whether the switch is there, with the last YouTube live to turn on again. */
@@ -51,6 +52,7 @@ export async function turnRoomLiveOn(personId: string, eventId: string, input: {
     if (!videoId) throw new GatheringError('This is not a YouTube link. Copy the link of your live on YouTube and paste it here.', 400, 'BAD_LINK');
     await endRoomLive(eventId);
     await prisma.assemblyEvent.update({ where: { id: eventId }, data: { liveVideoId: videoId, liveVideoOn: true } });
+    await keepYoutube(eventId, videoId);
   } else {
     const on = await prisma.liveEvent.findFirst({ where: { gatheringId: eventId, status: 'LIVE' }, select: { id: true } });
     if (!on) {

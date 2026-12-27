@@ -31,6 +31,7 @@ import { playNext, playNow, queueView, syncQueue } from './gatheringQueue';
 import { suspendedIds, suspensionOf } from './gatheringSuspension';
 import { reactionTallies, reactionsOf } from './reactionTally';
 import { getHeadquartersCommunityId } from './tree';
+import { recordingsOf } from './liveRecording';
 import { endRoomLive, roomLiveNow, roomLiveView } from './roomLive';
 
 // The Meditation and Prayer Room (decided by the central admin on 10 December 2026). Meditation always comes first; after it the
@@ -480,5 +481,6 @@ export async function roomInfo(event: Event, viewerId: string, canLead: boolean,
     me: { minutes: myMinutes, required, counted, amen: Boolean(mine?.amenAt), reacted: reacted > 0, suspended: Boolean(mySuspension?.told) },
     canLead,
     live: await roomLiveView(event, live, viewerId, canLead, shared),
+    recordings: await shared('live-recordings', () => recordingsOf(event.id, live)),
   };
 }

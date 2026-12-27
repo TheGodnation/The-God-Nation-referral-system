@@ -3865,6 +3865,7 @@ model AssemblyEvent {
   prayerTopics   PrayerTopic[]
   prayerRounds   PrayerRound[]
   liveEvents     LiveEvent[]
+  liveRecordings LiveRecording[]
 
   @@unique([seriesId, startsAt])
   @@index([communityId, startsAt])
@@ -5811,9 +5812,55 @@ model LiveEvent {
   gathering  AssemblyEvent? @relation(fields: [gatheringId], references: [id], onDelete: Cascade)
   hands      LiveHand[]
   captions   LiveCaption[]
+  recording  LiveRecording?
 
   @@index([communityId, status])
   @@index([gatheringId, status])
+}
+
+// A live held in a Meditation and Prayer Room, kept for whoever comes later ("Live teaching, Part 1"). The teacher's own page records what
+// is heard and sends it in small pieces while the live goes on; the server joins them when it is off (lib/liveRecording.ts). A YouTube
+// live has only its video.
+model LiveRecording {
+  id            String    @id @default(uuid())
+  gatheringId   String
+  liveEventId   String?   @unique
+  videoId       String?
+  // "RECORDING" (pieces are coming, or wait to be joined), "JOINING", "READY", "EMPTY" (nothing worth keeping), "FAILED"
+  status        String    @default("RECORDING")
+  storageKey    String?   @unique
+  mime          String?
+  bytes         Int?
+  durationMs    Int?
+  lastPieceAt   DateTime?
+  // The teacher's page has sent everything.
+  doneAt        DateTime?
+  joinStartedAt DateTime?
+  tries         Int       @default(0)
+  readyAt       DateTime?
+  createdAt     DateTime  @default(now())
+
+  gathering AssemblyEvent        @relation(fields: [gatheringId], references: [id], onDelete: Cascade)
+  liveEvent LiveEvent?           @relation(fields: [liveEventId], references: [id], onDelete: Cascade)
+  pieces    LiveRecordingPiece[]
+
+  @@unique([gatheringId, videoId])
+  @@index([status])
+}
+
+// A few seconds of a live as it was recorded. "take": when the teacher's page started recording (a new one after the page was reopened).
+model LiveRecordingPiece {
+  id          String   @id @default(uuid())
+  recordingId String
+  take        String
+  seq         Int
+  storageKey  String
+  bytes       Int
+  createdAt   DateTime @default(now())
+
+  recording LiveRecording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+
+  @@unique([recordingId, take, seq])
 }
 
 // One person's place in the line of a live event. Only one open hand (WAITING, CALLED or SPEAKING) per person per event.

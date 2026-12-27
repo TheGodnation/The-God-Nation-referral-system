@@ -56,9 +56,15 @@ export function ffmpegAvailable(): Promise<boolean> {
   return available;
 }
 
-function run(args: string[]): Promise<{ stderr: string }> {
+function run(args: string[], timeoutMs = RENDER_TIMEOUT_MS): Promise<{ stderr: string }> {
   return new Promise((resolve, reject) => {
     const p = spawn(ffmpegBin(), args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    // Joining sound must never slow the app down for the people using it: it only takes what is left of the server.
+    try {
+      if (p.pid) os.setPriority(p.pid, 15);
+    } catch {
+      /* not allowed here: it runs as usual */
+    }
     let stderr = '';
     p.stderr.on('data', (d) => {
       stderr = (stderr + String(d)).slice(-4000);
@@ -66,7 +72,7 @@ function run(args: string[]): Promise<{ stderr: string }> {
     const timer = setTimeout(() => {
       p.kill('SIGKILL');
       reject(new Error('ffmpeg timed out'));
-    }, RENDER_TIMEOUT_MS);
+    }, timeoutMs);
     p.on('error', (e) => {
       clearTimeout(timer);
       reject(e);

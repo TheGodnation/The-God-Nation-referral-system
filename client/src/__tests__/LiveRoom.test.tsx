@@ -16,6 +16,8 @@ function fakeAdapter(overrides: Partial<Record<'connect' | 'setMic', () => Promi
     }),
     micOn: () => mic,
     setQuiet: vi.fn(),
+    localTrack: () => (mic ? ('mine' as never) : null),
+    remoteTracks: () => ['theirs' as never],
     disconnect: vi.fn(async () => {}),
   };
 }
@@ -48,6 +50,17 @@ describe('useLiveRoom', () => {
     expect(result.current).toMatchObject({ status: 'connected', micOn: true });
     await act(async () => void (await result.current.setMic(false)));
     expect(result.current.micOn).toBe(false);
+  });
+
+  it('gives everything heard in the live for its recording: the others, and this microphone when it is on', async () => {
+    const { useLiveRoom } = await import('../lib/useLiveRoom');
+    adapterMock.makeAdapter.mockResolvedValueOnce(fakeAdapter());
+    const { result } = renderHook(() => useLiveRoom());
+    expect(result.current.heard()).toEqual([]);
+    await act(async () => result.current.join({ url: 'u', token: 't', provider: 'livekit' }, { speak: true }));
+    expect(result.current.heard()).toEqual(['mine', 'theirs']);
+    await act(async () => void (await result.current.setMic(false)));
+    expect(result.current.heard()).toEqual(['theirs']);
   });
 
   it('goes quiet while something is being recorded, also when the live is joined during it', async () => {

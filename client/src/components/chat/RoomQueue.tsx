@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useListeningElsewhere } from '../../lib/liveQuiet';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../lib/api';
 import { formatDuration } from '../../lib/chatMedia';
@@ -64,6 +65,8 @@ export function RoomQueue({
   const [scope, setScope] = useState<'ROOM' | 'DAY' | 'UNTIL_LIFTED'>('ROOM');
   const [error, setError] = useState<string | null>(null);
   const liveRef = useRef<HTMLAudioElement | null>(null);
+  // Someone listening to an earlier live teaching does not hear the voices of the room over it.
+  const elsewhere = useListeningElsewhere();
   // The player of the voices one listens to at one's own pace (a voice that is live plays on its own, see below).
   const player = usePlayer((key) => advance(key));
   const solo = player.active && player.view(player.active, 0).status !== 'idle' ? player.active : null;
@@ -143,7 +146,7 @@ export function RoomQueue({
   useEffect(() => {
     liveRef.current?.pause();
     liveRef.current = null;
-    if (!head || !liveOn || solo || closed) return;
+    if (!head || !liveOn || solo || closed || elsewhere) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     void (async () => {
@@ -181,7 +184,7 @@ export function RoomQueue({
       liveRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [headKey, listLang, liveOn, solo, closed, retry]);
+  }, [headKey, listLang, liveOn, solo, closed, retry, elsewhere]);
 
   async function act(path: string, method: 'post' | 'put' | 'delete', body: unknown = {}) {
     setError(null);

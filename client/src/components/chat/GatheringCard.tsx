@@ -141,6 +141,16 @@ export interface RoomQueue {
 
 export type ReactionKind = 'AMEN' | 'POWER' | 'GLORY' | 'LOVE';
 
+export interface LiveTeaching {
+  id: string;
+  part: number;
+  /** A YouTube live: its video. Else the sound kept by the app. */
+  videoId: string | null;
+  ready: boolean;
+  durationMs: number | null;
+  createdAt: string;
+}
+
 export interface RoomInfo {
   step: 'BEFORE' | 'WELCOME' | 'MEDITATE' | 'WORD' | 'SHARING' | 'TOPICS' | 'PRAYER' | 'CLOSED';
   stepAt: string | null;
@@ -171,7 +181,9 @@ export interface RoomInfo {
   me: { minutes: number; required: number; counted: boolean; amen: boolean; reacted: boolean; suspended?: boolean };
   canLead: boolean;
   /** The live inside the room: held in our app (people can speak too) or by YouTube; the switch is the National Coordinator's. */
-  live?: { app: { id: string; provider: string } | null; youtube: string | null; canSwitch: boolean; lastYoutube: string | null };
+  live?: { app: { id: string; provider: string; recorded?: boolean } | null; youtube: string | null; canSwitch: boolean; lastYoutube: string | null };
+  /** The live teachings of the evening, kept for whoever comes later ("Part 1", "Part 2" ...). */
+  recordings?: LiveTeaching[];
   /** The live line of voices, with what each language list is playing now. */
   queue: RoomQueue;
 }

@@ -2,6 +2,7 @@ import { prisma } from './prisma';
 import { notifyEventStage, type EventStage } from './notifications';
 import { extendSeries } from './eventSeries';
 import { postDueGatheringCards } from './gatherings';
+import { processLiveRecordings } from './liveRecording';
 import { closeStaleRooms, processMeditationAlerts } from './gatheringRoom';
 import { processPrayerMixes } from './prayerMixServer';
 import { processDueAlerts } from './adminAlerts';
@@ -104,6 +105,8 @@ export function startEventReminderLoop(): void {
       await processMeditationAlerts();
       // Praying together: the server joins the voices of prayers that ended into one small sound.
       await processPrayerMixes();
+      // The live teachings that are over: their pieces are joined (on its own, a long one takes a few minutes).
+      void processLiveRecordings().catch((err) => console.error('[live-recording] tick failed', { error: err instanceof Error ? err.message : String(err) }));
     } catch (err) {
       console.error('[events] reminder tick failed', { error: err instanceof Error ? err.message : String(err) });
     } finally {

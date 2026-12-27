@@ -14,6 +14,8 @@ export interface RoomAdapter {
   setQuiet(on: boolean): void;
   /** This person's own microphone sound, for the live captions (null when the microphone is off). */
   localTrack(): MediaStreamTrack | null;
+  /** What the others say, as it arrives (for the recording of the live). */
+  remoteTracks(): MediaStreamTrack[];
   disconnect(): Promise<void>;
 }
 export interface AdapterHooks {

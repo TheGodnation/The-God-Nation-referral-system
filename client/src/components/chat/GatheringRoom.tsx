@@ -11,6 +11,7 @@ import { REACTION_EMOJI, type GatheringInfo, type LeaderWord, type ReactionKind,
 import { ReactionPanel } from './ReactionPanel';
 import { RoomTranslation } from './RoomTranslation';
 import { RoomLive } from '../live/RoomLive';
+import { LiveTeachings } from '../live/LiveTeachings';
 import type { ReactionAim, ReactionTarget } from './RoomQueue';
 
 // The Meditation and Prayer Room (decided by the central admin on 10 December 2026): a full-screen room, simple enough for anyone.
@@ -445,6 +446,7 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
               <p className="mt-1.5 rounded-xl bg-white/[0.06] px-3 py-2 text-[12.5px] text-indigo-100">{t('room.words_how')}</p>
             </div>
           )}
+          {!liveOn && room.recordings && room.recordings.length > 0 && <LiveTeachings eventId={info.eventId} items={room.recordings} onRemove={canRemoveAll ? (id) => act(`${base}/recordings/${id}`, 'delete') : undefined} />}
           {step === 'WELCOME' && !room.welcome && <p className="text-center text-[13px] text-indigo-200" data-testid="welcome-hint">{t('room.welcome_hint')}</p>}
           {(step === 'WELCOME' || step === 'MEDITATE') && wordPanel(room.welcome ?? null, t('room.the_welcome'), 'room-welcome')}
           {step === 'MEDITATE' && wordPanel(room.guide ?? null, t('room.the_guide'), 'room-guide')}
