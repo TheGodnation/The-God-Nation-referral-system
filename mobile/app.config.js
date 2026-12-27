@@ -17,6 +17,9 @@ module.exports = ({ config }) => {
     name: test ? 'God Nation Test' : config.name,
     android: {
       ...config.android,
+      // Links of the website open in the app, as in the first Play Store app (the website confirms it in /.well-known/assetlinks.json).
+      // Not in the test app: the website does not name it, so the phone would ask each time which app to use.
+      ...(test ? {} : { intentFilters: [{ action: 'VIEW', autoVerify: true, data: [{ scheme: 'https', host: 'thegodnationacademy.org' }], category: ['BROWSABLE', 'DEFAULT'] }] }),
       package: test ? `${config.android.package}.test` : config.android.package,
       ...(googleServicesFile ? { googleServicesFile } : {}),
     },
