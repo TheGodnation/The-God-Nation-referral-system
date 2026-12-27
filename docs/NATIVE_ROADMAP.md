@@ -47,7 +47,14 @@ the meditation and prayer room. The WebView shrinks with each screen. iPhone is 
 good network and offline, 3.4 s on a slow one, and scrolling was smooth. The page itself was therefore improved instead of rebuilt: saved posts show
 first (0.7 s on the slow network), comments wait for the network and are saved once (id made on the phone), and inside the app Home has one top
 line, comments that slide up and the three-dots menu (`docs/native-home/design.html`). Measure Learn, Me and People the same way before deciding to
-rebuild them. Part 2 of Home: creating a post offline and keeping a half-written one.
+rebuild them. Part 2 of Home (done): posts written offline wait on the phone and go by themselves; a half-written one is kept.
+
+**Chats, Learn, People and Me (27 December 2026).** Measured the same way: 3.1 to 3.3 s on a slow network, now 0.2 to 0.5 s (what the phone has shows
+at once, the fresh answer replaces it). The Chats lists asked the database up to 500 questions per opening, now about 12. No native rebuild needed for speed.
+
+**Meditation and Prayer Room (27 December 2026).** The room itself opens at once, but every phone asked for the whole room every 4 seconds
+(50 questions each): 100 phones needed 4.6 s of processor per round, more than the server has. What is the same for everybody is now read once a second for
+all of them (`server/src/lib/roomShare.ts`; server setting `ROOM_SHARE=off` goes back): 0.27 s for 100 phones. The room stays in the web view.
 
 ## Step 4 — live programmes inside the app
 Two-way live audio and video in the app (LiveKit). YouTube live card (LV1) stays an option until then.

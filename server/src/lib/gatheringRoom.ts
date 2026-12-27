@@ -1,3 +1,4 @@
+import { readOnce, type ReadOnce } from './roomShare';
 import { translateGatheringVoice, translationView } from './gatheringTranslation';
 import { Prisma, type RoomStep } from '@prisma/client';
 import { prisma } from './prisma';
@@ -18,15 +19,17 @@ import {
   awardPresenceFor,
   loadGathering,
   presenceEligible,
+  presenceOf,
   requiredMinutes,
   stageOf,
+  tookPart,
   verifyClip,
   type ClipIn,
 } from './gatherings';
 import { canLeadPrayer } from './prayerRounds';
 import { playNext, playNow, queueView, syncQueue } from './gatheringQueue';
 import { suspendedIds, suspensionOf } from './gatheringSuspension';
-import { reactionTallies } from './reactionTally';
+import { reactionTallies, reactionsOf } from './reactionTally';
 import { getHeadquartersCommunityId } from './tree';
 
 // The Meditation and Prayer Room (decided by the central admin on 10 December 2026). Meditation always comes first; after it the
@@ -367,24 +370,31 @@ export async function removeComment(personId: string, eventId: string, commentId
 
 const personSelect = { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } as const;
 
-export async function roomInfo(event: Event, viewerId: string, canLead: boolean, now = new Date()) {
+export async function roomInfo(event: Event, viewerId: string, canLead: boolean, now = new Date(), shared: ReadOnce = readOnce(), own: ReadOnce = readOnce(), acted?: boolean) {
   const t = now.getTime();
   const step = stepNow(event, t);
   // The queue moves on by itself (the next voice starts when the one playing has ended).
-  await syncQueue(event.id, step, event.queuePaused, now);
-  const [founder, hidden, mySuspension, queue] = await Promise.all([centralAdminPerson(), suspendedIds(event.id, now), suspensionOf(viewerId, event.id, now), queueView(event.id, viewerId, canLead, event.queuePaused, now)]);
+  await shared('sync', () => syncQueue(event.id, step, event.queuePaused, now));
+  const [founder, hidden, mySuspension, queue] = await Promise.all([
+    shared('founder', centralAdminPerson),
+    suspendedIds(event.id, now, shared),
+    suspensionOf(viewerId, event.id, now, shared),
+    queueView(event.id, viewerId, canLead, event.queuePaused, now, shared, own),
+  ]);
   const [counts, recent, comments, words, listening, mine, reacted] = await Promise.all([
-    prisma.gatheringReaction.groupBy({ by: ['kind'], where: { eventId: event.id }, _count: { _all: true } }),
-    prisma.gatheringReaction.findMany({ where: { eventId: event.id, createdAt: { gt: new Date(t - REACTIONS_RECENT_MS) } }, orderBy: { createdAt: 'asc' }, take: 30, select: { id: true, kind: true } }),
-    prisma.gatheringComment.findMany({ where: { eventId: event.id, deletedAt: null }, orderBy: { createdAt: 'desc' }, take: COMMENTS_SHOWN, include: { person: { select: personSelect } } }),
-    prisma.gatheringWord.findMany({ where: { eventId: event.id, kind: { in: ['WORD', 'CLOSING', 'WELCOME', 'GUIDE', 'DIRECTION', 'TEACHING', 'PRAYER_CALL'] } }, orderBy: { createdAt: 'asc' }, include: { person: { select: personSelect } } }),
-    prisma.gatheringPresence.count({ where: { eventId: event.id, lastPingAt: { gt: new Date(t - LISTENING_WITHIN_MS) } } }),
-    prisma.gatheringPresence.findUnique({ where: { eventId_personId: { eventId: event.id, personId: viewerId } }, select: { eventId: true, personId: true, startAt: true, endAt: true, minutes: true, amenAt: true } }),
-    prisma.gatheringReaction.count({ where: { eventId: event.id, personId: viewerId } }),
+    shared('reaction-counts', () => prisma.gatheringReaction.groupBy({ by: ['kind'], where: { eventId: event.id }, _count: { _all: true } })),
+    shared('recent-reactions', () => prisma.gatheringReaction.findMany({ where: { eventId: event.id, createdAt: { gt: new Date(t - REACTIONS_RECENT_MS) } }, orderBy: { createdAt: 'asc' }, take: 30, select: { id: true, kind: true } })),
+    shared('comments', () => prisma.gatheringComment.findMany({ where: { eventId: event.id, deletedAt: null }, orderBy: { createdAt: 'desc' }, take: COMMENTS_SHOWN, include: { person: { select: personSelect } } })),
+    shared('words', () =>
+      prisma.gatheringWord.findMany({ where: { eventId: event.id, kind: { in: ['WORD', 'CLOSING', 'WELCOME', 'GUIDE', 'DIRECTION', 'TEACHING', 'PRAYER_CALL'] } }, orderBy: { createdAt: 'asc' }, include: { person: { select: personSelect } } }),
+    ),
+    shared('listening', () => prisma.gatheringPresence.count({ where: { eventId: event.id, lastPingAt: { gt: new Date(t - LISTENING_WITHIN_MS) } } })),
+    presenceOf(event.id, viewerId, own),
+    reactionsOf(event.id, viewerId, own).then((given) => given.length),
   ]);
   const clip = (key: string | null, ms: number | null) => (key ? { durationMs: ms ?? 0 } : null);
   // What was given to each leader's word (the closing word among them), and what this viewer gave.
-  const tallies = await reactionTallies(event.id, viewerId, words.map((w) => w.id));
+  const tallies = await reactionTallies(event.id, viewerId, words.map((w) => w.id), shared, own);
   const wordItem = (w: (typeof words)[number]) => ({
     reactions: tallies.counts(w.id),
     myReactions: tallies.mine(w.id),
@@ -400,19 +410,22 @@ export async function roomInfo(event: Event, viewerId: string, canLead: boolean,
     note: w.note,
     translation: translationView(w, t),
   });
-  const ordered = (await getHeadquartersCommunityId()) === event.communityId;
+  const ordered = (await shared('headquarters', getHeadquartersCommunityId)) === event.communityId;
   // Headquarters room: who came in a moment ago (shown for a short while as "Joseph, Marie and 3 more joined") and the viewer's own name for the
   // private welcome on their screen.
   let recentJoins: { names: string[]; more: number } | null = null;
   let meName: string | null = null;
   if (ordered) {
     const [joined, me] = await Promise.all([
-      prisma.gatheringPresence.findMany({
-        where: { eventId: event.id, createdAt: { gt: new Date(t - RECENT_JOIN_MS) }, personId: { not: viewerId } },
-        orderBy: { createdAt: 'desc' },
-        select: { person: { select: { name: true } } },
-        take: 30,
-      }),
+      // One more than shown, so that leaving out the viewer still leaves thirty.
+      shared('joined', () =>
+        prisma.gatheringPresence.findMany({
+          where: { eventId: event.id, createdAt: { gt: new Date(t - RECENT_JOIN_MS) } },
+          orderBy: { createdAt: 'desc' },
+          select: { personId: true, person: { select: { name: true } } },
+          take: 31,
+        }),
+      ).then((rows) => rows.filter((r) => r.personId !== viewerId).slice(0, 30)),
       prisma.person.findUnique({ where: { id: viewerId }, select: { name: true } }),
     ]);
     meName = me?.name ?? null;
@@ -421,7 +434,7 @@ export async function roomInfo(event: Event, viewerId: string, canLead: boolean,
   }
   const required = requiredMinutes(event);
   const myMinutes = mine?.minutes ?? 0;
-  const counted = mine ? await presenceEligible(mine) : false;
+  const counted = mine ? await presenceEligible(mine, { event, suspended: Boolean(mySuspension), acted: acted ?? (await tookPart(event.id, viewerId)), reacted: reacted > 0 }) : false;
   const all = words.map(wordItem);
   // The Headquarters room lists the leader's directions and teachings first to last, each with its place (1st, 2nd ...) and how many
   // there are of its kind, so the screen can say "first direction" / "my teaching for tonight" / "Part 2".

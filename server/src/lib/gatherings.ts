@@ -1,3 +1,4 @@
+import { readOnce, sharedReads, type ReadOnce } from './roomShare';
 import { translateGatheringVoice } from './gatheringTranslation';
 import { Prisma, type AssemblyEvent } from '@prisma/client';
 import { prisma } from './prisma';
@@ -11,7 +12,7 @@ import { blockAt, capToBlock, fixedRewardAt, GATHERING_REWARD, round6 } from './
 import { isAllowedAttachmentMime, isStorageKeyForCommunity, maxBytesForMime } from './attachmentPolicy';
 import { headObject, isStorageConfigured } from './storage';
 import { pushToPersonsLocalized } from './pushLocalized';
-import { canLeadPrayer, prayerInfo } from './prayerRounds';
+import { canLeadPrayer, prayerInfo, prayerRows } from './prayerRounds';
 import { roomInfo } from './gatheringRoom';
 import { placeFor, PARTS_MAX } from './gatheringQueue';
 import { suspendedIds, suspensionOf } from './gatheringSuspension';
@@ -187,14 +188,29 @@ export function requiredMinutes(event: { startsAt: Date; endsAt: Date; closedAt?
  * screen for at least half the live time, and they did one thing: a reaction, the closing "Amen, I was here", a sharing, a prayer
  * topic, or a prayer joined. (The older way, the two taps at the start and the end, still counts for cards already posted.)
  */
-export async function presenceEligible(presence: { eventId: string; personId: string; startAt: Date | null; endAt: Date | null; minutes: number; amenAt: Date | null }): Promise<boolean> {
+export async function presenceEligible(
+  presence: { eventId: string; personId: string; startAt: Date | null; endAt: Date | null; minutes: number; amenAt: Date | null },
+  /** What the room has already read about this person (nothing is asked again then). */
+  known?: { event: { startsAt: Date; endsAt: Date; closedAt: Date | null }; suspended: boolean; acted: boolean; reacted: boolean },
+): Promise<boolean> {
+  if (known) return !known.suspended && earned(presence, known.event, known.acted, known.reacted);
   const event = await prisma.assemblyEvent.findUnique({ where: { id: presence.eventId }, select: { startsAt: true, endsAt: true, closedAt: true } });
   if (!event) return false;
   // A person paused in the room earns nothing for it.
   if (await suspensionOf(presence.personId, presence.eventId)) return false;
   const [acted, reacted] = await Promise.all([tookPart(presence.eventId, presence.personId), prisma.gatheringReaction.count({ where: { eventId: presence.eventId, personId: presence.personId } })]);
+  return earned(presence, event, acted, reacted > 0);
+}
+function earned(presence: { startAt: Date | null; endAt: Date | null; minutes: number; amenAt: Date | null }, event: { startsAt: Date; endsAt: Date; closedAt: Date | null }, acted: boolean, reacted: boolean): boolean {
   if (presence.startAt && presence.endAt && acted) return true;
-  return presence.minutes >= requiredMinutes(event) && Boolean(presence.amenAt || reacted > 0 || acted);
+  return presence.minutes >= requiredMinutes(event) && Boolean(presence.amenAt || reacted || acted);
+}
+
+/** This person's presence in the gathering. */
+export function presenceOf(eventId: string, personId: string, own: ReadOnce) {
+  return own('presence', () =>
+    prisma.gatheringPresence.findUnique({ where: { eventId_personId: { eventId, personId } }, select: { id: true, eventId: true, personId: true, startAt: true, endAt: true, minutes: true, amenAt: true } }),
+  );
 }
 
 /** The King's Tokens for presence (once per gathering). Returns what was given. */
@@ -336,16 +352,20 @@ export async function sharingKey(eventId: string, sharingId: string, lang: 'en' 
 const personSelect = { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } as const;
 const FACES = 8;
 
-/** Everything the card shows, for one member, in their language. */
-export async function gatheringInfo(eventId: string, viewerId: string, lang: 'en' | 'fr', now = new Date()) {
-  const event = await loadGathering(eventId);
-  const founder = await centralAdminPerson();
+/**
+ * Everything the card shows, for one member, in their language. `shared`: a phone looking again (what is the same for everybody is
+ * read once a second for the whole room); left out after a change, so that the person who made it sees it at once.
+ */
+export async function gatheringInfo(eventId: string, viewerId: string, lang: 'en' | 'fr', now = new Date(), opts: { shared?: boolean } = {}) {
+  const shared = opts.shared ? sharedReads(eventId) : readOnce();
+  const own = readOnce();
+  const [event, founder] = await Promise.all([shared('event', () => loadGathering(eventId)), shared('founder', centralAdminPerson)]);
   const [presentCount, faces, mine, sharings, reward] = await Promise.all([
-    prisma.gatheringPresence.count({ where: { eventId, startAt: { not: null } } }),
-    prisma.gatheringPresence.findMany({ where: { eventId, startAt: { not: null } }, orderBy: { startAt: 'asc' }, take: FACES, select: { person: { select: personSelect } } }),
-    prisma.gatheringPresence.findUnique({ where: { eventId_personId: { eventId, personId: viewerId } }, select: { id: true, startAt: true, endAt: true } }),
-    prisma.gatheringSharing.findMany({ where: { eventId }, orderBy: { createdAt: 'desc' }, include: { person: { select: personSelect } } }),
-    givesTokens(eventId).then((yes) => (yes ? fixedRewardAt(GATHERING_REWARD, blockAt(now)) : 0)),
+    shared('present-count', () => prisma.gatheringPresence.count({ where: { eventId, startAt: { not: null } } })),
+    shared('present-faces', () => prisma.gatheringPresence.findMany({ where: { eventId, startAt: { not: null } }, orderBy: { startAt: 'asc' }, take: FACES, select: { person: { select: personSelect } } })),
+    presenceOf(eventId, viewerId, own),
+    shared('sharings', () => prisma.gatheringSharing.findMany({ where: { eventId }, orderBy: { createdAt: 'desc' }, include: { person: { select: personSelect } } })),
+    shared('gives-tokens', () => givesTokens(eventId)).then((yes) => (yes ? fixedRewardAt(GATHERING_REWARD, blockAt(now)) : 0)),
   ]);
   const myTokens = mine ? await prisma.tokenEntry.findUnique({ where: { gatheringPresenceId: mine.id }, select: { amount: true } }) : null;
   const french = lang === 'fr';
@@ -364,10 +384,13 @@ export async function gatheringInfo(eventId: string, viewerId: string, lang: 'en
   const t = now.getTime();
   const w = windowsOf(event);
   const line = timelineOf(event);
-  const prayer = await prayerInfo(event, viewerId, founder?.id === viewerId, now);
-  const room = await roomInfo(event, viewerId, prayer.canLead, now);
+  const prayer = await prayerInfo(event, viewerId, founder?.id === viewerId, now, shared, own);
+  // Whether they did something in the gathering (the same question as tookPart), from what is already read.
+  const { topics, rounds } = await prayerRows(eventId, shared);
+  const acted = sharings.some((s) => s.personId === viewerId) || topics.some((x) => x.personId === viewerId) || rounds.some((r) => r.voices.some((v) => v.personId === viewerId));
+  const room = await roomInfo(event, viewerId, prayer.canLead, now, shared, own, acted);
   // A muted voice, or one from a paused person, is seen by the leaders and by the person who sent it only.
-  const hidden = await suspendedIds(eventId, now);
+  const hidden = await suspendedIds(eventId, now, shared);
   const visible = sharings.filter((s) => prayer.canLead || s.personId === viewerId || (!s.mutedAt && !hidden.has(s.personId)));
   const founderSharing = founder ? visible.find((s) => s.personId === founder.id) : undefined;
   return {
@@ -391,7 +414,7 @@ export async function gatheringInfo(eventId: string, viewerId: string, lang: 'en
     openingEndsAt: new Date(line.openingEnd).toISOString(),
     closingAt: new Date(line.closingFrom).toISOString(),
     present: { count: presentCount, faces: faces.map((f) => ({ personId: f.person.id, name: f.person.name, photoUrl: profilePhotoPath(f.person) })) },
-    mine: { startAt: mine?.startAt?.toISOString() ?? null, endAt: mine?.endAt?.toISOString() ?? null, tokens: myTokens ? round6(myTokens.amount.toNumber()) : null, tookPart: await tookPart(event.id, viewerId) },
+    mine: { startAt: mine?.startAt?.toISOString() ?? null, endAt: mine?.endAt?.toISOString() ?? null, tokens: myTokens ? round6(myTokens.amount.toNumber()) : null, tookPart: acted },
     windows: { startOpensAt: w.startOpensAt.toISOString(), startClosesAt: w.startClosesAt.toISOString(), endOpensAt: w.endOpensAt.toISOString(), endClosesAt: w.endClosesAt.toISOString() },
     reward,
     sharingOpen: !event.cancelledAt && sharingOpen(event, t) && (contributionsOpen(event, now) || prayer.canLead),
