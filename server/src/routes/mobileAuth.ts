@@ -36,6 +36,13 @@ router.post('/auth/from-session', limiter(20), requireMember, requireCsrf, async
   res.json(tokens);
 }));
 
+// Which versions of the phone app are too old. Set on the server: APP_MIN_VERSION (older ones must update before going on) and
+// APP_LATEST_VERSION (older ones see a friendly note), as Google Play's version codes. Not set: nobody is asked anything.
+router.get('/app-version', limiter(60), (_req, res) => {
+  const code = (v: string | undefined) => (/^\d{1,9}$/.test(String(v ?? '').trim()) ? Number(v) : 0);
+  res.json({ min: code(process.env.APP_MIN_VERSION), latest: code(process.env.APP_LATEST_VERSION) });
+});
+
 router.post('/auth/refresh', limiter(60), asyncHandler(async (req, res) => {
   const parsed = z.object({ refreshToken: z.string().min(20).max(200) }).safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ error: 'Invalid request.' });

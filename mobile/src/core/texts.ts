@@ -4,6 +4,12 @@
 export type Lang = 'en' | 'fr';
 
 const EN = {
+  went_wrong: 'Something went wrong on this screen. We have been told about it.',
+  update_title: 'A new version is ready',
+  update_offer: 'Update The God Nation to get the latest improvements. It takes a minute.',
+  update_must: 'This version of The God Nation is too old to go on. Please update it. Nothing you have is lost.',
+  update_now: 'Update now',
+  update_later: 'Later',
   no_connection: 'No connection. Please check your internet.',
   try_again: 'Try again',
   back: 'Back',
@@ -151,6 +157,12 @@ const EN = {
 };
 
 const FR: Record<keyof typeof EN, string> = {
+  went_wrong: 'Un problème est survenu sur cet écran. Nous en avons été informés.',
+  update_title: 'Une nouvelle version est prête',
+  update_offer: 'Mettez à jour The God Nation pour profiter des dernières améliorations. Cela prend une minute.',
+  update_must: 'Cette version de The God Nation est trop ancienne pour continuer. Veuillez la mettre à jour. Vous ne perdez rien.',
+  update_now: 'Mettre à jour',
+  update_later: 'Plus tard',
   no_connection: 'Pas de connexion. Vérifiez votre internet.',
   try_again: 'Réessayer',
   back: 'Retour',

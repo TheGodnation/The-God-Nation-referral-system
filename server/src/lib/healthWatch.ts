@@ -1,7 +1,7 @@
 import { prisma } from './prisma';
 import { pushToSubscriptions, type SubscriptionRow } from './push';
 import { liveLineStats } from './liveLine';
-import { peekCounts, noteLiveConnections, takeCounts } from './healthCounters';
+import { ARRIVAL_STEPS_MS, peekCounts, noteLiveConnections, takeCounts, type HealthCounts } from './healthCounters';
 import { unfinishedJoinCounts } from './coordinatorDesk';
 
 // The server watching itself, for the National Coordinator only (nobody else ever receives these):
@@ -207,6 +207,14 @@ async function topError(since: Date): Promise<string | null> {
 
 const n = (x: number) => x.toLocaleString('en-US');
 
+/** "Messages reached open phones within 1 second: 94 %, within 5 seconds: 99 % (1,240 measured)."; empty when nothing was measured. */
+export function arrivalLine(arrivals: number[]): string {
+  const total = arrivals.reduce((a, b) => a + b, 0);
+  if (total === 0) return '';
+  const within = (ms: number) => Math.floor((100 * arrivals.reduce((a, b, i) => a + ((ARRIVAL_STEPS_MS[i] ?? Infinity) <= ms ? b : 0), 0)) / total);
+  return `Messages reached open phones within 1 second: ${within(1000)} %, within 5 seconds: ${within(5000)} % (${n(total)} measured).`;
+}
+
 export async function buildDailyNote(now: number): Promise<{ title: string; body: string }> {
   const since = new Date(now - 24 * HOUR);
   const started = Date.now();
@@ -225,7 +233,13 @@ export async function buildDailyNote(now: number): Promise<{ title: string; body
   let pushSent = 0;
   let pushFailed = 0;
   let livePeak = 0;
-  const add = (c: Partial<{ pushSent: number; pushFailed: number; livePeak: number }>) => {
+  let appCrashes = 0;
+  const arrivals = new Array<number>(ARRIVAL_STEPS_MS.length + 1).fill(0);
+  const add = (c: Partial<HealthCounts>) => {
+    appCrashes += c.appCrashes ?? 0;
+    (c.arrivals ?? []).forEach((k, i) => {
+      if (i < arrivals.length) arrivals[i] += k;
+    });
     pushSent += c.pushSent ?? 0;
     pushFailed += c.pushFailed ?? 0;
     livePeak = Math.max(livePeak, c.livePeak ?? 0);
@@ -246,6 +260,8 @@ export async function buildDailyNote(now: number): Promise<{ title: string; body
     `${status}. Restarts: ${restarts} (${versions.size} version${versions.size === 1 ? '' : 's'}). Errors: ${n(errors)}${top ? ` (most: ${top})` : ''}.`,
     `Members active: ${n(active)}. New members: ${n(joined)}. Messages: ${n(groupMessages + privateMessages)}.`,
     `Notifications sent: ${n(pushSent)}${active > 0 ? ` (about ${(pushSent / active).toFixed(1)} per active member)` : ''}, failed: ${n(pushFailed)}. Most phones on the live line at once: ${n(livePeak)}. Database reply: ${dbMs} ms.`,
+    ...(arrivalLine(arrivals) ? [arrivalLine(arrivals)] : []),
+    ...(appCrashes > 0 ? [`The phone app stopped with an error: ${n(appCrashes)} time${appCrashes === 1 ? '' : 's'}.`] : []),
     ...(unfinished.total > 0 ? [`Started joining but not finished: ${n(unfinished.total)} (${n(unfinished.overDay)} for over a day). See Admin, People, Unfinished joining.`] : []),
   ];
   const { date } = cameroonParts(now);

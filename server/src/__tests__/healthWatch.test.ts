@@ -15,7 +15,7 @@ vi.mock('../lib/push', async (importActual) => {
 import { prisma } from '../lib/prisma';
 import { createAdmin } from './helpers';
 import { scrub, recordServerError, recordBoot, healthWatchTick, buildDailyNote, cameroonParts, resetHealthWatchForTests, SPIKE_ERRORS, DB_DOWN_TICKS } from '../lib/healthWatch';
-import { noteLiveConnections, notePush, takeCounts } from '../lib/healthCounters';
+import { noteAppCrash, noteArrival, noteLiveConnections, notePush, takeCounts } from '../lib/healthCounters';
 
 // The server watching itself: phone alerts and the morning note go to the National Coordinator only.
 const HOUR = 60 * 60 * 1000;
@@ -180,6 +180,17 @@ describe('the morning note', () => {
     expect(note.body).toContain('Most phones on the live line at once: 70');
     expect(note.body).toMatch(/Database reply: \d+ ms/);
     await prisma.person.delete({ where: { id: person.id } });
+  });
+
+  it('says how fast messages reached open phones, and how often the phone app stopped; nothing when nothing was measured', async () => {
+    const quiet = await buildDailyNote(MORNING);
+    expect(quiet.body).not.toMatch(/reached open phones|phone app stopped/);
+    for (const ms of [200, 400, 900, 4000]) noteArrival(ms);
+    await prisma.healthEvent.create({ data: { kind: 'hour', detail: JSON.stringify({ appCrashes: 1, arrivals: [15, 0, 0, 0, 0, 0, 1] }), createdAt: new Date(MORNING - HOUR) } });
+    noteAppCrash();
+    const note = await buildDailyNote(MORNING);
+    expect(note.body).toContain('Messages reached open phones within 1 second: 90 %, within 5 seconds: 95 % (20 measured).');
+    expect(note.body).toContain('The phone app stopped with an error: 2 times.');
   });
 
   it('adds a line about people who started joining and did not finish, only when there are some', async () => {
