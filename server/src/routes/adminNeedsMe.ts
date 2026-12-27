@@ -65,6 +65,20 @@ function buildRouter(resolvePersonId: (req: Request) => Promise<string | null>) 
     return personId;
   };
 
+  // Visitors who left a name and a WhatsApp number, agreed to be written to, and have not joined yet (newest first).
+  router.get('/numbers-left', asyncHandler(async (req, res) => {
+    await requireDeskOwner(await who(req));
+    const leads = await prisma.lead.findMany({
+      where: { convertedPersonId: null, isTestData: false },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+      include: { consents: { where: { channel: 'WHATSAPP' }, orderBy: { createdAt: 'desc' }, take: 1, select: { granted: true } } },
+    });
+    // Whoever said "stop" afterwards is not shown.
+    const open = leads.filter((l) => l.consents[0]?.granted === true);
+    res.json({ total: open.length, items: open.slice(0, 100).map((l) => ({ id: l.id, name: l.name, whatsapp: l.whatsappNumber, language: l.language, createdAt: l.createdAt, campaign: l.utmCampaign })) });
+  }));
+
   router.get('/', asyncHandler(async (req, res) => {
     const parsed = querySchema.safeParse(req.query);
     if (!parsed.success) return res.status(400).json({ error: 'Invalid filter.' });

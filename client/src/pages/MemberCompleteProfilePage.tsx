@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { startDetails } from '../lib/startDetails';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
@@ -21,7 +22,7 @@ export function MemberCompleteProfilePage() {
   const { member, refresh } = useMemberAuth();
 
   // A brand-new sign-up has their email as a placeholder name — start empty.
-  const initialName = member && member.name !== member.email ? member.name : '';
+  const initialName = member && member.name !== member.email ? member.name : startDetails().name;
   const [name, setName] = useState(initialName);
   const [place, setPlace] = useState<LocationValue>(EMPTY_LOCATION);
   // Brother or sister: asked of every new member (for their avatar until they add a photo).

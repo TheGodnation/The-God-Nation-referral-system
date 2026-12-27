@@ -457,7 +457,7 @@ const FR: Record<keyof typeof EN, string> = {
   search_chats: 'Rechercher des discussions',
   no_chats: 'Aucune discussion trouvée.',
   group: 'Groupe',
-  headquarters: 'Siège',
+  headquarters: 'Quartier général',
   someone: 'Quelqu’un',
   copy: 'Copier le texte',
   report: 'Signaler ce message',

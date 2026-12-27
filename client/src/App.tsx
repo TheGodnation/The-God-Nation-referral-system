@@ -79,6 +79,7 @@ const MemberGroupChatPage = lazy(() => import('./pages/MemberGroupChatPage').the
 const MemberLearnPage = lazy(() => import('./pages/MemberLearnPage').then((m) => (m ? { default: m.MemberLearnPage } : waitForReload())));
 const MemberReaderPage = lazy(() => import('./pages/MemberReaderPage').then((m) => (m ? { default: m.MemberReaderPage } : waitForReload())));
 const MemberPinnedPage = lazy(() => import('./pages/MemberPinnedPage').then((m) => (m ? { default: m.MemberPinnedPage } : waitForReload())));
+const StartPage = lazy(() => import('./pages/StartPage').then((m) => (m ? { default: m.StartPage } : waitForReload())));
 const MemberRoomPage = lazy(() => import('./pages/MemberRoomPage').then((m) => (m ? { default: m.MemberRoomPage } : waitForReload())));
 const MemberTeachingPage = lazy(() => import('./pages/MemberTeachingPage').then((m) => (m ? { default: m.MemberTeachingPage } : waitForReload())));
 const SharedPostPage = lazy(() => import('./pages/SharedPostPage').then((m) => (m ? { default: m.SharedPostPage } : waitForReload())));
@@ -154,6 +155,8 @@ export default function App() {
             <Route path="/page/:slug" element={<ContentPageView />} />
             <Route path="/teachings" element={<TeachingsPage />} />
             <Route path="/announcements" element={<AnnouncementsPage />} />
+            {/* The page the ads lead to. */}
+            <Route path="/start" element={<StartPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="/privacy-app" element={<PrivacyAppPage />} />

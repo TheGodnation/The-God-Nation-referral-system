@@ -12,18 +12,22 @@ export function PhoneInput({
   placeholder = '6XX XXX XXX',
   required,
   countryLabel,
+  initial = '',
 }: {
   id: string;
   onChange: (full: string) => void;
   placeholder?: string;
   required?: boolean;
   countryLabel?: string;
+  /** A whole number already known ("+2376…"): shown from the start. `onChange` is not called for it. */
+  initial?: string;
 }) {
   const { i18n, t } = useTranslation();
   const lang = i18n.language?.startsWith('fr') ? 'fr' : 'en';
   const countries = useMemo(() => sortedCountries(lang), [lang]);
-  const [iso, setIso] = useState(DEFAULT_COUNTRY);
-  const [national, setNational] = useState('');
+  const [known] = useState(() => (initial ? splitInternational(initial) : null));
+  const [iso, setIso] = useState(known?.iso ?? DEFAULT_COUNTRY);
+  const [national, setNational] = useState(known?.national ?? '');
 
   const update = (nextIso: string, nextNational: string) => {
     setIso(nextIso);

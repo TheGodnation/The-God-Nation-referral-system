@@ -28,7 +28,7 @@ export function BottomBar({ me, origin, token, unread, onGo, onTop }: { me: Me |
               <Image source={picture} style={{ width: size, height: size, ...(photo ? { borderRadius: size / 2 } : {}) }} />
               {on && unread > 0 && <Text style={styles.count} maxFontSizeMultiplier={1.2}>{unread > 99 ? '99+' : unread}</Text>}
             </View>
-            <Text style={[styles.label, on && styles.labelOn]} numberOfLines={2} maxFontSizeMultiplier={1.3}>{t(tab.label)}</Text>
+            <Text style={[styles.label, on && styles.labelOn]} numberOfLines={2} maxFontSizeMultiplier={1.1}>{t(tab.label)}</Text>
           </Pressable>
         );
       })}

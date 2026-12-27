@@ -52,9 +52,9 @@ const styles = StyleSheet.create({
   ask: { backgroundColor: '#ffffff', paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6 },
   askTitle: { fontSize: 12.5, fontWeight: '700', color: '#64748b', marginBottom: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1, borderColor: '#b3ccff', backgroundColor: '#eef4ff', borderRadius: 999, paddingHorizontal: 14, minHeight: 44, justifyContent: 'center' },
+  chip: { maxWidth: '100%', paddingVertical: 8, borderWidth: 1, borderColor: '#b3ccff', backgroundColor: '#eef4ff', borderRadius: 999, paddingHorizontal: 14, minHeight: 44, justifyContent: 'center' },
   chipText: { color: '#0f2260', fontSize: 14, fontWeight: '700' },
-  yes: { backgroundColor: '#047857', borderRadius: 999, paddingHorizontal: 16, minHeight: 46, justifyContent: 'center' },
+  yes: { maxWidth: '100%', paddingVertical: 10, backgroundColor: '#047857', borderRadius: 999, paddingHorizontal: 16, minHeight: 46, justifyContent: 'center' },
   yesText: { color: '#ffffff', fontSize: 15.5, fontWeight: '800' },
   hint: { textAlign: 'center', color: '#64748b', fontSize: 12.5, marginTop: 6 },
 });
