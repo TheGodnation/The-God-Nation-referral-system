@@ -43,6 +43,7 @@ export function toggleTarget(picked: string[], key: string): string[] {
 
 const ref = (key: string) => ({ kind: kindOf(key), chatId: idOf(key) });
 
-export function forwardBody(fromKey: string, messageId: string, picked: string[], markForwarded?: boolean) {
-  return { source: { ...ref(fromKey), messageId }, targets: picked.map(ref), ...(markForwarded === undefined ? {} : { markForwarded }) };
+export function forwardBody(fromKey: string, messageIds: string | string[], picked: string[], markForwarded?: boolean) {
+  const ids = typeof messageIds === 'string' ? [messageIds] : messageIds;
+  return { source: { ...ref(fromKey), ...(ids.length === 1 ? { messageId: ids[0] } : { messageIds: ids }) }, targets: picked.map(ref), ...(markForwarded === undefined ? {} : { markForwarded }) };
 }

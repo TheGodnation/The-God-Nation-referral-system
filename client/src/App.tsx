@@ -79,6 +79,7 @@ const MemberGroupChatPage = lazy(() => import('./pages/MemberGroupChatPage').the
 const MemberLearnPage = lazy(() => import('./pages/MemberLearnPage').then((m) => (m ? { default: m.MemberLearnPage } : waitForReload())));
 const MemberReaderPage = lazy(() => import('./pages/MemberReaderPage').then((m) => (m ? { default: m.MemberReaderPage } : waitForReload())));
 const MemberPinnedPage = lazy(() => import('./pages/MemberPinnedPage').then((m) => (m ? { default: m.MemberPinnedPage } : waitForReload())));
+const MemberRoomPage = lazy(() => import('./pages/MemberRoomPage').then((m) => (m ? { default: m.MemberRoomPage } : waitForReload())));
 const MemberTeachingPage = lazy(() => import('./pages/MemberTeachingPage').then((m) => (m ? { default: m.MemberTeachingPage } : waitForReload())));
 const SharedPostPage = lazy(() => import('./pages/SharedPostPage').then((m) => (m ? { default: m.SharedPostPage } : waitForReload())));
 const DailySharePage = lazy(() => import('./pages/DailySharePage').then((m) => (m ? { default: m.DailySharePage } : waitForReload())));
@@ -238,6 +239,14 @@ export default function App() {
               element={
                 <RequireMember>
                   <MemberTeachingComposePage />
+                </RequireMember>
+              }
+            />
+            <Route
+              path="/member/room/:eventId"
+              element={
+                <RequireMember>
+                  <MemberRoomPage />
                 </RequireMember>
               }
             />

@@ -12,14 +12,15 @@ import { Avatar } from './Avatar';
 
 interface Props {
   chatKey: string;
-  message: ServerMessage;
+  /** One message, or several together (oldest first). */
+  messages: ServerMessage[];
   sync: ChatSync;
   origin: string;
   token: string | null;
   onClose: () => void;
 }
 
-export function ForwardSheet({ chatKey, message, sync, origin, token, onClose }: Props) {
+export function ForwardSheet({ chatKey, messages, sync, origin, token, onClose }: Props) {
   const [chats, setChats] = useState<ForwardTarget[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [canHideLabel, setCanHideLabel] = useState(false);
@@ -28,7 +29,7 @@ export function ForwardSheet({ chatKey, message, sync, origin, token, onClose }:
   const [filter, setFilter] = useState('');
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const own = Boolean((message as Record<string, unknown>).isOwn);
+  const own = messages.every((m) => (m as Record<string, unknown>).isOwn === true);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -42,7 +43,7 @@ export function ForwardSheet({ chatKey, message, sync, origin, token, onClose }:
   const send = async () => {
     setSending(true);
     setProblem(null);
-    const error = await sync.forward(chatKey, message.id, picked, canHideLabel && !own ? mark : undefined);
+    const error = await sync.forward(chatKey, messages.map((m) => m.id), picked, canHideLabel && !own ? mark : undefined);
     setSending(false);
     if (error) return setProblem(error);
     onClose();

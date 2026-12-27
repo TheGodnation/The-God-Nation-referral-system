@@ -20,6 +20,8 @@ Pushing to the branch `claude/god-nation-referral-mvp-sjpz82` deploys automatica
 ## Switches and secrets (names only)
 `PUBLIC_SITE_ENABLED` (public website), `DATABASE_URL`, `DIRECT_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `VAPID_*`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `META_CAPI_TOKEN`, `TIKTOK_EVENTS_TOKEN`, `UNSUBSCRIBE_SECRET`, `APP_URL`, `CLIENT_URL`. Values live in Render and GitHub secrets only.
 
+Phone app: `NATIVE_CHAT=off` (the website's chat in the app), `NATIVE_CHAT_LIST=off` (the website's Chats page in the app), `APP_MIN_VERSION` and `APP_LATEST_VERSION` (Google Play version codes: "please update"), `NATIVE_PUSH_DEDUPE=on`, `PLAY_STORE_PUBLIC=on`, `LIVE_GROUPS=all`, `ROOM_SHARE=off`.
+
 ## Rules that must not be broken
 1. Never change existing addresses, sign-in, cookies or the installed app's identity. Tests guard this (`existingAddressesContract`, `existingApiContract`, `serviceWorkerPublicArea`).
 2. Public pages are written before the cookie steps and set no cookies.

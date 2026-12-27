@@ -8,6 +8,8 @@ import { plural, t, type Lang } from '../core/texts';
 import { Avatar } from './Avatar';
 import { FileBubble, PhotoBubble, VideoBubble, VoiceBubble } from './MediaBubbles';
 import { RichText } from './RichText';
+import { CardFrame, CardView, type CardActs } from './CardView';
+import { cardOf } from '../core/cards';
 import { SwipeRow } from './SwipeRow';
 
 // One line of the chat: a day, the "new messages" line, a message waiting to be sent, or a message.
@@ -15,7 +17,7 @@ import { SwipeRow } from './SwipeRow';
 const BLUE = '#16349a';
 const GOLD = '#b8891b';
 
-export interface RowActs {
+export interface RowActs extends CardActs {
   onOpenWeb: () => void;
   onHold: (m: ServerMessage) => void;
   onReact: (m: ServerMessage, emoji: string) => void;
@@ -26,15 +28,26 @@ export interface RowActs {
   /** The message a reply answers was tapped. */
   onGoTo: (id: string) => void;
   urlFor: (messageId: string, attachmentId: string) => Promise<string | null>;
+  /** Several messages are being chosen: this one is added or taken off. */
+  onToggle: (m: ServerMessage) => void;
 }
 
-interface Props { row: Row; isPrivate: boolean; origin: string; token: string | null; canReply: boolean; lit: boolean; acts: RowActs }
+interface Props { row: Row; isPrivate: boolean; origin: string; token: string | null; canReply: boolean; lit: boolean; /** null: no messages are being chosen; otherwise whether this one is. */ chosen: boolean | null; /** The phone reads the screen aloud: every message gets a button for its menu. */ reader: boolean; acts: RowActs }
 
 export const MessageRow = memo(function MessageRow({ row, ...rest }: Props) {
   if (row.type === 'day') return <View style={styles.dayWrap}><Text style={styles.day}>{row.label}</Text></View>;
   if (row.type === 'new') return <View style={styles.newWrap}><Text style={styles.newText}>{plural('new_one', 'new_other', row.count)}</Text></View>;
   if (row.type === 'pending') return <Waiting o={row.item} acts={rest.acts} />;
-  return <Message message={row.message} {...rest} />;
+  const { chosen, acts } = rest;
+  if (chosen === null) return <Message message={row.message} {...rest} />;
+  const gone = (row.message as Record<string, unknown>).deleted === true || (row.message as Record<string, unknown>).kind === 'JOINED';
+  // While choosing, a touch anywhere on the message ticks it, and nothing inside it answers.
+  return (
+    <Pressable onPress={() => !gone && acts.onToggle(row.message)} style={[styles.choosing, chosen && styles.chosen]} accessibilityRole="checkbox" accessibilityState={{ checked: chosen, disabled: gone }}>
+      <View style={[styles.box, chosen && styles.boxOn, gone && { opacity: 0 }]}><Text style={styles.boxText}>{chosen ? '✓' : ''}</Text></View>
+      <View style={{ flex: 1 }} pointerEvents="none"><Message message={row.message} {...rest} /></View>
+    </Pressable>
+  );
 });
 
 function Waiting({ o, acts }: { o: OutboxItem; acts: RowActs }) {
@@ -71,7 +84,7 @@ function TranslationNote({ from, original, onToggle }: { from: Lang; original: b
   );
 }
 
-function Message({ message, isPrivate, origin, token, canReply, lit, acts }: Omit<Props, 'row'> & { message: ServerMessage }) {
+function Message({ message, isPrivate, origin, token, canReply, lit, reader, acts }: Omit<Props, 'row' | 'chosen'> & { message: ServerMessage }) {
   const [original, setOriginal] = useState(false);
   const [saidOriginal, setSaidOriginal] = useState(false);
   const m = message as Record<string, any>;
@@ -81,6 +94,8 @@ function Message({ message, isPrivate, origin, token, canReply, lit, acts }: Omi
 
   const badge = m.senderBadge === 'NATIONAL_COORDINATOR' ? t('coordinator') : m.senderBadge ? String(m.senderBadge) : m.senderLeader ? t('leader') : '';
   const hold = () => acts.onHold(message);
+  const card = shown.kind === 'open' ? cardOf(message) : null;
+  if (card) return <CardFrame lit={lit}><CardView message={message} card={card} origin={origin} token={token} acts={acts} onHold={() => acts.onHold(message)} /></CardFrame>;
   const urlFor = (a: string) => acts.urlFor(message.id, a);
   const translated = shown.kind === 'deleted' ? null : translationOf(message);
   const words = translated && !original ? translated.words : shown.text;
@@ -90,7 +105,8 @@ function Message({ message, isPrivate, origin, token, canReply, lit, acts }: Omi
     <SwipeRow enabled={canReply && shown.kind !== 'deleted'} onReply={() => acts.onReply(message)}>
       <View style={[styles.line, own ? styles.lineOwn : styles.lineOther, lit && styles.lit]}>
         {!own && !isPrivate && <Avatar name={String(m.senderName ?? '')} url={m.senderPhotoUrl ?? null} origin={origin} token={token} />}
-        <Pressable onLongPress={hold} style={[styles.bubble, own ? styles.bubbleOwn : styles.bubbleOther, badge ? styles.bubbleLeader : null]}>
+        {/* Not one single thing for a screen reader: the words, the play button and the reactions are each reached on their own. */}
+        <Pressable accessible={false} onLongPress={hold} style={[styles.bubble, own ? styles.bubbleOwn : styles.bubbleOther, badge ? styles.bubbleLeader : null]}>
           {!own && !isPrivate && (
             <Text style={styles.sender} numberOfLines={1}>
               {String(m.senderName ?? '')}
@@ -114,7 +130,7 @@ function Message({ message, isPrivate, origin, token, canReply, lit, acts }: Omi
           ) : (
             <>
               {shown.kind === 'media' && shown.label ? <Text style={styles.label}>🎓 {shown.label}</Text> : null}
-              {shown.kind === 'media' ? shown.items.map((a) => <Attachment key={a.id} a={a} own={own} urlFor={urlFor} />) : null}
+              {shown.kind === 'media' ? shown.items.map((a) => <Attachment key={a.id} a={a} own={own} who={own ? '' : String(m.senderName ?? '')} urlFor={urlFor} />) : null}
               {words ? <RichText text={words} onLink={acts.onLink} onHold={hold} /> : null}
               {translated ? <TranslationNote from={translated.from} original={original} onToggle={() => setOriginal(!original)} /> : null}
               {said ? (
@@ -132,6 +148,7 @@ function Message({ message, isPrivate, origin, token, canReply, lit, acts }: Omi
             <Text style={styles.meta}>{timeLabel(Date.parse(m.createdAt))}</Text>
             {own ? <Text style={[styles.tick, tickOf(m.status) === 'read' && styles.tickRead]}>{`  ${tickText(tickOf(m.status))}`}</Text> : null}
           </View>
+          {reader && shown.kind !== 'deleted' ? <Pressable onPress={hold} style={styles.menuBtn} accessibilityRole="button" accessibilityLabel={t('message_menu')}><Text style={styles.link}>⋯</Text></Pressable> : null}
           {reactionsOf(message).length > 0 && shown.kind !== 'deleted' ? (
             <View style={styles.reactions}>
               {reactionsOf(message).map((r) => (
@@ -147,16 +164,21 @@ function Message({ message, isPrivate, origin, token, canReply, lit, acts }: Omi
   );
 }
 
-function Attachment({ a, own, urlFor }: { a: ShownAttachment; own: boolean; urlFor: (id: string) => Promise<string | null> }) {
+function Attachment({ a, own, who, urlFor }: { a: ShownAttachment; own: boolean; who: string; urlFor: (id: string) => Promise<string | null> }) {
   return (
     <View style={styles.attachment}>
       {a.language ? <Text style={styles.listen}>🎧 {t(a.language === 'fr' ? 'listen_fr' : 'listen_en')}</Text> : null}
-      {a.type === 'voice' ? <VoiceBubble attachment={a} own={own} urlFor={urlFor} /> : a.type === 'photo' ? <PhotoBubble attachment={a} urlFor={urlFor} /> : a.type === 'video' ? <VideoBubble attachment={a} urlFor={urlFor} /> : <FileBubble attachment={a} urlFor={urlFor} />}
+      {a.type === 'voice' ? <VoiceBubble attachment={a} own={own} who={who} urlFor={urlFor} /> : a.type === 'photo' ? <PhotoBubble attachment={a} urlFor={urlFor} /> : a.type === 'video' ? <VideoBubble attachment={a} urlFor={urlFor} /> : <FileBubble attachment={a} urlFor={urlFor} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  choosing: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12 },
+  chosen: { backgroundColor: 'rgba(22,52,154,0.14)' },
+  box: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: '#64748b', backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
+  boxOn: { backgroundColor: BLUE, borderColor: BLUE },
+  boxText: { color: '#ffffff', fontSize: 14, fontWeight: '900' },
   dayWrap: { alignItems: 'center', marginVertical: 8 },
   day: { backgroundColor: '#ffffff', color: '#475569', fontSize: 12, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
   newWrap: { alignItems: 'center', marginVertical: 8, marginHorizontal: -8, paddingVertical: 6, backgroundColor: 'rgba(22,52,154,0.12)' },
@@ -193,6 +215,7 @@ const styles = StyleSheet.create({
   reaction: { backgroundColor: '#ffffff', borderRadius: 999, borderWidth: 1, borderColor: '#e2e8f0', paddingHorizontal: 8, paddingVertical: 3 },
   reactionMine: { backgroundColor: '#dbe4ff', borderColor: '#80abff' },
   reactionText: { fontSize: 13, color: '#0f172a' },
+  menuBtn: { alignSelf: 'flex-end', minWidth: 48, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   metaRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 2 },
   meta: { fontSize: 11, color: '#64748b' },
   tick: { fontSize: 11, color: '#64748b', fontWeight: '700' },

@@ -12,11 +12,18 @@ import { ALLOWED_HOSTS } from '../config';
 import { plural, t } from '../core/texts';
 import { Avatar } from './Avatar';
 import { ForwardSheet } from './ForwardSheet';
+import * as Clipboard from 'expo-clipboard';
 import { MessageMenu } from './MessageMenu';
 import { MessageRow, type RowActs } from './MessageRow';
 import { pickDocument, pickPhoto, pickVideo, type FileResult, type PickedPhoto } from './media';
 import { SearchPanel } from './SearchPanel';
+import { stopVoice } from './voice';
+import { useScreenReader } from './useScreenReader';
 import { SheetMenu } from './SheetMenu';
+import { copyText, selectionActions } from '../core/selection';
+import type { Journey } from '../core/journey';
+import { SelectionBar } from './SelectionBar';
+import { AgreeBar, JourneyLine, QuickAsk } from './CoordinatorExtras';
 import { VoiceRecorder, type RecordedVoice } from './VoiceRecorder';
 
 // A chat on the app's own screen (an assembly's or a private one): opens at once from the messages kept on the phone, shows ticks, writes
@@ -48,6 +55,7 @@ interface Props {
   onOpenPage: (path: string) => void;
 }
 
+
 export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenPage, ...given }: Props) {
   // The app draws itself again when the keyboard moves: these two stay the same here, so that nothing is asked again for it.
   const latest = useRef(given);
@@ -73,7 +81,11 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
   const [menuFor, setMenuFor] = useState<ServerMessage | null>(null);
   const [sheet, setSheet] = useState<'attach' | 'more' | null>(null);
   const [searching, setSearching] = useState(false);
-  const [forwarding, setForwarding] = useState<ServerMessage | null>(null);
+  const [forwarding, setForwarding] = useState<ServerMessage[] | null>(null);
+  /** The messages chosen together (empty: none are being chosen). */
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [journey, setJourney] = useState<Journey | null>(null);
+  const [agreement, setAgreement] = useState(false);
   const [liveNow, setLiveNow] = useState<GroupLive | null>(null);
   /** The first unread message when the chat was opened, with how many there were. */
   const [fresh, setFresh] = useState<{ id: string; count: number } | null>(null);
@@ -86,6 +98,7 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
   const canPost = state?.canPost !== false;
   const held = Boolean(state?.agreementRequired || state?.muted);
 
+  const reader = useScreenReader();
   const list = useRef<FlatList<Row> | null>(null);
   const shown = useRef(PAGE);
   const noMore = useRef(false);
@@ -245,13 +258,7 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
           setLoaded(true);
           setState(r);
           if (isPrivate) {
-            const h = sync.header(chatKey);
-            setHeader(h);
-            // A chat with the National Coordinator has its welcome and quick buttons in the website: it opens there.
-            if (h?.badge === 'NATIONAL_COORDINATOR') {
-              store.setMeta(`web:${chatKey}`, '1');
-              onOpenWeb();
-            }
+            setHeader(sync.header(chatKey));
           }
           // What waits to be read: the server's count, less what was read here meanwhile.
           const count = r.unreadCount ?? 0;
@@ -279,16 +286,12 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
     } finally {
       busy.current = false;
     }
-  }, [sync, chatKey, reload, store, accessToken, isPrivate, onOpenWeb, everything, back, goTo, noteRead]);
+  }, [sync, chatKey, reload, accessToken, isPrivate, everything, back, goTo, noteRead]);
 
   const someoneActive = Boolean(state?.typing?.length || state?.recording?.length || header?.typing || header?.recording);
   const activeRef = useRef(someoneActive);
   activeRef.current = someoneActive;
   useEffect(() => {
-    if (isPrivate && store.getMeta(`web:${chatKey}`) === '1') {
-      onOpenWeb();
-      return undefined;
-    }
     const about = () => !isPrivate && void sync.info(chatKey).then((i) => i && setInfo(i));
     about();
     void tick();
@@ -312,7 +315,25 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
       clearInterval(pins);
       appState.remove();
     };
-  }, [chatKey, live, store, sync, tick, isPrivate, onOpenWeb]);
+  }, [chatKey, live, store, sync, tick, isPrivate]);
+
+  // The chat with the National Coordinator: a student's journey through the books, and the conditions still to be answered.
+  const withCoordinator = header?.badge === 'NATIONAL_COORDINATOR';
+  useEffect(() => {
+    if (!isPrivate) return undefined;
+    let alive = true;
+    void sync.agreementPending(chatKey).then((p) => alive && setAgreement(p));
+    if (withCoordinator) void sync.journey().then((j) => alive && setJourney(j));
+    return () => {
+      alive = false;
+    };
+  }, [isPrivate, withCoordinator, sync, chatKey]);
+  const input = useRef<{ focus: () => void } | null>(null);
+  const agree = async () => {
+    if (!(await sync.agree())) return Alert.alert('', t('a_failed'));
+    setAgreement(false);
+    void tick();
+  };
 
   // The LIVE card of a group: known at once by the live line, and checked again now and then.
   useEffect(() => {
@@ -360,6 +381,7 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
     };
   }, [recording, sync, chatKey, quiet]);
   useEffect(() => () => quiet(), [quiet]);
+  useEffect(() => stopVoice, [chatKey]);
 
   /** The box is empty again, and nothing is being answered or edited. */
   const cleared = () => {
@@ -479,6 +501,32 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
     const a = actionsOf(m);
     if (a.react || a.person) setMenuFor(m);
   };
+  /** Chosen, oldest first, whatever order they were touched in. */
+  const chosenMessages = chosen.length ? everything().filter((m) => chosen.includes(m.id)) : [];
+  const together = selectionActions(chosenMessages, actionsOf);
+  const toggle = (m: ServerMessage) => setChosen((c) => (c.includes(m.id) ? c.filter((x) => x !== m.id) : [...c, m.id]));
+  const copyChosen = () => {
+    void Clipboard.setStringAsync(chosenMessages.length === 1 ? String(actionsOf(chosenMessages[0]).copy ?? '') : copyText(chosenMessages)).catch(() => {});
+    setChosen([]);
+  };
+  /** One after the other; what could not be done is said once at the end. */
+  const deleteChosen = async (how: 'hide' | 'everyone') => {
+    let failed = 0;
+    for (const m of chosenMessages) {
+      const mine = actionsOf(m).unsend;
+      const problem = how === 'hide' ? await sync.hide(chatKey, m.id) : await sync.remove(chatKey, m.id, mine);
+      if (problem) failed += 1;
+      else change(m.id, (x) => (how === 'hide' ? null : applyChange(x, { id: x.id, deleted: true, deletedBySender: mine })));
+    }
+    setChosen([]);
+    if (failed) Alert.alert('', t('some_failed'));
+  };
+  const askDelete = () =>
+    Alert.alert(t('sure_many', { count: String(chosenMessages.length) }), undefined, [
+      { text: t('cancel'), style: 'cancel' },
+      ...(together.hide ? [{ text: t('hide'), onPress: () => void deleteChosen('hide') }] : []),
+      ...(together.everyone ? [{ text: t('unsend'), style: 'destructive' as const, onPress: () => void deleteChosen('everyone') }] : []),
+    ]);
   const startEditing = (m: ServerMessage) => {
     setReply(null);
     setEditing(m);
@@ -495,11 +543,18 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
   latestActs.current = {
     onOpenWeb, onHold: openMenu, onReact: (m, e) => void react(m, e), onReply: (m) => { setEditing(null); setReply(m); },
     onRetry: retry, onDiscard: discard, onLink: openLink, onGoTo: (id) => void showMessage(id), urlFor,
+    onOpenPage, onToggle: toggle, gathering: (id) => sync.gathering(id),
+    rate: async (id, level) => {
+      const card = await sync.rate(id, level);
+      if (card) change(id, (x) => ({ ...x, ratingCard: card }));
+      return card;
+    },
   };
   const acts = useRef<RowActs>({
     onOpenWeb: () => latestActs.current.onOpenWeb(), onHold: (m) => latestActs.current.onHold(m), onReact: (m, e) => latestActs.current.onReact(m, e),
     onReply: (m) => latestActs.current.onReply(m), onRetry: (o) => latestActs.current.onRetry(o), onDiscard: (o) => latestActs.current.onDiscard(o),
     onLink: (h) => latestActs.current.onLink(h), onGoTo: (id) => latestActs.current.onGoTo(id), urlFor: (m, a) => latestActs.current.urlFor(m, a),
+    onOpenPage: (p) => latestActs.current.onOpenPage(p), onToggle: (m) => latestActs.current.onToggle(m), gathering: (id) => latestActs.current.gathering(id), rate: (id, l) => latestActs.current.rate(id, l),
   }).current;
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -525,6 +580,9 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
 
   return (
     <View style={styles.screen}>
+      {chosen.length > 0 ? (
+        <SelectionBar count={chosen.length} actions={together} onClose={() => setChosen([])} onCopy={copyChosen} onForward={() => setForwarding(chosenMessages)} onDelete={askDelete} />
+      ) : (
       <View style={styles.header}>
         <Pressable onPress={onBack} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('back')} style={styles.back}>
           <Text style={styles.backText}>←</Text>
@@ -539,6 +597,8 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
         <Pressable onPress={() => setSearching(true)} hitSlop={6} style={styles.headBtn} accessibilityRole="button" accessibilityLabel={t('search')}><Text style={styles.headIcon}>🔍</Text></Pressable>
         <Pressable onPress={() => setSheet('more')} hitSlop={6} style={styles.headBtn} accessibilityRole="button" accessibilityLabel={t('more')}><Text style={styles.dots}>⋮</Text></Pressable>
       </View>
+      )}
+      {journey && <JourneyLine journey={journey} />}
 
       {firstPin ? (
         <Pressable onPress={() => onOpenPage(`${paths(chatKey).web}/pinned`)} style={styles.pin} accessibilityRole="button">
@@ -575,7 +635,7 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
             data={rows}
             inverted
             keyExtractor={(r) => r.key}
-            renderItem={({ item }) => <MessageRow row={item} isPrivate={isPrivate} origin={origin} token={token} canReply={canPost && !held} lit={item.key === lit} acts={acts} />}
+            renderItem={({ item }) => <MessageRow row={item} isPrivate={isPrivate} origin={origin} token={token} canReply={canPost && !held} lit={item.key === lit} reader={reader} chosen={chosen.length ? item.type === 'message' && chosen.includes(item.message.id) : null} acts={acts} />}
             contentContainerStyle={styles.listContent}
             keyboardShouldPersistTaps="handled"
             onScroll={onScroll}
@@ -607,6 +667,8 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
         </View>
       ) : (
         <View style={styles.composerWrap}>
+          {agreement && <AgreeBar onAgree={agree} onQuestion={() => input.current?.focus()} />}
+          {withCoordinator && loaded && !text && !kept.some((m) => (m as Record<string, unknown>).isOwn) && <QuickAsk onPick={(words) => { onType(words); input.current?.focus(); }} />}
           {quoted && (
             <View style={styles.replyBar}>
               <View style={{ flex: 1 }}>
@@ -626,6 +688,7 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
               </Pressable>
             )}
             <TextInput
+              ref={(r) => { input.current = r; }}
               style={styles.input}
               value={text}
               onChangeText={onType}
@@ -678,7 +741,8 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
           onClose={() => setMenuFor(null)}
           onReply={() => acts.onReply(menuFor)}
           onReact={(e) => void react(menuFor, e)}
-          onForward={() => setForwarding(menuFor)}
+          onForward={() => setForwarding([menuFor])}
+          onSelect={() => setChosen([menuFor.id])}
           onEdit={() => startEditing(menuFor)}
           onDelete={(how) => void remove(menuFor, how)}
           onPin={(on) => void pin(menuFor, on)}
@@ -686,7 +750,7 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
           onBlock={() => sync.block(actionsOf(menuFor).person!.id)}
         />
       )}
-      {forwarding && <ForwardSheet chatKey={chatKey} message={forwarding} sync={sync} origin={origin} token={token} onClose={() => { setForwarding(null); void tick(); }} />}
+      {forwarding && <ForwardSheet chatKey={chatKey} messages={forwarding} sync={sync} origin={origin} token={token} onClose={() => { setForwarding(null); setChosen([]); void tick(); }} />}
     </View>
   );
 }

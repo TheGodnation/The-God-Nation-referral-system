@@ -53,7 +53,7 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#cbd5e1' },
   back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   backText: { fontSize: 24, color: '#0f172a' },
-  input: { flex: 1, height: 42, backgroundColor: '#f1f5f9', borderRadius: 21, paddingHorizontal: 14, fontSize: 16, color: '#0f172a' },
+  input: { flex: 1, minHeight: 44, backgroundColor: '#f1f5f9', borderRadius: 21, paddingHorizontal: 14, fontSize: 16, color: '#0f172a' },
   go: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#16349a', alignItems: 'center', justifyContent: 'center' },
   goText: { fontSize: 17 },
   note: { padding: 20, textAlign: 'center', color: '#64748b', fontSize: 15 },

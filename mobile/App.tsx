@@ -321,11 +321,7 @@ function Shell() {
     // Refused for good: the phone no longer asks, only its settings can change it.
     else if (result === 'denied') void Linking.openSettings().catch(() => {});
   }, [registerAddress]);
-  /** From the app's own list. The chat with the National Coordinator opens on the website (its welcome and quick buttons). */
-  const openChat = useCallback((key: string) => {
-    if (chatStore?.getMeta(`web:${key}`) === '1') openPageRef.current(paths(key).web);
-    else setChatId(key);
-  }, [chatStore]);
+
 
   const onMessage = useCallback(
     async (e: WebViewMessageEvent) => {
@@ -447,7 +443,7 @@ function Shell() {
               askForNotifications={permission !== 'granted'}
               onAskNotifications={() => void askPush()}
               accessToken={() => store.accessToken()}
-              onOpenChat={openChat}
+              onOpenChat={setChatId}
               onOpenPage={openPage}
             />
           </SafeScreen>
