@@ -69,7 +69,8 @@ describe('Chats page banner', () => {
   it('greets a member by first name and says how big the family is (Headquarters member count)', async () => {
     stub({ group: { memberCount: 1245 } });
     open();
-    expect(await screen.findByTestId('chats-greeting')).toHaveTextContent(/^Good (morning|afternoon|evening), Grace$/);
+    // The greeting shows first, the name as soon as the member is known.
+    await waitFor(() => expect(screen.getByTestId('chats-greeting')).toHaveTextContent(/^Good (morning|afternoon|evening), Grace$/));
     await waitFor(() => expect(screen.getByTestId('chats-hero')).toHaveTextContent('You are part of a kingdom family, where we learn, pray, and propagate the Gospel of the Kingdom together.'));
   });
 

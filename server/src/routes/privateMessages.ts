@@ -3,7 +3,7 @@ import { reactorList } from '../lib/reactionList';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
-import { getCommunityConversationUnreadCount, markCommunityConversationRead } from '../lib/communityConversation';
+import { getCommunityConversationUnreadCounts, markCommunityConversationRead } from '../lib/communityConversation';
 import { prisma } from '../lib/prisma';
 import { badgeOf, centralAdminAmong } from '../lib/centralAdmin';
 import { asyncHandler } from '../lib/asyncHandler';
@@ -41,6 +41,7 @@ import {
   resolvePrivateMessagingActor,
   resolvePrivateConversationRole,
   getPrivateConversationUnreadCount,
+  getPrivateConversationUnreadCounts,
   markPrivateConversationRead,
   type PrivateMessagingActor,
 } from '../lib/privateMessaging';
@@ -109,6 +110,14 @@ function isOwnMessage(actor: PrivateMessagingActor, m: { senderPersonId: string 
   return actor.type === 'PERSON' ? m.senderPersonId === actor.personId : m.senderUserId === actor.userId;
 }
 
+/** ✓ / ✓✓ / blue ✓✓ on a message, from when the other side last read the chat and last had the app open. */
+function tickOf(createdAt: Date, readAt: Date | null, lastSeenAt: Date | null): TickStatus {
+  const t = createdAt.getTime();
+  if (readAt && readAt.getTime() >= t) return 'read';
+  if (lastSeenAt && lastSeenAt.getTime() >= t) return 'delivered';
+  return 'sent';
+}
+
 /** The other side of a conversation: when they last read it and (for a
  * person) when their app was last open — for ✓ / ✓✓ / blue ✓✓. */
 async function otherSide(
@@ -132,12 +141,7 @@ async function otherSide(
     otherPersonId,
     readAt,
     lastSeenAt,
-    statusOf(createdAt: Date): TickStatus {
-      const t = createdAt.getTime();
-      if (readAt && readAt.getTime() >= t) return 'read';
-      if (lastSeenAt && lastSeenAt.getTime() >= t) return 'delivered';
-      return 'sent';
-    },
+    statusOf: (createdAt: Date): TickStatus => tickOf(createdAt, readAt, lastSeenAt),
   };
 }
 
@@ -189,24 +193,25 @@ router.get('/unread-summary', asyncHandler(async (req, res) => {
     actor.type === 'PERSON'
       ? { OR: [{ memberPersonId: actor.personId }, { initiatorPersonId: actor.personId }] }
       : { initiatorUserId: actor.userId };
-  const chats = await prisma.privateConversation.findMany({ where, orderBy: { createdAt: 'desc' }, take: 300 });
-  let privateTotal = 0;
-  let privateChats = 0;
-  for (const c of chats) {
-    const n = await getPrivateConversationUnreadCount(actor, c);
-    privateTotal += n;
-    if (n > 0) privateChats += 1;
-  }
+  // Each kind is asked at once, not chat by chat: this number is wanted on every page.
+  const privateCounts = async () => {
+    const chats = await prisma.privateConversation.findMany({ where, orderBy: { createdAt: 'desc' }, take: 300, select: { id: true } });
+    return [...(await getPrivateConversationUnreadCounts(actor, chats.map((c) => c.id))).values()];
+  };
   const groups: Record<string, number> = {};
-  if (actor.type === 'PERSON') {
+  const groupCounts = async () => {
+    if (actor.type !== 'PERSON') return;
     const memberships = await prisma.communityMembership.findMany({ where: { personId: actor.personId, status: 'ACTIVE' }, select: { communityId: true } });
+    const convs = await prisma.conversation.findMany({ where: { communityId: { in: memberships.map((m) => m.communityId) } }, select: { id: true, communityId: true } });
+    const counts = await getCommunityConversationUnreadCounts(actor.personId, convs);
     for (const m of memberships) {
-      const conv = await prisma.conversation.findUnique({ where: { communityId: m.communityId }, select: { id: true } });
-      if (!conv) continue;
-      const n = await getCommunityConversationUnreadCount(actor.personId, conv.id, m.communityId);
+      const n = counts.get(m.communityId) ?? 0;
       if (n > 0) groups[m.communityId] = n;
     }
-  }
+  };
+  const [waiting] = await Promise.all([privateCounts(), groupCounts()]);
+  const privateTotal = waiting.reduce((a, b) => a + b, 0);
+  const privateChats = waiting.filter((n) => n > 0).length;
   const groupsTotal = Object.values(groups).reduce((a, b) => a + b, 0);
   // "chats": how many chats (assemblies and private chats) have something new. This is the number on the app's icon (like WhatsApp:
   // chats with news, never the count of messages, which can be hundreds).
@@ -269,34 +274,67 @@ router.get('/conversations', asyncHandler(async (req, res) => {
   const byId = new Map((await prisma.privateConversation.findMany({ where: { id: { in: ordered.map((r) => r.id) } } })).map((c) => [c.id, c]));
   const conversations = ordered.map((r) => byId.get(r.id)).filter((c): c is NonNullable<typeof c> => !!c);
 
-  const items = await Promise.all(
-    conversations.map(async (c) => {
-      const role = resolvePrivateConversationRole(actor, c)!;
-      const [otherParty, unreadCount, last] = await Promise.all([
-        resolveOtherParty(role, c),
-        getPrivateConversationUnreadCount(actor, c),
-        prisma.privateMessage.findFirst({
-          where: { conversationId: c.id, NOT: { hiddenFor: { some: { actorKey: actorKeyOf(actor) } } } },
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-          include: { attachments: { select: { mimeType: true }, take: 1 } },
-        }),
-      ]);
-      // The newest message, for the WhatsApp-style chat list preview.
-      const own = last ? isOwnMessage(actor, last) : false;
-      const receipt = last && own ? await otherSide(actor, c) : null;
-      const lastMessage = last
-        ? {
-            body: last.deletedAt ? null : last.body,
-            deleted: Boolean(last.deletedAt),
-            attachmentMimeType: last.deletedAt ? null : last.attachments[0]?.mimeType ?? null,
-            isOwn: own,
-            createdAt: last.createdAt,
-            status: receipt ? receipt.statusOf(last.createdAt) : undefined,
-          }
-        : null;
-      return { id: c.id, createdAt: c.createdAt, ...otherParty, unreadCount, lastMessage };
-    }),
-  );
+  // Everything the rows need is asked once for the whole page, never once per chat.
+  const ids = conversations.map((c) => c.id);
+  const roleOf = new Map(conversations.map((c) => [c.id, resolvePrivateConversationRole(actor, c)!]));
+  const otherPersonOf = (c: (typeof conversations)[number]) => (roleOf.get(c.id) === 'MEMBER' ? c.initiatorPersonId : c.memberPersonId);
+  const otherPersonIds = [...new Set(conversations.map(otherPersonOf).filter((x): x is string => Boolean(x)))];
+  const starterIds = [...new Set(conversations.filter((c) => roleOf.get(c.id) === 'MEMBER').map((c) => c.initiatorPersonId).filter((x): x is string => Boolean(x)))];
+  const actorKeyNow = actorKeyOf(actor);
+  const [people, starterRoles, coordinators, unread, lastIds, reads] = await Promise.all([
+    prisma.person.findMany({ where: { id: { in: otherPersonIds } }, select: { ...photoSelect, preferredLanguage: true, lastSeenAt: true } }),
+    prisma.roleAssignment.findMany({ where: { personId: { in: starterIds }, status: 'ACTIVE' }, select: { personId: true }, distinct: ['personId'] }),
+    centralAdminAmong(starterIds),
+    getPrivateConversationUnreadCounts(actor, ids),
+    ids.length === 0
+      ? []
+      : prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+          SELECT l."id" FROM unnest(ARRAY[${Prisma.join(ids)}]::text[]) AS chat("id")
+          CROSS JOIN LATERAL (
+            SELECT m."id" FROM "PrivateMessage" m
+            WHERE m."conversationId" = chat."id"
+              AND NOT EXISTS (SELECT 1 FROM "PrivateMessageHidden" h WHERE h."messageId" = m."id" AND h."actorKey" = ${actorKeyNow})
+            ORDER BY m."createdAt" DESC, m."id" DESC LIMIT 1) l`),
+    prisma.privateConversationRead.findMany({ where: { conversationId: { in: ids } }, select: { conversationId: true, personId: true, userId: true, lastReadAt: true } }),
+  ]);
+  const lastMessages = await prisma.privateMessage.findMany({
+    where: { id: { in: lastIds.map((r) => r.id) } },
+    include: { attachments: { select: { mimeType: true }, take: 1 } },
+  });
+  const personById = new Map(people.map((x) => [x.id, x]));
+  const withRole = new Set(starterRoles.map((r) => r.personId));
+  const lastOf = new Map(lastMessages.map((m) => [m.conversationId, m]));
+
+  const items = conversations.map((c) => {
+    const role = roleOf.get(c.id)!;
+    const otherId = otherPersonOf(c);
+    const person = otherId ? personById.get(otherId) : undefined;
+    let otherParty: OtherParty;
+    if (role === 'MEMBER' && c.initiatorUserId) otherParty = { otherPartyType: 'CENTRAL_AUTHORITY' };
+    else {
+      const shared = { otherPartyName: person?.name ?? null, otherPartyPersonId: otherId!, otherPartyPhotoUrl: person ? profilePhotoPath(person) : null };
+      otherParty =
+        role === 'MEMBER'
+          ? // Started by another member (friends, same group): shown as a member; started by a leader: as a leader.
+            { otherPartyType: withRole.has(otherId!) ? 'LEADER' : 'MEMBER', ...shared, otherPartyBadge: badgeOf(coordinators, otherId) }
+          : { otherPartyType: 'MEMBER', ...shared, otherPartyLanguage: person?.preferredLanguage === 'fr' ? 'fr' : 'en' };
+    }
+    // The newest message, for the WhatsApp-style chat list preview.
+    const last = lastOf.get(c.id);
+    const own = last ? isOwnMessage(actor, last) : false;
+    const readAt = reads.find((r) => r.conversationId === c.id && (otherId ? r.personId === otherId : r.userId === c.initiatorUserId))?.lastReadAt ?? null;
+    const lastMessage = last
+      ? {
+          body: last.deletedAt ? null : last.body,
+          deleted: Boolean(last.deletedAt),
+          attachmentMimeType: last.deletedAt ? null : last.attachments[0]?.mimeType ?? null,
+          isOwn: own,
+          createdAt: last.createdAt,
+          status: own ? tickOf(last.createdAt, readAt, person?.lastSeenAt ?? null) : undefined,
+        }
+      : null;
+    return { id: c.id, createdAt: c.createdAt, ...otherParty, unreadCount: unread.get(c.id) ?? 0, lastMessage };
+  });
 
   res.json(paginatedResult(items, total, page, pageSize));
 }));

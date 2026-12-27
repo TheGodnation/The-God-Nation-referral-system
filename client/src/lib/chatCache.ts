@@ -24,6 +24,27 @@ export const membershipsKey = (ownerId: string) => `godnation:memberships:${owne
 export const momentsKey = (ownerId: string, lang: string) => `godnation:moments:${ownerId}:${lang}`;
 export const groupMetaKey = (ownerId: string, communityId: string) => `godnation:groupmeta:${ownerId}:${communityId}`;
 
+/**
+ * A chat was just read here: its number in the kept lists follows, so going back to the Chats page never shows the old number
+ * for a moment before the server's answer comes.
+ */
+export function keepUnread(ownerId: string | undefined, chat: { communityId: string } | { conversationId: string }, unreadCount: number): void {
+  if (!ownerId) return;
+  try {
+    if ('communityId' in chat) {
+      const key = groupMetaKey(ownerId, chat.communityId);
+      const meta = JSON.parse(localStorage.getItem(key) ?? 'null') as { unreadCount?: number } | null;
+      if (meta) put(key, { ...meta, unreadCount });
+      return;
+    }
+    const key = chatListKey(ownerId);
+    const list = JSON.parse(localStorage.getItem(key) ?? 'null') as { items?: { id: string; unreadCount: number }[] } | null;
+    if (list?.items) put(key, { ...list, items: list.items.map((c) => (c.id === chat.conversationId ? { ...c, unreadCount } : c)) });
+  } catch {
+    /* best effort */
+  }
+}
+
 function readIndex(ownerId: string): { id: string; at: number }[] {
   try {
     const raw = localStorage.getItem(indexKey(ownerId));

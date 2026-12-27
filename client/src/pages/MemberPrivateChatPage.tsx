@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError, NetworkError, RequestCancelled } from '../lib/api';
 import { AUTO_OLDER_RETRY_MS, nearTop, notFilled } from '../lib/autoOlder';
 import { refreshAfterSend } from '../lib/chatRefresh';
-import { KEPT_WAIT_MS, loadThread, saveThread } from '../lib/chatCache';
+import { KEPT_WAIT_MS, keepUnread, loadThread, saveThread } from '../lib/chatCache';
 import { isOfflineError } from '../lib/offlineStore';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { appendNew, applyRecent, lastServerId, newClientId, useAdaptivePoll, useOutbox, type RecentChange } from '../lib/chatSync';
@@ -171,6 +171,7 @@ function MemberPrivateChatPageWeb() {
     const latest = items[items.length - 1];
     if (!latest || unread === 0 || lastReadId.current === latest.id) return;
     lastReadId.current = latest.id;
+    keepUnread(member?.personId, { conversationId }, 0);
     api.post(`${base}/read`, { messageId: latest.id }).catch(() => {});
   }
 

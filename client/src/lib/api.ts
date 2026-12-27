@@ -205,7 +205,7 @@ export async function getSavedFirst<T>(path: string, show: (data: T) => void): P
 const appLanguage = () => (i18n.language?.startsWith('fr') ? 'fr' : 'en');
 
 export const api = {
-  get: <T>(path: string, options?: { timeoutMs?: number }) => request<T>('GET', path, undefined, options),
+  get: <T>(path: string, options?: Pick<RequestOptions, 'timeoutMs' | 'savedWaitMs' | 'onFresh'>) => request<T>('GET', path, undefined, options),
   // A reading that must fail when there is no internet (the caller keeps and shows its own saved copy, with a note).
   getLive: <T>(path: string, options?: { timeoutMs?: number }) => request<T>('GET', path, undefined, { noSaved: true, ...options }),
   post: <T>(path: string, body?: unknown, options?: { signal?: AbortSignal }) => request<T>('POST', path, body ?? {}, options),

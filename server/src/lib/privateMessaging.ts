@@ -1,7 +1,7 @@
 import type { Request } from 'express';
 import { prisma } from './prisma';
 import { resolveActingPersonId, isCommunityAdministrator, findActiveScopedRole } from './leadership';
-import type { PrivateConversation } from '@prisma/client';
+import { Prisma, type PrivateConversation } from '@prisma/client';
 
 /**
  * Private Communication / Messaging — a dedicated, minimal, strictly
@@ -231,4 +231,31 @@ export async function getPrivateConversationUnreadCount(
       ...(read ? { createdAt: { gt: read.lastReadAt } } : {}),
     },
   });
+}
+
+/**
+ * The same count for many conversations in ONE question to the database (the chats list and the red number ask for hundreds
+ * of chats at a time; one question per chat made those pages slow). Every conversation given must be one the actor is part of.
+ */
+export async function getPrivateConversationUnreadCounts(actor: PrivateMessagingActor, conversationIds: string[]): Promise<Map<string, number>> {
+  if (conversationIds.length === 0) return new Map();
+  const mine = actor.type === 'PERSON' ? Prisma.sql`r."personId" = ${actor.personId}` : Prisma.sql`r."userId" = ${actor.userId}`;
+  // Who the other side is: the starter when the actor is the member of the chat, otherwise the member.
+  const fromOther =
+    actor.type === 'PERSON'
+      ? Prisma.sql`CASE
+          WHEN c."memberPersonId" <> ${actor.personId} THEN m."senderPersonId" = c."memberPersonId"
+          WHEN c."initiatorUserId" IS NOT NULL THEN m."senderUserId" = c."initiatorUserId"
+          ELSE m."senderPersonId" = c."initiatorPersonId" END`
+      : Prisma.sql`m."senderPersonId" = c."memberPersonId"`;
+  const rows = await prisma.$queryRaw<{ id: string; n: number }[]>(Prisma.sql`
+    SELECT c."id", COUNT(*)::int AS n
+    FROM "PrivateConversation" c
+    JOIN "PrivateMessage" m ON m."conversationId" = c."id"
+    LEFT JOIN "PrivateConversationRead" r ON r."conversationId" = c."id" AND ${mine}
+    WHERE c."id" IN (${Prisma.join(conversationIds)})
+      AND (r."lastReadAt" IS NULL OR m."createdAt" > r."lastReadAt")
+      AND ${fromOther}
+    GROUP BY c."id"`);
+  return new Map(rows.map((r) => [r.id, r.n]));
 }

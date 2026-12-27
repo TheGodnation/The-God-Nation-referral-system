@@ -109,9 +109,9 @@ export async function personBelongsToContext(
  * multiple Persons from holding it simultaneously.
  */
 export async function isCommunityAdministrator(personId: string, communityId: string): Promise<boolean> {
-  if (await findActiveScopedRole(personId, 'COMMUNITY', communityId)) return true;
   // The central admin's own member profile leads every assembly too.
-  return isCentralAdminPerson(personId);
+  const [role, central] = await Promise.all([findActiveScopedRole(personId, 'COMMUNITY', communityId), isCentralAdminPerson(personId)]);
+  return Boolean(role) || central;
 }
 
 /**

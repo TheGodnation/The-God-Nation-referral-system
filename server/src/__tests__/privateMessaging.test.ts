@@ -4,7 +4,7 @@ import { createApp } from '../app';
 import { prisma } from '../lib/prisma';
 import { EmailService } from '../lib/email';
 import { createLeader, createAdmin } from './helpers';
-import { getOrCreatePrivateConversation } from '../lib/privateMessaging';
+import { getOrCreatePrivateConversation, getPrivateConversationUnreadCount, getPrivateConversationUnreadCounts } from '../lib/privateMessaging';
 import { bootstrap } from './testUtils';
 
 // Private Communication / Messaging — mirrors the exact conventions
@@ -671,6 +671,47 @@ describe('Private Messaging — unread summary for the Assembly chat tab', () =>
     expect(after.body.groups[c1.id]).toBeUndefined();
     expect(after.body.total).toBe(1);
     expect(after.body.chats).toBe(1);
+  });
+});
+
+describe('Private Messaging — many chats are read in a handful of questions', () => {
+  it('counts what is waiting exactly like the one-chat count, whoever started the chat', async () => {
+    const { agent, person } = await loginAsMember('+237694900960', 'pm-member60@example.com');
+    const starters = await Promise.all([1, 2, 3].map((n) => makePerson(`+23769490097${n}`, `Starter ${n}`)));
+    const chats = [];
+    // One chat started by another person, one started by this member, one with nothing from the other side.
+    chats.push(await getOrCreatePrivateConversation(person.id, { type: 'PERSON', personId: starters[0].id }));
+    chats.push(await getOrCreatePrivateConversation(starters[1].id, { type: 'PERSON', personId: person.id }));
+    chats.push(await getOrCreatePrivateConversation(starters[2].id, { type: 'PERSON', personId: person.id }));
+    const at = (n: number) => new Date(Date.now() - 100000 + n * 1000);
+    await prisma.privateMessage.createMany({
+      data: [
+        { conversationId: chats[0].id, senderPersonId: starters[0].id, body: 'a1', createdAt: at(1) },
+        { conversationId: chats[0].id, senderPersonId: starters[0].id, body: 'a2', createdAt: at(2) },
+        { conversationId: chats[0].id, senderPersonId: starters[0].id, body: 'a3', createdAt: at(3) },
+        { conversationId: chats[1].id, senderPersonId: starters[1].id, body: 'b1', createdAt: at(4) },
+        { conversationId: chats[1].id, senderPersonId: person.id, body: 'b2', createdAt: at(5) },
+        { conversationId: chats[2].id, senderPersonId: person.id, body: 'c1', createdAt: at(6) },
+      ],
+    });
+    await prisma.privateConversationRead.create({ data: { personId: person.id, conversationId: chats[0].id, lastReadAt: at(1) } });
+    await prisma.privateConversationRead.create({ data: { personId: starters[2].id, conversationId: chats[2].id, lastReadAt: at(7) } });
+    // "Delete for me" hides the newest message of the second chat from this member's list only.
+    const hidden = await prisma.privateMessage.findFirstOrThrow({ where: { conversationId: chats[1].id, body: 'b2' } });
+    await prisma.privateMessageHidden.create({ data: { messageId: hidden.id, actorKey: `p:${person.id}` } });
+
+    const actor = { type: 'PERSON' as const, personId: person.id };
+    const together = await getPrivateConversationUnreadCounts(actor, chats.map((c) => c.id));
+    for (const c of chats) expect(together.get(c.id) ?? 0).toBe(await getPrivateConversationUnreadCount(actor, c));
+
+    const list = await agent.get('/api/private-messages/conversations?pageSize=100');
+    const row = (id: string) => list.body.items.find((i: { id: string }) => i.id === id);
+    expect(list.body.items.map((i: { id: string }) => i.id)).toEqual([chats[2].id, chats[1].id, chats[0].id]);
+    expect(row(chats[0].id)).toMatchObject({ unreadCount: 2, otherPartyName: 'Starter 1', otherPartyType: 'MEMBER', lastMessage: { body: 'a3', isOwn: false } });
+    expect(row(chats[1].id)).toMatchObject({ unreadCount: 1, otherPartyName: 'Starter 2', lastMessage: { body: 'b1', isOwn: false } });
+    expect(row(chats[2].id)).toMatchObject({ unreadCount: 0, lastMessage: { body: 'c1', isOwn: true, status: 'read' } });
+    const summary = await agent.get('/api/private-messages/unread-summary');
+    expect(summary.body).toMatchObject({ privateTotal: 3, chats: 2 });
   });
 });
 
