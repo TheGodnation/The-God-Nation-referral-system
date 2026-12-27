@@ -1,0 +1,6 @@
+// Maven Central limits this shared address: Google's official mirror of it is used instead.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def swap = { repos -> repos.withType(MavenArtifactRepository).configureEach { r -> if (r.url.toString().startsWith('https://repo.maven.apache.org/maven2') || r.url.toString().startsWith('https://repo1.maven.org/maven2')) r.url = uri(mirror) } }
+beforeSettings { s -> s.pluginManagement.repositories.maven { url = uri(mirror) }; swap(s.pluginManagement.repositories); swap(s.buildscript.repositories) }
+settingsEvaluated { s -> if (!s.pluginManagement.repositories.any { it.name == 'Gradle Central Plugin Repository' }) s.pluginManagement.repositories.gradlePluginPortal(); swap(s.pluginManagement.repositories); swap(s.dependencyResolutionManagement.repositories) }
+allprojects { buildscript.repositories.maven { url = uri(mirror) }; swap(buildscript.repositories); swap(repositories) }

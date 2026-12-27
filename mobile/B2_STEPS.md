@@ -47,3 +47,12 @@ The founder is guided **one step at a time, only describing screens we have both
 - For the real app (package `org.thegodnationacademy.org`): add that package as a second Android app in the same Firebase project, put its
   `google-services.json` into the EAS file variable, and build the `production` profile.
 - Huawei: also allow the app in Settings, Battery, App launch (manual, all three switches).
+
+## The Google Play version (built 27 December 2026, not sent to Google)
+- Built with `play-build/build.sh` on our own machine, not on EAS: the Play upload key never leaves it. Signed with the same key as versions 1.0.0 and 1.0.1.
+- Version 2.0.0 (100), package `org.thegodnationacademy.org`, Android 7 or newer (the first app: Android 5), 12 to 14 MB to download.
+- Checked in the file: signature, Firebase app of the real package, links of the website, no backup, no foreground service, no access to the whole
+  photo library, 16 KB pages. **Not checked:** it has not run on a phone (the test app has the same code, except the opening of website links).
+- Raise `android.versionCode` for every new file sent to Google; build again if the code in `mobile/` changed since.
+- In Play Console, when it is uploaded: the data safety form (microphone and camera are now asked by the app itself; a Firebase notification address is kept),
+  and a first look on the internal test track before everybody gets it. Then `NATIVE_PUSH_DEDUPE=on` once its notifications are proven.
