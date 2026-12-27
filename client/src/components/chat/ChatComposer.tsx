@@ -16,6 +16,7 @@ import {
 } from '../../lib/chatMedia';
 import { chatBitrate, enhanceMic, explainMicProblem, micProblemKey, openMic, reportMicProblem, type EnhancedMic } from '../../lib/voiceCapture';
 import { VideoRecorder } from './VideoRecorder';
+import { TEACHING_FROM_MS, TurnVoiceSheet, type MyTurn, type RecordedVoice } from './ScriptureTurn';
 import { MediaPreview } from './MediaPreview';
 import { ReplyQuote } from './MessageBubble';
 import { ChatIcon, GlossyTile, LineIcon } from './icons';
@@ -38,6 +39,8 @@ export interface OutgoingMessage {
   liveTeaching?: boolean;
   /** Made when the message is first sent and kept for every retry (see lib/chatSync.ts newClientId). */
   clientId?: string;
+  /** At one's time to teach: this voice message is not the teaching. */
+  ordinary?: boolean;
 }
 
 // One recording of the central admin's two-language voice message.
@@ -81,6 +84,9 @@ export function ChatComposer({
   communityId,
   draftKey,
   voiceOnly = false,
+  turn = null,
+  turnOnly = false,
+  onTurnGiven,
 }: {
   /** Where to ask for an upload link (group or private chat). */
   uploadPath: string;
@@ -108,6 +114,11 @@ export function ChatComposer({
   draftKey?: string;
   /** "Voice notes only" in this group (the central admin's switch): no text box, photos or files; the microphone stays. */
   voiceOnly?: boolean;
+  /** This person's own scripture teaching to come in this group: what they record may be kept for its time. */
+  turn?: MyTurn | null;
+  /** The group is closed for writing: the microphone is there for the teaching alone. */
+  turnOnly?: boolean;
+  onTurnGiven?: (posted: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState(() => loadDraft(draftKey));
@@ -218,6 +229,9 @@ export function ChatComposer({
     if (replyTo) textRef.current?.focus();
   }, [replyTo]);
 
+  // A voice just recorded while this person has a teaching to give: they say what it is.
+  const [turnVoice, setTurnVoice] = useState<RecordedVoice | null>(null);
+
   const isRecording = recording !== null;
   const dualLive = Boolean(dual?.live);
   // "…is recording" for the others, kept alive every few seconds while the recorder is open.
@@ -236,7 +250,7 @@ export function ChatComposer({
     const timer = window.setInterval(() => {
       const ms = recordedMs();
       setElapsed(ms);
-      if (ms >= MAX_VOICE_MS) finishVoice(true);
+      if (ms >= (turn && !turn.kept && !dualTargetRef.current ? turn.maxMs : MAX_VOICE_MS)) finishVoice(true);
       else if (!pausedRef.current) setLevels((prev) => [...prev, micLevel()].slice(-LIVE_BARS));
     }, 100);
     return () => window.clearInterval(timer);
@@ -511,6 +525,7 @@ export function ChatComposer({
       }
       const blob = new Blob(chunksRef.current, { type: mime });
       if (target) storeClip(target, blob, mime, duration);
+      else if (turn && !turn.kept && (duration >= TEACHING_FROM_MS || turnOnly)) setTurnVoice({ blob, mime, ms: duration });
       else void sendVoice(blob, mime, duration);
     };
     if (rec.state !== 'inactive') rec.stop();
@@ -648,6 +663,22 @@ export function ChatComposer({
     }
   }
 
+  // At one's time to teach, an ordinary voice message says that it is not the teaching.
+  async function sendOrdinary(v: RecordedVoice) {
+    setTurnVoice(null);
+    if (!turn?.live) return void sendVoice(v.blob, v.mime, v.ms);
+    setBusy(true);
+    try {
+      noteVoiceLength(v.blob, v.ms);
+      const uploaded = await uploadChatFile(uploadPath, v.blob, `voice-note-${Date.now()}.${extensionFor(v.mime)}`);
+      await onSend({ attachments: [uploaded], replyToMessageId: replyTo?.id, ordinary: true });
+    } catch (err) {
+      setError(problemText(err instanceof ChatUploadError ? err.reason : 'failed'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function sendVoice(blob: Blob, mime: string, ms: number) {
     // The WhatsApp way: the voice note shows in the chat at once with a turning ring, uploads in the background and is
     // posted when it is up (a failed one can be tried again without recording it again). Its recorded length goes with it.
@@ -683,6 +714,20 @@ export function ChatComposer({
         <p role="alert" className="mb-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}
         </p>
+      )}
+
+      {turn && turnVoice && (
+        <TurnVoiceSheet
+          turn={turn}
+          voice={turnVoice}
+          uploadPath={uploadPath}
+          onClose={() => setTurnVoice(null)}
+          onOrdinary={turnOnly ? undefined : () => void sendOrdinary(turnVoice)}
+          onDone={(posted) => {
+            setTurnVoice(null);
+            onTurnGiven?.(posted);
+          }}
+        />
       )}
 
       {replyTo && (

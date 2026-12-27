@@ -81,6 +81,8 @@ const MemberReaderPage = lazy(() => import('./pages/MemberReaderPage').then((m) 
 const MemberPinnedPage = lazy(() => import('./pages/MemberPinnedPage').then((m) => (m ? { default: m.MemberPinnedPage } : waitForReload())));
 const StartPage = lazy(() => import('./pages/StartPage').then((m) => (m ? { default: m.StartPage } : waitForReload())));
 const MemberRoomPage = lazy(() => import('./pages/MemberRoomPage').then((m) => (m ? { default: m.MemberRoomPage } : waitForReload())));
+const MemberScriptureProgramPage = lazy(() => import('./pages/MemberScriptureProgramPage').then((m) => (m ? { default: m.MemberScriptureProgramPage } : waitForReload())));
+const MemberScriptureQuizPage = lazy(() => import('./pages/MemberScriptureQuizPage').then((m) => (m ? { default: m.MemberScriptureQuizPage } : waitForReload())));
 const MemberTeachingPage = lazy(() => import('./pages/MemberTeachingPage').then((m) => (m ? { default: m.MemberTeachingPage } : waitForReload())));
 const SharedPostPage = lazy(() => import('./pages/SharedPostPage').then((m) => (m ? { default: m.SharedPostPage } : waitForReload())));
 const DailySharePage = lazy(() => import('./pages/DailySharePage').then((m) => (m ? { default: m.DailySharePage } : waitForReload())));
@@ -242,6 +244,22 @@ export default function App() {
               element={
                 <RequireMember>
                   <MemberTeachingComposePage />
+                </RequireMember>
+              }
+            />
+            <Route
+              path="/member/scripture-program"
+              element={
+                <RequireMember>
+                  <MemberScriptureProgramPage />
+                </RequireMember>
+              }
+            />
+            <Route
+              path="/member/scripture/:turnId"
+              element={
+                <RequireMember>
+                  <MemberScriptureQuizPage />
                 </RequireMember>
               }
             />

@@ -82,6 +82,7 @@ import { adminCelebrationRoutes, memberCentralCelebrationRoutes, publicCelebrati
 import { memberScheduledTeachingsRoutes } from './routes/scheduledTeachings';
 import { memberTeachingSeriesRoutes } from './routes/teachingSeries';
 import { memberCentralGroupTeachersRoutes } from './routes/groupTeachers';
+import { scriptureProgramRoutes, scriptureTurnRoutes } from './routes/scriptureTurns';
 import { adminSharedRoutes, memberCentralSharedRoutes, memberSharedRoutes, publicSharedRoutes } from './routes/sharedPosts';
 import { sharedPreview } from './lib/sharedPosts';
 import { memberLinkPreviewRoutes } from './routes/linkPreview';
@@ -350,6 +351,8 @@ export function createApp() {
   app.use('/api/member/scheduled-teachings', memberScheduledTeachingsRoutes);
   app.use('/api/member/teaching-series', memberTeachingSeriesRoutes);
   app.use('/api/member/central-teachers', memberCentralGroupTeachersRoutes);
+  app.use('/api/member/scripture-program', scriptureProgramRoutes);
+  app.use('/api/scripture-turns', scriptureTurnRoutes);
   app.use('/api/celebration', publicCelebrationRoutes);
   app.use('/api/shared', publicSharedRoutes);
   app.use('/api/admin/shared', adminSharedRoutes);

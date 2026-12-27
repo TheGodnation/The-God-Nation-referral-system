@@ -100,6 +100,14 @@ export interface RatingCardInfo {
   coordinator: { name: string; level: 'EXCELLENT' | 'VERY_GOOD' | 'GOOD' | 'KEEP_GROWING' } | null;
   isOwnTeaching: boolean;
   canRate: boolean;
+  /** A daily scripture teaching: its three questions, and everyone who answered with their score and King's Tokens. */
+  quiz?: {
+    turnId: string;
+    state: 'PREPARING' | 'OPEN' | 'CLOSED' | 'NONE';
+    answered: number;
+    mine: { correct: number; tokens: number } | null;
+    people: { personId: string; name: string; photoUrl: string | null; correct: number; tokens: number }[];
+  };
 }
 
 export interface ChatMessage {

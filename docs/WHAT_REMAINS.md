@@ -55,6 +55,7 @@ Keep this list true: strike out what is done, with the date.
   **Above about 250 people in the same chat at the same moment, a stronger server is needed on Render.**
 
 - The live inside the Meditation and Prayer Room (on and off, in our app or by YouTube; the live teaching is kept in the room as "Part 1", "Part 2"): to be tried in a test group with one other person, then opened in Headquarters with `ROOM_LIVE=all`.
+- The Daily Scripture Teaching (pasted program, reminders at 6 am and 6 pm, recording in the group, card with four remarks and three questions; drawings in `docs/scripture-teachers`): to be tried in a test group, then opened with `SCRIPTURE_GROUPS=all`. The phone app's own chat still needs its part (the strip, the choice after recording, the questions button).
 
 ## 4. Left as website pages inside the app, on purpose
 - Home, Updates, Learn and the book reader, People, Me, notifications: made fast on 27 December. Rebuild only if they still feel slow on the phones

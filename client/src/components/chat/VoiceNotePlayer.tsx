@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '../Avatar';
+import { noteHeard } from '../../lib/heardVoices';
 import { formatBytes } from '../../lib/attachmentLimits';
 import { attachLevel, knownLift, levelBlocked, levelSupported, markLevelBlocked, measureNote, primeLevel, type LevelGraph } from '../../lib/voiceLevel';
 
@@ -408,6 +409,7 @@ export function VoiceNotePlayer({
                   } else setBroken(true);
                 }}
                 onEnded={() => {
+                  noteHeard(seedId);
                   setPlaying(false);
                   setCurrentTime(0);
                 }}

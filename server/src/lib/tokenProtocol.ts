@@ -42,6 +42,9 @@ export const GATHERING_REWARD = 200;
 export const INVITE_REWARD = 200;
 /** A Leadership Academy student's reward for each book paid for and finished (200 since the correction of 6 December 2026). */
 export const BOOK_REWARD = 200;
+/** The daily scripture teaching (27 December 2026): each right answer, and more when all three are right (50 in all). Whoever teaches gets the teacher's reward. */
+export const SCRIPTURE_ANSWER_REWARD = 10;
+export const SCRIPTURE_ALL_RIGHT_REWARD = 20;
 /** At most this many invited people bring their inviter a reward in one calendar month (Cameroon). */
 export const INVITES_PER_MONTH = 10;
 /** "Stayed": the invited person paid a first book, or answered this many daily teachings. */
@@ -203,13 +206,14 @@ export function protocolStatus(now = new Date()): ProtocolStatus {
 }
 
 /** What members earn: the exams, the daily teaching's questions, and the day's teacher's reward. All count in the members' 49. */
-export const MEMBER_REASONS: ('CLINIC_EXAM' | 'DAILY_READING' | 'TEACHER_REWARD' | 'GATHERING_PRESENCE' | 'INVITE_REWARD' | 'LEADERSHIP_BOOK')[] = [
+export const MEMBER_REASONS: ('CLINIC_EXAM' | 'DAILY_READING' | 'TEACHER_REWARD' | 'GATHERING_PRESENCE' | 'INVITE_REWARD' | 'LEADERSHIP_BOOK' | 'SCRIPTURE_QUIZ')[] = [
   'CLINIC_EXAM',
   'DAILY_READING',
   'TEACHER_REWARD',
   'GATHERING_PRESENCE',
   'INVITE_REWARD',
   'LEADERSHIP_BOOK',
+  'SCRIPTURE_QUIZ',
 ];
 
 /**

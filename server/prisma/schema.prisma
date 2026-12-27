@@ -920,6 +920,9 @@ model Person {
   tokenEntries             TokenEntry[]
   dailyReadingReads        DailyReadingRead[]
   dailyTeacher             DailyTeacher?
+  scriptureTurns           ScriptureTurn[]
+  scriptureRemarks         ScriptureRemark[]
+  scriptureAnswers         ScriptureAnswer[]
   dailyReadingAttempts     DailyReadingAttempt[]
   contactConsents          ContactConsent[]
   reminders                MemberReminder[]
@@ -4470,6 +4473,8 @@ enum TokenReason {
   INVITE_REWARD
   // A Leadership Academy student's reward for a book paid for and finished (its exam passed): once per book.
   LEADERSHIP_BOOK
+  // The three questions of a member's scripture teaching in an assembly (see lib/scriptureTurns.ts): once per teaching.
+  SCRIPTURE_QUIZ
 }
 
 // The digital seal of one day's King's Token block. Once the block is closed (8 days after its day, when the answers to that
@@ -4524,6 +4529,9 @@ model TokenEntry {
   inviteStayPersonId  String?     @unique
   // A leadership book reward: "personId:bookNumber" (once per student and book).
   leadershipBookKey   String?     @unique
+  // The daily scripture teaching: whoever taught (once per teaching), and a member's answers to its three questions (once).
+  scriptureTurnId     String?     @unique
+  scriptureAnswerId   String?     @unique
   // The King's Token block this reward belongs to (one block per day from 1 December 2026; see lib/tokenProtocol.ts).
   // A daily teaching's reward belongs to the teaching's day; an exam's to the day it was taken. A foundation share has its source's.
   blockNumber         Int?
@@ -5435,6 +5443,91 @@ model ScheduledTeachingClip {
   teaching ScheduledTeaching @relation(fields: [teachingId], references: [id], onDelete: Cascade)
 
   @@unique([teachingId, position])
+}
+
+// The daily scripture teaching (the founder, 27 December 2026): the National Coordinator pastes a list of people and scriptures, the system
+// shares the days out equally (2 or 3 teachings a day), each person is told and reminded, records up to 7 minutes in the group with the
+// ordinary microphone, and the teaching is posted at its time with a card: four remarks and three questions. See lib/scriptureTurns.ts.
+model ScriptureProgram {
+  id                String          @id @default(uuid())
+  communityId       String
+  createdByPersonId String
+  createdAt         DateTime        @default(now())
+  turns             ScriptureTurn[]
+
+  @@index([communityId])
+}
+
+model ScriptureTurn {
+  id             String    @id @default(uuid())
+  programId      String
+  communityId    String
+  personId       String
+  startsAt       DateTime
+  // e.g. "Psalm 23:1-3"; empty until the National Coordinator gives one.
+  scripture      String    @default("")
+  guidance       String?
+  // "PLANNED", "KEPT" (recorded, waits for its time), "POSTED"
+  status         String    @default("PLANNED")
+  // The National Coordinator holds a kept recording back: it is not posted until let go.
+  held           Boolean   @default(false)
+  voiceKey       String?   @unique
+  voiceMime      String?
+  voiceBytes     Int?
+  voiceMs        Int?
+  keptAt         DateTime?
+  // What was said, in the language spoken and the other one.
+  transcript     String?
+  translated     String?
+  spokenLang     Language?
+  // [{ textEn, textFr, options: [{ textEn, textFr }], correctIndex }] x3, made from what was said. The answers never leave the server before the reader has answered.
+  questions      Json?
+  prepareTries   Int       @default(0)
+  prepareAt      DateTime?
+  postedAt       DateTime?
+  // The voice message and the card under it.
+  voiceMessageId String?   @unique
+  cardMessageId  String?   @unique
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  program ScriptureProgram  @relation(fields: [programId], references: [id], onDelete: Cascade)
+  person  Person            @relation(fields: [personId], references: [id], onDelete: Cascade)
+  remarks ScriptureRemark[]
+  answers ScriptureAnswer[]
+
+  @@index([communityId, startsAt])
+  @@index([personId, startsAt])
+  @@index([status, startsAt])
+}
+
+// One member's remark (EXCELLENT, VERY_GOOD, GOOD, KEEP_GROWING) on a teaching.
+model ScriptureRemark {
+  id        String   @id @default(uuid())
+  turnId    String
+  personId  String
+  level     String
+  updatedAt DateTime @updatedAt
+
+  turn   ScriptureTurn @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([turnId, personId])
+}
+
+// One member's one try at the three questions.
+model ScriptureAnswer {
+  id        String   @id @default(uuid())
+  turnId    String
+  personId  String
+  choices   Json
+  correct   Int
+  createdAt DateTime @default(now())
+
+  turn   ScriptureTurn @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([turnId, personId])
 }
 
 // A member the central admin allowed to teach in a group (voice teachings, Send later) as the central admin does: no topic, no

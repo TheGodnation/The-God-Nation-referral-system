@@ -63,6 +63,7 @@ import { pushToPerson, pushToPersons } from '../lib/push';
 import { announceTeachingAudio, liveTeachings } from '../lib/teachingLive';
 import { MAX_PINS_PER_REQUEST, markPinSeen, pinFull, pinMessage, pinMessages, pinsFor, unpinMessage, unpinMessages } from '../lib/messagePins';
 import { translateAndStoreMessage, transcribeAndStoreMessageAudio } from '../lib/translation';
+import { voiceSentInGroup } from '../lib/scriptureTurns';
 import { keepCardAfterTeaching, ratingCardInfos } from '../lib/teachingCards';
 import { dailyCardInfos } from '../lib/dailyReadings';
 import type { Language } from '@prisma/client';
@@ -623,6 +624,8 @@ const sendMessageSchema = z
     replyToMessageId: z.string().min(1).optional(),
     // Only honoured for the central admin: this message is a live teaching.
     liveTeaching: z.boolean().optional(),
+    // A voice message that is not the sender's scripture teaching, though it is their time (their phone asked them).
+    ordinary: z.boolean().optional(),
     // Made by the sender's phone: sending the same one twice gives the same message, never a copy.
     clientId: z.string().trim().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/).optional(),
   })
@@ -809,6 +812,8 @@ router.post(
         }),
       ]);
       const hasVoice = attachmentDescriptors.some((a) => a.mimeType.startsWith('audio/'));
+      // It is this person's time to teach (the daily scripture teaching): this voice is their teaching, its card comes right after it.
+      if (onlyVoice && !parsed.data.ordinary && attachmentDescriptors.length === 1 && (await voiceSentInGroup(personId, communityId, created, attachmentDescriptors[0].durationMs ?? null).catch(() => false))) return;
       // The teacher's "finished" rating card always stays after their teaching, even when a voice note arrives after it.
       if (hasVoice) await keepCardAfterTeaching(personId, communityId, created.createdAt).catch(() => false);
       // A teacher's voice note during their teaching (weekly rota slot, or a group teacher's teaching day): the whole group is told
