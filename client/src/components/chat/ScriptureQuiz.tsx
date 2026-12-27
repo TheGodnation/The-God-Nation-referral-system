@@ -22,12 +22,12 @@ interface Quiz {
 }
 type Mine = { correct: number; tokens: number };
 
-export function ScriptureQuiz({ turnId, onClose, onAnswered }: { turnId: string; onClose: () => void; onAnswered?: (mine: Mine, me: { personId: string; name: string; photoUrl: string | null } | null) => void }) {
+export function ScriptureQuiz({ turnId, onClose, onAnswered, heardAlready = false }: { turnId: string; /** Listened to in the phone app's own chat. */ heardAlready?: boolean; onClose: () => void; onAnswered?: (mine: Mine, me: { personId: string; name: string; photoUrl: string | null } | null) => void }) {
   const { t, i18n } = useTranslation();
   const { member } = useMemberAuth();
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [failed, setFailed] = useState(false);
-  const [heard, setHeard] = useState(false);
+  const [heard, setHeard] = useState(heardAlready);
   const [at, setAt] = useState(0);
   const [choices, setChoices] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);

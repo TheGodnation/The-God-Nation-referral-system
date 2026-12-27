@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Alert, AppState, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ServerMessage } from '../core/chatStore';
+import { wasHeard } from './voice';
 import { gatheringOf, LEVELS, ratedLine, ratingOf, type Card, type Gathering, type Level, type Rating } from '../core/cards';
-import { t } from '../core/texts';
+import { plural, t } from '../core/texts';
 import { Avatar } from './Avatar';
 
 // The special cards of an assembly's chat, drawn like the website's: a teaching, the reading of the day, a gathering (meditation or
@@ -113,6 +114,9 @@ const TONE: Record<Level, string> = { EXCELLENT: '#15803d', VERY_GOOD: '#047857'
 function RatingView({ message, rating, acts, onHold }: { message: ServerMessage; rating: Rating; acts: CardActs; onHold: () => void }) {
   const [now, setNow] = useState(rating);
   const [busy, setBusy] = useState(false);
+  const [all, setAll] = useState(false);
+  const quiz = now.quiz;
+  const ask = () => quiz && acts.onOpenPage(`/member/scripture/${quiz.turnId}${wasHeard(quiz.voiceId) ? '?heard=1' : ''}`);
   const key = JSON.stringify(rating);
   useEffect(() => setNow(JSON.parse(key) as Rating), [key]);
   const choose = async (level: Level) => {
@@ -142,8 +146,20 @@ function RatingView({ message, rating, acts, onHold }: { message: ServerMessage;
           {now.mine ? <Text style={styles.small}>✓ {t('r_chose', { level: t(`r_${now.mine}`) })}. {t('r_again')}</Text> : null}
         </>
       ) : now.own ? <Text style={styles.small}>{t('r_own')}</Text> : null}
-      <Text style={[styles.small, { marginTop: 8, fontWeight: '700' }]}>{ratedLine(now)}</Text>
+      {quiz?.mine ? (
+        <Pressable onPress={ask} style={[styles.quiz, { backgroundColor: '#047857' }]} accessibilityRole="button"><Text style={styles.quizTitle}>✓ {quiz.mine}</Text></Pressable>
+      ) : quiz?.open ? (
+        <Pressable onPress={ask} style={styles.quiz} accessibilityRole="button">
+          <Text style={styles.quizTitle}><Text style={{ color: '#f2c94c' }}>❓ {t('q_3')}</Text> {t('q_on', { name: now.teacher.split(' ')[0] ?? '' })}</Text>
+          <Text style={styles.quizSub}>{t(now.own ? 'q_see' : quiz.ready ? 'q_listen' : 'q_preparing')}</Text>
+        </Pressable>
+      ) : null}
+      <Text style={[styles.small, { marginTop: 8, fontWeight: '700' }]}>{ratedLine(now)}{quiz && quiz.answered > 0 ? ` · ${plural('q_answered_one', 'q_answered_other', quiz.answered)}` : ''}</Text>
       {now.total > 0 ? <Text style={styles.small}>{LEVELS.filter((l) => now.counts[l] > 0).map((l) => `${t(`r_${l}`)}: ${now.counts[l]}`).join(' · ')}</Text> : null}
+      {quiz ? (all ? quiz.people : quiz.people.slice(0, 5)).map((p) => (
+        <View key={p.personId} style={styles.person}><Text style={styles.personName} numberOfLines={1}>{p.name}</Text><Text style={styles.personLine}>{p.line}</Text></View>
+      )) : null}
+      {quiz && !all && quiz.people.length > 5 ? <Pressable onPress={() => setAll(true)} hitSlop={8} accessibilityRole="button"><Text style={[styles.small, { textDecorationLine: 'underline' }]}>{t('q_all', { count: String(quiz.people.length) })}</Text></Pressable> : null}
     </Pressable>
   );
 }
@@ -188,6 +204,12 @@ const styles = StyleSheet.create({
   scripture: { fontSize: 15.5, lineHeight: 23, fontStyle: 'italic', color: '#1e293b', paddingHorizontal: 14, paddingTop: 12 },
   people: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
   rating: { backgroundColor: '#f0f9ff', borderWidth: 1, borderColor: '#bae6fd', padding: 14 },
+  quiz: { backgroundColor: '#0f2260', borderRadius: 13, paddingHorizontal: 12, paddingVertical: 10, marginTop: 9 },
+  quizTitle: { color: '#ffffff', fontSize: 15, fontWeight: '700' },
+  quizSub: { color: '#dbe4ff', fontSize: 12.5, marginTop: 1 },
+  person: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, borderTopWidth: 1, borderTopColor: '#e0f2fe', paddingVertical: 5, marginTop: 2 },
+  personName: { flexShrink: 1, fontSize: 14, fontWeight: '600', color: '#0f172a' },
+  personLine: { flexShrink: 1, fontSize: 13, color: '#475569', textAlign: 'right' },
   ratingTitle: { fontSize: 15.5, fontWeight: '700', color: '#082f49' },
   levels: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 8 },
   level: { flexGrow: 1, flexBasis: '45%', minHeight: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, backgroundColor: '#ffffff', paddingHorizontal: 6 },

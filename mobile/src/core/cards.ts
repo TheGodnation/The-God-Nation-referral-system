@@ -6,7 +6,9 @@ import { getLang, plural, t, type TextKey } from './texts';
 
 export type Level = 'EXCELLENT' | 'VERY_GOOD' | 'GOOD' | 'KEEP_GROWING';
 export const LEVELS: Level[] = ['EXCELLENT', 'VERY_GOOD', 'GOOD', 'KEEP_GROWING'];
-export interface Rating { teacher: string; topic: string; total: number; counts: Record<Level, number>; mine: Level | null; own: boolean; canRate: boolean }
+export interface Rating { teacher: string; topic: string; total: number; counts: Record<Level, number>; mine: Level | null; own: boolean; canRate: boolean; quiz: RatingQuiz | null }
+/** The three questions of a daily scripture teaching, and who answered them. */
+export interface RatingQuiz { turnId: string; voiceId: string | null; open: boolean; ready: boolean; mine: string; answered: number; people: { personId: string; name: string; line: string }[] }
 
 export type Card =
   | { type: 'teaching'; title: string; parts: string; status: string; tone: 'good' | 'warn' | 'next' | 'plain'; totals: string; to: string }
@@ -29,7 +31,37 @@ export function ratingOf(v: unknown): Rating | null {
   const r = obj(v);
   if (!r) return null;
   const counts = obj(r.counts) ?? {};
-  return { teacher: str(r.teacherName), topic: str(r.topic), total: num(r.total), counts: Object.fromEntries(LEVELS.map((l) => [l, num(counts[l])])) as Record<Level, number>, mine: LEVELS.includes(r.myLevel) ? r.myLevel : null, own: r.isOwnTeaching === true, canRate: r.canRate === true };
+  return { teacher: str(r.teacherName), topic: str(r.topic), total: num(r.total), counts: Object.fromEntries(LEVELS.map((l) => [l, num(counts[l])])) as Record<Level, number>, mine: LEVELS.includes(r.myLevel) ? r.myLevel : null, own: r.isOwnTeaching === true, canRate: r.canRate === true, quiz: quizOf(r.quiz, r.raters) };
+}
+
+function quizOf(v: unknown, raters: unknown): RatingQuiz | null {
+  const q = obj(v);
+  const turnId = safeId(q?.turnId);
+  if (!q || !turnId) return null;
+  const score = (x: Record<string, any>) => `${t('q_score', { correct: String(num(x.correct)) })}${num(x.tokens) > 0 ? ` · 👑 ${tokens(num(x.tokens))}` : ''}`;
+  const people = (Array.isArray(q.people) ? q.people : []).map(obj).filter((p): p is Record<string, any> => Boolean(p && typeof p.personId === 'string'));
+  const answers = new Map(people.map((p) => [p.personId as string, score(p)]));
+  const rated = (Array.isArray(raters) ? raters : []).map(obj).filter((p): p is Record<string, any> => Boolean(p && typeof p.personId === 'string' && LEVELS.includes(p.level)));
+  const mine = obj(q.mine);
+  return {
+    turnId, voiceId: safeId(q.voiceId), open: q.state === 'OPEN' || q.state === 'PREPARING', ready: q.state === 'OPEN', mine: mine ? t('q_you', { score: score(mine) }) : '', answered: num(q.answered),
+    // Everyone who gave a remark (with their score), then those who only answered.
+    people: [...rated.map((p) => ({ personId: p.personId, name: str(p.name), line: [t(`r_${p.level as Level}`), answers.get(p.personId)].filter(Boolean).join(' · ') })), ...people.filter((p) => !rated.some((r) => r.personId === p.personId)).map((p) => ({ personId: p.personId, name: str(p.name), line: score(p) }))],
+  };
+}
+
+/** A member's own next scripture teaching in this group. */
+export interface MyTurn { id: string; scripture: string; guidance: string; when: string; time: string; kept: boolean; keptMs: number; live: boolean; maxMs: number }
+export function turnOf(v: unknown): MyTurn | null {
+  const x = obj(obj(v)?.turn);
+  const id = safeId(x?.id);
+  const at = Date.parse(str(x?.startsAt));
+  if (!x || !id || Number.isNaN(at)) return null;
+  // Cameroon time (GMT+1, all year), written without the phone's own time zone.
+  const local = new Date(at + 3600_000);
+  const time = `${String(local.getUTCHours()).padStart(2, '0')}:${String(local.getUTCMinutes()).padStart(2, '0')}`;
+  const day = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), 12)).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return { id, scripture: str(x.scripture) || t('s_to_be_given'), guidance: str(x.guidance), when: t('s_when', { day, time }), time, kept: x.kept === true, keptMs: num(x.keptMs), live: x.live === true, maxMs: num(x.maxMs) || 420_000 };
 }
 
 /** The card of a message; null when it has none (or is not known to this version: the line that opens the website is shown then). */

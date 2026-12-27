@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cardOf, gatheringOf, ratedLine, ratingOf } from '../core/cards';
+import { cardOf, gatheringOf, ratedLine, ratingOf, turnOf } from '../core/cards';
 import { journeyOf } from '../core/journey';
 import { copyText, MAX_FORWARD, selectionActions } from '../core/selection';
 import { actionsFor } from '../core/messageActions';
@@ -46,6 +46,38 @@ describe('the special cards', () => {
     expect(gatheringOf({ ...g, room: { ...g.room, step: 'CLOSED' } }, NOW + 9 * 3600_000)).toMatchObject({ live: '', button: 'Listen to the room', on: false });
     expect(gatheringOf({ ...g, cancelled: true }, NOW)).toMatchObject({ button: '', live: '', on: false });
     for (const bad of [null, {}, { room: {} }]) expect(gatheringOf(bad)).toBeNull();
+  });
+});
+
+describe('the daily scripture teaching', () => {
+  const at = '2027-02-01T05:00:00.000Z';
+  it('the card carries the three questions, and everyone with their remark, score and King\'s Tokens', () => {
+    const quiz = { turnId: 't1', voiceId: 'a1', state: 'OPEN', answered: 2, mine: { correct: 3, tokens: 50 }, people: [{ personId: 'p', name: 'Paul', correct: 3, tokens: 50 }, { personId: 'r', name: 'Ruth', correct: 2, tokens: 20 }] };
+    const r = ratingOf({ teacherName: 'Marie', topic: 'Psalm 23', total: 1, counts: { EXCELLENT: 1 }, raters: [{ personId: 'p', name: 'Paul', level: 'EXCELLENT' }], myLevel: null, canRate: true, quiz })!;
+    expect(r.quiz).toMatchObject({ turnId: 't1', voiceId: 'a1', open: true, ready: true, mine: 'You: 3 out of 3 · 👑 50' });
+    expect(r.quiz!.people.map((p) => p.line)).toEqual(['Excellent · 3 out of 3 · 👑 50', '2 out of 3 · 👑 20']);
+    expect(ratingOf({ teacherName: 'Marie', topic: 'x' })!.quiz).toBeNull();
+    expect(ratingOf({ quiz: { turnId: '../x', state: 'OPEN' } })!.quiz).toBeNull();
+  });
+  it('my own turn, in Cameroon time whatever the phone\'s own time zone', () => {
+    expect(turnOf({ turn: { id: 't1', startsAt: at, scripture: 'Psalm 23:1-3', kept: true, keptMs: 372000, live: false, maxMs: 420000 } })).toMatchObject({ time: '06:00', when: 'You teach on Monday 1 February at 06:00 (Cameroon time)', kept: true, scripture: 'Psalm 23:1-3' });
+    expect(turnOf({ turn: null })).toBeNull();
+    expect(turnOf({ turn: { id: 't1', startsAt: at, scripture: '' } })!.scripture).toBe('Your scripture will be given to you');
+  });
+  it('gives the recording; after a cut the file already up is not sent a second time', async () => {
+    let fail = true;
+    const uploadFile = vi.fn(async () => ({ ok: true, status: 200 }));
+    const fetchFn = vi.fn(async (u: string, _i?: any) => {
+      if (u.endsWith('/authorize')) return { ok: true, status: 200, json: async () => ({ uploadUrl: 'https://up', storageKey: 'k1' }) };
+      if (fail) { fail = false; throw new Error('cut'); }
+      return { ok: true, status: 201, json: async () => ({ posted: false }) };
+    });
+    const s = new ChatSync({ store: {} as never, origin: 'https://x.example', fetchFn: fetchFn as never, accessToken: async () => 'T', uploadFile });
+    const file = { uri: 'file://v', mimeType: 'audio/mp4', name: 'v.m4a', size: 9, durationMs: 300000 };
+    expect(await s.giveTeaching('t1', 'g1', file)).toHaveProperty('problem');
+    expect(await s.giveTeaching('t1', 'g1', file)).toEqual({ posted: false });
+    expect(uploadFile).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchFn.mock.calls.at(-1)![1].body)).toEqual({ storageKey: 'k1', mimeType: 'audio/mp4', byteSize: 9, durationMs: 300000 });
   });
 });
 

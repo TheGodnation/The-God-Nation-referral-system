@@ -15,6 +15,7 @@ import { ForwardSheet } from './ForwardSheet';
 import * as Clipboard from 'expo-clipboard';
 import { MessageMenu } from './MessageMenu';
 import { MessageRow, type RowActs } from './MessageRow';
+import { removeCopies } from './files';
 import { pickDocument, pickPhoto, pickVideo, type FileResult, type PickedPhoto } from './media';
 import { SearchPanel } from './SearchPanel';
 import { stopVoice } from './voice';
@@ -24,6 +25,7 @@ import { copyText, selectionActions } from '../core/selection';
 import type { Journey } from '../core/journey';
 import { SelectionBar } from './SelectionBar';
 import { AgreeBar, JourneyLine, QuickAsk } from './CoordinatorExtras';
+import { TEACHING_FROM_MS, TurnStrip, TurnVoiceSheet, useMyTurn } from './MyTurn';
 import { VoiceRecorder, type RecordedVoice } from './VoiceRecorder';
 
 // A chat on the app's own screen (an assembly's or a private one): opens at once from the messages kept on the phone, shows ticks, writes
@@ -97,6 +99,10 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
   const title = isPrivate ? header?.title ?? t('private_chat') : info?.name ?? store.getMeta(`title:${chatKey}`) ?? t('assembly_chat');
   const canPost = state?.canPost !== false;
   const held = Boolean(state?.agreementRequired || state?.muted);
+  // My own scripture teaching to come in this assembly, and the voice message I just recorded while it waits.
+  const { turn, reload: reloadTurn } = useMyTurn(sync, chatKey, !isPrivate);
+  const [turnVoice, setTurnVoice] = useState<RecordedVoice | null>(null);
+  const turnWaits = Boolean(turn && !turn.kept && !held);
 
   const reader = useScreenReader();
   const list = useRef<FlatList<Row> | null>(null);
@@ -445,6 +451,12 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
     cleared();
     queued();
   };
+  const voiceDone = (v: RecordedVoice) => {
+    if (turnWaits && (v.durationMs >= TEACHING_FROM_MS || !canPost)) {
+      setRecording(false);
+      setTurnVoice(v);
+    } else sendVoice(v);
+  };
   const sendVoice = (v: RecordedVoice) => {
     setRecording(false);
     store.enqueueMedia(chatKey, '', { kind: 'voice', uri: v.uri, mimeType: v.mimeType, name: v.name, size: v.size, durationMs: v.durationMs }, reply?.id ?? null, newClientId());
@@ -610,6 +622,8 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
         </Pressable>
       ) : null}
 
+      {turn && <TurnStrip turn={turn} sync={sync} onChanged={() => void reloadTurn()} />}
+
       {liveNow?.event ? (
         <Pressable style={styles.live} onPress={() => onOpenPage(`/member/live/${liveNow.event!.id}`)} accessibilityRole="button" accessibilityLabel={`${t('live_join')}: ${liveNow.event.title}`}>
           <Text style={styles.liveTag}>● LIVE</Text>
@@ -660,7 +674,7 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
         </View>
       )}
 
-      {held || !canPost ? (
+      {held || (!canPost && !turnWaits) ? (
         <View style={styles.notice}>
           <Text style={styles.noticeText}>{held ? t('held') : t('closed')}</Text>
           <Pressable onPress={onOpenWeb} style={styles.noticeBtn} accessibilityRole="button"><Text style={styles.noticeBtnText}>{t('open_in_web')}</Text></Pressable>
@@ -679,10 +693,10 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
             </View>
           )}
           {recording ? (
-            <VoiceRecorder onDone={sendVoice} onCancel={() => setRecording(false)} />
+            <VoiceRecorder maxMs={turnWaits ? turn?.maxMs : undefined} onDone={voiceDone} onCancel={() => setRecording(false)} />
           ) : (
           <View style={styles.composer}>
-            {!editing && (
+            {!editing && canPost && (
               <Pressable onPress={() => setSheet('attach')} hitSlop={6} style={styles.sideBtn} accessibilityRole="button" accessibilityLabel={t('attach')}>
                 <Text style={styles.sideBtnText}>＋</Text>
               </Pressable>
@@ -692,7 +706,9 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
               style={styles.input}
               value={text}
               onChangeText={onType}
-              placeholder={t('message')}
+              // Writing is closed here, but this member has a teaching to record: only the microphone.
+              editable={canPost}
+              placeholder={canPost ? t('message') : t('closed')}
               placeholderTextColor="#94a3b8"
               multiline
               maxLength={65536}
@@ -711,6 +727,22 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
         </View>
       )}
 
+      {turn && turnVoice && (
+        <TurnVoiceSheet
+          turn={turn}
+          voice={turnVoice}
+          chatKey={chatKey}
+          sync={sync}
+          onClose={() => { removeCopies([turnVoice.uri]); setTurnVoice(null); }}
+          onOrdinary={canPost && !turn.live ? () => { setTurnVoice(null); sendVoice(turnVoice); } : undefined}
+          onDone={(posted) => {
+            removeCopies([turnVoice.uri]);
+            setTurnVoice(null);
+            Alert.alert('', t(posted ? 's_given' : 's_kept_done'));
+            void reloadTurn();
+          }}
+        />
+      )}
       {searching && <SearchPanel chatKey={chatKey} sync={sync} onPick={(id) => void showMessage(id)} onClose={() => setSearching(false)} />}
       {sheet === 'attach' && (
         <SheetMenu

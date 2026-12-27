@@ -248,7 +248,7 @@ describe('the card: remarks and three questions', () => {
     expect(two.result).toEqual({ correct: 2, tokens: 20 });
     expect(two.questions[2]).toMatchObject({ correctIndex: 2, chosen: 0 });
     const info = await card(t, people[0].id);
-    expect(info.quiz).toMatchObject({ state: 'OPEN', answered: 2, mine: null });
+    expect(info.quiz).toMatchObject({ state: 'OPEN', answered: 2, mine: null, voiceId: before.voice!.attachmentId });
     expect(info.quiz!.people.map((p) => [p.name, p.correct, p.tokens])).toEqual([['Paul Example', 3, 50], ['Ruth Example', 2, 20]]);
     await expect(answerQuiz(t.id, people[0].id, [0, 1, 2], at)).rejects.toMatchObject({ code: 'OWN' });
     await expect(answerQuiz(t.id, people[1].id, [0], at)).rejects.toMatchObject({ code: 'INCOMPLETE' });

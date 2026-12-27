@@ -1,7 +1,8 @@
 import type { ChatStore, ServerMessage } from './chatStore';
 import { applyChange, type RecentChange } from './chatView';
 import { idOf, kindOf, paths } from './chatKey';
-import type { Level } from './cards';
+import type { Level, MyTurn } from './cards';
+import { turnOf } from './cards';
 import { journeyOf, type Journey } from './journey';
 import { plainText } from './richText';
 import { forwardBody, targetsFrom, type ForwardTarget } from './forward';
@@ -313,6 +314,33 @@ export class ChatSync {
     if (r.kind !== 'answer' || !r.ok || !r.json?.card) return null;
     this.d.store.patchMessage(messageId, (m) => ({ ...m, ratingCard: r.json.card }));
     return r.json.card;
+  }
+
+  /** My own next scripture teaching in this group; undefined when it could not be asked. */
+  async myTurn(communityId: string): Promise<MyTurn | null | undefined> {
+    const r = await this.call('GET', `/api/scripture-turns/mine?communityId=${encodeURIComponent(communityId)}`);
+    return r.kind === 'answer' && r.ok ? turnOf(r.json) : undefined;
+  }
+  /** Gives my recorded teaching: kept for its time, or posted when it is the time. The words of the problem when it did not go. */
+  async giveTeaching(turnId: string, communityId: string, v: { uri: string; mimeType: string; name: string; size: number; durationMs: number; storageKey?: string }): Promise<{ posted: boolean } | { problem: string }> {
+    if (!v.storageKey) {
+      const auth = await this.call('POST', paths(communityId).authorize, { originalFilename: v.name, mimeType: v.mimeType, byteSize: v.size });
+      if (auth.kind !== 'answer' || !auth.ok || !this.d.uploadFile) return { problem: this.outcome(auth) ?? t('failed_network') };
+      const up = await this.d.uploadFile(v.uri, String(auth.json?.uploadUrl), v.mimeType).catch(() => null);
+      if (!up?.ok) return { problem: t('failed_network') };
+      // Sent again after a cut: the file already up is not sent a second time.
+      v.storageKey = String(auth.json?.storageKey);
+    }
+    const r = await this.call('POST', `/api/scripture-turns/${encodeURIComponent(turnId)}/voice`, { storageKey: v.storageKey, mimeType: v.mimeType, byteSize: v.size, durationMs: Math.round(v.durationMs) });
+    const problem = this.outcome(r);
+    return problem === null && r.kind === 'answer' ? { posted: r.json?.posted === true } : { problem: problem ?? t('failed_network') };
+  }
+  async dropTeaching(turnId: string): Promise<string | null> {
+    return this.outcome(await this.call('DELETE', `/api/scripture-turns/${encodeURIComponent(turnId)}/voice`));
+  }
+  async keptTeachingUrl(turnId: string): Promise<string | null> {
+    const r = await this.call('GET', `/api/scripture-turns/${encodeURIComponent(turnId)}/voice-url`);
+    return r.kind === 'answer' && r.ok && typeof r.json?.url === 'string' ? r.json.url : null;
   }
 
   /** Does the member still have to answer the conditions of the Leadership Academy, in this private chat? */

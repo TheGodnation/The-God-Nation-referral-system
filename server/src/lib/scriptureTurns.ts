@@ -469,6 +469,8 @@ async function rewardTeacher(t: Pick<ScriptureTurn, 'id' | 'personId' | 'communi
 
 export interface ScriptureQuizInfo {
   turnId: string;
+  /** The attachment of the teaching's voice message (a phone that played it to the end opens the questions at once). */
+  voiceId: string | null;
   state: QuizState;
   answered: number;
   mine: { correct: number; tokens: number } | null;
@@ -484,6 +486,7 @@ export async function scriptureCards(viewerId: string, messageIds: string[], lan
   if (turns.length === 0) return out;
   const admins = new Set((await prisma.user.findMany({ where: { role: 'ADMIN', active: true, personId: { not: null } }, select: { personId: true } })).map((u) => u.personId!));
   const entries = new Map((await prisma.tokenEntry.findMany({ where: { scriptureAnswerId: { in: turns.flatMap((t) => t.answers.map((a) => a.id)) } }, select: { scriptureAnswerId: true, amount: true } })).map((e) => [e.scriptureAnswerId!, e.amount.toNumber()]));
+  const voices = new Map((await prisma.messageAttachment.findMany({ where: { messageId: { in: turns.flatMap((t) => (t.voiceMessageId ? [t.voiceMessageId] : [])) } }, select: { id: true, messageId: true } })).map((a) => [a.messageId, a.id]));
   for (const t of turns) {
     const counts = emptyCounts();
     const raters = t.remarks.filter((r) => (LEVELS as readonly string[]).includes(r.level)).map((r) => {
@@ -505,7 +508,7 @@ export async function scriptureCards(viewerId: string, messageIds: string[], lan
       coordinator: chief ? { name: chief.name, level: chief.level } : null,
       isOwnTeaching: own,
       canRate: !own,
-      quiz: { turnId: t.id, state: quizState(t, now), answered: people.length, mine: mine ? { correct: mine.correct, tokens: mine.tokens } : null, people },
+      quiz: { turnId: t.id, voiceId: voices.get(t.voiceMessageId ?? '') ?? null, state: quizState(t, now), answered: people.length, mine: mine ? { correct: mine.correct, tokens: mine.tokens } : null, people },
     });
   }
   return out;
