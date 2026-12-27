@@ -156,9 +156,8 @@ export function ChatListScreen({ origin, store, sync, live, me, bell, active, as
         return (
           <View style={styles.heading}>
             <Image source={r.which === 'groups' ? require('../../assets/chats/assembly.png') : require('../../assets/chats/private.png')} style={styles.headIcon} />
-            <Text style={styles.headText} accessibilityRole="header" numberOfLines={2}>{t(r.which === 'groups' ? 'my_assemblies' : 'private_messages')}</Text>
+            <Text style={styles.headText} accessibilityRole="header">{t(r.which === 'groups' ? 'my_assemblies' : 'private_messages')}</Text>
             {r.count > 0 && <Text style={styles.redCount}>{r.count}</Text>}
-            <View style={{ flex: 1 }} />
             <Pressable onPress={() => jump(r.which === 'groups' ? 'private' : 'groups')} style={styles.jump} hitSlop={6} accessibilityRole="button">
               <Text style={styles.jumpText}>{r.which === 'groups' ? `${t('jump_private')} ↓` : `↑ ${t('my_assemblies')}`}</Text>
               {r.which === 'groups' && unread.privates > 0 && <Text style={styles.smallRed}>{unread.privates}</Text>}
@@ -254,8 +253,7 @@ function Hero({ me, bell, home, message, origin, token, onOpenChat, onBell }: { 
       {(faces.length > 0 || (home?.onlineCount ?? 0) > 0 || message) && (
         <View style={styles.heroPeople}>
           <Faces faces={faces.slice(0, message ? 4 : 5)} size={28} ring="#122a78" origin={origin} token={token} />
-          {(home?.onlineCount ?? 0) > 0 && <><View style={styles.dot} /><Text style={styles.online} numberOfLines={1}>{t('online_now', { count: String(home!.onlineCount) })}</Text></>}
-          <View style={{ flex: 1 }} />
+          {(home?.onlineCount ?? 0) > 0 && <View style={styles.row}><View style={styles.dot} /><Text style={styles.online}>{t('online_now', { count: String(home!.onlineCount) })}</Text></View>}
           {message && (
             <Pressable onPress={() => onOpenChat(privateKey(message.id))} style={styles.goldSign} accessibilityRole="button" accessibilityLabel={`${nameOf(message)}, ${newLabel(message.unreadCount)}. ${t('read_it')}`}>
               <Text style={styles.goldSignText}>✉️ {message.unreadCount} · {t('read_it')} ›</Text>
@@ -382,10 +380,10 @@ const styles = StyleSheet.create({
   goldLine: { width: 44, height: 2, borderRadius: 1, backgroundColor: '#f2c94c', marginTop: 8, marginBottom: 6 },
   greeting: { color: '#ffffff', fontSize: 25, fontWeight: '700', fontFamily: serif },
   family: { color: '#d9e6ff', fontSize: 13.5, lineHeight: 19, marginTop: 4 },
-  heroPeople: { flexDirection: 'row', alignItems: 'center', marginTop: 9, minHeight: 33 },
+  heroPeople: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 8, alignItems: 'center', marginTop: 9, minHeight: 33 },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#34d399', marginLeft: 12, marginRight: 6 },
   online: { color: '#ffffff', fontSize: 13, fontWeight: '700', flexShrink: 1 },
-  goldSign: { backgroundColor: '#fbbf24', borderRadius: 999, paddingHorizontal: 12, minHeight: 36, justifyContent: 'center' },
+  goldSign: { marginLeft: 'auto', backgroundColor: '#fbbf24', borderRadius: 999, paddingHorizontal: 12, minHeight: 36, justifyContent: 'center' },
   goldSignText: { color: '#78350f', fontSize: 13, fontWeight: '900' },
   notify: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fcd34d', borderRadius: 18, padding: 12, marginHorizontal: 16, marginBottom: 12 },
   notifyText: { flex: 1, fontSize: 14, fontWeight: '600', color: '#78350f' },
@@ -393,12 +391,12 @@ const styles = StyleSheet.create({
   notifyBtnText: { color: '#ffffff', fontWeight: '800', fontSize: 14 },
   markAll: { alignSelf: 'flex-end', marginRight: 16, marginBottom: 10, borderWidth: 1, borderColor: '#b3ccff', borderRadius: 999, paddingHorizontal: 14, minHeight: 36, justifyContent: 'center', backgroundColor: '#ffffff' },
   markAllText: { color: '#122a78', fontSize: 13, fontWeight: '700' },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, marginTop: 6, marginBottom: 12 },
+  heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingHorizontal: 18, marginTop: 6, marginBottom: 12 },
   headIcon: { width: 24, height: 24 },
   headText: { fontSize: 18.5, fontWeight: '700', fontFamily: serif, color: NAVY, flexShrink: 1 },
   redCount: { backgroundColor: '#dc2626', color: '#ffffff', fontSize: 12, fontWeight: '800', borderRadius: 11, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
   smallRed: { backgroundColor: '#dc2626', color: '#ffffff', fontSize: 11, fontWeight: '800', borderRadius: 9, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden' },
-  jump: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 2, borderColor: '#80abff', backgroundColor: '#eef4ff', borderRadius: 999, paddingHorizontal: 12, minHeight: 36 },
+  jump: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 2, borderColor: '#80abff', backgroundColor: '#eef4ff', borderRadius: 999, paddingHorizontal: 12, minHeight: 36 },
   jumpText: { color: NAVY, fontSize: 13, fontWeight: '800' },
   card: { backgroundColor: '#ffffff', borderRadius: 24, padding: 16, marginHorizontal: 16, marginBottom: 12, borderWidth: 1, borderColor: '#e7ebf3', elevation: 3, shadowColor: NAVY, shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 5 } },
   cardGold: { borderLeftWidth: 5, borderLeftColor: '#f2c94c' },

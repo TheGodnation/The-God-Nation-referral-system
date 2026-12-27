@@ -14,3 +14,8 @@ Mock-up pictures: made in the working session (not kept in the repository).
 
 Open points for the founder: wording, order, and the live ad's button (Messages/WhatsApp -> Website with `https://thegodnationacademy.org/member/join` until `/start` exists).
 The appeal for the banned number: "Request a review" in WhatsApp and support@whatsapp.com (one clear appeal).
+
+## Built on 27 December 2026
+`/start`: greeting, first name, WhatsApp number and the tick; then the ordinary way in, which already does the rest (account, app on the phone, notifications,
+assembly) with what was typed kept. Without the tick nothing is kept and the visitor goes on all the same. "Talk to us" opens the contact form.
+"Left their number": in the National Coordinator's "Unfinished joining", one WhatsApp button for each person. No ad leads to `/start` before the founder approves the words.

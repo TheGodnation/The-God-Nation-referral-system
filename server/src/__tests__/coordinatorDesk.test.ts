@@ -358,4 +358,24 @@ describe('The WhatsApp number on people who joined through the link', () => {
     expect(res2.body.canSeeWhatsapp).toBe(false);
     expect(res2.body.items[0].whatsapp).toBeUndefined();
   });
+
+  it('lists the visitors who left a number and agreed to be written to: not those who joined, said stop, or anyone for others', async () => {
+    const w = await world();
+    const lead = async (name: string, granted: boolean[], extra: object = {}) => {
+      const l = await prisma.lead.create({ data: { name, whatsappNumber: `+2378700${String(++n).padStart(5, '0')}`, language: 'fr', utmCampaign: 'noel', ...extra } });
+      for (const [i, g] of granted.entries()) await prisma.contactConsent.create({ data: { leadId: l.id, channel: 'WHATSAPP', granted: g, wording: 'x', source: 'stay-connected', createdAt: new Date(Date.now() - (9 - i) * 1000) } });
+      return l;
+    };
+    const joined = await signedUp('Joined lead');
+    const open = await lead('Open', [true]);
+    const others = [await lead('Stopped', [true, false]), await lead('Joined', [true], { convertedPersonId: joined.id }), await lead('Test', [true], { isTestData: true }), await lead('Never', [])];
+    const { agent } = await memberAgent(w.adminPerson.id);
+    const r = await agent.get('/api/member/central-needs-me/numbers-left');
+    expect(r.status).toBe(200);
+    const ids = r.body.items.map((x: { id: string }) => x.id);
+    expect(r.body.items.find((x: { id: string }) => x.id === open.id)).toMatchObject({ name: 'Open', whatsapp: open.whatsappNumber, language: 'fr', campaign: 'noel' });
+    for (const o of others) expect(ids).not.toContain(o.id);
+    const { agent: ordinary } = await memberAgent(joined.id);
+    expect((await ordinary.get('/api/member/central-needs-me/numbers-left')).status).toBe(403);
+  });
 });

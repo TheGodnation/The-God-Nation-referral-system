@@ -4,20 +4,22 @@ Keep this list true: strike out what is done, with the date.
 
 ## 1. For the founder
 
-**Tests on the phone** ("God Nation Test", build of 27 December, in the Test Group)
+**Tests on the phone** ("God Nation Test", second build of 27 December, in the Test Group)
+- [ ] The Chats page opens at once when the app is opened, also in airplane mode; compare it with the website's page
+- [ ] A notification rings with the app closed, and tapping it opens the right chat at once
+- [ ] Airplane mode: write a message, leave the chat, put the network back: it goes by itself. The same with the app closed (it can take 15 minutes or more)
+- [ ] Voice message: play it, lock the phone: it goes on, with buttons on the locked screen
 - [ ] A French message shows in English, with "Show original"
-- [ ] Hold a finger on a message: does the menu open?
+- [ ] Hold a finger on a message: does the menu open? "Select messages", choose three, forward them
 - [ ] Edit one of your own messages (within 15 minutes), then delete it
 - [ ] Slide a message to the right to reply
 - [ ] The + button: send a photo, a video and a PDF, and open each
-- [ ] Record and send a voice message; forward a message
-- [ ] Half-written message: leave the chat and come back
-- [ ] Scroll far up; search a word with the magnifying glass
-- [ ] Tap the group's name: its people appear
+- [ ] Record and send a voice message; half-written message: leave the chat and come back
+- [ ] Scroll far up; search a word; tap the group's name: its people appear
 - [ ] With a tester: "is typing" and the "new messages" line
-- [ ] Airplane mode: chats open; a message written there goes when the network is back
-- [ ] A notification rings with the app closed, and tapping it opens the right chat
-- [ ] Sign out and in again; open the Prayer Room
+- [ ] The cards: a teaching, the reading of the day, a gathering ("Enter the room")
+- [ ] As a member (a tester): the private chat with the National Coordinator
+- [ ] Sign out and in again
 - [ ] The red "Start a live event" button, and a live event with one tester (voice, raised hand, captions)
 
 **Google Play**
@@ -32,29 +34,30 @@ Keep this list true: strike out what is done, with the date.
 - [ ] The private sign-up link: keep or remove (weekly reminder)
 - [ ] Make the code store (GitHub) private or not (reminder on 1 January)
 - [ ] Delete the two unused LiveKit keys (guided)
-- [ ] Ads page: approve the words and the order
+- [ ] Ads page `/start` (built, not used by any ad yet): approve the words
+- [ ] Google asks for a video of about 20 seconds of a voice message playing with the phone locked (guided)
 
 ## 2. For the Android launch (Claude)
 - [ ] Corrections from the tests, then the final Play Store file (the file of the morning of 27 December is out of date)
-- [ ] Google's data safety form and the release notes, EN and FR
+- [x] The words for Google's forms and the release notes: `docs/play-store/RELEASE_2.0.0.md` (27 December)
+- [x] The ads page `/start`, and the list of those who left their number (27 December)
 - [ ] The first app kept for Android 5 and 6 in the same release
-- [ ] After the release: Google Play button on the website, one ring per phone, a new Firebase key, live events in Headquarters
-- [ ] The ads page `/start`
+- [ ] After the release: Google Play button on the website, one ring per phone, a new Firebase key, live events in Headquarters, `APP_LATEST_VERSION`
 
-## 3. Promised in the plan, not built (found by reading the code)
-- [ ] A message written with no network goes only while a chat is open in the app: it must also go when the chat is closed, and in the background
-- [ ] Crash reports from the app
-- [ ] "Please update" notice (minimum app version)
-- [ ] Measuring how long a message takes to arrive (the server counts errors, notifications and live connections, not this)
-- [ ] A load test with many live connections, to choose the server size
-- [ ] Accessibility check of the app's own screens (large letters, screen reader)
+## 3. Promised in the plan: built on 27 December 2026, to be seen on real phones
+- [x] Messages written with no network go by themselves, also with the chat or the app closed
+- [x] Error reports from the app; "please update"; how long messages take to arrive (morning health note)
+- [x] The app's own Chats page (`NATIVE_CHAT_LIST=off` goes back)
+- [x] Cards, the chat with the National Coordinator, choosing several messages, listening with the screen locked
+- [x] A button for the menu of a message for people whose phone reads the screen aloud; large letters
+- [x] A test with many phones on a server as small as ours (half a processor), all with the same chat open: 50 phones, a message arrives in 0.2 s;
+  150 phones, 0.6 s (it was 8.5 s before the correction made the same day); 300 phones, 1.8 s, which is the most this server can do.
+  **Above about 250 people in the same chat at the same moment, a stronger server is needed on Render.**
 
-## 4. Still website pages inside the app
-- [ ] The chat list
-- [ ] Teaching, gathering and daily-reading cards; the private chat with the National Coordinator; choosing several messages; the smiley board
-- [ ] Voice and teachings playing with the screen locked, with buttons on the lock screen
-- [ ] Home, Updates, Learn and the book reader, People, Me, notifications: made fast on 27 December instead of rebuilt. Rebuild only if they still feel slow
-- [ ] Prayer Room and live events (the plan leaves them there unless there is a clear gain). Live sound while the screen is locked is part of this
+## 4. Left as website pages inside the app, on purpose
+- Home, Updates, Learn and the book reader, People, Me, notifications: made fast on 27 December. Rebuild only if they still feel slow on the phones
+- Prayer Room and live events (the plan leaves them there unless there is a clear gain): their sound may stop when the phone is locked
+- The smiley board: the phone's own keyboard has one
 
 ## 5. iPhone (reminder 1 March 2027)
 - [ ] Apple Developer account (paid yearly), the iPhone build, Apple's notification key, TestFlight, review

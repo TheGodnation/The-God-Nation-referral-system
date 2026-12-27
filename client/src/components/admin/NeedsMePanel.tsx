@@ -9,6 +9,7 @@ import { UploadingBubble } from '../chat/UploadingBubble';
 import { FollowUpButtons } from '../leader/FollowUpButtons';
 import { WhatsAppQueue, type QueuePerson } from './WhatsAppQueue';
 import { LeaderAlerts } from './LeaderAlerts';
+import { NumbersLeft } from './NumbersLeft';
 import { TranslateToggle, useTranslationPreview, type SentTranslation } from '../BroadcastTranslation';
 
 type Filter = 'today' | 'needs' | 'all' | 'unfinished' | 'not_confirmed' | 'profile_incomplete' | 'never_back' | 'quiet' | 'no_leader' | 'leader_silent' | 'not_in_group' | 'mine';
@@ -236,6 +237,7 @@ export function NeedsMePanel({ base, focus }: { base: string; /** "unfinished": 
         <h2 className="text-lg font-bold text-brand-900">{focus ? t('unfinishedJoins.title') : t('needsMe.title')}</h2>
         <p className="text-sm text-slate-600">{focus ? t('unfinishedJoins.help') : t('needsMe.help')}</p>
       </div>
+      {focus && <NumbersLeft base={base} />}
 
       {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>}
       {note && <p className="rounded-lg bg-green-50 p-3 text-sm text-green-800" role="status">{note}</p>}

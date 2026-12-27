@@ -5,6 +5,7 @@ import { noteSignIn } from '../lib/accountDeletion';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { GoogleOrOpenInBrowser } from '../components/GoogleOrOpenInBrowser';
 import { recordStep } from '../lib/trackVisit';
+import { startDetails } from '../lib/startDetails';
 import { Trans, useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { PlayStoreButton } from '../components/PlayStoreButton';
@@ -38,7 +39,9 @@ function MemberSignupPageInner() {
   // Counted for the growth report: someone opened the sign-up form (once per visitor per day, on the server).
   useEffect(() => recordStep('signup_open'), []);
   const [email, setEmail] = useState('');
-  const [whatsapp, setWhatsapp] = useState('');
+  // Someone who came through "Start here" has already typed their number.
+  const [startWhatsapp] = useState(() => startDetails().whatsapp);
+  const [whatsapp, setWhatsapp] = useState(startWhatsapp);
   const [password, setPassword] = useState('');
   const [consentWhatsapp, setConsentWhatsapp] = useState(false);
   const [consentAds, setConsentAds] = useState(false);
@@ -150,7 +153,7 @@ function MemberSignupPageInner() {
         <label className="sr-only" htmlFor="signup-phone">
           {t('memberSignup.phone_label')}
         </label>
-        <PhoneInput id="signup-phone" onChange={setWhatsapp} required />
+        <PhoneInput id="signup-phone" initial={startWhatsapp} onChange={setWhatsapp} required />
       </div>
       <div>
         <label className="sr-only" htmlFor="signup-password">

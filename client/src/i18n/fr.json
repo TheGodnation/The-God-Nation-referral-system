@@ -4936,6 +4936,20 @@
     "open_link": "Ouvrir le lien",
     "player_title": "Publication {{site}}"
   },
+  "startPage": {
+    "title": "Bienvenue à The God Nation",
+    "body": "Une famille où nous apprenons la Parole, prions et grandissons en Dieu ensemble.",
+    "name": "Quel est votre prénom ?",
+    "continue": "Continuer",
+    "next": "Ensuite : votre e-mail et un mot de passe.",
+    "talk": "Nous parler",
+    "sign_in": "Je suis déjà membre"
+  },
+  "numbersLeft": {
+    "title": "Ont laissé leur numéro",
+    "help": "Des visiteurs qui ont donné leur numéro WhatsApp et n’ont pas encore rejoint. Écrivez-leur un par un.",
+    "message": "Salutations {{name}}, ici The God Nation. Merci de nous avoir laissé votre numéro. Vous pouvez terminer votre inscription ici : {{link}} Si vous avez besoin d’aide, répondez-moi simplement ici."
+  },
   "stayConnected": {
     "title": "Restons connectés",
     "body": "Pas encore prêt à créer un compte ? Laissez votre nom et votre numéro WhatsApp, et nous vous enverrons des encouragements et des nouvelles de The God Nation.",
