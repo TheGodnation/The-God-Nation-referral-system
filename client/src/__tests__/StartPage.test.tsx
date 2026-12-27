@@ -60,7 +60,7 @@ describe('the page the ads lead to', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/name/);
     type('Ada', '677123456');
     fireEvent.click(screen.getByRole('checkbox'));
-    post.mockRejectedValueOnce(new ApiError('no', 400, 'INVALID_PHONE'));
+    post.mockRejectedValueOnce(new ApiError(400, 'no', 'INVALID_PHONE'));
     go();
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/valid phone number/));
     post.mockRejectedValueOnce(new Error('offline'));
