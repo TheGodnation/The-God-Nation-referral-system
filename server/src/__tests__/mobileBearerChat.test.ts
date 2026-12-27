@@ -168,6 +168,10 @@ describe('the phone token on the assembly chat', () => {
     const anon = request(app);
     expect((await anon.get(`/api/people/${me.person.id}/photo`).set(bearer(me.token))).status).toBe(404);
     expect((await anon.get(`/api/people/${me.person.id}/photo`)).status).toBe(401);
+    // The same for the picture of an assembly.
+    const g = await prisma.community.create({ data: { name: `Bearer Picture ${Date.now()}`, autoPlacementEligible: false } });
+    expect((await anon.get(`/api/group-photos/${g.id}`).set(bearer(me.token))).status).toBe(404);
+    expect((await anon.get(`/api/group-photos/${g.id}`)).status).toBe(401);
   });
 
   it('is accepted only on the chat paths: nothing else is reachable with the phone token this way', async () => {

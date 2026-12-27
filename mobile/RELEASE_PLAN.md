@@ -21,7 +21,7 @@
   the first app keeps it and it goes on working. **When publishing 2.0.0, include the earlier app bundle (version code of 1.0.1) in the same release**
   ("Not included" list, "Include"), so that these phones are still offered the first app. Google's help does not describe our exact case (one developer
   reports it works): check in the release's summary, before publishing, that Play Console lists both bundles and warns of no lost devices.
-- iPhone: the website, until there is an iPhone app.
+- iPhone: the website, until there is an iPhone app (the founder is reminded on 1 March 2027 to start it).
 
 ## In Play Console when 2.0.0 is uploaded
 - Data safety: microphone, camera and photos are now asked by the app itself; the phone's notification address (Firebase) is kept.

@@ -1,9 +1,10 @@
 import type { ChatStore, ServerMessage } from './chatStore';
 import { applyChange, type RecentChange } from './chatView';
 import { kindOf, paths } from './chatKey';
+import { plainText } from './richText';
 import { forwardBody, targetsFrom, type ForwardTarget } from './forward';
-import { reactionPath, reactionsOf, reportBody, type ReportKind } from './messageActions';
-import { t } from './texts';
+import { messagePath, reactionsOf, reportBody, type ReportKind } from './messageActions';
+import { getLang, t } from './texts';
 
 // Talks to the assembly chat routes with the phone's token (no cookie, no CSRF token) and keeps ChatStore in step:
 // "refresh" loads what is new, "flush" sends the outbox in order and stops at the first network failure.
@@ -22,7 +23,27 @@ export interface ChatSyncDeps {
   onUnauthorized?: () => void;
 }
 
-export interface RefreshResult { ok: boolean; added: number; canPost?: boolean; hasMore?: boolean; agreementRequired?: boolean; muted?: boolean }
+export interface RefreshResult {
+  ok: boolean;
+  added: number;
+  canPost?: boolean;
+  agreementRequired?: boolean;
+  muted?: boolean;
+  /** Too much came in between: what was kept (and shown) before is no longer next to the newest page. */
+  restarted?: boolean;
+  /** How many messages of others wait to be read, as the server counts them. */
+  unreadCount?: number;
+  administrator?: boolean;
+  /** Who is writing or recording in the assembly right now, and how many people it has. */
+  typing?: string[];
+  recording?: { name: string }[];
+  members?: number;
+  online?: number;
+}
+export interface Pin { messageId: string; words: string; sender: string; unseen: boolean }
+/** An assembly's name, picture and pinned messages, kept on the phone for the next time. */
+export interface GroupInfo { name: string; photoUrl: string | null; canPin: boolean; pins: Pin[] }
+export interface Found { id: string; sender: string; words: string; createdAt: string; own: boolean }
 export interface PrivateHeader {
   title: string;
   /** The other side, when it is a person (needed to report or block them). */
@@ -45,6 +66,13 @@ export interface GroupLive {
   canStart: boolean;
 }
 
+/** The names in a list of people (each one a name, or something with a name). */
+const names = (v: unknown): string[] =>
+  Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? x : typeof x?.name === 'string' ? x.name : '')).filter(Boolean) : [];
+
+/** My message with new words: its old translation no longer matches. */
+export const editedMessage = (m: ServerMessage, body: string): ServerMessage => ({ ...m, body, edited: true, translation: null });
+
 export class ChatSync {
   private flushing = false;
   constructor(private readonly d: ChatSyncDeps) {}
@@ -55,7 +83,8 @@ export class ChatSync {
     try {
       const res = await this.d.fetchFn(`${this.d.origin}${path}`, {
         method,
-        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        // The language the member reads: the server sends translations into it, as it does for the website.
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'x-app-language': getLang() },
         body: body ? JSON.stringify(body) : undefined,
       });
       if (res.status === 401) {
@@ -71,27 +100,117 @@ export class ChatSync {
 
   /** Brings the newest messages of one chat onto the phone: everything after the newest kept one, or the latest page the first time. */
   async refresh(communityId: string, limit = 50): Promise<RefreshResult> {
-    const after = this.d.store.newestId(communityId);
+    // Another language than last time: the latest page again, with the translations into this one.
+    const spoken = this.d.store.getMeta(`lang:${communityId}`);
+    const switched = spoken !== null && spoken !== getLang();
+    const after = switched ? null : this.d.store.newestId(communityId);
     const q = after ? `?after=${encodeURIComponent(after)}&limit=${limit}` : `?limit=${limit}`;
     const base = paths(communityId).messages;
     let r = await this.call('GET', `${base}${q}`);
     // The kept message is gone on the server (deleted): start again from the latest page.
     if (r.kind === 'answer' && r.status === 400 && after) r = await this.call('GET', `${base}?limit=${limit}`);
     if (r.kind !== 'answer' || !r.ok || !Array.isArray(r.json?.items)) return { ok: false, added: 0 };
-    const items = r.json.items as ServerMessage[];
+    let items = r.json.items as ServerMessage[];
+    let restarted = switched;
     // Too many new ones for a single page: the server only says so; the latest page replaces the gap.
     if (r.json.newerOverflow) {
       const latest = await this.call('GET', `${base}?limit=${limit}`);
-      if (latest.kind === 'answer' && latest.ok && Array.isArray(latest.json?.items)) {
-        this.d.store.saveMessages(communityId, latest.json.items);
-        return { ok: true, added: latest.json.items.length, canPost: latest.json.canPost, hasMore: latest.json.hasMore };
-      }
+      if (latest.kind !== 'answer' || !latest.ok || !Array.isArray(latest.json?.items)) return { ok: false, added: 0 };
+      r = latest;
+      items = latest.json.items;
+      restarted = true;
     }
-    this.d.store.saveMessages(communityId, items);
+    if (restarted) this.d.store.replaceMessages(communityId, items);
+    else this.d.store.saveMessages(communityId, items);
+    this.d.store.setMeta(`lang:${communityId}`, getLang());
     if (kindOf(communityId) === 'private') this.keepHeader(communityId, r.json);
     // What changed on the latest messages meanwhile (ticks, reactions, edits, removals).
     if (Array.isArray(r.json.recent)) for (const c of r.json.recent as RecentChange[]) if (c?.id) this.d.store.patchMessage(c.id, (m) => applyChange(m, c));
-    return { ok: true, added: items.length, canPost: r.json.canPost, hasMore: r.json.hasMore, agreementRequired: Boolean(r.json.agreementRequired), muted: Boolean(r.json.mute) };
+    return {
+      ok: true,
+      added: items.length,
+      canPost: r.json.canPost,
+      agreementRequired: Boolean(r.json.agreementRequired),
+      muted: Boolean(r.json.mute),
+      restarted,
+      unreadCount: typeof r.json.unreadCount === 'number' ? r.json.unreadCount : undefined,
+      administrator: r.json.isAdministrator === true,
+      typing: names(r.json.typing),
+      recording: names(r.json.recording).map((name) => ({ name })),
+      members: typeof r.json.memberCount === 'number' ? r.json.memberCount : undefined,
+      online: typeof r.json.onlineCount === 'number' ? r.json.onlineCount : undefined,
+    };
+  }
+
+  /** The page of messages before this one (scrolling back); null when the server could not be asked. Not kept on the phone. */
+  async older(key: string, beforeId: string, limit = 50): Promise<{ items: ServerMessage[]; hasMore: boolean } | null> {
+    const r = await this.call('GET', `${paths(key).messages}?before=${encodeURIComponent(beforeId)}&limit=${limit}`);
+    return r.kind === 'answer' && r.ok && Array.isArray(r.json?.items) ? { items: r.json.items, hasMore: r.json.hasMore === true } : null;
+  }
+
+  /** The messages with these words in them, newest first; or the words to show when it could not be done. */
+  async search(key: string, words: string): Promise<Found[] | string> {
+    const r = await this.call('GET', `${paths(key).search}?q=${encodeURIComponent(words)}`);
+    if (r.kind !== 'answer' || !r.ok || !Array.isArray(r.json?.items)) return this.outcome(r) ?? t('failed_network');
+    return (r.json.items as Record<string, unknown>[]).map((m) => ({ id: String(m.id), sender: String(m.senderName ?? ''), words: String(m.body ?? ''), createdAt: String(m.createdAt ?? ''), own: m.isOwn === true }));
+  }
+
+  /** Tells the others I am writing or recording (or have stopped). Best effort. */
+  async signal(key: string, what: 'typing' | 'recording' | 'stopped'): Promise<void> {
+    await this.call('POST', paths(key).typing, what === 'recording' ? { recording: true } : { typing: what === 'typing' });
+  }
+
+  // The acts on my own message (and the ones of those who look after the assembly): null when done, or the words to show.
+  async edit(key: string, id: string, body: string): Promise<string | null> {
+    const r = await this.call('PATCH', messagePath(key, id), { body });
+    if (r.kind === 'answer' && r.ok) this.d.store.patchMessage(id, (m) => editedMessage(m, body));
+    return this.outcome(r);
+  }
+  async hide(key: string, id: string): Promise<string | null> {
+    const r = await this.call('POST', messagePath(key, id, 'hide'), {});
+    if (r.kind === 'answer' && r.ok) this.d.store.removeMessage(id);
+    return this.outcome(r);
+  }
+  /** `mine`: "delete for everyone" on my own message; otherwise a leader removes somebody's. */
+  async remove(key: string, id: string, mine: boolean): Promise<string | null> {
+    const r = await (mine ? this.call('POST', messagePath(key, id, 'unsend'), {}) : this.call('DELETE', messagePath(key, id)));
+    if (r.kind === 'answer' && r.ok) this.d.store.patchMessage(id, (m) => applyChange(m, { id, deleted: true, deletedBySender: mine }));
+    return this.outcome(r);
+  }
+  async pin(key: string, id: string, on: boolean): Promise<string | null> {
+    const r = await this.call(on ? 'PUT' : 'DELETE', messagePath(key, id, 'pin'), on ? {} : undefined);
+    if (r.kind === 'answer' && r.ok) this.d.store.patchMessage(id, (m) => ({ ...m, pinned: on }));
+    return this.outcome(r);
+  }
+
+  /** What is kept of an assembly's name, picture and pins; null the first time. */
+  keptInfo(key: string): GroupInfo | null {
+    try {
+      const raw = this.d.store.getMeta(`info:${key}`);
+      return raw ? (JSON.parse(raw) as GroupInfo) : null;
+    } catch {
+      return null;
+    }
+  }
+  async info(key: string): Promise<GroupInfo | null> {
+    const r = await this.call('GET', paths(key).messages.replace(/\/messages$/, ''));
+    if (r.kind !== 'answer' || !r.ok || typeof r.json?.name !== 'string') return null;
+    const info: GroupInfo = {
+      name: r.json.name,
+      photoUrl: typeof r.json.photoUrl === 'string' ? r.json.photoUrl : null,
+      canPin: r.json.canPin === true,
+      pins: (Array.isArray(r.json.pins) ? r.json.pins : [])
+        .filter((p: any) => typeof p?.messageId === 'string')
+        .map((p: any) => ({
+          messageId: p.messageId,
+          words: plainText(String(p.translation?.translatedBody ?? p.body ?? p.teachingTitle ?? '')).slice(0, 200) || t('attachment'),
+          sender: String(p.senderName ?? ''),
+          unseen: p.unseen === true,
+        })),
+    };
+    this.d.store.setMeta(`info:${key}`, JSON.stringify(info));
+    this.d.store.setMeta(`title:${key}`, info.name);
+    return info;
   }
 
   /** A private chat's header (who it is with, their picture, whether they are online), kept from the last answer. */
@@ -135,7 +254,7 @@ export class ChatSync {
   /** Puts my reaction on a message, or takes it off when it is the one I already gave. True when the server accepted it. */
   async react(key: string, message: ServerMessage, emoji: string): Promise<boolean> {
     const off = reactionsOf(message).some((r) => r.mine && r.emoji === emoji);
-    const r = await this.call(off ? 'DELETE' : 'PUT', reactionPath(key, message.id), off ? undefined : { emoji });
+    const r = await this.call(off ? 'DELETE' : 'PUT', messagePath(key, message.id, 'reaction'), off ? undefined : { emoji });
     if (r.kind !== 'answer' || !r.ok || !Array.isArray(r.json?.reactions)) return false;
     this.d.store.patchMessage(message.id, (m) => ({ ...m, reactions: r.json.reactions }));
     return true;
@@ -210,7 +329,7 @@ export class ChatSync {
     let failed = 0;
     try {
       for (const item of this.d.store.outbox().filter((o) => o.state === 'waiting')) {
-        // A voice message or photo: its file goes up first (once: the key is kept), then the message names it.
+        // A voice message, photo, video or document: its file goes up first (once: the key is kept), then the message names it.
         let attachments: object[] | undefined;
         if (item.media) {
           const media = item.media;
@@ -246,7 +365,7 @@ export class ChatSync {
             storageKey = String(auth.json?.storageKey);
             this.d.store.setMediaKey(item.clientId, storageKey);
           }
-          attachments = [{ storageKey, originalFilename: media.name, mimeType: media.mimeType, byteSize: media.size, ...(media.durationMs !== null && media.kind === 'voice' ? { durationMs: media.durationMs } : {}) }];
+          attachments = [{ storageKey, originalFilename: media.name, mimeType: media.mimeType, byteSize: media.size, ...(media.durationMs !== null && (media.kind === 'voice' || media.kind === 'video') ? { durationMs: media.durationMs } : {}) }];
         }
         const r = await this.call('POST', paths(item.communityId).messages, {
           ...(item.body ? { body: item.body } : {}),

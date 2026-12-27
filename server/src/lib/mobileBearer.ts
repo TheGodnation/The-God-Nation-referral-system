@@ -23,6 +23,8 @@ const ALLOWED = [
   /^\/api\/chat\/forward(\/(options|activity))?$/,
   // Pictures of people next to their messages (the route redirects to a short-lived signed link).
   /^\/api\/people\/[A-Za-z0-9-]+\/photo$/,
+  // The picture of an assembly, at the top of its chat.
+  /^\/api\/group-photos\/[A-Za-z0-9-]+$/,
 ];
 
 declare global {

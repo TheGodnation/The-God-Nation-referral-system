@@ -12,9 +12,9 @@ export interface SqlDb {
 /** One message as the server sends it in the chat list (only the fields the store itself needs are named). */
 export interface ServerMessage { id: string; createdAt: string; senderPersonId?: string | null; [key: string]: unknown }
 
-/** A voice message or photo waiting to be sent: the file on the phone, and (once it was uploaded) the storage key the server gave. */
+/** A voice message, photo, video or document waiting to be sent: the file on the phone, and (once it was uploaded) the storage key the server gave. */
 export interface OutboxMedia {
-  kind: 'voice' | 'photo';
+  kind: 'voice' | 'photo' | 'video' | 'file';
   uri: string;
   mimeType: string;
   name: string;
@@ -108,6 +108,12 @@ export class ChatStore {
     );
   }
 
+  /** The latest page takes the place of what was kept (too much came in between): what is kept never has a hole in it. */
+  replaceMessages(communityId: string, items: ServerMessage[]): void {
+    this.db.run('DELETE FROM messages WHERE community_id = ?', [communityId]);
+    this.saveMessages(communityId, items);
+  }
+
   /** The kept messages of a chat, oldest first. */
   messages(communityId: string, limit = 60): ServerMessage[] {
     const rows = this.db.all<{ json: string }>(
@@ -195,7 +201,7 @@ export class ChatStore {
       state: r.state === 'failed' ? 'failed' : 'waiting',
       lastError: (r.last_error as string | null) ?? null,
       media:
-        r.media_kind === 'voice' || r.media_kind === 'photo'
+        r.media_kind === 'voice' || r.media_kind === 'photo' || r.media_kind === 'video' || r.media_kind === 'file'
           ? {
               kind: r.media_kind,
               uri: String(r.media_uri),

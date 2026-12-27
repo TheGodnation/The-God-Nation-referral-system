@@ -5,7 +5,7 @@ import type { ServerMessage } from '../core/chatStore';
 import { REACTIONS, REPORT_KINDS, reactionsOf, type MessageActions, type ReportKind } from '../core/messageActions';
 import { t } from '../core/texts';
 
-// What opens when a finger is held on a message: the six reactions, Reply, Copy, Report and Block. Report asks for the reason (the
+// What opens when a finger is held on a message: the six reactions, Reply, Forward, Copy, Edit, Pin, Delete, Report and Block. Report asks for the reason (the
 // same five as for a post on the website) and an optional word; the sheet then sits at the top, so the keyboard never covers it.
 
 interface Props {
@@ -15,12 +15,16 @@ interface Props {
   onReply: () => void;
   onReact: (emoji: string) => void;
   onForward: () => void;
+  onEdit: () => void;
+  /** Asked once more before it is done. */
+  onDelete: (how: 'hide' | 'unsend' | 'remove') => void;
+  onPin: (on: boolean) => void;
   /** Both answer null when done, or the words to show when not. */
   onReport: (kind: ReportKind, note: string) => Promise<string | null>;
   onBlock: () => Promise<string | null>;
 }
 
-export function MessageMenu({ message, actions, onClose, onReply, onReact, onForward, onReport, onBlock }: Props) {
+export function MessageMenu({ message, actions, onClose, onReply, onReact, onForward, onEdit, onDelete, onPin, onReport, onBlock }: Props) {
   const [reporting, setReporting] = useState(false);
   const [kind, setKind] = useState<ReportKind>('IMMORAL');
   const [note, setNote] = useState('');
@@ -47,6 +51,14 @@ export function MessageMenu({ message, actions, onClose, onReply, onReact, onFor
     ]);
   };
 
+  const remove = (how: 'hide' | 'unsend' | 'remove') => {
+    onClose();
+    Alert.alert(t(how), t(`sure_${how}`), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('delete'), style: 'destructive', onPress: () => onDelete(how) },
+    ]);
+  };
+
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={[styles.back, reporting ? styles.atTop : styles.atBottom]}>
@@ -70,7 +82,7 @@ export function MessageMenu({ message, actions, onClose, onReply, onReact, onFor
               </View>
             </ScrollView>
           ) : (
-            <>
+            <ScrollView>
               {actions.react && (
                 <View style={styles.reactions}>
                   {REACTIONS.map((e) => (
@@ -83,9 +95,14 @@ export function MessageMenu({ message, actions, onClose, onReply, onReact, onFor
               {actions.reply && <Line icon="↩️" label={t('reply')} onPress={() => { onReply(); onClose(); }} />}
               {actions.forward && <Line icon="↪️" label={t('forward')} onPress={() => { onForward(); onClose(); }} />}
               {actions.copy !== null && <Line icon="📋" label={t('copy')} onPress={() => { void Clipboard.setStringAsync(actions.copy!).catch(() => {}); onClose(); }} />}
+              {actions.edit && <Line icon="✏️" label={t('edit')} onPress={() => { onEdit(); onClose(); }} />}
+              {actions.pin !== null && <Line icon="📌" label={t(actions.pin ? 'pin' : 'unpin')} onPress={() => { onPin(actions.pin === true); onClose(); }} />}
+              {actions.hide && <Line icon="🗑️" label={t('hide')} onPress={() => remove('hide')} />}
+              {actions.unsend && <Line icon="🗑️" label={t('unsend')} danger onPress={() => remove('unsend')} />}
+              {actions.remove && <Line icon="🗑️" label={t('remove')} danger onPress={() => remove('remove')} />}
               {person && <Line icon="🚩" label={t('report')} onPress={() => setReporting(true)} />}
               {person && <Line icon="🚫" label={t('block', { name })} danger onPress={block} />}
-            </>
+            </ScrollView>
           )}
         </View>
       </View>
