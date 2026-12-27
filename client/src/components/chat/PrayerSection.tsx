@@ -11,6 +11,7 @@ import { PlayerCard } from './PlayerCard';
 import { ReactionChips } from './ReactionChips';
 import { usePlayer } from './usePlayer';
 import { Avatar } from '../Avatar';
+import { useQuietWhile } from '../../lib/liveQuiet';
 import { useVoiceRecorder, type Recorded } from './useVoiceRecorder';
 import type { GatheringInfo, PrayerRoundItem, PrayerTopicItem } from './GatheringCard';
 
@@ -656,6 +657,7 @@ function Sheet({ title, children, onClose, busy }: { title: string; children: Re
 function VoicePart({ maxMs, label, value, onChange, disabled }: { maxMs: number; label: string; value: Recorded | null; onChange: (r: Recorded | null) => void; disabled: boolean }) {
   const { t } = useTranslation();
   const rec = useVoiceRecorder(maxMs, (r) => r && onChange(r));
+  useQuietWhile(rec.active);
   const [url, setUrl] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [listening, setListening] = useState(false);

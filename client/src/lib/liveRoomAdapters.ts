@@ -10,6 +10,8 @@ export interface RoomAdapter {
   setMic(on: boolean): Promise<void>;
   /** Whether the microphone is on now. */
   micOn(): boolean;
+  /** Silences what others say on this phone only (while this person records something), or lets it be heard again. */
+  setQuiet(on: boolean): void;
   /** This person's own microphone sound, for the live captions (null when the microphone is off). */
   localTrack(): MediaStreamTrack | null;
   disconnect(): Promise<void>;

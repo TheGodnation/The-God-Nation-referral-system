@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../lib/api';
 import { liveApi, useLiveEvent, type SoundService } from '../../lib/liveEvent';
+import { useLiveQuiet } from '../../lib/liveQuiet';
 import { useLiveRoom } from '../../lib/useLiveRoom';
 import { useCaptionSender } from '../../lib/useCaptionSender';
 import { useCaptionChoice, useLiveCaptions } from '../../lib/useLiveCaptions';
@@ -128,17 +129,19 @@ function LiveSwitch({ live, turnOn, turnOff }: { live: Live; turnOn: TurnOn; tur
 
 function YoutubeLive({ videoId }: { videoId: string }) {
   const { t } = useTranslation();
+  // While this person records, the player is taken away: silent for certain, and it comes back where the live is then.
+  const quiet = useLiveQuiet();
   return (
     <section className="sticky top-0 z-20 overflow-hidden rounded-2xl border-2 border-red-500 bg-[#0b1640]" data-testid="youtube-live">
       <div className="aspect-video w-full bg-black">
-        <iframe
+        {!quiet && <iframe
           src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&playsinline=1&rel=0`}
           title={t('roomlive.video_title')}
           className="h-full w-full border-0"
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
           allowFullScreen
           referrerPolicy="strict-origin-when-cross-origin"
-        />
+        />}
       </div>
       <p className="flex items-center justify-between px-3 py-1.5 text-[12px] font-bold">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-extrabold">● {t('live.liveTag')}</span>
@@ -152,6 +155,9 @@ function AppLive({ liveId, communityId, wanted }: { liveId: string; communityId:
   const { t, i18n } = useTranslation();
   const { state, refresh, secondsLeft, startLeft } = useLiveEvent(liveId, communityId);
   const sound = useLiveRoom();
+  const quiet = useLiveQuiet();
+  const { setQuiet } = sound;
+  useEffect(() => setQuiet(quiet), [quiet, setQuiet]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [captionChoice, setCaptionChoice] = useCaptionChoice(i18n.language?.startsWith('fr') ? 'fr' : 'en');
@@ -213,7 +219,7 @@ function AppLive({ liveId, communityId, wanted }: { liveId: string; communityId:
   const alert = problem ? <p role="alert" className="mt-2 rounded-xl bg-rose-500/25 px-3 py-2 text-[13px] text-rose-100">{problem}</p> : null;
   const joinButton = (
     <button type="button" onClick={() => void join()} disabled={busy || sound.status === 'connecting'} className="mt-3 w-full rounded-2xl bg-gold-400 px-4 py-3.5 text-[17px] font-black text-brand-900 disabled:opacity-60" data-testid="room-live-join">
-      🎧 {sound.status === 'connecting' ? t('live.connecting') : isHost ? t('live.startSound') : t('live.joinButton')}
+      {isHost ? '🎙' : '🎧'} {sound.status === 'connecting' ? t('live.connecting') : isHost ? t('roomlive.mic_on') : t('live.joinButton')}
     </button>
   );
   const captions = <CaptionPanel lines={lines} choice={captionChoice} onChoice={setCaptionChoice} compact />;

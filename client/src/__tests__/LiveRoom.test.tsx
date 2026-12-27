@@ -15,6 +15,7 @@ function fakeAdapter(overrides: Partial<Record<'connect' | 'setMic', () => Promi
       mic = on;
     }),
     micOn: () => mic,
+    setQuiet: vi.fn(),
     disconnect: vi.fn(async () => {}),
   };
 }
@@ -47,6 +48,18 @@ describe('useLiveRoom', () => {
     expect(result.current).toMatchObject({ status: 'connected', micOn: true });
     await act(async () => void (await result.current.setMic(false)));
     expect(result.current.micOn).toBe(false);
+  });
+
+  it('goes quiet while something is being recorded, also when the live is joined during it', async () => {
+    const { useLiveRoom } = await import('../lib/useLiveRoom');
+    const ad = fakeAdapter();
+    adapterMock.makeAdapter.mockResolvedValueOnce(ad);
+    const { result } = renderHook(() => useLiveRoom());
+    act(() => result.current.setQuiet(true));
+    await act(async () => result.current.join({ url: 'u', token: 't', provider: 'livekit' }, { speak: false }));
+    expect(ad.setQuiet).toHaveBeenLastCalledWith(true);
+    act(() => result.current.setQuiet(false));
+    expect(ad.setQuiet).toHaveBeenLastCalledWith(false);
   });
 
   it('tries the microphone again while the permission arrives, and reports failure after a few tries', async () => {

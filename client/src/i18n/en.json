@@ -7619,7 +7619,7 @@
     "next_share": "Next: you will share",
     "now_wait_share": "wait for the leader",
     "now_share": "it is your turn to share!",
-    "now_share_sub": "Speak for 2 minutes at most",
+    "now_share_sub": "Speak for 5 minutes at most",
     "now_topics": "tell us what to pray for",
     "now_topics_sub": "Everyone will pray for it together",
     "now_join": "pray together!",
@@ -7752,7 +7752,9 @@
     "desk_sent_none": "Nothing sent yet.",
     "desk_more": "More tools",
     "card_remove": "Remove this card",
-    "card_remove_confirm": "Remove this card for everyone and cancel this meditation or prayer? It will not come back."
+    "card_remove_confirm": "Remove this card for everyone and cancel this meditation or prayer? It will not come back.",
+    "people_here_one": "{{count}} person here",
+    "people_here_other": "{{count}} people here"
   },
   "player": {
     "badge": "🙏 Prayed together",
@@ -8580,7 +8582,7 @@
     "hostTag": "HOST",
     "hostSpeaking": "HOST · SPEAKING",
     "joinHint": "Tap the button to listen. Your microphone stays off.",
-    "startSound": "Start the sound",
+    "startSound": "Turn on my microphone",
     "joinButton": "Join the live",
     "joinCard": "Join the live",
     "connectError": "Could not connect the sound. Check your network and try again.",
@@ -8661,7 +8663,9 @@
     "video_title": "The live",
     "member_live": "{{name}} is live",
     "now_listen": "listen to the live",
-    "now_listen_app": "When the door is open, raise your hand to speak.",
-    "now_listen_youtube": "It shows at the top of this page."
+    "now_listen_app": "To speak live, raise your hand when the door is open.",
+    "now_listen_youtube": "It shows at the top of this page.",
+    "mic_on": "Turn on my microphone",
+    "share_note": "The live goes quiet on your phone while you record. Your voice plays when the live is off."
   }
 }

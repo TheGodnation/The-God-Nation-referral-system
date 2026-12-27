@@ -3,7 +3,8 @@ import type { AdapterHooks, PassInfo, RoomAdapter } from './liveRoomAdapters';
 
 export function liveKitAdapter(hooks: AdapterHooks): RoomAdapter {
   let room: Room | null = null;
-  let elements: HTMLElement[] = [];
+  let elements: HTMLMediaElement[] = [];
+  let quiet = false;
   return {
     async connect(pass: PassInfo) {
       const r = new Room({ adaptiveStream: false, dynacast: false });
@@ -12,6 +13,7 @@ export function liveKitAdapter(hooks: AdapterHooks): RoomAdapter {
         if (track.kind !== Track.Kind.Audio) return;
         const el = track.attach();
         el.style.display = 'none';
+        el.muted = quiet;
         document.body.appendChild(el);
         elements.push(el);
       });
@@ -26,6 +28,12 @@ export function liveKitAdapter(hooks: AdapterHooks): RoomAdapter {
     async setMic(on) {
       if (!room) throw new Error('not connected');
       await room.localParticipant.setMicrophoneEnabled(on);
+    },
+    setQuiet(on) {
+      quiet = on;
+      elements.forEach((el) => {
+        el.muted = on;
+      });
     },
     micOn: () => Boolean(room?.localParticipant.isMicrophoneEnabled),
     localTrack: () => room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack ?? null,

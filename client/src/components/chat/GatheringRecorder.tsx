@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useQuietWhile } from '../../lib/liveQuiet';
 import { api, ApiError } from '../../lib/api';
 import { baseMime, extensionFor, formatDuration, pickRecorderMime, uploadChatFile } from '../../lib/chatMedia';
 import { chatBitrate, enhanceMic, explainMicProblem, micProblemKey, openMic, reportMicProblem, type EnhancedMic } from '../../lib/voiceCapture';
@@ -28,6 +29,7 @@ const MIN_MS = 3000;
  * word, in English and/or French, with written words if wished.
  */
 export function GatheringRecorder({ info, onClose, onSent, mode = 'sharing', target }: { info: GatheringInfo; onClose: () => void; onSent: (next: GatheringInfo) => void; mode?: 'sharing' | 'word' | 'closing' | 'light' | 'correction' | 'welcome' | 'guide' | 'direction' | 'teaching' | 'prayercall'; target?: { id: string; name: string } }) {
+  useQuietWhile(true);
   const { t, i18n } = useTranslation();
   const appLang: Lang = i18n.language.startsWith('fr') ? 'fr' : 'en';
   // A sharing: the speaker says which language they speak (nothing is guessed); a word: both blocks, the app's language first.

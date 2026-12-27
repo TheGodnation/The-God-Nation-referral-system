@@ -7619,7 +7619,7 @@
     "next_share": "Ensuite : vous partagerez",
     "now_wait_share": "attendez le responsable",
     "now_share": "c’est à vous de partager !",
-    "now_share_sub": "Parlez 2 minutes au plus",
+    "now_share_sub": "Parlez 5 minutes au plus",
     "now_topics": "dites-nous pour quoi prier",
     "now_topics_sub": "Tout le monde priera ensemble pour cela",
     "now_join": "prions ensemble !",
@@ -7752,7 +7752,9 @@
     "desk_sent_none": "Rien d’envoyé pour l’instant.",
     "desk_more": "Plus d’outils",
     "card_remove": "Supprimer cette carte",
-    "card_remove_confirm": "Supprimer cette carte pour tout le monde et annuler cette méditation ou cette prière ? Elle ne reviendra pas."
+    "card_remove_confirm": "Supprimer cette carte pour tout le monde et annuler cette méditation ou cette prière ? Elle ne reviendra pas.",
+    "people_here_one": "{{count}} personne ici",
+    "people_here_other": "{{count}} personnes ici"
   },
   "player": {
     "badge": "🙏 Prié ensemble",
@@ -8580,7 +8582,7 @@
     "hostTag": "ANIMATEUR",
     "hostSpeaking": "ANIMATEUR · PARLE",
     "joinHint": "Appuyez sur le bouton pour écouter. Votre micro reste éteint.",
-    "startSound": "Démarrer le son",
+    "startSound": "Allumer mon micro",
     "joinButton": "Rejoindre le direct",
     "joinCard": "Rejoindre le direct",
     "connectError": "Impossible de connecter le son. Vérifiez votre réseau et réessayez.",
@@ -8661,7 +8663,9 @@
     "video_title": "Le direct",
     "member_live": "{{name}} est en direct",
     "now_listen": "écoutez le direct",
-    "now_listen_app": "Quand la porte est ouverte, levez la main pour parler.",
-    "now_listen_youtube": "Il s’affiche en haut de cette page."
+    "now_listen_app": "Pour parler en direct, levez la main quand la porte est ouverte.",
+    "now_listen_youtube": "Il s’affiche en haut de cette page.",
+    "mic_on": "Allumer mon micro",
+    "share_note": "Le direct se tait sur votre téléphone pendant que vous enregistrez. Votre voix passera quand le direct sera éteint."
   }
 }
