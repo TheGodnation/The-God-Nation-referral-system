@@ -16,7 +16,7 @@ export type Activity = 'STUDY' | 'GATHERING' | 'INVITE' | 'BOOK' | 'TEACHER';
 export const ACTIVITY_SHARES: Record<Activity, number> = { STUDY: 40, GATHERING: 25, INVITE: 15, BOOK: 15, TEACHER: 5 };
 
 export function activityOf(reason: string): Activity | null {
-  if (reason === 'DAILY_READING' || reason === 'CLINIC_EXAM') return 'STUDY';
+  if (reason === 'DAILY_READING' || reason === 'CLINIC_EXAM' || reason === 'SCRIPTURE_QUIZ') return 'STUDY';
   if (reason === 'GATHERING_PRESENCE') return 'GATHERING';
   if (reason === 'INVITE_REWARD') return 'INVITE';
   if (reason === 'LEADERSHIP_BOOK') return 'BOOK';

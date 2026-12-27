@@ -30,6 +30,7 @@ import { ensureCentralAdminRepresentative } from './lib/giftOrders';
 import { logRecentCards, repairCardOrder } from './lib/teachingCards';
 import { startScheduledTeachingLoop } from './lib/scheduledTeachings';
 import { attachLiveLine } from './lib/liveLine';
+import { startScriptureLoop } from './lib/scriptureTurns';
 import { enforceLiveEvents } from './lib/liveEvents';
 
 // Last-resort safety net. Every route handler is wrapped in asyncHandler
@@ -110,3 +111,4 @@ void moveBookChatsToAdminProfile().catch((err) => console.error('[clinic] could 
 void repairCardOrder().then(() => logRecentCards()).catch((err) => console.error('[teaching-rota] could not check the rating cards order', err));
 void ensureCentralAdminRepresentative().catch((err) => console.error('[support] could not set up the central admin as representative', err));
 startScheduledTeachingLoop();
+startScriptureLoop();

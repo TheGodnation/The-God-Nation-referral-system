@@ -22,6 +22,7 @@ import { UploadingBubble } from '../components/chat/UploadingBubble';
 import { useMediaUploads } from '../lib/useMediaUploads';
 import { REACTIONS, canEditMessage, canUnsendMessage, type ChatMessage, type ChatReaction } from '../components/chat/types';
 import { PinnedMessages, type ChatPin } from '../components/chat/PinnedMessages';
+import { MyTurnStrip, useMyTurn } from '../components/chat/ScriptureTurn';
 import { TeachingTodayStrip } from '../components/chat/TeachingTodayStrip';
 import { TeachingLiveBanner } from '../components/chat/TeachingLiveBanner';
 import { ChatSearch, DeleteSelectedSheet, EditSheet, ForwardSheet, SelectionBar, copyableText, findAndJump } from '../components/chat/ChatActions';
@@ -142,6 +143,8 @@ function MemberGroupChatPageWeb() {
   // No internet: showing the last messages kept on this phone.
   const [offlineCopy, setOfflineCopy] = useState(false);
   const [notAllowed, setNotAllowed] = useState(false);
+  // This person's own scripture teaching to come in this group, if they have one.
+  const { turn: myTurn, reload: reloadTurn } = useMyTurn(communityId, !notAllowed);
   const [hasMore, setHasMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   // Older pages open by themselves while scrolling up (see lib/autoOlder.ts).
@@ -871,6 +874,7 @@ function MemberGroupChatPageWeb() {
       />
 
       <TeachingTodayStrip communityId={communityId} />
+      {!notAllowed && myTurn && <MyTurnStrip turn={myTurn} onChanged={() => void reloadTurn()} />}
 
       <PinnedMessages pins={pins} onOpen={(id) => navigate(`/member/chats/group/${communityId}/pinned/${id}`)} />
 
@@ -1037,9 +1041,19 @@ function MemberGroupChatPageWeb() {
       )}
 
       {!notAllowed &&
-        (canPost ? (
+        (canPost || (myTurn && !myTurn.kept && !mute && !mustAgree) ? (
           <ChatComposer
-            voiceOnly={postingPolicy === 'VOICE_ONLY' && !member?.isCentralAdmin}
+            voiceOnly={(postingPolicy === 'VOICE_ONLY' && !member?.isCentralAdmin) || !canPost}
+            turn={myTurn}
+            turnOnly={!canPost}
+            onTurnGiven={(posted) => {
+              showToast(t(posted ? 'scripture.given' : 'scripture.kept_toast'));
+              void reloadTurn();
+              if (posted) {
+                stickToBottom.current = true;
+                void fetchLatest(false);
+              }
+            }}
             key={draftKey}
             draftKey={draftKey}
             uploadPath={`/api/communities/${communityId}/attachments/authorize`}

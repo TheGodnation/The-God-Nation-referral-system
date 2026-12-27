@@ -27,6 +27,8 @@ const ALLOWED = [
   // The cards of a chat (a gathering, the rating of a teaching) and a student's chat with the National Coordinator (journey, conditions).
   /^\/api\/gatherings\/[A-Za-z0-9-]+$/,
   /^\/api\/member\/teaching-rota\/rate$/,
+  // A member's own scripture teaching, recorded in the app's chat.
+  /^\/api\/scripture-turns(\/|$)/,
   /^\/api\/member\/training\/(agreement|agree)$/,
   /^\/api\/member\/exam-world$/,
   // Pictures of people next to their messages (the route redirects to a short-lived signed link).

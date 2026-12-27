@@ -148,6 +148,7 @@ export function CentralAdminHub({ name, needs, initialTool }: { name?: string | 
     tool('refReport', 'leaders', '📈', t('refReport.tab')),
     tool('teachingRota', 'teaching', '🗓️', t('teachingRota.tab')),
     tool('scheduled', 'teaching', '⏰', t('scheduledTeachings.title')),
+    tool('scriptureProgram', 'teaching', '📖', t('scriptureProgram.title'), { to: '/member/scripture-program' }),
     tool('groupTeachers', 'teaching', '🧑‍🏫', t('groupTeachers.title')),
     tool('teachingDone', 'teaching', '✅', t('teachingDone.tab')),
     tool('dailyRecords', 'teaching', '📅', t('dailyRecords.tab')),

@@ -4,6 +4,7 @@ import { api, ApiError } from '../../lib/api';
 import { LEVELS, type Level } from '../teaching/teachingTypes';
 import { CountChips } from '../teaching/TeachingRatings';
 import { Avatar } from '../Avatar';
+import { ScriptureQuizSheet } from './ScriptureQuiz';
 import type { RatingCardInfo } from './types';
 
 const TONE: Record<Level, string> = {
@@ -12,6 +13,9 @@ const TONE: Record<Level, string> = {
   GOOD: 'border-sky-500 bg-sky-500 text-white',
   KEEP_GROWING: 'border-amber-500 bg-amber-500 text-white',
 };
+
+/** The questions of a scripture teaching. */
+const QUESTIONS = 3;
 
 /** Raters listed before "Show all" (a group can have many). */
 const RATERS_SHOWN = 8;
@@ -24,11 +28,15 @@ export function TeachingRatingCard({ messageId, initial, onRemove }: { messageId
   const [info, setInfo] = useState<RatingCardInfo | null>(initial ?? null);
   const [error, setError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     if (initial) setInfo(initial);
   }, [initial]);
   if (!info) return null;
-  const raters = info.raters ?? [];
+  const quiz = info.quiz;
+  const answersOf = new Map((quiz?.people ?? []).map((p) => [p.personId, p]));
+  // Everyone who gave a remark, then those who only answered the questions.
+  const raters: { personId: string; name: string; photoUrl: string | null; level?: Level; isCoordinator?: boolean }[] = [...(info.raters ?? []), ...(quiz?.people ?? []).filter((p) => !(info.raters ?? []).some((r) => r.personId === p.personId))];
 
   // Tapping the level already chosen takes the rating back.
   async function choose(level: Level) {
@@ -70,9 +78,21 @@ export function TeachingRatingCard({ messageId, initial, onRemove }: { messageId
       ) : info.isOwnTeaching ? (
         <p className="mt-0.5 text-slate-700">{t('teachingRota.card_own')}</p>
       ) : null}
+      {quiz && !info.isOwnTeaching && quiz.mine && (
+        <button type="button" onClick={() => setAsking(true)} className="mt-2 w-full rounded-xl bg-emerald-700 px-3 py-2.5 text-left text-sm font-bold text-white" data-testid="quiz-done">
+          ✓ {t('scripture.you_scored', { correct: quiz.mine.correct, total: QUESTIONS })}{quiz.mine.tokens > 0 && ` · 👑 ${quiz.mine.tokens}`}
+        </button>
+      )}
+      {quiz && !quiz.mine && (quiz.state === 'OPEN' || quiz.state === 'PREPARING') && (
+        <button type="button" onClick={() => setAsking(true)} className="mt-2 w-full rounded-xl bg-brand-900 px-3 py-2.5 text-left text-white" data-testid="quiz-open">
+          <span className="block text-sm font-bold"><span className="text-gold-400">❓ {t('scripture.questions_3')}</span> {t('scripture.on_teaching', { name: info.teacherName.split(' ')[0] })}</span>
+          <span className="block text-xs opacity-85">{t(info.isOwnTeaching ? 'scripture.see_questions' : quiz.state === 'OPEN' ? 'scripture.listen_first' : 'scripture.preparing')}</span>
+        </button>
+      )}
+      {asking && quiz && <ScriptureQuizSheet turnId={quiz.turnId} onClose={() => setAsking(false)} onAnswered={(mine, me) => setInfo((cur) => (cur?.quiz ? { ...cur, quiz: { ...cur.quiz, mine, answered: cur.quiz.answered + (cur.quiz.mine ? 0 : 1), people: me && !cur.quiz.people.some((p) => p.personId === me.personId) ? [...cur.quiz.people, { ...me, ...mine }] : cur.quiz.people } } : cur))} />}
       {error && <p role="alert" className="mt-1 text-xs text-red-700">{error}</p>}
       <div className="mt-2 space-y-1 border-t border-sky-200 pt-2">
-        <p className="text-xs text-slate-600">{info.total === 0 ? t('teachingRota.card_nobody') : t('teachingRota.card_rated', { count: info.total })}</p>
+        <p className="text-xs text-slate-600">{info.total === 0 ? t('teachingRota.card_nobody') : t('teachingRota.card_rated', { count: info.total })}{quiz && quiz.answered > 0 && ` · ${t('scripture.answered', { count: quiz.answered })}`}</p>
         {info.total > 0 && <CountChips counts={info.counts} />}
         {raters.length > 0 && (
           <>
@@ -80,8 +100,12 @@ export function TeachingRatingCard({ messageId, initial, onRemove }: { messageId
               {(showAll ? raters : raters.slice(0, RATERS_SHOWN)).map((r) => (
                 <li key={r.personId} className="flex items-center gap-2" data-testid={r.isCoordinator ? 'coordinator-rating' : 'rating-rater'}>
                   <Avatar name={r.name} photoUrl={r.photoUrl} size={28} personId={r.personId} />
-                  <span className="min-w-0 flex-1 truncate font-medium text-slate-800">{r.isCoordinator && <span aria-hidden>⭐ </span>}{r.name}</span>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${TONE[r.level]}`}>{t(`teachingRota.level_${r.level}`)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-slate-800">{r.isCoordinator && <span aria-hidden>⭐ </span>}{r.name}</span>
+                    {answersOf.has(r.personId) && <span className="block text-xs text-slate-600">{t('scripture.score', { correct: answersOf.get(r.personId)!.correct, total: QUESTIONS })}</span>}
+                  </span>
+                  {r.level && <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${TONE[r.level]}`}>{t(`teachingRota.level_${r.level}`)}</span>}
+                  {(answersOf.get(r.personId)?.tokens ?? 0) > 0 && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">👑 {answersOf.get(r.personId)!.tokens}</span>}
                 </li>
               ))}
             </ul>

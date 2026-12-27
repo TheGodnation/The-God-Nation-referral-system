@@ -4,6 +4,7 @@ import { weekStartOf, addDays, dayKey } from './weeklyReports';
 import { getOrCreateConversation } from './communityConversation';
 import { pushToPerson } from './push';
 import { isFrench } from './privateNotice';
+import { ScriptureError, remark, scriptureCards, type ScriptureQuizInfo } from './scriptureTurns';
 import { DAY, MIN, LEVELS, RotaError, emptyCounts, isRater, loadBase, pickText, slotStart, topicNumberFor, weekNumber, type Level, weekOpen } from './teachingRota';
 
 // The rating card in the teaching group's chat. When a teacher has finished (they tap "I have finished my teaching", or it
@@ -49,14 +50,16 @@ export interface RatingCardInfo {
   coordinator: { name: string; level: Level } | null;
   isOwnTeaching: boolean;
   canRate: boolean;
+  /** A daily scripture teaching (lib/scriptureTurns.ts): its three questions, and who answered them. */
+  quiz?: ScriptureQuizInfo;
 }
 
 const isLevel = (x: string): x is Level => (LEVELS as readonly string[]).includes(x);
 
 /** The card info for these messages as this viewer should see it. */
 export async function ratingCardInfos(viewerPersonId: string, messageIds: string[], lang: 'en' | 'fr'): Promise<Map<string, RatingCardInfo>> {
-  const out = new Map<string, RatingCardInfo>();
-  if (messageIds.length === 0) return out;
+  const out = new Map<string, RatingCardInfo>(await scriptureCards(viewerPersonId, messageIds, lang));
+  if (out.size === messageIds.length) return out;
   const cards = await prisma.teachingRatingCard.findMany({ where: { messageId: { in: messageIds } } });
   if (cards.length === 0) return out;
   const { settings, topics } = await loadBase();
@@ -379,6 +382,15 @@ export async function postDueRatingCards(now = new Date()): Promise<number> {
 
 /** One member rates, changes, or takes back (level null) their rating of the teaching on a card. Allowed at any time. */
 export async function rate(personId: string, input: { messageId: string; level: Level | null }) {
+  // The same card carries the daily scripture teachings of an assembly.
+  const scripture = await remark(personId, input.messageId, input.level).catch((err) => {
+    if (err instanceof ScriptureError) throw new RotaError(err.message, err.status, err.code);
+    throw err;
+  });
+  if (scripture) {
+    const viewer = await prisma.person.findUnique({ where: { id: personId }, select: { preferredLanguage: true } });
+    return { ok: true, card: (await scriptureCards(personId, [input.messageId], isFrench(viewer?.preferredLanguage) ? 'fr' : 'en')).get(input.messageId) ?? null };
+  }
   const settings = await prisma.teachingSettings.findUnique({ where: { id: 'main' }, select: { enabled: true } });
   if (!settings?.enabled) throw new RotaError('The weekly teaching is not open.', 409, 'OFF');
   if (!(await isRater(personId))) throw new RotaError('You cannot rate the teachings.', 403, 'NOT_RATER');
