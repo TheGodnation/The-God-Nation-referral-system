@@ -51,7 +51,9 @@ export async function activeMute(personId: string, communityId: string) {
 
 /** What the person sees where their mute applies (the reason, the end, whether they already asked for excuse). A stop shows nothing more. */
 export async function muteNotice(personId: string, communityId: string) {
-  const m = await activeMute(personId, communityId);
+  return noticeOf(await activeMute(personId, communityId));
+}
+export function noticeOf(m: Awaited<ReturnType<typeof activeMute>>) {
   if (!m) return null;
   if (m.silent) return { id: m.id, silent: true as const };
   return { id: m.id, reason: m.reason, endsAt: m.endsAt, excuseSent: Boolean(m.excuseAt) };

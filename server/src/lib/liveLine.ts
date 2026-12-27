@@ -1,3 +1,4 @@
+import { forgetSharedReads } from './roomShare';
 import { personFromBearerHeader } from './mobileBearer';
 import type { IncomingMessage, Server } from 'http';
 import type { Duplex } from 'stream';
@@ -59,6 +60,8 @@ async function loadMemberships(conn: Conn): Promise<void> {
 
 /** Tells everyone on the line who belongs to this group's chat. */
 export function pokeCommunity(communityId: string): void {
+  // Everyone asks for the chat now: with what has just been written in it.
+  forgetSharedReads(communityId);
   const message: Poke = { t: 'poke', k: 'g', id: communityId };
   for (const c of conns) if (c.everything || c.communityIds.has(communityId)) send(c, message);
 }
@@ -130,6 +133,8 @@ function later(key: string, delayMs: number, run: () => void): void {
   );
 }
 
+const READ_MARKS_MS = 3000;
+const lastReadPoke = new Map<string, number>();
 const GROUP_MODELS = new Set(['Message', 'MessageReaction', 'MessagePin', 'MessageAttachment', 'CommunityConversationRead']);
 const PRIVATE_MODELS = new Set(['PrivateMessage', 'PrivateMessageReaction', 'PrivateMessageAttachment', 'PrivateConversationRead']);
 const ACTIONS = new Set(['create', 'createMany', 'update', 'updateMany', 'upsert', 'delete', 'deleteMany']);
@@ -171,7 +176,16 @@ async function signal(params: any, result: any): Promise<void> {
       if (people.length) later(`p:${conversationId}`, delay, () => pokePersons(people, conversationId));
     } else {
       const community = await communityFor(conversationId);
-      if (community) later(`g:${community}`, delay, () => pokeCommunity(community));
+      // "Read" marks come from every reader of a message. The first one is signalled at once (the ticks change); those that follow are
+      // gathered for a few seconds, or a full chat would ask again for each of them.
+      if (community && model === 'CommunityConversationRead') {
+        const wait = Math.max(delay, (lastReadPoke.get(community) ?? 0) + READ_MARKS_MS - Date.now());
+        later(`gr:${community}`, wait, () => {
+          lastReadPoke.set(community, Date.now());
+          pokeCommunity(community);
+        });
+      }
+      else if (community) later(`g:${community}`, delay, () => pokeCommunity(community));
     }
   }
 }

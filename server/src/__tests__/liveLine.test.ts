@@ -114,6 +114,28 @@ describe('The live line', () => {
     expect(await until(() => ca.got.some((m) => m.t === 'poke' && m.id === community.id))).toBe(true);
   });
 
+  it('many people reading a message: the first is signalled at once, the others together a little later', async () => {
+    const [a, ...readers] = [await member('Writer'), await member('R1'), await member('R2'), await member('R3')];
+    const community = await prisma.community.create({ data: { name: 'Live group reads' } });
+    const conversation = await prisma.conversation.create({ data: { communityId: community.id } });
+    for (const p of [a, ...readers]) await prisma.communityMembership.create({ data: { personId: p.person.id, communityId: community.id, status: 'ACTIVE' } });
+    const ca = connect(a.cookie);
+    await ca.opened;
+    await until(() => ca.got.length > 0);
+    ca.got.length = 0;
+    const pokes = () => ca.got.filter((m) => m.t === 'poke' && m.id === community.id).length;
+    const read = (i: number) => prisma.communityConversationRead.create({ data: { personId: readers[i].person.id, conversationId: conversation.id, lastReadAt: new Date() } });
+    await read(0);
+    expect(await until(() => pokes() === 1, 1000)).toBe(true);
+    await read(1);
+    await new Promise((r) => setTimeout(r, 300));
+    await read(2);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(pokes()).toBe(1);
+    // The last mark is never lost.
+    expect(await until(() => pokes() === 2, 4000)).toBe(true);
+  });
+
   it('signals both people of a private chat and no one else', async () => {
     const [a, b, outsider] = [await member('Leader'), await member('Member'), await member('Other')];
     const conversation = await prisma.privateConversation.create({ data: { memberPersonId: b.person.id, initiatorPersonId: a.person.id } });

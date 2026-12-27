@@ -56,6 +56,9 @@ at once, the fresh answer replaces it). The Chats lists asked the database up to
 (50 questions each): 100 phones needed 4.6 s of processor per round, more than the server has. What is the same for everybody is now read once a second for
 all of them (`server/src/lib/roomShare.ts`; server setting `ROOM_SHARE=off` goes back): 0.27 s for 100 phones. The room stays in the web view.
 
+**A full assembly chat (27 December 2026).** One new message makes every open phone ask at once: 100 phones cost 3.7 s of processor per message, now 1.6 s
+(the messages are read once for all, `ROOM_SHARE=off` goes back). "Read" marks no longer make everybody ask again one by one: the first is signalled at once, those that follow are gathered for 3 seconds.
+
 ## Step 4 — live programmes inside the app
 Two-way live audio and video in the app (LiveKit). YouTube live card (LV1) stays an option until then.
 
