@@ -64,3 +64,34 @@ export async function cachedGet<T>(path: string, cacheKey: string): Promise<{ da
     throw err;
   }
 }
+
+/**
+ * For the lists people open all the time (the Chats page): the phone's copy is handed over AT ONCE, then the network's answer when
+ * it comes, so `show` may be called twice. With a copy shown, a failure is silent (the copy stays); without one it is thrown.
+ * `again`: a later look while the page is already showing (the copy is not handed over a second time).
+ */
+export async function cachedFirst<T>(path: string, cacheKey: string, show: (data: T) => void, again = false): Promise<void> {
+  let kept: T | null = null;
+  if (!again) {
+    try {
+      const raw = localStorage.getItem(cacheKey);
+      kept = raw ? (JSON.parse(raw) as T) : null;
+    } catch {
+      kept = null;
+    }
+    if (kept !== null) show(kept);
+  }
+  let data: T;
+  try {
+    data = await api.getLive<T>(path);
+  } catch (err) {
+    if (kept !== null || again) return;
+    throw err;
+  }
+  try {
+    localStorage.setItem(cacheKey, JSON.stringify(data));
+  } catch {
+    // No room: it simply isn't kept.
+  }
+  show(data);
+}

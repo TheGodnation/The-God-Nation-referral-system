@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError, NetworkError, RequestCancelled } from '../lib/api';
 import { AUTO_OLDER_RETRY_MS, nearTop, notFilled } from '../lib/autoOlder';
 import { refreshAfterSend } from '../lib/chatRefresh';
-import { KEPT_WAIT_MS, loadThread, saveThread } from '../lib/chatCache';
+import { KEPT_WAIT_MS, keepUnread, loadThread, saveThread } from '../lib/chatCache';
 import { isOfflineError } from '../lib/offlineStore';
 import { appendNew, applyRecent, lastServerId, newClientId, useAdaptivePoll, useOutbox, type RecentChange } from '../lib/chatSync';
 import { useLivePoke } from '../lib/liveLine';
@@ -243,6 +243,7 @@ function MemberGroupChatPageWeb() {
     const latest = items[items.length - 1];
     if (!latest || unread === 0 || lastReadId.current === latest.id) return;
     lastReadId.current = latest.id;
+    keepUnread(member?.personId, { communityId }, 0);
     api.post(`/api/communities/${communityId}/conversation/read`, { messageId: latest.id }).catch(() => {});
   }
 
@@ -278,6 +279,7 @@ function MemberGroupChatPageWeb() {
     if (!target || lastReadId.current === target.id) return;
     lastReadId.current = target.id;
     unreadRef.current -= idx.filter((i) => i <= upTo).length;
+    keepUnread(member?.personId, { communityId }, unreadRef.current);
     api.post(`/api/communities/${communityId}/conversation/read`, { messageId: target.id }).catch(() => {});
   }
 
@@ -292,6 +294,7 @@ function MemberGroupChatPageWeb() {
     if (latest && unreadRef.current > 0 && lastReadId.current !== latest.id) {
       lastReadId.current = latest.id;
       unreadRef.current = 0;
+      keepUnread(member?.personId, { communityId }, 0);
       api.post(`/api/communities/${communityId}/conversation/read`, { messageId: latest.id }).catch(() => {});
     }
     setShowJump(false);

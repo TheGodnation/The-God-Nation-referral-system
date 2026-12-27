@@ -10,16 +10,18 @@ import { authorityFor } from './sanctions';
 /** Whether this person still has to agree before writing in this assembly. Never throws; false when in doubt. */
 export async function agreementRequired(personId: string, communityId: string): Promise<boolean> {
   try {
-    const settings = await prisma.settings.findUnique({ where: { id: 'singleton' }, select: { assemblyAgreementFrom: true } });
+    const [settings, account] = await Promise.all([
+      prisma.settings.findUnique({ where: { id: 'singleton' }, select: { assemblyAgreementFrom: true } }),
+      prisma.memberAccount.findUnique({ where: { personId }, select: { createdAt: true } }),
+    ]);
     const from = settings?.assemblyAgreementFrom;
     if (!from) return false;
-    const account = await prisma.memberAccount.findUnique({ where: { personId }, select: { createdAt: true } });
     // No account, or an account from before the rule started: left alone.
     if (!account || account.createdAt < from) return false;
-    if (await isCentralAdminPerson(personId)) return false;
-    if (await authorityFor(personId, communityId)) return false;
     const agreed = await prisma.assemblyAgreement.findUnique({ where: { personId_communityId: { personId, communityId } }, select: { id: true } });
-    return !agreed;
+    if (agreed) return false;
+    // The central admin, the leaders of the assembly and its representative never have to agree.
+    return !(await authorityFor(personId, communityId));
   } catch (err) {
     console.error('[agreement] could not check', { error: err instanceof Error ? err.message : String(err) });
     return false;

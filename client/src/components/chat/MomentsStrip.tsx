@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
-import { cachedGet } from '../../lib/cachedGet';
+import { cachedFirst } from '../../lib/cachedGet';
 import { momentsKey } from '../../lib/chatCache';
 import { useMemberAuth } from '../../lib/MemberAuthContext';
 
@@ -26,9 +26,10 @@ export function MomentsStrip() {
 
   useEffect(() => {
     let alive = true;
-    (ownerId ? cachedGet<{ items: Moment[] }>('/api/moments', momentsKey(ownerId, lang)).then((r) => r.data) : api.get<{ items: Moment[] }>('/api/moments'))
-      .then((r) => alive && setItems(r.items))
-      .catch(() => {});
+    const show = (r: { items: Moment[] }) => {
+      if (alive) setItems(r.items);
+    };
+    (ownerId ? cachedFirst('/api/moments', momentsKey(ownerId, lang), show) : api.get<{ items: Moment[] }>('/api/moments').then(show)).catch(() => {});
     return () => {
       alive = false;
     };

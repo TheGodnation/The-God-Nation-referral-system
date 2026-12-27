@@ -52,21 +52,27 @@ export async function canPostCommunityMessage(personId: string, communityId: str
  * else ('text': text, photos, files), or not known yet ('any': the writing box, typing). The central admin always may.
  */
 export async function postingBlock(personId: string, communityId: string, kind: PostKind = 'any'): Promise<'NOT_FOUND' | 'MUTED' | 'STOPPED' | 'AGREEMENT' | 'ADMIN_ONLY' | 'VOICE_ONLY' | 'LEADERS_ONLY' | 'NO_ACCESS' | null> {
-  const community = await prisma.community.findUnique({ where: { id: communityId }, select: { postingPolicy: true } });
+  // Asked together (this runs each time a chat is opened or refreshed), then decided in the order below.
+  const [community, central, access, mute, mustAgree] = await Promise.all([
+    prisma.community.findUnique({ where: { id: communityId }, select: { postingPolicy: true } }),
+    isCentralAdminPerson(personId),
+    hasConversationAccess(personId, communityId),
+    activeMute(personId, communityId),
+    agreementRequired(personId, communityId),
+  ]);
   if (!community) return 'NOT_FOUND';
-  if (await isCentralAdminPerson(personId)) return (await hasConversationAccess(personId, communityId)) ? null : 'NO_ACCESS';
+  if (central) return access ? null : 'NO_ACCESS';
   // A muted or stopped person can read but not write (see lib/sanctions.ts).
-  const mute = await activeMute(personId, communityId);
   if (mute) return mute.silent ? 'STOPPED' : 'MUTED';
   // A new member who has not yet agreed to the assembly's rules can read and react, but not post or reply.
-  if (await agreementRequired(personId, communityId)) return 'AGREEMENT';
+  if (mustAgree) return 'AGREEMENT';
   // The central admin's switch: only the central admin posts, or only voice notes go through.
   if (community.postingPolicy === 'ADMIN_ONLY') return 'ADMIN_ONLY';
   if (community.postingPolicy === 'VOICE_ONLY' && kind === 'text') return 'VOICE_ONLY';
   if (community.postingPolicy === 'LEADERS_ONLY') {
     return (await isCommunityAdministrator(personId, communityId)) ? null : 'LEADERS_ONLY';
   }
-  return (await hasConversationAccess(personId, communityId)) ? null : 'NO_ACCESS';
+  return access ? null : 'NO_ACCESS';
 }
 
 /**
@@ -78,6 +84,9 @@ export async function postingBlock(personId: string, communityId: string, kind: 
  * constraint, so concurrent callers can never create two.
  */
 export async function getOrCreateConversation(communityId: string) {
+  // Almost always there already: a plain look is lighter than an upsert.
+  const existing = await prisma.conversation.findUnique({ where: { communityId } });
+  if (existing) return existing;
   return prisma.conversation.upsert({
     where: { communityId },
     create: { communityId },
@@ -123,10 +132,11 @@ export async function markCommunityConversationRead(personId: string, conversati
  * message is never counted as "unread" for themselves). No cursor row at
  * all means everything (other than the Person's own messages) is unread.
  */
-export async function getCommunityConversationUnreadCount(personId: string, conversationId: string, communityId: string): Promise<number> {
+export async function getCommunityConversationUnreadCount(personId: string, conversationId: string, communityId: string, knownCutoff?: Date | null): Promise<number> {
   const [read, cutoff] = await Promise.all([
     prisma.communityConversationRead.findUnique({ where: { personId_conversationId: { personId, conversationId } } }),
-    historyCutoffFor(personId, communityId, conversationId),
+    // A caller that has already worked the cutoff out passes it on.
+    knownCutoff !== undefined ? knownCutoff : historyCutoffFor(personId, communityId, conversationId),
   ]);
   return prisma.message.count({
     where: {
@@ -136,6 +146,31 @@ export async function getCommunityConversationUnreadCount(personId: string, conv
       AND: [...(read ? [{ createdAt: { gt: read.lastReadAt } }] : []), ...(cutoff ? [{ createdAt: { gte: cutoff } }] : [])],
     },
   });
+}
+
+/** The same count for all of a person's assemblies together (by community id), in a handful of questions whatever their number. */
+export async function getCommunityConversationUnreadCounts(personId: string, conversations: { id: string; communityId: string }[]): Promise<Map<string, number>> {
+  if (conversations.length === 0) return new Map();
+  const [reads, cutoffs] = await Promise.all([
+    prisma.communityConversationRead.findMany({ where: { personId, conversationId: { in: conversations.map((c) => c.id) } }, select: { conversationId: true, lastReadAt: true } }),
+    historyCutoffsFor(personId, conversations),
+  ]);
+  const readAt = new Map(reads.map((r) => [r.conversationId, r.lastReadAt]));
+  const rows = await prisma.message.groupBy({
+    by: ['conversationId'],
+    where: {
+      kind: 'USER',
+      senderPersonId: { not: personId },
+      OR: conversations.map((c) => {
+        const read = readAt.get(c.id);
+        const cutoff = cutoffs.get(c.id);
+        return { conversationId: c.id, AND: [...(read ? [{ createdAt: { gt: read } }] : []), ...(cutoff ? [{ createdAt: { gte: cutoff } }] : [])] };
+      }),
+    },
+    _count: { _all: true },
+  });
+  const byConversation = new Map(rows.map((r) => [r.conversationId, r._count._all]));
+  return new Map(conversations.map((c) => [c.communityId, byConversation.get(c.id) ?? 0]));
 }
 
 /** How many earlier messages a newcomer to an assembly sees. */
@@ -153,15 +188,34 @@ export const NEW_MEMBER_HISTORY_MESSAGES = 30;
  *  - when fewer than 30 earlier messages exist, everything is shown.
  */
 export async function historyCutoffFor(personId: string, communityId: string, conversationId: string): Promise<Date | null> {
-  if (await isCommunityAdministrator(personId, communityId)) return null;
-  const [membership, settings] = await Promise.all([
-    prisma.communityMembership.findUnique({ where: { personId_communityId: { personId, communityId } }, select: { joinedAt: true } }),
+  return (await historyCutoffsFor(personId, [{ id: conversationId, communityId }])).get(conversationId) ?? null;
+}
+
+/** The same for several assemblies at once, by conversation id (an assembly that shows everything is null). */
+export async function historyCutoffsFor(personId: string, conversations: { id: string; communityId: string }[]): Promise<Map<string, Date | null>> {
+  const communityId = { in: conversations.map((c) => c.communityId) };
+  const [central, leads, memberships, settings] = await Promise.all([
+    isCentralAdminPerson(personId),
+    prisma.roleAssignment.findMany({ where: { personId, roleType: 'SCOPED_LEADER', status: 'ACTIVE', communityId }, select: { communityId: true } }),
+    prisma.communityMembership.findMany({ where: { personId, communityId }, select: { communityId: true, joinedAt: true } }),
     prisma.settings.findUnique({ where: { id: 'singleton' }, select: { newMemberHistoryFrom: true } }),
   ]);
-  if (!membership) return null;
-  if (settings && membership.joinedAt < settings.newMemberHistoryFrom) return null;
+  const led = new Set(leads.map((l) => l.communityId));
+  const joinedAt = new Map(memberships.map((m) => [m.communityId, m.joinedAt]));
+  const entries = await Promise.all(
+    conversations.map(async (c): Promise<[string, Date | null]> => {
+      const joined = joinedAt.get(c.communityId);
+      if (central || led.has(c.communityId) || !joined) return [c.id, null];
+      if (settings && joined < settings.newMemberHistoryFrom) return [c.id, null];
+      return [c.id, await oldestShownBefore(c.id, joined)];
+    }),
+  );
+  return new Map(entries);
+}
+
+async function oldestShownBefore(conversationId: string, joinedAt: Date): Promise<Date | null> {
   const oldestShown = await prisma.message.findMany({
-    where: { conversationId, createdAt: { lt: membership.joinedAt }, deletedAt: null },
+    where: { conversationId, createdAt: { lt: joinedAt }, deletedAt: null },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     skip: NEW_MEMBER_HISTORY_MESSAGES - 1,
     take: 1,

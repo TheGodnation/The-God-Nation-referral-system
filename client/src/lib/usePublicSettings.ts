@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from './api';
+import { api, SAVED_FIRST_MS } from './api';
 
 export interface PublicSettings {
   supportWhatsappUrl: string | null;
@@ -73,7 +73,14 @@ export function resetPublicSettingsCacheForTests() {
 function load(): Promise<PublicSettings> {
   if (!cached) {
     cached = api
-      .get<Omit<PublicSettings, 'loaded'>>('/api/settings/public')
+      .get<Omit<PublicSettings, 'loaded'>>('/api/settings/public', {
+        // The phone app waits for this before it opens a chat: on a slow network the phone's copy serves at once, and the next
+        // page to ask gets the fresh one.
+        savedWaitMs: SAVED_FIRST_MS,
+        onFresh: (data) => {
+          cached = Promise.resolve({ ...(data as Omit<PublicSettings, 'loaded'>), loaded: true });
+        },
+      })
       .then((data) => ({ ...data, loaded: true }))
       .catch(() => {
         // Don't cache a failure — a transient blip shouldn't permanently

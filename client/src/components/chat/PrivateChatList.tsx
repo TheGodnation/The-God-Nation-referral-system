@@ -5,7 +5,7 @@ import { useLivePoke } from '../../lib/liveLine';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
-import { cachedGet } from '../../lib/cachedGet';
+import { cachedFirst } from '../../lib/cachedGet';
 import { chatListKey } from '../../lib/chatCache';
 import { useMemberAuth } from '../../lib/MemberAuthContext';
 import { Avatar } from '../Avatar';
@@ -77,19 +77,18 @@ export function PrivateChatList({ onUnread, onRows, limit }: { onUnread?: (total
   });
   useEffect(() => {
     let alive = true;
-    function load() {
-      // The list is also kept on the phone, so the chats still show (and open) without internet.
+    const show = (r: ListResponse) => {
+      if (!alive) return;
+      setItems(r.items);
+      setTotal(r.pagination?.total ?? r.items.length);
+    };
+    function load(again = true) {
+      // The list is also kept on the phone: it shows at once (also without internet), then the fresh one takes its place.
       const path = '/api/private-messages/conversations?pageSize=100';
-      (ownerId ? cachedGet<ListResponse>(path, chatListKey(ownerId)).then((r) => r.data) : api.get<ListResponse>(path))
-        .then((r) => {
-          if (!alive) return;
-          setItems(r.items);
-          setTotal(r.pagination?.total ?? r.items.length);
-        })
-        .catch(() => alive && setItems((prev) => prev ?? []));
+      (ownerId ? cachedFirst<ListResponse>(path, chatListKey(ownerId), show, again) : api.get<ListResponse>(path).then(show)).catch(() => alive && setItems((prev) => prev ?? []));
     }
-    load();
-    reloadRef.current = load;
+    load(false);
+    reloadRef.current = () => load();
     const timer = window.setInterval(() => document.visibilityState === 'visible' && load(), 30000);
     return () => {
       alive = false;

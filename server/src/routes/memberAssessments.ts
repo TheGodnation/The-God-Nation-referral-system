@@ -1,6 +1,6 @@
 import { communityNameFor, wantsFrench } from '../lib/communityName';
 import { isCentralAdminPerson } from '../lib/centralAdmin';
-import { getCommunityGeneration, getHeadquartersCommunityId, getLeadershipTeamCommunityId } from '../lib/tree';
+import { communityGenerations, getHeadquartersCommunityId, getLeadershipTeamCommunityId } from '../lib/tree';
 import { Router } from 'express';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -375,14 +375,19 @@ router.get('/me/training-progress', asyncHandler(async (req, res) => {
 
 router.get('/me/community-memberships', asyncHandler(async (req, res) => {
   const personId = req.member!.personId;
-  const memberships = await prisma.communityMembership.findMany({
-    where: { personId },
-    include: { community: { select: { id: true, name: true, nameFr: true } } },
-    orderBy: { joinedAt: 'desc' },
-  });
+  const [memberships, central, hqId, leadershipTeamId] = await Promise.all([
+    prisma.communityMembership.findMany({
+      where: { personId },
+      include: { community: { select: { id: true, name: true, nameFr: true } } },
+      orderBy: { joinedAt: 'desc' },
+    }),
+    isCentralAdminPerson(personId),
+    getHeadquartersCommunityId(),
+    getLeadershipTeamCommunityId(),
+  ]);
   // The central admin's own member profile also sees every other active
   // assembly in its chats ("asCoordinator": not a member there).
-  const others = (await isCentralAdminPerson(personId))
+  const others = central
     ? await prisma.community.findMany({
         where: { active: true, id: { notIn: memberships.map((m) => m.communityId) } },
         select: { id: true, name: true, nameFr: true, createdAt: true },
@@ -390,17 +395,11 @@ router.get('/me/community-memberships', asyncHandler(async (req, res) => {
       })
     : [];
   // Generation (0 = Headquarters) so the Chats list can keep a fixed order.
-  const hqId = await getHeadquartersCommunityId();
-  const leadershipTeamId = await getLeadershipTeamCommunityId();
-  const generationOf = async (id: string) => (hqId ? await getCommunityGeneration(id, hqId) : null);
-  const generations = new Map<string, number | null>();
-  for (const id of [...memberships.map((m) => m.community.id), ...others.map((c) => c.id)]) {
-    generations.set(id, await generationOf(id));
-  }
+  const generationOf = hqId && memberships.length + others.length > 0 ? await communityGenerations(hqId) : () => null;
   res.json({
     items: [
       ...memberships.map((m) => ({
-        generation: generations.get(m.community.id) ?? null,
+        generation: generationOf(m.community.id),
         isLeadershipTeam: m.community.id === leadershipTeamId,
         // Phase 3M.1: communityId is additive — needed so the client can
         // address this Community's conversation. Every existing field is
@@ -410,7 +409,7 @@ router.get('/me/community-memberships', asyncHandler(async (req, res) => {
         status: m.status,
         joinedAt: m.joinedAt,
       })),
-      ...others.map((c) => ({ communityId: c.id, communityName: communityNameFor(c, wantsFrench(req)), status: 'ACTIVE' as const, joinedAt: c.createdAt, asCoordinator: true, generation: generations.get(c.id) ?? null, isLeadershipTeam: c.id === leadershipTeamId })),
+      ...others.map((c) => ({ communityId: c.id, communityName: communityNameFor(c, wantsFrench(req)), status: 'ACTIVE' as const, joinedAt: c.createdAt, asCoordinator: true, generation: generationOf(c.id), isLeadershipTeam: c.id === leadershipTeamId })),
     ],
   });
 }));

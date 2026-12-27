@@ -20,7 +20,7 @@ import { pickFounderMessage } from '../lib/founderMessage';
 import { mediaKind } from '../components/chat/types';
 import { Announcements } from '../components/Announcements';
 import { api } from '../lib/api';
-import { cachedGet } from '../lib/cachedGet';
+import { cachedFirst } from '../lib/cachedGet';
 import { groupMetaKey, membershipsKey } from '../lib/chatCache';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { DraftPreview, useChatDraft } from '../components/chat/DraftTag';
@@ -85,13 +85,14 @@ function GroupRow({
   });
   useEffect(() => {
     let alive = true;
-    // The row is kept on the phone, so the Chats page still shows the group's name and last message without internet.
-    const load = () =>
-      (ownerId ? cachedGet<GroupMeta>(`/api/communities/${m.communityId}/conversation`, groupMetaKey(ownerId, m.communityId)).then((r) => r.data) : api.get<GroupMeta>(`/api/communities/${m.communityId}/conversation`))
-        .then((r) => alive && setMeta(r))
-        .catch(() => {});
-    load();
-    reloadRef.current = load;
+    // The row is kept on the phone: it shows at once (also without internet), then the fresh one takes its place.
+    const path = `/api/communities/${m.communityId}/conversation`;
+    const show = (r: GroupMeta) => {
+      if (alive) setMeta(r);
+    };
+    const load = (again = true) => void (ownerId ? cachedFirst<GroupMeta>(path, groupMetaKey(ownerId, m.communityId), show, again) : api.get<GroupMeta>(path).then(show)).catch(() => {});
+    load(false);
+    reloadRef.current = () => load();
     // New messages show up without reopening the page (rows never move; only the preview and number change).
     const timer = window.setInterval(() => document.visibilityState === 'visible' && load(), 60000);
     return () => {
@@ -214,9 +215,15 @@ export function MemberChatsPage() {
 
   // The list of assemblies is kept on the phone too, so this page opens without internet.
   useEffect(() => {
-    (ownerId ? cachedGet<{ items: MembershipRow[] }>('/api/member/me/community-memberships', membershipsKey(ownerId)).then((r) => r.data) : api.get<{ items: MembershipRow[] }>('/api/member/me/community-memberships'))
-      .then((r) => setMemberships(r.items))
-      .catch(() => setMemberships([]));
+    let alive = true;
+    const path = '/api/member/me/community-memberships';
+    const show = (r: { items: MembershipRow[] }) => {
+      if (alive) setMemberships(r.items);
+    };
+    (ownerId ? cachedFirst(path, membershipsKey(ownerId), show) : api.get<{ items: MembershipRow[] }>(path).then(show)).catch(() => alive && setMemberships([]));
+    return () => {
+      alive = false;
+    };
   }, [ownerId]);
 
   // Fixed order, so a row is always where you expect it: the Headquarters first,

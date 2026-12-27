@@ -93,6 +93,34 @@ export async function getCommunityGeneration(
   return null; // walked to a root without ever reaching Headquarters
 }
 
+/**
+ * The same generation for every community at once: the whole tree is read in one question and walked in memory. Use this
+ * when a page needs the generation of many communities (one question per step of each made those pages slow).
+ */
+export async function communityGenerations(headquartersCommunityId: string): Promise<(communityId: string) => number | null> {
+  const all = await prisma.community.findMany({ select: { id: true, parentId: true, kind: true } });
+  return generationReader(all, headquartersCommunityId);
+}
+
+function generationReader(all: { id: string; parentId: string | null; kind: 'ASSEMBLY' | 'GROUP' }[], headquartersCommunityId: string) {
+  const byId = new Map(all.map((c) => [c.id, c]));
+  return (id: string): number | null => {
+    let current: string | null = id;
+    let depth = 0;
+    const seen = new Set<string>();
+    while (current) {
+      if (current === headquartersCommunityId) return depth;
+      if (seen.has(current)) return null; // defensive: an existing cycle
+      seen.add(current);
+      const node = byId.get(current);
+      if (!node) return null;
+      if (node.kind === 'ASSEMBLY') depth += 1;
+      current = node.parentId;
+    }
+    return null;
+  };
+}
+
 // Phase 1 — moved here from adminCommunities.ts (its original, private
 // location) so Phase 2A's peer-discovery logic can reuse the exact same
 // singleton-row read without a route file importing from another route
@@ -128,29 +156,7 @@ export async function getCommunityIdsAtGeneration(
   // Every community in the Headquarters tree whose generation is this one: the assemblies of that generation and
   // their groups (groups never count as a generation of their own).
   const all = await prisma.community.findMany({ select: { id: true, parentId: true, kind: true }, orderBy: { createdAt: 'asc' } });
-  const byId = new Map(all.map((c) => [c.id, c]));
-  const memo = new Map<string, number | null>();
-  const generationOf = (id: string): number | null => {
-    if (memo.has(id)) return memo.get(id)!;
-    let cur: string | null = id;
-    let depth = 0;
-    const seen = new Set<string>();
-    let result: number | null = null;
-    while (cur) {
-      if (cur === headquartersCommunityId) {
-        result = depth;
-        break;
-      }
-      if (seen.has(cur)) break;
-      seen.add(cur);
-      const node = byId.get(cur);
-      if (!node) break;
-      if (node.kind === 'ASSEMBLY') depth += 1;
-      cur = node.parentId;
-    }
-    memo.set(id, result);
-    return result;
-  };
+  const generationOf = generationReader(all, headquartersCommunityId);
   return all.filter((c) => generationOf(c.id) === generation).map((c) => c.id);
 }
 
