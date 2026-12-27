@@ -288,10 +288,12 @@ export function EventForm({
             </label>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <label className="block text-sm font-medium text-slate-700">
-              {t('events.f_opening')}
-              <input type="number" min={0} max={180} inputMode="numeric" className={field} value={openingMinutes} placeholder={gatheringKind === 'PRAYER' ? '15' : '30'} onChange={(e) => setOpeningMinutes(e.target.value)} data-testid="event-opening" />
-            </label>
+            {gatheringKind === 'PRAYER' && (
+              <label className="block text-sm font-medium text-slate-700">
+                {t('events.f_opening')}
+                <input type="number" min={0} max={180} inputMode="numeric" className={field} value={openingMinutes} placeholder={gatheringKind === 'PRAYER' ? '15' : '30'} onChange={(e) => setOpeningMinutes(e.target.value)} data-testid="event-opening" />
+              </label>
+            )}
             <label className="block text-sm font-medium text-slate-700">
               {t('events.f_closing')}
               <input type="number" min={0} max={120} inputMode="numeric" className={field} value={closingMinutes} placeholder="10" onChange={(e) => setClosingMinutes(e.target.value)} />

@@ -69,12 +69,12 @@ describe('Ordered words in the room', () => {
     expect(screen.queryByTestId('leader-direction')).toBeNull();
   });
 
-  it('the Prayer topics step: a sixth step on the bar, the call comes as a numbered pop-up, members are told they agree to share their topic', () => {
+  it('the Prayer topics step: on the bar only while it is on, the call comes as a numbered pop-up, members are told they agree to share their topic', () => {
     const t = i18n.getFixedT('en');
     expect(roomWordLabel(t, { kind: 'PRAYER_CALL', seq: 1, of: 1 })).toBe('Prayer topics: send yours');
     expect(roomWordLabel(t, { kind: 'PRAYER_CALL', seq: 2, of: 2 })).toBe('Prayer topics · Call 2');
     const { rerender } = render(view(room({ step: 'SHARING', leaderWords: [word('a', 'DIRECTION', 1, 1)] })));
-    expect(screen.getByTestId('room-step-topics')).toBeInTheDocument();
+    expect(screen.queryByTestId('room-step-topics')).toBeNull();
     expect(screen.getByTestId('room-step-listen')).toHaveTextContent('Share');
     rerender(view(room({ step: 'TOPICS', topicsOpen: true, leaderWords: [word('a', 'DIRECTION', 1, 1), word('c', 'PRAYER_CALL', 1, 1)] })));
     expect(screen.getByTestId('room-step-topics')).toHaveAttribute('aria-current', 'step');
@@ -104,12 +104,12 @@ describe('Ordered words in the room', () => {
   });
 
   it('a private welcome for the person who comes in (their own first name, only on their screen), and a "joined" line for the others', () => {
-    render(view(room({ meName: 'Esther Fon', step: 'MEDITATE', recentJoins: { names: ['Joseph', 'Marie'], more: 3 } })));
+    render(view(room({ meName: 'Esther Fon', step: 'WELCOME', recentJoins: { names: ['Joseph', 'Marie'], more: 3 } })));
     expect(screen.getByTestId('welcome-pop')).toHaveTextContent('Welcome, Esther');
     expect(screen.getByTestId('welcome-pop')).toHaveTextContent('Only you see this');
-    expect(screen.getByTestId('welcome-pop')).toHaveTextContent('Meditating now');
+    expect(screen.getByTestId('welcome-pop')).toHaveTextContent('Welcome');
     expect(screen.getByTestId('room-joined')).toHaveTextContent('Joseph, Marie and 3 more joined');
-    expect(screen.getByTestId('room-banner')).toHaveTextContent('Meditating now');
+    expect(screen.getByTestId('room-banner')).toHaveTextContent('Welcome');
     expect(screen.getByTestId('room-how')).toHaveTextContent('How it works');
     // The leader does not get the member welcome.
   });
@@ -135,11 +135,11 @@ describe('Ordered words in the room', () => {
     const words = [word('a', 'DIRECTION', 1, 2), word('b', 'DIRECTION', 2, 2), word('c', 'TEACHING', 1, 1)];
     const { rerender } = render(view(room({ canLead: true, step: 'WELCOME', leaderWords: words })));
     expect(screen.getByTestId('desk-now')).toHaveTextContent('Welcome');
-    expect(screen.getByTestId('desk-next')).toHaveTextContent('Next: Meditation · 20 min');
+    expect(screen.getByTestId('desk-next')).toHaveTextContent('Next: Sharing');
     expect(screen.getByTestId('desk-sent').children).toHaveLength(3);
     expect(screen.getByTestId('desk-sent').children[0]).toHaveTextContent('1 · First direction');
     expect(screen.getByTestId('desk-sent').children[2]).toHaveTextContent('3 · My teaching for tonight');
-    for (const [step, label] of [['MEDITATE', 'Next: Sharing'], ['SHARING', 'Next: Prayer topics'], ['TOPICS', 'Next: Prayer'], ['PRAYER', 'Close the evening with my word']] as const) {
+    for (const [step, label] of [['SHARING', 'Next: Prayer'], ['TOPICS', 'Next: Prayer'], ['PRAYER', 'Close the evening with my word']] as const) {
       rerender(view(room({ canLead: true, step, leaderWords: words })));
       expect(screen.getByTestId('desk-next')).toHaveTextContent(label);
     }

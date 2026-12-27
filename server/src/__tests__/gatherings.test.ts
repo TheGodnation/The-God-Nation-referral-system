@@ -77,11 +77,15 @@ const clip = (communityId: string, durationMs = 150_000) => ({ storageKey: gener
 afterEach(() => vi.restoreAllMocks());
 
 describe('Stages and windows', () => {
-  it('meditate for 30 minutes, then sharing, then the last 10 minutes closing', () => {
+  it('a meditation has sharing from the start (no time set aside to meditate), then the last 10 minutes closing', () => {
     const s = new Date('2026-12-07T19:00:00Z');
     const e = { startsAt: s, endsAt: new Date(s.getTime() + HOUR) };
     expect(stageOf(e, s.getTime() - MIN)).toBe('BEFORE');
-    expect(stageOf(e, s.getTime() + 10 * MIN)).toBe('MEDITATE');
+    expect(stageOf(e, s.getTime() + MIN)).toBe('SHARING');
+    // Even where an older gathering had minutes written for it.
+    expect(stageOf({ ...e, gatheringKind: 'MEDITATION', openingMinutes: 45 }, s.getTime() + MIN)).toBe('SHARING');
+    // An older group prayer keeps its first part (scripture and topics).
+    expect(stageOf({ ...e, gatheringKind: 'PRAYER' }, s.getTime() + 10 * MIN)).toBe('MEDITATE');
     expect(stageOf(e, s.getTime() + 35 * MIN)).toBe('SHARING');
     expect(stageOf(e, s.getTime() + 55 * MIN)).toBe('CLOSING');
     expect(stageOf(e, s.getTime() + HOUR)).toBe('ENDED');

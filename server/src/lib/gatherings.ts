@@ -63,7 +63,9 @@ interface Times {
 export function timelineOf(e: Times) {
   const s = e.startsAt.getTime();
   const end = e.endsAt.getTime();
-  const opening = (e.openingMinutes ?? OPENING_MINUTES[e.gatheringKind === 'PRAYER' ? 'PRAYER' : 'MEDITATION']) * MIN;
+  // A meditation has no time of its own set aside (the founder, 27 December 2026: it is done during the day): sharing starts it. An older
+  // "group prayer" keeps its first part for the prayer topics.
+  const opening = (e.gatheringKind === 'PRAYER' ? (e.openingMinutes ?? OPENING_MINUTES.PRAYER) : 0) * MIN;
   const closing = (e.closingMinutes ?? CLOSING_MINUTES) * MIN;
   const openingEnd = Math.min(s + opening, end);
   const closingFrom = Math.max(end - closing, openingEnd);

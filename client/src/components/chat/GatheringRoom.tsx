@@ -24,10 +24,12 @@ const HEARTBEAT_MS = 60_000;
 const REFRESH_MS = 4_000;
 const FLOAT_MS = 3_200;
 
-type Step = 'welcome' | 'meditate' | 'listen' | 'topics' | 'pray' | 'amen';
-type OStep = 'WELCOME' | 'MEDITATE' | 'SHARING' | 'TOPICS' | 'PRAYER' | 'CLOSED';
-const OSTEP_ICON: Record<OStep, string> = { WELCOME: '👋', MEDITATE: '📖', SHARING: '🎙', TOPICS: '📝', PRAYER: '🙏', CLOSED: '✝' };
-const toOStep = (step: string): OStep => (step === 'WORD' ? 'SHARING' : step === 'BEFORE' ? 'WELCOME' : (step as OStep));
+// The evening is Welcome, Share, Pray, Amen (the founder, 27 December 2026): the meditating is done during the day, so the room has no
+// meditation time. A room left at that older step shows the welcome.
+type Step = 'welcome' | 'listen' | 'topics' | 'pray' | 'amen';
+type OStep = 'WELCOME' | 'SHARING' | 'TOPICS' | 'PRAYER' | 'CLOSED';
+const OSTEP_ICON: Record<OStep, string> = { WELCOME: '👋', SHARING: '🎙', TOPICS: '📝', PRAYER: '🙏', CLOSED: '✝' };
+const toOStep = (step: string): OStep => (step === 'WORD' ? 'SHARING' : step === 'BEFORE' || step === 'MEDITATE' ? 'WELCOME' : (step as OStep));
 
 export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }: { info: GatheringInfo; onInfo: (next: GatheringInfo) => void; onRefresh: () => Promise<void>; onClose: () => void; canRemoveAll: boolean }) {
   const { t, i18n } = useTranslation();
@@ -223,45 +225,24 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
   const prayerUsed = room.topicsOn || info.rounds.length > 0 || step === 'PRAYER';
   const steps: { key: Step; icon: string; label: string }[] = [
     { key: 'welcome', icon: '👋', label: t('room.step_welcome') },
-    { key: 'meditate', icon: '📖', label: t('room.step_meditate') },
-    ...(room.sharingsOn || room.myWord ? [{ key: 'listen' as Step, icon: room.ordered ? '🎙' : '🎧', label: t(room.ordered ? 'room.step_share' : 'room.step_listen') }] : []),
-    ...(room.ordered ? [{ key: 'topics' as Step, icon: '📝', label: t('room.step_topics') }] : []),
+    ...(room.sharingsOn || room.myWord ? [{ key: 'listen' as Step, icon: '🎙', label: t('room.step_share') }] : []),
+    ...(room.ordered && step === 'TOPICS' ? [{ key: 'topics' as Step, icon: '📝', label: t('room.step_topics') }] : []),
     ...(prayerUsed ? [{ key: 'pray' as Step, icon: '🙏', label: t('room.step_pray') }] : []),
     { key: 'amen', icon: '🙏', label: t('room.step_amen') },
   ];
-  const at: Step | null = step === 'WELCOME' ? 'welcome' : step === 'MEDITATE' ? 'meditate' : step === 'WORD' || step === 'SHARING' ? 'listen' : step === 'TOPICS' ? 'topics' : step === 'PRAYER' ? 'pray' : step === 'CLOSED' ? 'amen' : null;
+  const at: Step | null = step === 'WELCOME' || step === 'MEDITATE' ? 'welcome' : step === 'WORD' || step === 'SHARING' ? 'listen' : step === 'TOPICS' ? 'topics' : step === 'PRAYER' ? 'pray' : step === 'CLOSED' ? 'amen' : null;
   const order = steps.map((s) => s.key);
-  const atIndex = at ? order.indexOf(at === 'listen' && !order.includes('listen') ? 'meditate' : at) : -1;
+  const atIndex = at ? order.indexOf(at === 'listen' && !order.includes('listen') ? 'welcome' : at) : -1;
   const active = info.rounds.find((r) => r.id === info.activeRoundId) ?? null;
   const left = info.openingEndsAt ? Math.max(0, new Date(info.openingEndsAt).getTime() - now) : 0;
   const leader = room.canLead;
-  // The meditation countdown the leader set (server time, so every phone shows the same).
-  const serverOffset = useMemo(() => Date.parse(room.serverNow) - Date.now(), [room.serverNow]);
-  const countdownLeft = room.meditationEndsAt ? Date.parse(room.meditationEndsAt) - (now + serverOffset) : null;
-  const timeUp = step === 'MEDITATE' && countdownLeft !== null && countdownLeft <= 0;
-  const clockText = (ms: number) => {
-    const total = Math.max(0, Math.ceil(ms / 1000));
-    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
-  };
-  const [medMinutes, setMedMinutes] = useState(() => {
-    const planned = info.openingEndsAt ? Math.round((new Date(info.openingEndsAt).getTime() - new Date(info.startsAt).getTime()) / 60_000) : 20;
-    return planned >= 1 && planned <= 180 ? planned : 20;
-  });
   const status =
     now < startsAt
       ? t('room.status_before', { time: new Date(info.startsAt).toLocaleTimeString(lang === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) })
       : step === 'CLOSED'
       ? t('room.status_closed')
-      : step === 'WELCOME'
+      : step === 'WELCOME' || step === 'MEDITATE'
       ? t('room.status_welcome')
-      : step === 'MEDITATE'
-      ? countdownLeft !== null
-        ? countdownLeft > 0
-          ? t('room.status_meditate')
-          : t('room.status_meditate_done')
-        : left > 0 && !room.myWord
-        ? t('room.status_meditate_left', { min: Math.ceil(left / 60_000) })
-        : t('room.status_meditate')
       : step === 'TOPICS'
       ? t('room.status_topics')
       : step === 'WORD'
@@ -292,12 +273,8 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
       : { text: t('roomlive.now_listen'), sub: room.live?.app ? t('roomlive.now_listen_app') : t('roomlive.now_listen_youtube') }
     : step === 'TOPICS' && !leader
     ? { text: t('room.now_topics'), sub: t('room.topic_consent') }
-    : step === 'WELCOME'
+    : step === 'WELCOME' || step === 'MEDITATE'
     ? { text: room.welcome ? t('room.now_welcome') : t('room.now_welcome_wait') }
-    : step === 'MEDITATE'
-    ? timeUp
-      ? { text: t('room.now_wait_share') }
-      : { text: t('room.now_meditate'), sub: t('room.next_share') }
     : !leader && room.topicsOpen && room.topicsOn && !paused
     ? { text: t('room.now_topics'), sub: t('room.now_topics_sub') }
     : canShare && myParts === 0
@@ -305,15 +282,6 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
     : !leader && room.sharingsOn && !info.sharingOpen
     ? { text: t('room.now_wait_share') }
     : null;
-  // The bell: when the meditation time runs out on a member's phone, once.
-  const bellRung = useRef(false);
-  useEffect(() => {
-    if (timeUp && !leader && !bellRung.current) {
-      bellRung.current = true;
-      ringBell();
-    }
-    if (!timeUp) bellRung.current = false;
-  }, [timeUp, leader]);
   const wordPanel = (w: RoomWord | null, title: string, testid: string) =>
     w ? (
       <div className="rounded-2xl bg-white/[0.08] p-3" data-testid={testid}>
@@ -350,11 +318,9 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
   // The leader's desk (Headquarters room): what is on now, one big button for the next step, what to say, what was sent.
   const nextStep: { label: string; run: () => void } | null =
     ostep === 'WELCOME'
-      ? { label: t('room.desk_next_meditate', { min: medMinutes }), run: () => void act(`${base}/meditation`, 'post', { minutes: medMinutes }) }
-      : ostep === 'MEDITATE'
       ? { label: t('room.desk_next_sharing'), run: () => void act(`${base}/step`, 'put', { step: 'SHARING' }) }
       : ostep === 'SHARING'
-      ? { label: t('room.desk_next_topics'), run: () => void act(`${base}/step`, 'put', { step: 'TOPICS' }) }
+      ? { label: t('room.desk_next_prayer'), run: () => void act(`${base}/step`, 'put', { step: 'PRAYER' }) }
       : ostep === 'TOPICS'
       ? { label: t('room.desk_next_prayer'), run: () => void act(`${base}/step`, 'put', { step: 'PRAYER' }) }
       : ostep === 'PRAYER'
@@ -447,15 +413,8 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
             </div>
           )}
           {!liveOn && room.recordings && room.recordings.length > 0 && <LiveTeachings eventId={info.eventId} items={room.recordings} onRemove={canRemoveAll ? (id) => act(`${base}/recordings/${id}`, 'delete') : undefined} />}
-          {step === 'WELCOME' && !room.welcome && <p className="text-center text-[13px] text-indigo-200" data-testid="welcome-hint">{t('room.welcome_hint')}</p>}
+          {(step === 'WELCOME' || step === 'MEDITATE') && !room.welcome && <p className="text-center text-[13px] text-indigo-200" data-testid="welcome-hint">{t('room.welcome_hint')}</p>}
           {(step === 'WELCOME' || step === 'MEDITATE') && wordPanel(room.welcome ?? null, t('room.the_welcome'), 'room-welcome')}
-          {step === 'MEDITATE' && wordPanel(room.guide ?? null, t('room.the_guide'), 'room-guide')}
-          {step === 'MEDITATE' && countdownLeft !== null && countdownLeft > 0 && (
-            <div className="text-center" data-testid="meditate-clock">
-              <p className="text-[54px] font-black tabular-nums leading-none text-gold-400">{clockText(countdownLeft)}</p>
-              <p className="mt-1 text-[12.5px] text-indigo-200">{t('room.meditate_minutes_left')}</p>
-            </div>
-          )}
           {!closed && !leader && !teachingLive && step !== 'BEFORE' && room.sharingsOn && !info.sharingOpen && (
             <p className="rounded-2xl bg-white/[0.07] px-3 py-3 text-center text-[13.5px] font-semibold text-indigo-100" data-testid="contrib-locked">
               {t('room.contrib_locked')}
@@ -518,32 +477,7 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
                 <p className="text-[24px] font-black leading-tight">
                   {OSTEP_ICON[ostep]} {ostepTitle(ostep)}
                 </p>
-                {ostep === 'MEDITATE' && countdownLeft !== null && countdownLeft > 0 && <p className="text-[13px] font-bold text-indigo-100">{clockText(countdownLeft)} {t('room.leader_minutes_left')}</p>}
               </div>
-              {timeUp && (
-                <p className="mt-2 rounded-xl bg-amber-100 p-2.5 text-[13px] font-extrabold text-amber-900" data-testid="time-up">
-                  {t('room.leader_time_up')}
-                </p>
-              )}
-              {ostep === 'WELCOME' && (
-                <div className="mt-2" data-testid="desk-minutes">
-                  <p className="text-[11.5px] font-bold text-indigo-200">{t('room.desk_minutes')}</p>
-                  <span className="mt-1 flex gap-1.5" role="radiogroup">
-                    {[10, 15, 20, 30, 45].map((m) => (
-                      <button key={m} type="button" role="radio" aria-checked={medMinutes === m} className={`flex-1 rounded-lg px-1 py-1.5 text-[13px] font-extrabold ${medMinutes === m ? 'bg-gold-400 text-brand-900' : 'bg-white/10'}`} onClick={() => setMedMinutes(m)}>
-                        {m}
-                      </button>
-                    ))}
-                  </span>
-                </div>
-              )}
-              {ostep === 'MEDITATE' && room.meditationEndsAt && (
-                <span className="mt-2 flex gap-1.5 text-[13px] font-extrabold">
-                  <button type="button" className="flex-1 rounded-lg bg-white/15 px-1 py-2" onClick={() => void act(`${base}/meditation/adjust`, 'post', { delta: -5 })} data-testid="leader-minus5">{t('room.leader_minus5')}</button>
-                  <button type="button" className="flex-1 rounded-lg bg-white/15 px-1 py-2" onClick={() => void act(`${base}/meditation/adjust`, 'post', { delta: 5 })} data-testid="leader-plus5">{t('room.leader_plus5')}</button>
-                  <button type="button" className="flex-1 rounded-lg bg-white/15 px-1 py-2" onClick={() => void act(`${base}/meditation/finish`, 'post')} data-testid="leader-finish">{t('room.leader_finish_now')}</button>
-                </span>
-              )}
               {nextStep && (
                 <button type="button" className="mt-3 w-full rounded-2xl bg-gold-400 px-3 py-4 text-[18px] font-black text-brand-900 shadow-[0_8px_24px_rgba(245,197,66,0.25)] active:scale-[0.99]" onClick={nextStep.run} data-testid="desk-next">
                   {nextStep.label}
@@ -581,7 +515,6 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
                 <summary className="cursor-pointer text-[12.5px] font-extrabold text-indigo-100">{t('room.desk_more')}</summary>
                 <div className="mt-2 space-y-1.5 text-[12.5px] font-extrabold">
                   <button type="button" className={`w-full rounded-xl px-2 py-2.5 ${room.welcome ? 'bg-emerald-600/60' : 'bg-white/10'}`} onClick={() => setRecording({ mode: 'welcome' })} data-testid="leader-welcome-record">🎙 {t('room.leader_record_welcome')} {room.welcome && `✓ ${t('room.leader_recorded')}`}</button>
-                  <button type="button" className={`w-full rounded-xl px-2 py-2.5 ${room.guide ? 'bg-emerald-600/60' : 'bg-white/10'}`} onClick={() => setRecording({ mode: 'guide' })} data-testid="leader-guide-record">🎙 {t('room.leader_record_guide')} {room.guide && `✓ ${t('room.leader_recorded')}`}</button>
                   <button type="button" className="w-full rounded-xl bg-white/10 px-2 py-2.5" onClick={() => void act(`${base}/step`, 'put', { step: 'WELCOME' })} data-testid="leader-welcome">👋 {t('room.leader_welcome')}</button>
                   <button type="button" className="w-full rounded-xl bg-white/10 px-2 py-2.5" onClick={() => void act(`${base}/step`, 'put', { step: 'SHARING' })} data-testid="leader-sharings">🎙 {t('room.leader_open_contrib')}</button>
                   <button type="button" className="w-full rounded-xl bg-white/10 px-2 py-2.5" onClick={() => void act(`${base}/step`, 'put', { step: 'TOPICS' })} data-testid="leader-topics-step">📝 {t('room.leader_topics_step')}</button>
@@ -603,19 +536,6 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
           {leader && !closed && !room.ordered && (
             <div className="rounded-2xl border border-gold-400/40 bg-gold-400/[0.08] p-3" data-testid="room-leader">
               <p className="mb-2 text-[11px] font-extrabold uppercase tracking-[0.12em] text-gold-400">{t('room.leader_title')}</p>
-              {timeUp && (
-                <div className="mb-2 rounded-xl bg-amber-100 p-2.5 text-[13px] font-extrabold text-amber-900" data-testid="time-up">
-                  {t('room.leader_time_up')}
-                  <span className="mt-1.5 flex gap-2">
-                    <button type="button" className="flex-1 rounded-lg bg-brand-700 px-2 py-2 text-white" onClick={() => void act(`${base}/step`, 'put', { step: 'SHARING' })} data-testid="time-up-open">
-                      🎧 {t('room.leader_open_contrib')}
-                    </button>
-                    <button type="button" className="flex-1 rounded-lg bg-white px-2 py-2 text-brand-900" onClick={() => void act(`${base}/meditation/adjust`, 'post', { delta: 5 })} data-testid="time-up-add">
-                      {t('room.leader_time_up_add')}
-                    </button>
-                  </span>
-                </div>
-              )}
               <div className="space-y-2 text-[13px] font-extrabold">
                 <button type="button" className={`w-full rounded-xl px-2 py-2.5 ${step === 'WELCOME' ? 'bg-gold-400 text-brand-900' : 'bg-white/10'}`} onClick={() => void act(`${base}/step`, 'put', { step: 'WELCOME' })} data-testid="leader-welcome">
                   1 · 👋 {t('room.leader_welcome')}
@@ -623,40 +543,6 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
                 <button type="button" className={`w-full rounded-xl px-2 py-2.5 ${room.welcome ? 'bg-emerald-600/60' : 'bg-white/10'}`} onClick={() => setRecording({ mode: 'welcome' })} data-testid="leader-welcome-record">
                   🎙 {t('room.leader_record_welcome')} {room.welcome && `✓ ${t('room.leader_recorded')}`}
                 </button>
-                <button type="button" className={`w-full rounded-xl px-2 py-2.5 ${room.guide ? 'bg-emerald-600/60' : 'bg-white/10'}`} onClick={() => setRecording({ mode: 'guide' })} data-testid="leader-guide-record">
-                  🎙 {t('room.leader_record_guide')} {room.guide && `✓ ${t('room.leader_recorded')}`}
-                </button>
-                {step === 'MEDITATE' && room.meditationEndsAt ? (
-                  <div className="rounded-xl bg-gold-400 p-2 text-brand-900" data-testid="leader-meditating">
-                    <p className="px-1 pb-1.5">
-                      📖 {t('room.leader_meditate')} · {countdownLeft !== null && countdownLeft > 0 ? `${clockText(countdownLeft)} ${t('room.leader_minutes_left')}` : '0:00'}
-                    </p>
-                    <span className="flex gap-1.5">
-                      <button type="button" className="flex-1 rounded-lg bg-white/70 px-1 py-2" onClick={() => void act(`${base}/meditation/adjust`, 'post', { delta: -5 })} data-testid="leader-minus5">
-                        {t('room.leader_minus5')}
-                      </button>
-                      <button type="button" className="flex-1 rounded-lg bg-white/70 px-1 py-2" onClick={() => void act(`${base}/meditation/adjust`, 'post', { delta: 5 })} data-testid="leader-plus5">
-                        {t('room.leader_plus5')}
-                      </button>
-                      <button type="button" className="flex-1 rounded-lg bg-brand-900 px-1 py-2 text-white" onClick={() => void act(`${base}/meditation/finish`, 'post')} data-testid="leader-finish">
-                        {t('room.leader_finish_now')}
-                      </button>
-                    </span>
-                  </div>
-                ) : (
-                  <div className="rounded-xl bg-white/10 p-2">
-                    <span className="flex gap-1.5" role="radiogroup">
-                      {[10, 15, 20, 30, 45].map((m) => (
-                        <button key={m} type="button" role="radio" aria-checked={medMinutes === m} className={`flex-1 rounded-lg px-1 py-1.5 ${medMinutes === m ? 'bg-gold-400 text-brand-900' : 'bg-white/10'}`} onClick={() => setMedMinutes(m)} data-testid={`leader-minutes-${m}`}>
-                          {m}
-                        </button>
-                      ))}
-                    </span>
-                    <button type="button" className="mt-1.5 w-full rounded-lg bg-white/15 px-2 py-2.5" onClick={() => void act(`${base}/meditation`, 'post', { minutes: medMinutes })} data-testid="leader-meditate">
-                      📖 {t('room.leader_start_meditation', { min: medMinutes })}
-                    </button>
-                  </div>
-                )}
                 {room.ordered ? (
                   <span className="flex gap-1.5">
                     {(['direction', 'teaching'] as const).map((m) => {
