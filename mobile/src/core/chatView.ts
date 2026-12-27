@@ -1,5 +1,6 @@
 import type { OutboxItem, ServerMessage } from './chatStore';
-import { getLang, t } from './texts';
+import { plainText } from './richText';
+import { getLang, isLang, t, type Lang } from './texts';
 
 // What the native chat screen shows, worked out from the saved messages (pure logic, tested on a computer).
 
@@ -32,47 +33,107 @@ export function tickText(t: Tick): string {
   return t === 'sent' ? '✓' : '✓✓';
 }
 
-export interface ShownAttachment { id: string; mimeType: string; durationMs: number | null; thumb: string | null }
+export type AttachmentType = 'voice' | 'photo' | 'video' | 'file';
+export interface ShownAttachment {
+  id: string;
+  type: AttachmentType;
+  mimeType: string;
+  name: string;
+  byteSize: number;
+  durationMs: number | null;
+  pageCount: number | null;
+  thumb: string | null;
+  /** One of the two recordings of a message made in both languages. */
+  language: Lang | null;
+}
 
 export type Shown =
   | { kind: 'deleted'; text: string }
   | { kind: 'text'; text: string }
-  | { kind: 'voice'; text: string; attachment: ShownAttachment }
-  | { kind: 'photo'; text: string; attachment: ShownAttachment }
-  | { kind: 'open'; text: string; why: 'file' | 'card' };
+  /** Files shown or played here, with the words sent along; `label`: the teaching this recording is a part of. */
+  | { kind: 'media'; text: string; items: ShownAttachment[]; label: string | null }
+  /** A special card (a teaching, a gathering, a daily reading, a rating): a line that opens the same chat in the website. */
+  | { kind: 'open'; text: string };
 
-/**
- * How one message is shown on the native screen. Text, a voice message (played here) and a photo (shown here, with its caption) are
- * shown here; a file, a video, or one of the special cards (teaching, gathering, daily reading, rating) is shown as a line that opens
- * the same chat in the web view, which can show it.
- */
+const typeOf = (mime: string): AttachmentType => (mime.startsWith('audio/') ? 'voice' : mime.startsWith('image/') ? 'photo' : mime.startsWith('video/') ? 'video' : 'file');
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+function attachmentsOf(x: Record<string, any>): ShownAttachment[] {
+  const list = (Array.isArray(x.attachments) ? x.attachments : [])
+    .filter((a: any) => a && typeof a.id === 'string' && a.id)
+    .map((a: any): ShownAttachment => {
+      const mime = String(a.mimeType ?? '');
+      return {
+        id: a.id,
+        type: typeOf(mime),
+        mimeType: mime,
+        name: String(a.originalFilename ?? ''),
+        byteSize: num(a.byteSize) ?? 0,
+        durationMs: num(a.durationMs),
+        pageCount: num(a.pageCount),
+        thumb: typeof a.thumb === 'string' ? a.thumb : null,
+        language: isLang(a.language) ? a.language : null,
+      };
+    });
+  // A voice message in both languages: the reader's own first.
+  return list.sort((a, b) => Number(b.language === getLang()) - Number(a.language === getLang()));
+}
+
+/** How one message is shown on the app's own screen. */
 export function describe(m: ServerMessage): Shown {
   const x = m as Record<string, any>;
   if (x.deleted) return { kind: 'deleted', text: x.deletedBySender ? t('deleted') : t('removed') };
   if (x.kind === 'JOINED') return { kind: 'text', text: typeof x.body === 'string' && x.body ? x.body : t('joined') };
-  if (x.teaching || x.series || x.kind === 'GATHERING' || x.kind === 'DAILY_READING' || x.kind === 'TEACHING_RATING' || x.liveTeaching) {
-    return { kind: 'open', text: typeof x.teaching?.title === 'string' && x.teaching.title ? x.teaching.title : t('open_card'), why: 'card' };
+  if (x.teaching || x.kind === 'GATHERING' || x.kind === 'DAILY_READING' || x.kind === 'TEACHING_RATING') {
+    return { kind: 'open', text: typeof x.teaching?.title === 'string' && x.teaching.title ? x.teaching.title : typeof x.body === 'string' && x.body ? x.body : t('open_card') };
   }
-  const first = Array.isArray(x.attachments) ? x.attachments[0] : undefined;
-  if (first) {
-    const mime = String(first.mimeType ?? '');
-    const caption = typeof x.body === 'string' ? x.body : '';
-    const attachment: ShownAttachment = {
-      id: String(first.id ?? ''),
-      mimeType: mime,
-      durationMs: typeof first.durationMs === 'number' ? first.durationMs : null,
-      thumb: typeof first.thumb === 'string' ? first.thumb : null,
-    };
-    if (attachment.id && mime.startsWith('audio/')) return { kind: 'voice', text: caption, attachment };
-    if (attachment.id && mime.startsWith('image/')) return { kind: 'photo', text: caption, attachment };
-    const label = mime.startsWith('video/') ? `🎬 ${t('video')}` : mime.startsWith('audio/') ? `🎙️ ${t('voice_message')}` : mime.startsWith('image/') ? `📷 ${t('photo')}` : `📎 ${String(first.originalFilename ?? t('file'))}`;
-    return { kind: 'open', text: caption ? `${label}\n${caption}` : label, why: 'file' };
-  }
-  return { kind: 'text', text: typeof x.body === 'string' ? x.body : '' };
+  const text = typeof x.body === 'string' ? x.body : '';
+  const items = attachmentsOf(x);
+  if (!items.length) return { kind: 'text', text };
+  const label = x.series ? [String(x.series.title ?? ''), t('part', { n: String(x.series.part ?? 1) })].filter(Boolean).join(' · ') : x.liveTeaching ? t('teaching') : null;
+  return { kind: 'media', text, items, label };
+}
+
+const ICON: Record<AttachmentType, string> = { voice: '🎙️', photo: '📷', video: '🎬', file: '📎' };
+export const attachmentLabel = (type: AttachmentType, name = ''): string => `${ICON[type]} ${type === 'voice' ? t('voice_message') : type === 'photo' ? t('photo') : type === 'video' ? t('video') : name || t('file')}`;
+
+/** A message in one line (the reply bar, a preview). */
+export function summaryOf(m: ServerMessage): string {
+  const shown = describe(m);
+  if (shown.kind !== 'media') return plainText(shown.text);
+  return shown.text ? `${ICON[shown.items[0].type]} ${plainText(shown.text)}` : attachmentLabel(shown.items[0].type, shown.items[0].name);
+}
+
+export interface Translated { from: Lang; words: string }
+/** The words in the reader's language, when the message was written in the other one. */
+export function translationOf(m: ServerMessage): Translated | null {
+  const x = (m as Record<string, any>).translation;
+  return x && isLang(x.sourceLanguage) && typeof x.translatedBody === 'string' && x.translatedBody ? { from: x.sourceLanguage, words: x.translatedBody } : null;
+}
+/** What is said in a voice message, written down (and, when it was translated, the words as they were said). */
+export function transcriptOf(m: ServerMessage): { text: string; from: Lang; original: string | null } | null {
+  const x = (m as Record<string, any>).transcript;
+  if (!x || typeof x.text !== 'string' || !x.text || !isLang(x.sourceLanguage)) return null;
+  return { text: x.text, from: x.sourceLanguage, original: x.translated && typeof x.original === 'string' ? x.original : null };
+}
+
+/** "Ada is typing…", "3 people are typing…", or the same for a recording; empty when nobody is. */
+export function groupActivity(typing: string[], recording: { name: string }[]): string {
+  if (recording.length === 1) return t('recording_one', { name: recording[0].name });
+  if (recording.length > 1) return t('recording_many', { count: String(recording.length) });
+  if (typing.length === 1) return t('typing_one', { name: typing[0] });
+  return typing.length > 1 ? t('typing_many', { count: String(typing.length) }) : '';
+}
+
+/** "1.4 MB", "320 KB". */
+export function sizeLabel(bytes: number): string {
+  if (bytes <= 0) return '';
+  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
 export type Row =
   | { type: 'day'; key: string; label: string }
+  | { type: 'new'; key: string; count: number }
   | { type: 'message'; key: string; message: ServerMessage }
   | { type: 'pending'; key: string; item: OutboxItem };
 
@@ -95,9 +156,9 @@ export function timeLabel(t: number): string {
 
 /**
  * The list the screen draws, newest first (the screen is upside down so it opens at the newest): messages from the server and the
- * messages still waiting on the phone, with a day line between days.
+ * messages still waiting on the phone, with a day line between days and a "new messages" line above the first unread one (`fresh`).
  */
-export function buildRows(messages: ServerMessage[], outbox: OutboxItem[], now: number = Date.now()): Row[] {
+export function buildRows(messages: ServerMessage[], outbox: OutboxItem[], now: number = Date.now(), fresh: { id: string; count: number } | null = null): Row[] {
   const chrono: { at: number; row: Row }[] = [];
   for (const m of messages) chrono.push({ at: Date.parse(m.createdAt), row: { type: 'message', key: m.id, message: m } });
   for (const o of outbox) chrono.push({ at: o.createdAt, row: { type: 'pending', key: `out:${o.clientId}`, item: o } });
@@ -110,15 +171,10 @@ export function buildRows(messages: ServerMessage[], outbox: OutboxItem[], now: 
       rows.push({ type: 'day', key: `day:${k}`, label: dayLabel(c.at, now) });
       lastDay = k;
     }
+    if (fresh && c.row.type === 'message' && c.row.message.id === fresh.id) rows.push({ type: 'new', key: 'new', count: fresh.count });
     rows.push(c.row);
   }
   return rows.reverse();
-}
-
-/** The id of the newest message written by someone else (the one to mark as read when the screen is on), or null. */
-export function newestOthersId(messages: ServerMessage[]): string | null {
-  for (let i = messages.length - 1; i >= 0; i -= 1) if (!(messages[i] as Record<string, unknown>).isOwn) return messages[i].id;
-  return null;
 }
 
 export function initials(name: string): string {

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { ChatStore, newClientId, KEEP_PER_CHAT, MAX_ATTEMPTS, type SqlDb } from '../core/chatStore';
 import { ChatSync } from '../core/chatSync';
+import { setLang } from '../core/texts';
 
 // node:sqlite is loaded through require: the test runner's loader drops the "node:" of this newer built-in.
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
@@ -170,6 +171,71 @@ describe('refreshing a chat', () => {
     const bad = sync(vi.fn().mockResolvedValue(no(401)));
     expect((await bad.sync.refresh('c1')).ok).toBe(false);
     expect(bad.onUnauthorized).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the rest of what the website chat does', () => {
+  const bodyOf = (c: any) => JSON.parse(c[1].body);
+  it('asks in the reader\'s language, and brings the latest page again (nothing older left) when the language changed', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(ok({ items: [msg(9)], unreadCount: 4, isAdministrator: true, typing: ['Ada'], recording: [{ name: 'Ben' }], memberCount: 30, onlineCount: 5 }));
+    const { sync: s, store } = sync(fetchFn);
+    store.saveMessages('c1', [msg(1)]);
+    expect(await s.refresh('c1')).toMatchObject({ restarted: false, unreadCount: 4, administrator: true, typing: ['Ada'], recording: [{ name: 'Ben' }], members: 30, online: 5 });
+    expect(fetchFn.mock.calls[0][1].headers['x-app-language']).toBe('en');
+    setLang('fr');
+    expect(await s.refresh('c1')).toMatchObject({ restarted: true });
+    setLang('en');
+    expect(fetchFn.mock.calls[1][0]).toMatch(/messages\?limit=50$/);
+    expect(fetchFn.mock.calls[1][1].headers['x-app-language']).toBe('fr');
+    expect(store.messages('c1').map((m) => m.id)).toEqual(['m0009']);
+  });
+
+  it('brings older messages without keeping them, and says when it could not', async () => {
+    const { sync: s, store } = sync(vi.fn().mockResolvedValueOnce(ok({ items: [msg(1)], hasMore: true })).mockRejectedValueOnce(new Error('offline')));
+    expect(await s.older('c1', 'm0002')).toMatchObject({ items: [{ id: 'm0001' }], hasMore: true });
+    expect(store.messages('c1')).toEqual([]);
+    expect(await s.older('c1', 'm0002')).toBeNull();
+  });
+
+  it('searches, and gives the words to show when it cannot', async () => {
+    const fetchFn = vi.fn().mockResolvedValueOnce(ok({ items: [{ id: 'm1', senderName: 'Ada', body: 'grace', createdAt: 'x', isOwn: false }] })).mockResolvedValueOnce(no(429, { error: 'Too many searches.' }));
+    const { sync: s } = sync(fetchFn);
+    expect(await s.search('p:c1', 'grace & peace')).toEqual([{ id: 'm1', sender: 'Ada', words: 'grace', createdAt: 'x', own: false }]);
+    expect(fetchFn.mock.calls[0][0]).toBe('https://x.example/api/private-messages/conversations/c1/search?q=grace%20%26%20peace');
+    expect(await s.search('p:c1', 'a')).toBe('Too many searches.');
+  });
+
+  it('edits, hides, removes and pins: the kept copy follows only when the server agreed', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(ok({}));
+    const { sync: s, store } = sync(fetchFn);
+    store.saveMessages('c1', [msg(1, { translation: { sourceLanguage: 'en', translatedBody: 'x' } }), msg(2), msg(3), msg(4)]);
+    expect(await s.edit('c1', 'm0001', 'new words')).toBeNull();
+    expect(await s.hide('c1', 'm0002')).toBeNull();
+    expect(await s.remove('c1', 'm0003', true)).toBeNull();
+    expect(await s.pin('c1', 'm0004', true)).toBeNull();
+    expect(await s.remove('c1', 'm0004', false)).toBeNull();
+    expect(fetchFn.mock.calls.map((c) => [c[1].method, String(c[0]).split('/messages/')[1]])).toEqual([['PATCH', 'm0001'], ['POST', 'm0002/hide'], ['POST', 'm0003/unsend'], ['PUT', 'm0004/pin'], ['DELETE', 'm0004']]);
+    expect(store.messages('c1')).toMatchObject([{ id: 'm0001', body: 'new words', edited: true, translation: null }, { id: 'm0003', deleted: true, deletedBySender: true }, { id: 'm0004', deleted: true, deletedBySender: false }]);
+    const refused = sync(vi.fn().mockResolvedValue(no(400, { error: 'Too late to edit.' })));
+    refused.store.saveMessages('c1', [msg(1)]);
+    expect(await refused.sync.edit('c1', 'm0001', 'x')).toBe('Too late to edit.');
+    expect(refused.store.messages('c1')[0].body).toBe('hello 1');
+  });
+
+  it('tells the others I write or record, and never fails for it', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(ok({}));
+    const { sync: s } = sync(fetchFn);
+    for (const w of ['typing', 'recording', 'stopped'] as const) await s.signal('c1', w);
+    expect(fetchFn.mock.calls.map(bodyOf)).toEqual([{ typing: true }, { recording: true }, { typing: false }]);
+    await sync(vi.fn().mockRejectedValue(new Error('offline'))).sync.signal('c1', 'typing');
+  });
+
+  it('keeps an assembly\'s name, picture and pins for the next time', async () => {
+    const { sync: s } = sync(vi.fn().mockResolvedValue(ok({ name: 'Headquarters', photoUrl: '/api/group-photos/c1?v=1', canPin: false, pins: [{ messageId: 'm1', body: '*Read* this', senderName: 'Ada', unseen: true }] })));
+    const info = { name: 'Headquarters', photoUrl: '/api/group-photos/c1?v=1', canPin: false, pins: [{ messageId: 'm1', words: 'Read this', sender: 'Ada', unseen: true }] };
+    expect(s.keptInfo('c1')).toBeNull();
+    expect(await s.info('c1')).toEqual(info);
+    expect(s.keptInfo('c1')).toEqual(info);
   });
 });
 

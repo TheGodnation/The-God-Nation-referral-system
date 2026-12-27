@@ -1,25 +1,37 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, FlatList, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { newClientId, type ChatStore, type OutboxItem, type ServerMessage } from '../core/chatStore';
-import type { ChatSync, GroupLive, PrivateHeader } from '../core/chatSync';
-import { idOf, kindOf } from '../core/chatKey';
-import { buildRows, clock, describe, newestOthersId, presenceLabel, tickOf, tickText, timeLabel, type Row } from '../core/chatView';
+import { editedMessage, type ChatSync, type GroupInfo, type GroupLive, type PrivateHeader, type RefreshResult } from '../core/chatSync';
+import { idOf, kindOf, paths } from '../core/chatKey';
+import { applyChange, buildRows, groupActivity, presenceLabel, summaryOf, type Row } from '../core/chatView';
 import type { LiveLine } from '../core/liveLine';
 import { actionsFor, reactionsOf } from '../core/messageActions';
-import { t } from '../core/texts';
+import { mergeThread, readSoFar, unreadIds } from '../core/thread';
+import { linkedPage } from '../core/urlGuard';
+import { ALLOWED_HOSTS } from '../config';
+import { plural, t } from '../core/texts';
 import { Avatar } from './Avatar';
 import { ForwardSheet } from './ForwardSheet';
 import { MessageMenu } from './MessageMenu';
-import { PhotoBubble, VoiceBubble } from './MediaBubbles';
-import { pickPhoto, type PickedPhoto } from './media';
+import { MessageRow, type RowActs } from './MessageRow';
+import { pickDocument, pickPhoto, pickVideo, type FileResult, type PickedPhoto } from './media';
+import { SearchPanel } from './SearchPanel';
+import { SheetMenu } from './SheetMenu';
 import { VoiceRecorder, type RecordedVoice } from './VoiceRecorder';
 
-// The assembly chat on its own native screen: opens at once from the messages kept on the phone, shows ticks, writes while offline
-// (the message waits and goes by itself), and hands voice messages, photos and cards over to the website's chat, which can play and
-// show them. The rules (who can write, what is allowed) are the server's: this screen only shows what the server says.
+// A chat on the app's own screen (an assembly's or a private one): opens at once from the messages kept on the phone, shows ticks, writes
+// while offline (the message waits and goes by itself), and does what the website's chat does with a message. The special cards (a
+// teaching, a gathering...) open in the website. The rules (who can write, what is allowed) are the server's: this screen only shows
+// what the server says.
 
 const BLUE = '#16349a';
 const GOLD = '#b8891b';
+/** How many of the kept messages are drawn at first, and how many more each time the member scrolls back. */
+const PAGE = 60;
+/** Scrolling back to a message found by its words or by a reply: at most this many pages are brought. */
+const FAR_PAGES = 20;
+/** Writing or recording is told to the others again after this long (the server forgets it after 6 seconds). */
+const SIGNAL_MS = 3000;
 
 interface Props {
   chatKey: string;
@@ -30,38 +42,186 @@ interface Props {
   /** A current access token for pictures (they need the phone's sign-in). */
   accessToken: () => Promise<string | null>;
   onBack: () => void;
-  /** Leave this screen and open the same chat in the website (voice, photos, cards, or when writing is held back). */
+  /** Leave this screen and open the same chat in the website (cards, or when writing is held back). */
   onOpenWeb: () => void;
-  /** Leave this screen for a page of the website (the live event). */
+  /** Leave this screen for a page of the website (the live event, the group's page, a link of ours). */
   onOpenPage: (path: string) => void;
 }
 
-export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, onBack, onOpenWeb, onOpenPage }: Props) {
-  const [messages, setMessages] = useState<ServerMessage[]>(() => store.messages(chatKey, 100));
-  const [outbox, setOutbox] = useState<OutboxItem[]>(() => store.outbox(chatKey));
+export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenPage, ...given }: Props) {
+  // The app draws itself again when the keyboard moves: these two stay the same here, so that nothing is asked again for it.
+  const latest = useRef(given);
+  latest.current = given;
+  const accessToken = useCallback(() => latest.current.accessToken(), []);
+  const onOpenWeb = useCallback(() => latest.current.onOpenWeb(), []);
   const isPrivate = kindOf(chatKey) === 'private';
+  const [kept, setKept] = useState<ServerMessage[]>(() => store.messages(chatKey, PAGE));
+  /** Older messages brought by scrolling back: on the screen only, never kept on the phone. */
+  const [older, setOlder] = useState<ServerMessage[]>([]);
+  const [outbox, setOutbox] = useState<OutboxItem[]>(() => store.outbox(chatKey));
   const [header, setHeader] = useState<PrivateHeader | null>(() => (isPrivate ? sync.header(chatKey) : null));
-  const [title, setTitle] = useState<string>(() => (isPrivate ? header?.title ?? t('private_chat') : store.getMeta(`title:${chatKey}`) ?? t('assembly_chat')));
-  const [canPost, setCanPost] = useState(true);
-  const [held, setHeld] = useState(false);
+  const [info, setInfo] = useState<GroupInfo | null>(() => (isPrivate ? null : sync.keptInfo(chatKey)));
+  const [state, setState] = useState<RefreshResult | null>(null);
   const [loaded, setLoaded] = useState(() => store.messages(chatKey, 1).length > 0);
   const [online, setOnline] = useState(true);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => store.getMeta(`draft:${chatKey}`) ?? '');
   const [reply, setReply] = useState<ServerMessage | null>(null);
+  const [editing, setEditing] = useState<ServerMessage | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
   /** The message a finger was held on. */
   const [menuFor, setMenuFor] = useState<ServerMessage | null>(null);
+  const [sheet, setSheet] = useState<'attach' | 'more' | null>(null);
+  const [searching, setSearching] = useState(false);
   const [forwarding, setForwarding] = useState<ServerMessage | null>(null);
   const [liveNow, setLiveNow] = useState<GroupLive | null>(null);
-  const lastRead = useRef<string | null>(null);
+  /** The first unread message when the chat was opened, with how many there were. */
+  const [fresh, setFresh] = useState<{ id: string; count: number } | null>(null);
+  const [waiting, setWaiting] = useState(0);
+  const [away, setAway] = useState(false);
+  const [lit, setLit] = useState<string | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+
+  const title = isPrivate ? header?.title ?? t('private_chat') : info?.name ?? store.getMeta(`title:${chatKey}`) ?? t('assembly_chat');
+  const canPost = state?.canPost !== false;
+  const held = Boolean(state?.agreementRequired || state?.muted);
+
+  const list = useRef<FlatList<Row> | null>(null);
+  const shown = useRef(PAGE);
+  const noMore = useRef(false);
+  const olderRef = useRef(older);
+  const seen = useRef(new Set<string>());
+  const unread = useRef<string[]>([]);
+  const readTo = useRef<string | null>(null);
+  const opened = useRef(false);
   const busy = useRef(false);
   const again = useRef(false);
 
+  const keptRef = useRef(kept);
   const reload = useCallback(() => {
-    setMessages(store.messages(chatKey, 100));
+    const now = store.messages(chatKey, shown.current);
+    // While older ones are on the screen, a message that new ones pushed out of the kept list stays: no hole in what is read.
+    if (olderRef.current.length && now.length) {
+      const pushed = keptRef.current.filter((m) => Date.parse(m.createdAt) < Date.parse(now[0].createdAt));
+      if (pushed.length) {
+        olderRef.current = mergeThread(olderRef.current, pushed);
+        setOlder(olderRef.current);
+      }
+    }
+    keptRef.current = now;
+    setKept(now);
     setOutbox(store.outbox(chatKey));
   }, [store, chatKey]);
+  const everything = useCallback(() => mergeThread(olderRef.current, store.messages(chatKey, shown.current)), [store, chatKey]);
+  /** A change to one message, wherever it is (the kept ones are changed by chatSync). */
+  const change = useCallback(
+    (id: string, how: (m: ServerMessage) => ServerMessage | null) => {
+      keptRef.current = keptRef.current.filter((m) => m.id !== id);
+      if (olderRef.current.some((m) => m.id === id)) {
+        olderRef.current = olderRef.current.flatMap((m) => (m.id === id ? how(m) ?? [] : m));
+        setOlder(olderRef.current);
+      }
+      reload();
+    },
+    [reload],
+  );
+
+  /** One more page of earlier messages: first those kept on the phone, then the server's. False when there are no more, or no network. */
+  const bring = useCallback(async (): Promise<boolean> => {
+    const before = everything();
+    if (olderRef.current.length === 0 && store.messages(chatKey, shown.current + 1).length > shown.current) {
+      shown.current += PAGE;
+      reload();
+      return true;
+    }
+    if (noMore.current || !before.length) return false;
+    const page = await sync.older(chatKey, before[0].id);
+    if (!page) return false;
+    noMore.current = !page.hasMore;
+    olderRef.current = mergeThread(page.items, olderRef.current);
+    setOlder(olderRef.current);
+    return page.items.length > 0;
+  }, [chatKey, everything, reload, store, sync]);
+  /** Two who ask at the same moment (the finger, and the opening at the first unread) get the same page. */
+  const bringing = useRef<Promise<boolean> | null>(null);
+  const back = useCallback(() => {
+    bringing.current ??= bring().finally(() => {
+      bringing.current = null;
+    });
+    return bringing.current;
+  }, [bring]);
+  const pulling = useRef(false);
+  const showOlder = useCallback(async () => {
+    if (pulling.current) return;
+    pulling.current = true;
+    setLoadingOlder(true);
+    try {
+      await back();
+    } finally {
+      pulling.current = false;
+      setLoadingOlder(false);
+    }
+  }, [back]);
+
+  const rows = useMemo(() => buildRows(mergeThread(older, kept), outbox, Date.now(), fresh), [older, kept, outbox, fresh]);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+
+  /**
+   * Shows one row, at the top (the first unread) or in the middle. A far row is not drawn yet: the list goes as near as it can and tries
+   * again, until the row is there (or a member's finger, or four seconds, end it).
+   */
+  const aim = useRef<{ key: string; place: number; tries: number } | null>(null);
+  const goTo = useCallback((key: string, place: number, tries = 0) => {
+    const index = rowsRef.current.findIndex((r) => r.key === key);
+    aim.current = index < 0 ? null : { key, place, tries };
+    if (index >= 0) list.current?.scrollToIndex({ index, viewPosition: place, animated: false });
+  }, []);
+  const notMeasured = useCallback(
+    (e: { index: number; highestMeasuredFrameIndex: number; averageItemLength: number }) => {
+      const now = aim.current;
+      if (!now || now.tries >= 60) return;
+      list.current?.scrollToOffset({ offset: e.averageItemLength * Math.min(e.index, e.highestMeasuredFrameIndex + 12), animated: false });
+      setTimeout(() => aim.current === now && goTo(now.key, now.place, now.tries + 1), 65);
+    },
+    [goTo],
+  );
+  const litTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const showMessage = useCallback(
+    async (id: string) => {
+      setSearching(false);
+      let pages = 0;
+      while (!everything().some((m) => m.id === id) && pages < FAR_PAGES && (await back())) pages += 1;
+      if (!everything().some((m) => m.id === id)) return Alert.alert('', t('search_far'));
+      setLit(id);
+      setTimeout(() => goTo(id, 0.5), 60);
+      clearTimeout(litTimer.current);
+      litTimer.current = setTimeout(() => setLit(null), 2600);
+    },
+    [back, everything, goTo],
+  );
+
+  /** "Unread" goes down only as messages are really seen on the screen, as on the website. */
+  const noteRead = useCallback(() => {
+    if (AppState.currentState !== 'active') return;
+    const { upTo, rest } = readSoFar(unread.current, seen.current);
+    unread.current = rest;
+    setWaiting(rest.length);
+    if (upTo && upTo !== readTo.current) {
+      readTo.current = upTo;
+      void sync.markRead(chatKey, upTo);
+    }
+  }, [sync, chatKey]);
+  const viewable = useRef({ itemVisiblePercentThreshold: 8, minimumViewTime: 250 }).current;
+  const noteReadRef = useRef(noteRead);
+  noteReadRef.current = noteRead;
+  const onSeen = useRef(({ viewableItems }: { viewableItems: { item: unknown }[] }) => {
+    for (const v of viewableItems) {
+      const row = v.item as Row;
+      if (row?.type === 'message') seen.current.add(row.message.id);
+    }
+    noteReadRef.current();
+  }).current;
 
   // One round: send what waits, bring what is new, tell the server what was read. If a signal comes during a round, another follows.
   const tick = useCallback(async () => {
@@ -77,55 +237,79 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
         const r = await sync.refresh(chatKey);
         setOnline(r.ok || !sent.offline);
         if (r.ok) {
+          if (r.restarted) {
+            olderRef.current = [];
+            setOlder([]);
+            noMore.current = false;
+          }
           setLoaded(true);
-          setCanPost(r.canPost !== false);
-          setHeld(Boolean(r.agreementRequired || r.muted));
+          setState(r);
           if (isPrivate) {
             const h = sync.header(chatKey);
             setHeader(h);
-            if (h?.title) setTitle(h.title);
             // A chat with the National Coordinator has its welcome and quick buttons in the website: it opens there.
             if (h?.badge === 'NATIONAL_COORDINATOR') {
               store.setMeta(`web:${chatKey}`, '1');
               onOpenWeb();
             }
           }
+          // What waits to be read: the server's count, less what was read here meanwhile.
+          const count = r.unreadCount ?? 0;
+          if (!opened.current) {
+            for (let n = 0; n < 4 && unreadIds(everything(), count).length < count; n += 1) if (!(await back())) break;
+          }
+          const ids = unreadIds(everything(), count);
+          const done = readTo.current ? ids.indexOf(readTo.current) : -1;
+          // Not all of them are on the phone yet: nothing counts as read until the member has scrolled back to them.
+          unread.current = ids.length >= count ? ids.slice(done + 1) : ids.length ? ['earlier', ...ids] : [];
+          setWaiting(count - (done + 1) > 0 ? count - (done + 1) : 0);
+          if (!opened.current) {
+            opened.current = true;
+            if (ids.length) {
+              setFresh({ id: ids[0], count });
+              // Like WhatsApp: the chat opens at the first message not read yet.
+              setTimeout(() => goTo('new', 0.92), 80);
+            }
+          }
+          noteRead();
         }
         reload();
-        const newest = newestOthersId(store.messages(chatKey, 100));
-        if (r.ok && newest && newest !== lastRead.current) {
-          lastRead.current = newest;
-          void sync.markRead(chatKey, newest);
-        }
         setToken(await accessToken());
       } while (again.current);
     } finally {
       busy.current = false;
     }
-  }, [sync, chatKey, reload, store, accessToken, isPrivate, onOpenWeb]);
+  }, [sync, chatKey, reload, store, accessToken, isPrivate, onOpenWeb, everything, back, goTo, noteRead]);
 
+  const someoneActive = Boolean(state?.typing?.length || state?.recording?.length || header?.typing || header?.recording);
+  const activeRef = useRef(someoneActive);
+  activeRef.current = someoneActive;
   useEffect(() => {
     if (isPrivate && store.getMeta(`web:${chatKey}`) === '1') {
       onOpenWeb();
       return undefined;
     }
-    if (!isPrivate) void sync.title(chatKey).then((name) => name && setTitle(name));
+    const about = () => !isPrivate && void sync.info(chatKey).then((i) => i && setInfo(i));
+    about();
     void tick();
     const stopPoke = live.onPoke((p) => {
       if (p.k === '*' || (p.k === (isPrivate ? 'p' : 'g') && p.id === idOf(chatKey))) void tick();
     });
     live.start();
-    // The line brings news at once; this check is the safety net (more often when the line is down or something waits to be sent).
+    // The line brings news at once; this check is the safety net (more often when the line is down, when something waits to be sent, or
+    // while "is typing" is shown, so that it goes away).
     const timer = setInterval(() => {
-      if (!live.isConnected || store.outbox(chatKey).some((o) => o.state === 'waiting')) void tick();
+      if (!live.isConnected || activeRef.current || store.outbox(chatKey).some((o) => o.state === 'waiting')) void tick();
     }, 6000);
     const slow = setInterval(() => void tick(), 30000);
+    const pins = setInterval(about, 60000);
     const appState = AppState.addEventListener('change', (s) => s === 'active' && void tick());
     return () => {
       stopPoke();
       live.stop();
       clearInterval(timer);
       clearInterval(slow);
+      clearInterval(pins);
       appState.remove();
     };
   }, [chatKey, live, store, sync, tick, isPrivate, onOpenWeb]);
@@ -147,16 +331,68 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
     };
   }, [chatKey, isPrivate, live, sync]);
 
-  const rows = useMemo(() => buildRows(messages, outbox), [messages, outbox]);
+  // Writing and recording are told to the others; and a half-written message stays on the phone until it is sent.
+  const signalled = useRef(0);
+  const quiet = useCallback(() => {
+    if (signalled.current) void sync.signal(chatKey, 'stopped');
+    signalled.current = 0;
+  }, [sync, chatKey]);
+  const onType = (next: string) => {
+    setText(next);
+    if (!editing) store.setMeta(`draft:${chatKey}`, next);
+    if (!next.trim()) return quiet();
+    if (Date.now() - signalled.current > SIGNAL_MS) {
+      signalled.current = Date.now();
+      void sync.signal(chatKey, 'typing');
+    }
+  };
+  useEffect(() => {
+    if (!recording) return undefined;
+    const say = () => {
+      signalled.current = Date.now();
+      void sync.signal(chatKey, 'recording');
+    };
+    say();
+    const timer = setInterval(say, SIGNAL_MS + 1000);
+    return () => {
+      clearInterval(timer);
+      quiet();
+    };
+  }, [recording, sync, chatKey, quiet]);
+  useEffect(() => () => quiet(), [quiet]);
 
+  /** The box is empty again, and nothing is being answered or edited. */
+  const cleared = () => {
+    setText('');
+    store.setMeta(`draft:${chatKey}`, '');
+    setReply(null);
+    quiet();
+  };
+  const toLatest = () => list.current?.scrollToOffset({ offset: 0, animated: false });
+  const queued = () => {
+    reload();
+    toLatest();
+    void tick();
+  };
+
+  const stopEditing = () => {
+    setEditing(null);
+    setText(store.getMeta(`draft:${chatKey}`) ?? '');
+  };
+  const saveEdit = async (m: ServerMessage, body: string) => {
+    if (body === m.body) return stopEditing();
+    const problem = await sync.edit(chatKey, m.id, body);
+    if (problem) return Alert.alert('', problem);
+    change(m.id, (x) => editedMessage(x, body));
+    stopEditing();
+  };
   const send = () => {
     const body = text.trim();
     if (!body || !canPost) return;
+    if (editing) return void saveEdit(editing, body);
     store.enqueue(chatKey, body, reply?.id ?? null, newClientId());
-    setText('');
-    setReply(null);
-    reload();
-    void tick();
+    cleared();
+    queued();
   };
 
   const retry = (o: OutboxItem) => {
@@ -173,8 +409,8 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
   const urls = useRef(new Map<string, { url: string; at: number }>());
   const urlFor = useCallback(
     async (messageId: string, attachmentId: string) => {
-      const kept = urls.current.get(attachmentId);
-      if (kept && Date.now() - kept.at < 4 * 60 * 1000) return kept.url;
+      const known = urls.current.get(attachmentId);
+      if (known && Date.now() - known.at < 4 * 60 * 1000) return known.url;
       const url = await sync.mediaUrl(chatKey, messageId, attachmentId);
       if (url) urls.current.set(attachmentId, { url, at: Date.now() });
       return url;
@@ -184,44 +420,108 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
 
   const sendPhoto = (photo: PickedPhoto) => {
     store.enqueueMedia(chatKey, text.trim(), { kind: 'photo', uri: photo.uri, mimeType: photo.mimeType, name: photo.name, size: photo.size, durationMs: null }, reply?.id ?? null, newClientId());
-    setText('');
-    setReply(null);
-    reload();
-    void tick();
+    cleared();
+    queued();
   };
   const sendVoice = (v: RecordedVoice) => {
     setRecording(false);
     store.enqueueMedia(chatKey, '', { kind: 'voice', uri: v.uri, mimeType: v.mimeType, name: v.name, size: v.size, durationMs: v.durationMs }, reply?.id ?? null, newClientId());
     setReply(null);
-    reload();
-    void tick();
+    queued();
   };
-  const choosePhoto = () => {
-    const go = async (source: 'camera' | 'library') => {
-      try {
-        const r = await pickPhoto(source);
-        if ('photo' in r) sendPhoto(r.photo);
-        else if ('denied' in r) Alert.alert(t(r.denied === 'camera' ? 'camera' : 'photos'), t(r.denied === 'camera' ? 'allow_camera' : 'allow_photos'));
-      } catch {
-        Alert.alert(t('photo'), t('photo_failed'));
-      }
-    };
-    Alert.alert(t('send_photo'), undefined, [
-      { text: t('take_photo'), onPress: () => void go('camera') },
-      { text: t('choose_photo'), onPress: () => void go('library') },
-      { text: t('cancel'), style: 'cancel' },
-    ]);
+  const choosePhoto = async (source: 'camera' | 'library') => {
+    try {
+      const r = await pickPhoto(source);
+      if ('photo' in r) sendPhoto(r.photo);
+      else if ('denied' in r) Alert.alert(t(r.denied === 'camera' ? 'camera' : 'photos'), t(r.denied === 'camera' ? 'allow_camera' : 'allow_photos'));
+    } catch {
+      Alert.alert(t('photo'), t('photo_failed'));
+    }
+  };
+  const chooseFile = async (pick: () => Promise<FileResult>) => {
+    try {
+      const r = await pick();
+      if ('file' in r) {
+        store.enqueueMedia(chatKey, text.trim(), r.file, reply?.id ?? null, newClientId());
+        cleared();
+        queued();
+      } else if ('denied' in r) Alert.alert(t('photos'), t('allow_photos'));
+      else if ('tooLarge' in r) Alert.alert('', t('file_too_large', { max: String(r.tooLarge) }));
+    } catch {
+      Alert.alert('', t('file_failed'));
+    }
   };
 
   const react = async (m: ServerMessage, emoji: string) => {
-    if (await sync.react(chatKey, m, emoji)) reload();
-    else Alert.alert('', t('failed_network'));
+    if (await sync.react(chatKey, m, emoji)) {
+      const mine = reactionsOf(m).find((r) => r.mine)?.emoji;
+      // The kept copy already has the server's answer; an older one on the screen is counted here.
+      const counted = new Map(reactionsOf(m).map((r) => [r.emoji, r.count]));
+      if (mine) counted.set(mine, (counted.get(mine) ?? 1) - 1);
+      if (mine !== emoji) counted.set(emoji, (counted.get(emoji) ?? 0) + 1);
+      change(m.id, (x) => ({ ...x, reactions: [...counted].filter(([, n]) => n > 0).map(([e, count]) => ({ emoji: e, count, mine: mine !== emoji && e === emoji })) }));
+    } else Alert.alert('', t('failed_network'));
   };
-  const actionsOf = (m: ServerMessage) => actionsFor(m, chatKey, { id: header?.personId ?? null, name: title }, canPost && !held);
+  const remove = async (m: ServerMessage, how: 'hide' | 'unsend' | 'remove') => {
+    const problem = how === 'hide' ? await sync.hide(chatKey, m.id) : await sync.remove(chatKey, m.id, how === 'unsend');
+    if (problem) return Alert.alert('', problem);
+    change(m.id, (x) => (how === 'hide' ? null : applyChange(x, { id: x.id, deleted: true, deletedBySender: how === 'unsend' })));
+  };
+  const pin = async (m: ServerMessage, on: boolean) => {
+    const problem = await sync.pin(chatKey, m.id, on);
+    if (problem) return Alert.alert('', problem);
+    change(m.id, (x) => ({ ...x, pinned: on }));
+    void sync.info(chatKey).then((i) => i && setInfo(i));
+  };
+  const powers = { administrator: state?.administrator === true, canPin: info?.canPin === true };
+  const actionsOf = (m: ServerMessage) => actionsFor(m, chatKey, { id: header?.personId ?? null, name: title }, canPost && !held, powers);
   const openMenu = (m: ServerMessage) => {
     const a = actionsOf(m);
     if (a.react || a.person) setMenuFor(m);
   };
+  const startEditing = (m: ServerMessage) => {
+    setReply(null);
+    setEditing(m);
+    setText(String(m.body ?? ''));
+  };
+  const openLink = (href: string) => {
+    const ours = linkedPage(href, { allowedHosts: ALLOWED_HOSTS });
+    if (ours) onOpenPage(ours);
+    else void Linking.openURL(href).catch(() => {});
+  };
+
+  // The rows keep the same functions from one drawing to the next, so a new message does not draw the whole chat again.
+  const latestActs = useRef<RowActs>(null as unknown as RowActs);
+  latestActs.current = {
+    onOpenWeb, onHold: openMenu, onReact: (m, e) => void react(m, e), onReply: (m) => { setEditing(null); setReply(m); },
+    onRetry: retry, onDiscard: discard, onLink: openLink, onGoTo: (id) => void showMessage(id), urlFor,
+  };
+  const acts = useRef<RowActs>({
+    onOpenWeb: () => latestActs.current.onOpenWeb(), onHold: (m) => latestActs.current.onHold(m), onReact: (m, e) => latestActs.current.onReact(m, e),
+    onReply: (m) => latestActs.current.onReply(m), onRetry: (o) => latestActs.current.onRetry(o), onDiscard: (o) => latestActs.current.onDiscard(o),
+    onLink: (h) => latestActs.current.onLink(h), onGoTo: (id) => latestActs.current.onGoTo(id), urlFor: (m, a) => latestActs.current.urlFor(m, a),
+  }).current;
+
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const far = e.nativeEvent.contentOffset.y > 320;
+    if (far !== away) setAway(far);
+  };
+  /** The round button: to the newest message; everything then counts as read, because the member chose to skip ahead. */
+  const skipToLatest = () => {
+    for (const m of everything()) seen.current.add(m.id);
+    seen.current.add('earlier');
+    noteRead();
+    toLatest();
+  };
+
+  const activity = groupActivity(state?.typing ?? [], state?.recording ?? []);
+  const sub = !online ? t('offline_saved')
+    : isPrivate ? subLine(header)
+    : activity || (state?.members ? t('members_online', { members: String(state.members), online: String(state.online ?? 0) }) : t('assembly_chat'));
+  const aboutPage = isPrivate ? (header?.personId ? `/member/people/${header.personId}` : null) : paths(chatKey).about;
+  const pins = info?.pins ?? [];
+  const firstPin = pins.find((p) => p.unseen) ?? pins[0];
+  const quoted = editing ?? reply;
 
   return (
     <View style={styles.screen}>
@@ -229,17 +529,26 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
         <Pressable onPress={onBack} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('back')} style={styles.back}>
           <Text style={styles.backText}>←</Text>
         </Pressable>
-        {isPrivate && <Avatar name={title} url={header?.photoUrl ?? null} origin={origin} token={token} />}
-        <View style={styles.titleBox}>
-          <Text style={styles.title} numberOfLines={1}>{title}</Text>
-          <Text style={styles.sub} numberOfLines={1}>
-            {!online ? t('offline_saved') : isPrivate ? subLine(header) : t('assembly_chat')}
-          </Text>
-        </View>
-        <Pressable onPress={onOpenWeb} hitSlop={8} accessibilityRole="button" style={styles.webBtn}>
-          <Text style={styles.webBtnText}>{t('open_in_web')}</Text>
+        <Pressable onPress={() => aboutPage && onOpenPage(aboutPage)} style={styles.who} accessibilityRole="button" accessibilityLabel={`${title}. ${t(isPrivate ? 'about_person' : 'about_group')}`}>
+          <Avatar name={title} url={(isPrivate ? header?.photoUrl : info?.photoUrl) ?? null} origin={origin} token={token} size={38} />
+          <View style={styles.titleBox}>
+            <Text style={styles.title} numberOfLines={1}>{title}</Text>
+            <Text style={[styles.sub, online && (activity || header?.typing || header?.recording) ? styles.subActive : null]} numberOfLines={1}>{sub}</Text>
+          </View>
         </Pressable>
+        <Pressable onPress={() => setSearching(true)} hitSlop={6} style={styles.headBtn} accessibilityRole="button" accessibilityLabel={t('search')}><Text style={styles.headIcon}>🔍</Text></Pressable>
+        <Pressable onPress={() => setSheet('more')} hitSlop={6} style={styles.headBtn} accessibilityRole="button" accessibilityLabel={t('more')}><Text style={styles.dots}>⋮</Text></Pressable>
       </View>
+
+      {firstPin ? (
+        <Pressable onPress={() => onOpenPage(`${paths(chatKey).web}/pinned`)} style={styles.pin} accessibilityRole="button">
+          <Text style={styles.pinIcon}>📌</Text>
+          <View style={styles.titleBox}>
+            <Text style={styles.pinTitle} numberOfLines={1}>{plural('pinned_one', 'pinned_other', pins.length)}</Text>
+            <Text style={styles.sub} numberOfLines={1}>{firstPin.words}</Text>
+          </View>
+        </Pressable>
+      ) : null}
 
       {liveNow?.event ? (
         <Pressable style={styles.live} onPress={() => onOpenPage(`/member/live/${liveNow.event!.id}`)} accessibilityRole="button" accessibilityLabel={`${t('live_join')}: ${liveNow.event.title}`}>
@@ -259,16 +568,36 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
       {!loaded ? (
         <View style={styles.centre}><ActivityIndicator size="large" color={BLUE} /></View>
       ) : (
-        <FlatList
-          style={styles.list}
-          data={rows}
-          inverted
-          keyExtractor={(r) => r.key}
-          renderItem={({ item }) => <RowView row={item} isPrivate={isPrivate} origin={origin} token={token} onOpenWeb={onOpenWeb} onHold={openMenu} onReact={(m, e) => void react(m, e)} onRetry={retry} onDiscard={discard} urlFor={urlFor} />}
-          contentContainerStyle={styles.listContent}
-          keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={<Text style={styles.empty}>{t('empty')}</Text>}
-        />
+        <View style={styles.list}>
+          <FlatList
+            ref={list}
+            style={styles.list}
+            data={rows}
+            inverted
+            keyExtractor={(r) => r.key}
+            renderItem={({ item }) => <MessageRow row={item} isPrivate={isPrivate} origin={origin} token={token} canReply={canPost && !held} lit={item.key === lit} acts={acts} />}
+            contentContainerStyle={styles.listContent}
+            keyboardShouldPersistTaps="handled"
+            onScroll={onScroll}
+            scrollEventThrottle={100}
+            onScrollBeginDrag={() => { aim.current = null; }}
+            onEndReached={() => void showOlder()}
+            onEndReachedThreshold={0.6}
+            onScrollToIndexFailed={notMeasured}
+            viewabilityConfig={viewable}
+            onViewableItemsChanged={onSeen}
+            // A message that comes while the member reads further back does not move what they are reading.
+            maintainVisibleContentPosition={{ minIndexForVisible: 1, autoscrollToTopThreshold: 80 }}
+            ListFooterComponent={loadingOlder ? <Text style={styles.olderNote}>{t('loading_older')}</Text> : undefined}
+            ListEmptyComponent={<Text style={styles.empty}>{t('empty')}</Text>}
+          />
+          {away && (
+            <Pressable onPress={skipToLatest} style={styles.latest} accessibilityRole="button" accessibilityLabel={t('latest')}>
+              <Text style={styles.latestText}>⌄</Text>
+              {waiting > 0 && <Text style={styles.latestCount}>{waiting > 99 ? '99+' : waiting}</Text>}
+            </Pressable>
+          )}
+        </View>
       )}
 
       {held || !canPost ? (
@@ -278,34 +607,36 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
         </View>
       ) : (
         <View style={styles.composerWrap}>
-          {reply && (
+          {quoted && (
             <View style={styles.replyBar}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.replyName} numberOfLines={1}>{t('replying_to', { name: (reply as Record<string, unknown>).isOwn ? t('yourself') : String((reply as Record<string, unknown>).senderName ?? (isPrivate ? title : '')) })}</Text>
-                <Text style={styles.replyText} numberOfLines={1}>{describe(reply).text}</Text>
+                <Text style={styles.replyName} numberOfLines={1}>{editing ? `✏️ ${t('editing')}` : t('replying_to', { name: quoted.isOwn ? t('yourself') : String(quoted.senderName ?? (isPrivate ? title : '')) })}</Text>
+                <Text style={styles.replyText} numberOfLines={1}>{summaryOf(quoted)}</Text>
               </View>
-              <Pressable onPress={() => setReply(null)} hitSlop={10}><Text style={styles.replyClose}>✕</Text></Pressable>
+              <Pressable onPress={() => (editing ? stopEditing() : setReply(null))} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('cancel')}><Text style={styles.replyClose}>✕</Text></Pressable>
             </View>
           )}
           {recording ? (
             <VoiceRecorder onDone={sendVoice} onCancel={() => setRecording(false)} />
           ) : (
           <View style={styles.composer}>
-            <Pressable onPress={choosePhoto} hitSlop={6} style={styles.sideBtn} accessibilityRole="button" accessibilityLabel={t('send_photo')}>
-              <Text style={styles.sideBtnText}>📷</Text>
-            </Pressable>
+            {!editing && (
+              <Pressable onPress={() => setSheet('attach')} hitSlop={6} style={styles.sideBtn} accessibilityRole="button" accessibilityLabel={t('attach')}>
+                <Text style={styles.sideBtnText}>＋</Text>
+              </Pressable>
+            )}
             <TextInput
               style={styles.input}
               value={text}
-              onChangeText={setText}
+              onChangeText={onType}
               placeholder={t('message')}
               placeholderTextColor="#94a3b8"
               multiline
-              maxLength={4000}
+              maxLength={65536}
             />
-            {text.trim() ? (
-              <Pressable onPress={send} style={styles.send} accessibilityRole="button" accessibilityLabel={t('send')}>
-                <Text style={styles.sendText}>➤</Text>
+            {text.trim() || editing ? (
+              <Pressable onPress={send} style={[styles.send, !text.trim() && styles.sendOff]} accessibilityRole="button" accessibilityLabel={t(editing ? 'save' : 'send')}>
+                <Text style={styles.sendText}>{editing ? '✓' : '➤'}</Text>
               </Pressable>
             ) : (
               <Pressable onPress={() => setRecording(true)} style={styles.send} accessibilityRole="button" accessibilityLabel={t('record_voice')}>
@@ -316,14 +647,41 @@ export function ChatScreen({ chatKey, origin, store, sync, live, accessToken, on
           )}
         </View>
       )}
+
+      {searching && <SearchPanel chatKey={chatKey} sync={sync} onPick={(id) => void showMessage(id)} onClose={() => setSearching(false)} />}
+      {sheet === 'attach' && (
+        <SheetMenu
+          title={t('attach')}
+          onClose={() => setSheet(null)}
+          choices={[
+            { icon: '📷', label: t('take_photo'), onPress: () => void choosePhoto('camera') },
+            { icon: '🖼️', label: t('send_photo'), onPress: () => void choosePhoto('library') },
+            { icon: '🎬', label: t('choose_video'), onPress: () => void chooseFile(pickVideo) },
+            { icon: '📄', label: t('choose_document'), onPress: () => void chooseFile(pickDocument) },
+          ]}
+        />
+      )}
+      {sheet === 'more' && (
+        <SheetMenu
+          onClose={() => setSheet(null)}
+          choices={[
+            ...(aboutPage ? [{ icon: isPrivate ? '👤' : '👥', label: t(isPrivate ? 'about_person' : 'about_group'), onPress: () => onOpenPage(aboutPage) }] : []),
+            { icon: '🔍', label: t('search'), onPress: () => setSearching(true) },
+            { icon: '🌐', label: t('open_in_web'), onPress: onOpenWeb },
+          ]}
+        />
+      )}
       {menuFor && (
         <MessageMenu
           message={menuFor}
           actions={actionsOf(menuFor)}
           onClose={() => setMenuFor(null)}
-          onReply={() => setReply(menuFor)}
+          onReply={() => acts.onReply(menuFor)}
           onReact={(e) => void react(menuFor, e)}
           onForward={() => setForwarding(menuFor)}
+          onEdit={() => startEditing(menuFor)}
+          onDelete={(how) => void remove(menuFor, how)}
+          onPin={(on) => void pin(menuFor, on)}
           onReport={(kind, note) => sync.report(chatKey, menuFor, actionsOf(menuFor).person!.id, kind, note)}
           onBlock={() => sync.block(actionsOf(menuFor).person!.id)}
         />
@@ -340,102 +698,19 @@ function subLine(h: PrivateHeader | null): string {
   return [presence, lang].filter(Boolean).join(' · ') || t('private_chat');
 }
 
-function RowView({ row, isPrivate, origin, token, onOpenWeb, onHold, onReact, onRetry, onDiscard, urlFor }: {
-  row: Row; isPrivate: boolean; origin: string; token: string | null; onOpenWeb: () => void; onHold: (m: ServerMessage) => void; onReact: (m: ServerMessage, emoji: string) => void; onRetry: (o: OutboxItem) => void; onDiscard: (o: OutboxItem) => void; urlFor: (messageId: string, attachmentId: string) => Promise<string | null>;
-}) {
-  if (row.type === 'day') return <View style={styles.dayWrap}><Text style={styles.day}>{row.label}</Text></View>;
-
-  if (row.type === 'pending') {
-    const o = row.item;
-    return (
-      <View style={[styles.line, styles.lineOwn]}>
-        <View style={[styles.bubble, styles.bubbleOwn, o.state === 'failed' && styles.bubbleFailed]}>
-          {o.media?.kind === 'photo' ? <Image source={{ uri: o.media.uri }} style={styles.pendingPhoto} resizeMode="cover" /> : null}
-          {o.media?.kind === 'voice' ? <Text style={styles.body}>🎙️ {t('voice_message')} {clock(o.media.durationMs)}</Text> : null}
-          {o.body ? <Text style={styles.body}>{o.body}</Text> : null}
-          {o.state === 'failed' ? (
-            <View>
-              <Text style={styles.failedText}>{t('not_sent')}{o.lastError ? `: ${o.lastError}` : ''}</Text>
-              <View style={styles.failedRow}>
-                <Pressable onPress={() => onRetry(o)}><Text style={styles.link}>{t('try_again')}</Text></Pressable>
-                <Pressable onPress={() => onDiscard(o)}><Text style={[styles.link, { color: '#b91c1c' }]}>{t('delete')}</Text></Pressable>
-              </View>
-            </View>
-          ) : (
-            <Text style={styles.meta}>🕓 {t('waiting')}</Text>
-          )}
-        </View>
-      </View>
-    );
-  }
-
-  const m = row.message as Record<string, any>;
-  const own = Boolean(m.isOwn);
-  const shown = describe(row.message);
-  const badge = m.senderBadge ? String(m.senderBadge) : m.senderLeader ? t('leader') : '';
-  const kind = m.kind as string | undefined;
-  if (kind === 'JOINED') return <View style={styles.dayWrap}><Text style={styles.day}>{shown.text}</Text></View>;
-
-  return (
-    <View style={[styles.line, own ? styles.lineOwn : styles.lineOther]}>
-      {!own && !isPrivate && <Avatar name={String(m.senderName ?? '')} url={m.senderPhotoUrl ?? null} origin={origin} token={token} />}
-      <Pressable
-        onLongPress={() => onHold(row.message)}
-        style={[styles.bubble, own ? styles.bubbleOwn : styles.bubbleOther, badge ? styles.bubbleLeader : null]}
-      >
-        {!own && !isPrivate && (
-          <Text style={styles.sender} numberOfLines={1}>
-            {String(m.senderName ?? '')}
-            {badge ? <Text style={styles.badge}>{`  ★ ${badge}`}</Text> : null}
-          </Text>
-        )}
-        {m.forwarded && shown.kind !== 'deleted' ? <Text style={styles.forwarded}>↪ {t('forwarded')}</Text> : null}
-        {m.replyTo ? (
-          <View style={styles.quote}>
-            <Text style={styles.quoteName} numberOfLines={1}>{String(m.replyTo.senderName ?? (m.replyTo.isOwn ? t('you') : ''))}</Text>
-            <Text style={styles.quoteText} numberOfLines={2}>{m.replyTo.deleted ? t('deleted') : String(m.replyTo.body ?? (m.replyTo.attachmentMimeType ? t('attachment') : ''))}</Text>
-          </View>
-        ) : null}
-        {shown.kind === 'deleted' ? (
-          <Text style={styles.deleted}>🚫 {shown.text}</Text>
-        ) : shown.kind === 'voice' ? (
-          <View>
-            <VoiceBubble attachment={shown.attachment} own={own} urlFor={(a) => urlFor(row.message.id, a)} />
-            {shown.text ? <Text style={[styles.body, { marginTop: 6 }]}>{shown.text}</Text> : null}
-          </View>
-        ) : shown.kind === 'photo' ? (
-          <View>
-            <PhotoBubble attachment={shown.attachment} urlFor={(a) => urlFor(row.message.id, a)} />
-            {shown.text ? <Text style={[styles.body, { marginTop: 6 }]}>{shown.text}</Text> : null}
-          </View>
-        ) : shown.kind === 'open' ? (
-          <Pressable onPress={onOpenWeb} onLongPress={() => onHold(row.message)} style={styles.openBox} accessibilityRole="button">
-            <Text style={styles.openText}>{shown.text}</Text>
-            <Text style={styles.openHint}>{t('tap_web')}</Text>
-          </Pressable>
-        ) : (
-          <Text style={styles.body}>{shown.text}</Text>
-        )}
-        <View style={styles.metaRow}>
-          {m.edited ? <Text style={styles.meta}>{t('edited')}  </Text> : null}
-          <Text style={styles.meta}>{timeLabel(Date.parse(m.createdAt))}</Text>
-          {own ? <Text style={[styles.tick, tickOf(m.status) === 'read' && styles.tickRead]}>{`  ${tickText(tickOf(m.status))}`}</Text> : null}
-        </View>
-        {reactionsOf(row.message).length > 0 && shown.kind !== 'deleted' ? (
-          <View style={styles.reactions}>
-            {reactionsOf(row.message).map((r) => (
-              <Pressable key={r.emoji} onPress={() => onReact(row.message, r.emoji)} style={[styles.reaction, r.mine && styles.reactionMine]} accessibilityRole="button" accessibilityLabel={`${r.emoji} ${r.count}`}>
-                <Text style={styles.reactionText}>{r.emoji} {r.count}</Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-      </Pressable>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
+  who: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  subActive: { color: '#059669', fontWeight: '700' },
+  headBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  headIcon: { fontSize: 18 },
+  dots: { fontSize: 24, fontWeight: '700', color: '#334155' },
+  pin: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fffbeb', paddingHorizontal: 12, paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#fde68a' },
+  pinIcon: { fontSize: 16 },
+  pinTitle: { fontSize: 13, fontWeight: '700', color: GOLD },
+  olderNote: { textAlign: 'center', color: '#64748b', fontSize: 13, padding: 12 },
+  latest: { position: 'absolute', right: 12, bottom: 12, width: 44, height: 44, borderRadius: 22, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', elevation: 4 },
+  latestText: { fontSize: 24, lineHeight: 26, color: '#334155', fontWeight: '700' },
+  latestCount: { position: 'absolute', top: -8, right: -4, minWidth: 22, textAlign: 'center', fontSize: 12, fontWeight: '800', color: '#ffffff', backgroundColor: BLUE, borderRadius: 11, paddingHorizontal: 5, paddingVertical: 2, overflow: 'hidden' },
   screen: { flex: 1, backgroundColor: '#ece5dd' },
   header: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ffffff', paddingHorizontal: 8, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#cbd5e1' },
   back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
@@ -443,8 +718,6 @@ const styles = StyleSheet.create({
   titleBox: { flex: 1, paddingHorizontal: 4 },
   title: { fontSize: 17, fontWeight: '700', color: '#0f172a' },
   sub: { fontSize: 12, color: '#64748b' },
-  webBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: '#cbd5e1' },
-  webBtnText: { fontSize: 12, color: '#334155', fontWeight: '600' },
   live: { flexDirection: 'row', alignItems: 'center', gap: 10, margin: 8, padding: 12, borderRadius: 16, borderWidth: 2, borderColor: '#f43f5e', backgroundColor: '#122a78' },
   liveTag: { color: '#ffffff', backgroundColor: '#e11d48', fontSize: 11, fontWeight: '800', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
   liveBox: { flex: 1 },
@@ -457,38 +730,6 @@ const styles = StyleSheet.create({
   list: { flex: 1 },
   listContent: { paddingHorizontal: 8, paddingVertical: 8 },
   empty: { textAlign: 'center', color: '#64748b', padding: 24, transform: [{ scaleY: -1 }] },
-  dayWrap: { alignItems: 'center', marginVertical: 8 },
-  day: { backgroundColor: '#ffffff', color: '#475569', fontSize: 12, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
-  line: { flexDirection: 'row', marginVertical: 3, alignItems: 'flex-end' },
-  lineOwn: { justifyContent: 'flex-end' },
-  lineOther: { justifyContent: 'flex-start' },
-  bubble: { maxWidth: '80%', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
-  bubbleOwn: { backgroundColor: '#d9fdd3' },
-  bubbleOther: { backgroundColor: '#ffffff' },
-  bubbleLeader: { borderLeftWidth: 3, borderLeftColor: GOLD },
-  bubbleFailed: { borderWidth: 1, borderColor: '#fca5a5' },
-  sender: { fontSize: 13, fontWeight: '700', color: BLUE, marginBottom: 2 },
-  badge: { color: GOLD, fontWeight: '700', fontSize: 12 },
-  body: { fontSize: 16, color: '#0f172a' },
-  forwarded: { fontSize: 12, fontStyle: 'italic', color: '#64748b', marginBottom: 2 },
-  deleted: { fontSize: 15, fontStyle: 'italic', color: '#64748b' },
-  quote: { borderLeftWidth: 3, borderLeftColor: BLUE, backgroundColor: 'rgba(0,0,0,0.05)', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, marginBottom: 4 },
-  quoteName: { fontSize: 12, fontWeight: '700', color: BLUE },
-  quoteText: { fontSize: 13, color: '#475569' },
-  openBox: { backgroundColor: '#eef2ff', borderRadius: 8, padding: 8 },
-  openText: { fontSize: 15, color: '#0f172a' },
-  openHint: { fontSize: 12, color: BLUE, marginTop: 2 },
-  reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
-  reaction: { backgroundColor: '#ffffff', borderRadius: 999, borderWidth: 1, borderColor: '#e2e8f0', paddingHorizontal: 8, paddingVertical: 3 },
-  reactionMine: { backgroundColor: '#dbe4ff', borderColor: '#80abff' },
-  reactionText: { fontSize: 13, color: '#0f172a' },
-  metaRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 2 },
-  meta: { fontSize: 11, color: '#64748b' },
-  tick: { fontSize: 11, color: '#64748b', fontWeight: '700' },
-  tickRead: { color: '#2563eb' },
-  failedText: { fontSize: 12, color: '#b91c1c', marginTop: 2 },
-  failedRow: { flexDirection: 'row', gap: 18, marginTop: 4 },
-  link: { fontSize: 13, fontWeight: '700', color: BLUE },
   composerWrap: { backgroundColor: '#f1f5f9' },
   replyBar: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ffffff', paddingHorizontal: 12, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#cbd5e1' },
   replyName: { fontSize: 12, fontWeight: '700', color: BLUE },
@@ -500,7 +741,6 @@ const styles = StyleSheet.create({
   input: { flex: 1, minHeight: 42, maxHeight: 120, backgroundColor: '#ffffff', borderRadius: 21, paddingHorizontal: 14, paddingVertical: 8, fontSize: 16, color: '#0f172a' },
   send: { width: 42, height: 42, borderRadius: 21, backgroundColor: BLUE, alignItems: 'center', justifyContent: 'center' },
   sendOff: { backgroundColor: '#94a3b8' },
-  pendingPhoto: { width: 220, height: 220, borderRadius: 10, marginBottom: 4 },
   sendText: { color: '#ffffff', fontSize: 18 },
   notice: { backgroundColor: '#fff7ed', padding: 12, borderTopWidth: 1, borderTopColor: '#fed7aa', flexDirection: 'row', alignItems: 'center', gap: 10 },
   noticeText: { flex: 1, fontSize: 14, color: '#9a3412' },

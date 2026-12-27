@@ -148,9 +148,9 @@ function Shell() {
     if (chatId) web.current?.injectJavaScript(openChatInWebScript(chatId));
     setChatId(null);
   }, [chatId]);
-  // From the chat's live card: the live event is a page of the website.
+  // From the chat: the live event, the group's page or a link of ours is a page of the website.
   const openPage = useCallback((path: string) => {
-    web.current?.injectJavaScript(openPageScript(memberPath(path, GUARD)));
+    web.current?.injectJavaScript(openPageScript(linkedPage(`${ORIGIN}${path}`, GUARD) ?? START_PATH));
     setChatId(null);
   }, []);
 

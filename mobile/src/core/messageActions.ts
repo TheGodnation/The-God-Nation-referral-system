@@ -1,5 +1,5 @@
 import type { ServerMessage } from './chatStore';
-import { idOf, kindOf } from './chatKey';
+import { kindOf, paths } from './chatKey';
 import { describe } from './chatView';
 
 // What can be done with one message of a chat (holding a finger on it): the same choices and rules as on the website.
@@ -39,22 +39,48 @@ export interface MessageActions {
   copy: string | null;
   /** Who can be reported or blocked for it; null for my own messages, removed ones, and when the writer is not a member. */
   person: { id: string; name: string } | null;
+  /** My own words, for 15 minutes after sending. */
+  edit: boolean;
+  /** My own message leaves my view only. */
+  hide: boolean;
+  /** My own message, for two days: removed for everybody. */
+  unsend: boolean;
+  /** Any message, by those who look after the assembly. */
+  remove: boolean;
+  /** Pin to (true) or take off (false) the top of the assembly's chat; null when this person may not. */
+  pin: boolean | null;
 }
 
+/** As the server allows it (server/src/lib/chatActions.ts). */
+export const EDIT_WINDOW_MS = 15 * 60 * 1000;
+export const UNSEND_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
+
+export interface Powers {
+  administrator: boolean;
+  canPin: boolean;
+}
+const NOTHING: MessageActions = { react: false, reply: false, forward: false, copy: null, person: null, edit: false, hide: false, unsend: false, remove: false, pin: null };
+
 /** `other`: the other side of a private chat (its messages carry no writer, because there are only two people). */
-export function actionsFor(m: ServerMessage, chatKey: string, other: { id: string | null; name: string }, canWrite: boolean): MessageActions {
+export function actionsFor(m: ServerMessage, chatKey: string, other: { id: string | null; name: string }, canWrite: boolean, powers: Powers = { administrator: false, canPin: false }, now = Date.now()): MessageActions {
   const x = m as Record<string, any>;
-  if (x.deleted || x.kind === 'JOINED') return { react: false, reply: false, forward: false, copy: null, person: null };
+  if (x.deleted || x.kind === 'JOINED') return NOTHING;
   const shown = describe(m);
+  const age = now - Date.parse(m.createdAt);
   const isPrivate = kindOf(chatKey) === 'private';
   const id = isPrivate ? other.id : typeof x.senderPersonId === 'string' ? x.senderPersonId : null;
   const name = isPrivate ? other.name : String(x.senderName ?? '');
   return {
     react: true,
     reply: canWrite,
-    forward: !(shown.kind === 'open' && shown.why === 'card'),
+    forward: shown.kind !== 'open',
     copy: typeof x.body === 'string' && x.body.trim() ? x.body : null,
     person: !x.isOwn && id ? { id, name } : null,
+    edit: canWrite && Boolean(x.isOwn) && !x.kind && typeof x.body === 'string' && Boolean(x.body) && age <= EDIT_WINDOW_MS,
+    hide: Boolean(x.isOwn),
+    unsend: Boolean(x.isOwn) && age <= UNSEND_WINDOW_MS,
+    remove: !isPrivate && powers.administrator && !(x.isOwn && age <= UNSEND_WINDOW_MS),
+    pin: !isPrivate && powers.canPin ? !x.pinned : null,
   };
 }
 
@@ -63,8 +89,6 @@ export function reportBody(m: ServerMessage, chatKey: string, personId: string, 
   return { personId, targetType: kindOf(chatKey) === 'private' ? 'PRIVATE_MESSAGE' : 'GROUP_MESSAGE', targetId: m.id, reason: reportReason(kind, note) };
 }
 
-export const reactionPath = (chatKey: string, messageId: string): string => {
-  const id = encodeURIComponent(idOf(chatKey));
-  const base = kindOf(chatKey) === 'private' ? `/api/private-messages/conversations/${id}` : `/api/communities/${id}/conversation`;
-  return `${base}/messages/${encodeURIComponent(messageId)}/reaction`;
-};
+/** The server's address of one message; `what`: the act on it (reaction, hide, unsend, pin), or the message itself. */
+export const messagePath = (chatKey: string, messageId: string, what?: 'reaction' | 'hide' | 'unsend' | 'pin'): string =>
+  `${paths(chatKey).messages}/${encodeURIComponent(messageId)}${what ? `/${what}` : ''}`;

@@ -2,8 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { ChatStore, type SqlDb } from '../core/chatStore';
 import { ChatSync } from '../core/chatSync';
-import { clock, presenceLabel, applyChange, buildRows, describe as show, dayLabel, initials, newestOthersId, tickOf, tickText } from '../core/chatView';
+import { clock, presenceLabel, applyChange, buildRows, describe as show, dayLabel, groupActivity, initials, sizeLabel, summaryOf, tickOf, transcriptOf, translationOf, tickText } from '../core/chatView';
 import { LiveLine, type SocketLike } from '../core/liveLine';
+import { setLang } from '../core/texts';
 import { kindOf, idOf, paths, privateKey } from '../core/chatKey';
 
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
@@ -17,17 +18,43 @@ const ok = (json: object) => ({ ok: true, status: 200, json: async () => json })
 const no = (s: number, json: object = {}) => ({ ok: false, status: s, json: async () => json });
 
 describe('how a message is shown', () => {
-  it('shows text, a removed message, and sends voice, photos, files and cards to the web view', () => {
+  const file = (over: object) => ({ id: 'a', type: 'file', mimeType: '', name: '', byteSize: 0, durationMs: null, pageCount: null, thumb: null, language: null, ...over });
+  it('shows text and removed messages, plays or opens every kind of file here, and sends only the special cards to the web view', () => {
     expect(show(msg(1))).toEqual({ kind: 'text', text: 'hello 1' });
     expect(show(msg(1, { deleted: true, deletedBySender: true, body: null }))).toEqual({ kind: 'deleted', text: 'This message was deleted' });
     expect(show(msg(1, { deleted: true, deletedBySender: false }))).toEqual({ kind: 'deleted', text: 'This message was removed' });
-    expect(show(msg(1, { body: null, attachments: [{ id: 'a1', mimeType: 'audio/webm', durationMs: 7300 }] }))).toEqual({ kind: 'voice', text: '', attachment: { id: 'a1', mimeType: 'audio/webm', durationMs: 7300, thumb: null } });
-    expect(show(msg(1, { body: 'look', attachments: [{ id: 'a2', mimeType: 'image/jpeg', thumb: 'data:image/jpeg;base64,xx' }] }))).toEqual({ kind: 'photo', text: 'look', attachment: { id: 'a2', mimeType: 'image/jpeg', durationMs: null, thumb: 'data:image/jpeg;base64,xx' } });
-    expect(show(msg(1, { body: null, attachments: [{ id: 'a3', mimeType: 'video/mp4' }] }))).toMatchObject({ kind: 'open', why: 'file', text: '🎬 Video' });
-    expect(show(msg(1, { body: null, attachments: [{ id: 'a4', mimeType: 'application/pdf', originalFilename: 'a.pdf' }] }))).toMatchObject({ kind: 'open', why: 'file', text: '📎 a.pdf' });
-    expect(show(msg(1, { teaching: { title: 'Day 3' } }))).toEqual({ kind: 'open', why: 'card', text: 'Day 3' });
-    expect(show(msg(1, { kind: 'GATHERING', body: null }))).toMatchObject({ kind: 'open', why: 'card' });
+    expect(show(msg(1, { body: null, attachments: [{ id: 'a', mimeType: 'audio/webm', durationMs: 7300 }] }))).toEqual({ kind: 'media', text: '', label: null, items: [file({ type: 'voice', mimeType: 'audio/webm', durationMs: 7300 })] });
+    expect(show(msg(1, { body: 'look', attachments: [{ id: 'a', mimeType: 'image/jpeg', thumb: 'data:image/jpeg;base64,xx' }, { id: 'b', mimeType: 'video/mp4' }] }))).toMatchObject({ kind: 'media', text: 'look', items: [{ type: 'photo', thumb: 'data:image/jpeg;base64,xx' }, { id: 'b', type: 'video' }] });
+    expect(show(msg(1, { body: null, attachments: [{ id: 'a', mimeType: 'application/pdf', originalFilename: 'a.pdf', byteSize: 2048, pageCount: 3 }] }))).toMatchObject({ items: [{ type: 'file', name: 'a.pdf', byteSize: 2048, pageCount: 3 }] });
+    expect(show(msg(1, { teaching: { title: 'Day 3' } }))).toEqual({ kind: 'open', text: 'Day 3' });
+    expect(show(msg(1, { kind: 'GATHERING', body: null }))).toMatchObject({ kind: 'open' });
     expect(show(msg(1, { kind: 'JOINED', body: '3 joined' }))).toEqual({ kind: 'text', text: '3 joined' });
+  });
+  it('a voice message in both languages: the reader\'s own first; a part of a teaching says which', () => {
+    const both = msg(1, { body: null, series: { title: 'Faith', part: 2 }, attachments: [{ id: 'f', mimeType: 'audio/mp4', language: 'fr' }, { id: 'e', mimeType: 'audio/mp4', language: 'en' }] });
+    expect(show(both)).toMatchObject({ label: 'Faith · Part 2', items: [{ id: 'e' }, { id: 'f' }] });
+    setLang('fr');
+    expect((show(both) as any).items.map((a: any) => a.id)).toEqual(['f', 'e']);
+    setLang('en');
+  });
+  it('one line for the reply bar, without the marks; sizes', () => {
+    expect(summaryOf(msg(1, { body: '*Greetings* to all' }))).toBe('Greetings to all');
+    expect(summaryOf(msg(1, { body: 'see', attachments: [{ id: 'a', mimeType: 'image/png' }] }))).toBe('📷 see');
+    expect(summaryOf(msg(1, { body: null, attachments: [{ id: 'a', mimeType: 'application/pdf', originalFilename: 'a.pdf' }] }))).toBe('📎 a.pdf');
+    expect([sizeLabel(0), sizeLabel(500), sizeLabel(320 * 1024), sizeLabel(1.44 * 1024 * 1024)]).toEqual(['', '1 KB', '320 KB', '1.4 MB']);
+  });
+  it('the translation and the words of a voice message, only when they are really there', () => {
+    expect(translationOf(msg(1, { translation: { sourceLanguage: 'fr', translatedBody: 'Hello' } }))).toEqual({ from: 'fr', words: 'Hello' });
+    for (const bad of [null, {}, { sourceLanguage: 'fr', translatedBody: '' }, { sourceLanguage: 'xx', translatedBody: 'a' }]) expect(translationOf(msg(1, { translation: bad }))).toBeNull();
+    expect(transcriptOf(msg(1, { transcript: { text: 'Hello', sourceLanguage: 'fr', translated: true, original: 'Bonjour' } }))).toEqual({ text: 'Hello', from: 'fr', original: 'Bonjour' });
+    expect(transcriptOf(msg(1, { transcript: { text: 'Hello', sourceLanguage: 'en' } }))).toEqual({ text: 'Hello', from: 'en', original: null });
+    expect(transcriptOf(msg(1))).toBeNull();
+  });
+  it('who is writing or recording in an assembly', () => {
+    expect(groupActivity([], [])).toBe('');
+    expect(groupActivity(['Ada'], [])).toContain('Ada');
+    expect(groupActivity(['Ada', 'Ben', 'Cy'], [])).toContain('3');
+    expect(groupActivity(['Ada'], [{ name: 'Ben' }])).toContain('Ben');
   });
   it('ticks', () => {
     expect([tickOf('sent'), tickOf('delivered'), tickOf('read'), tickOf(undefined)]).toEqual(['sent', 'delivered', 'read', 'sent']);
@@ -48,14 +75,16 @@ describe('the list on screen', () => {
     const now = Date.parse(at(30));
     const old = { id: 'm0', createdAt: new Date(now - 3 * 24 * 3600 * 1000).toISOString(), body: 'old' };
     const rows = buildRows([old, msg(1), msg(2)], [{ clientId: 'c1', communityId: 'c', body: 'waiting', replyToMessageId: null, createdAt: now - 1000, attempts: 0, state: 'waiting', lastError: null, media: null }], now);
-    expect(rows.map((r) => (r.type === 'day' ? `day:${r.label}` : r.type === 'pending' ? 'pending' : r.message.id))).toEqual(['pending', 'm2', 'm1', 'day:Today', 'm0', expect.stringMatching(/^day:/)]);
+    expect(rows.map((r) => (r.type === 'day' ? `day:${r.label}` : r.type === 'message' ? r.message.id : r.type))).toEqual(['pending', 'm2', 'm1', 'day:Today', 'm0', expect.stringMatching(/^day:/)]);
   });
-  it('day names, newest message from someone else, initials', () => {
+  it('has the "new messages" line just above the first unread message', () => {
+    const rows = buildRows([msg(1), msg(2), msg(3)], [], Date.parse(at(30)), { id: 'm2', count: 2 });
+    expect(rows.map((r) => (r.type === 'message' ? r.message.id : r.type))).toEqual(['m3', 'm2', 'new', 'm1', 'day']);
+  });
+  it('day names, initials', () => {
     const now = Date.parse(at(30));
     expect(dayLabel(now, now)).toBe('Today');
     expect(dayLabel(now - 24 * 3600 * 1000, now)).toBe('Yesterday');
-    expect(newestOthersId([msg(1, { isOwn: false }), msg(2, { isOwn: true })])).toBe('m1');
-    expect(newestOthersId([msg(1, { isOwn: true })])).toBeNull();
     expect(initials('Stanley A. Ndoh')).toBe('SN');
     expect(initials('  ')).toBe('?');
   });
