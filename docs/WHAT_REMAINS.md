@@ -54,7 +54,7 @@ Keep this list true: strike out what is done, with the date.
   150 phones, 0.6 s (it was 8.5 s before the correction made the same day); 300 phones, 1.8 s, which is the most this server can do.
   **Above about 250 people in the same chat at the same moment, a stronger server is needed on Render.**
 
-- The live inside the Meditation and Prayer Room (on and off, in our app or by YouTube; the live teaching is kept in the room as "Part 1", "Part 2"): to be tried in a test group with one other person, then opened in Headquarters with `ROOM_LIVE=all`.
+- The live inside the Meditation and Prayer Room (on and off, in our app or by YouTube; the live teaching is kept in the room as "Part 1", "Part 2"): open in test groups and, on the founder's yes (27 December 2026), in the Headquarters (`ROOM_LIVE=headquarters`); still to be tried with real phones.
 - The Daily Scripture Teaching (pasted program, reminders at 6 am and 6 pm, recording in the group, card with four remarks and three questions; drawings in `docs/scripture-teachers`): to be tried in a test group, then opened with `SCRIPTURE_GROUPS=all`.
 
 ## 4. Left as website pages inside the app, on purpose

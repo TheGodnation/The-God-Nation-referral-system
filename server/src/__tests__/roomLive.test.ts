@@ -132,13 +132,33 @@ describe('The live inside the prayer room', () => {
     await expect(turnRoomLiveOn(host.id, other.event.id, { by: 'youtube', link: 'https://youtu.be/dQw4w9WgXcQ' })).rejects.toMatchObject({ code: 'TEST_GROUP_ONLY' });
     process.env.ROOM_LIVE = 'all';
     try {
-      expect(roomLiveAllowedIn('Headquarters')).toBe(true);
+      expect(await roomLiveAllowedIn(other.group.id)).toBe(true);
       await turnRoomLiveOn(host.id, other.event.id, { by: 'app' });
       expect((await liveOf(other.event.id, host.id)).app).not.toBeNull();
       // The live events outside the rooms stay in the test group.
       expect(await canStartIn(other.group.id, host.id)).toBe(false);
     } finally {
       delete process.env.ROOM_LIVE;
+    }
+  });
+
+  it('can be opened in the Headquarters alone: the other groups stay closed', async () => {
+    const hq = await room('Mother Assembly');
+    const other = await room('Another Assembly');
+    await prisma.settings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', headquartersCommunityId: hq.group.id }, update: { headquartersCommunityId: hq.group.id } });
+    process.env.ROOM_LIVE = 'headquarters';
+    try {
+      expect((await liveOf(hq.event.id, host.id)).canSwitch).toBe(true);
+      await turnRoomLiveOn(host.id, hq.event.id, { by: 'app' });
+      expect((await liveOf(hq.event.id, host.id)).app).not.toBeNull();
+      expect((await liveOf(other.event.id, host.id)).canSwitch).toBe(false);
+      await expect(turnRoomLiveOn(host.id, other.event.id, { by: 'app' })).rejects.toMatchObject({ code: 'TEST_GROUP_ONLY' });
+      // Only the National Coordinator has the switch, there too.
+      const member = await person('Member', hq.group.id);
+      expect((await liveOf(hq.event.id, member.id)).canSwitch).toBe(false);
+    } finally {
+      delete process.env.ROOM_LIVE;
+      await prisma.settings.update({ where: { id: 'singleton' }, data: { headquartersCommunityId: null } });
     }
   });
 });

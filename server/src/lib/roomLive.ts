@@ -3,6 +3,7 @@ import { GatheringError, loadGathering, START_OPENS_BEFORE_MS } from './gatherin
 import { LiveError, endEvent, liveAllowedIn, startEvent } from './liveEvents';
 import { isCentralAdminPerson } from './centralAdmin';
 import { parseYoutubeVideoId } from './updates';
+import { getHeadquartersCommunityId } from './tree';
 import type { ReadOnce } from './roomShare';
 import { keepYoutube, recordingReady } from './liveRecording';
 
@@ -16,9 +17,15 @@ type Room = { id: string; communityId: string; closedAt: Date | null; cancelledA
 
 export interface RoomLiveNow { app: { id: string; provider: string; /** Everyone is told: "This live is recorded". */ recorded: boolean } | null; youtube: string | null }
 
-/** Where the live may be turned on in a room: like the live events, a test group only, until ROOM_LIVE=all (rooms only) or LIVE_GROUPS=all. */
-export function roomLiveAllowedIn(groupName: string, setting = process.env.ROOM_LIVE): boolean {
-  return String(setting ?? '').trim().toLowerCase() === 'all' || liveAllowedIn(groupName);
+/**
+ * Where the live may be turned on in a room: like the live events, a test group only, until ROOM_LIVE=headquarters (the Headquarters too),
+ * ROOM_LIVE=all (every group, rooms only) or LIVE_GROUPS=all.
+ */
+export async function roomLiveAllowedIn(communityId: string, setting = process.env.ROOM_LIVE): Promise<boolean> {
+  const where = String(setting ?? '').trim().toLowerCase();
+  if (where === 'all') return true;
+  if (where === 'headquarters' && (await getHeadquartersCommunityId()) === communityId) return true;
+  return liveAllowedIn((await prisma.community.findUnique({ where: { id: communityId }, select: { name: true } }))?.name ?? '');
 }
 
 export async function roomLiveNow(room: Room): Promise<RoomLiveNow> {
@@ -30,7 +37,7 @@ export async function roomLiveNow(room: Room): Promise<RoomLiveNow> {
 /** What the room shows, and (for the National Coordinator) whether the switch is there, with the last YouTube live to turn on again. */
 export async function roomLiveView(room: Room, live: RoomLiveNow, viewerId: string, canLead: boolean, shared: ReadOnce) {
   const canSwitch =
-    canLead && !room.closedAt && (await isCentralAdminPerson(viewerId)) && (await shared('live-allowed', async () => roomLiveAllowedIn((await prisma.community.findUnique({ where: { id: room.communityId }, select: { name: true } }))?.name ?? '')));
+    canLead && !room.closedAt && (await isCentralAdminPerson(viewerId)) && (await shared('live-allowed', () => roomLiveAllowedIn(room.communityId)));
   return { ...live, canSwitch, lastYoutube: canSwitch ? room.liveVideoId : null };
 }
 
@@ -45,8 +52,7 @@ export async function turnRoomLiveOn(personId: string, eventId: string, input: {
   if (event.cancelledAt) throw new GatheringError('This gathering was cancelled.', 409, 'CANCELLED');
   if (event.closedAt) throw new GatheringError('The room is closed.', 409, 'CLOSED');
   if (now.getTime() < event.startsAt.getTime() - START_OPENS_BEFORE_MS) throw new GatheringError('Not open yet.', 409, 'NOT_YET');
-  const community = await prisma.community.findUniqueOrThrow({ where: { id: event.communityId }, select: { name: true } });
-  if (!roomLiveAllowedIn(community.name)) throw new GatheringError('The live in the room is being tried out in the test group only for now.', 403, 'TEST_GROUP_ONLY');
+  if (!(await roomLiveAllowedIn(event.communityId))) throw new GatheringError('The live in the room is being tried out in the test group only for now.', 403, 'TEST_GROUP_ONLY');
   if (input.by === 'youtube') {
     const videoId = input.link?.trim() ? parseYoutubeVideoId(input.link) : event.liveVideoId;
     if (!videoId) throw new GatheringError('This is not a YouTube link. Copy the link of your live on YouTube and paste it here.', 400, 'BAD_LINK');
