@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, 
 import { ActivityIndicator, AppState, BackHandler, Keyboard, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { ChatScreen } from './src/chat/ChatScreen';
+import { ChatListScreen } from './src/chat/ChatListScreen';
+import { ListSync } from './src/core/listSync';
+import type { Me } from './src/core/chatList';
+import type { ChatStore } from './src/core/chatStore';
+import { chatOfPath, paths } from './src/core/chatKey';
 import { LiveLine, type SocketLike } from './src/core/liveLine';
 import { removeAllCopies } from './src/chat/files';
 import { phoneChats, secureStorage, somethingWaits, tokens } from './src/phone';
@@ -34,6 +39,14 @@ const Web = RNWebView as unknown as ComponentType<WebViewProps & { ref?: Ref<Web
 const GUARD = { allowedHosts: ALLOWED_HOSTS };
 const VERSION = Constants.expoConfig?.version ?? '2.0.0';
 const PLATFORM: 'android' | 'ios' = Platform.OS === 'ios' ? 'ios' : 'android';
+
+function keptMe(store: ChatStore | null): Me | null {
+  try {
+    return JSON.parse(store?.getMeta('me') ?? 'null') as Me | null;
+  } catch {
+    return null;
+  }
+}
 
 function Shell() {
   const insets = useSafeAreaInsets();
@@ -120,6 +133,16 @@ function Shell() {
     [store],
   );
   const [chatId, setChatId] = useState<string | null>(null);
+  // The app's own Chats page: shown when the website is on its Chats page (it says so), and at once when the app opens. The website's
+  // last word on it is kept: "off" (a switch on the server) brings the website's own page back.
+  const [listOpen, setListOpen] = useState(false);
+  const [me, setMe] = useState<Me | null>(() => keptMe(chatStore));
+  const [bell, setBell] = useState(0);
+  const listSync = useMemo(() => (chatStore ? new ListSync({ store: chatStore, origin: ORIGIN, fetchFn: (u, i) => fetch(u, i) as never, accessToken: () => store.accessToken() }) : null), [chatStore, store]);
+  const listOn = useCallback(() => chatStore?.getMeta('chatlist') === 'on', [chatStore]);
+  /** A page asked for before the website was there: opened as soon as it is. */
+  const pending = useRef<string | null>(null);
+  const webReady = useRef(false);
   // A chat was left: what still waits in it goes on being sent.
   useEffect(() => {
     if (chatId === null) sendingRef.current?.now();
@@ -130,6 +153,9 @@ function Shell() {
     removeAllCopies();
     lastToken.current = null;
     setChatId(null);
+    setListOpen(false);
+    setMe(null);
+    setBell(0);
     setHasSession(false);
     void push.setBadge(0);
   }, [chatStore]);
@@ -154,18 +180,25 @@ function Shell() {
     web.current?.injectJavaScript(chatClosedScript);
   }, []);
   const openChatInWeb = useCallback(() => {
-    if (chatId) web.current?.injectJavaScript(openChatInWebScript(chatId));
+    // Opened from the app's own list: the website is still on its Chats page, which stays behind for "back".
+    if (chatId && listOpen) openPageRef.current(`${paths(chatId).web}?web=1`);
+    else if (chatId) web.current?.injectJavaScript(openChatInWebScript(chatId));
     setChatId(null);
-  }, [chatId]);
+  }, [chatId, listOpen]);
   // From the chat: the live event, the group's page or a link of ours is a page of the website.
   const openPage = useCallback((path: string) => {
-    web.current?.injectJavaScript(openPageScript(linkedPage(`${ORIGIN}${path}`, GUARD) ?? START_PATH));
+    const page = linkedPage(`${ORIGIN}${path}`, GUARD) ?? START_PATH;
+    if (webReady.current) web.current?.injectJavaScript(openPageScript(page));
+    else pending.current = page;
     setChatId(null);
+    setListOpen(false);
   }, []);
+  const openPageRef = useRef(openPage);
+  openPageRef.current = openPage;
 
   const nativeState: NativeState = useMemo(
-    () => ({ push: permission, hasSession, version: VERSION, platform: PLATFORM, diag, chat: hasSession && chatSync !== null, chatPrivate: hasSession && chatSync !== null }),
-    [permission, hasSession, diag, chatSync],
+    () => ({ push: permission, hasSession, version: VERSION, platform: PLATFORM, diag, chat: hasSession && chatSync !== null, chatPrivate: hasSession && chatSync !== null, chatList: hasSession && listSync !== null }),
+    [permission, hasSession, diag, chatSync, listSync],
   );
 
   // Gives the website the app's state now (and again whenever it changes).
@@ -205,25 +238,48 @@ function Shell() {
       if (!kept) chatStore?.wipe(); // nobody is signed in: nothing may be left from before
       // Opened by a tapped notification, by a link of our website (WhatsApp, an e-mail...), or simply by its icon.
       const link = linkedPage(await Linking.getInitialURL().catch(() => null), GUARD);
-      const landing = push.tapThatOpenedTheApp(GUARD) ?? link ?? START_PATH;
+      const tapped = push.tapThatOpenedTheApp(GUARD);
+      // With the app's own Chats page, what the phone kept is on the screen at once; the website gets ready behind it.
+      const ownList = kept && listOn();
+      const chat = ownList ? chatOfPath(tapped ?? link ?? '') : null;
+      const landing = chat ? START_PATH : tapped ?? link ?? START_PATH;
+      if (alive && ownList && landing === START_PATH) {
+        setListOpen(true);
+        if (chat) setChatId(chat);
+      }
       const code = await api.webCode(); // null when signed out, offline or the sign-in ended
       const signedIn = (await store.load()) !== null;
       if (signedIn) void invite.finished();
       const start = signedIn || landing !== START_PATH ? landing : ((await invite.startPath()) ?? landing);
       if (!alive) return;
       // The one-time code can only land on a member page; a public page (a shared post, an invitation) opens as it is.
-      if (link !== null && start === link && (!code || !link.startsWith('/member/'))) setSource({ uri: `${ORIGIN}${link}` });
+      if (link !== null && !chat && start === link && (!code || !link.startsWith('/member/'))) setSource({ uri: `${ORIGIN}${link}` });
       else setSource({ uri: code ? enterUrl(ORIGIN, code, memberPath(landing, GUARD)) : `${ORIGIN}${memberPath(start, GUARD)}` });
       if (code) void registerAddress();
     })();
     const stopTap = push.onNotificationTap(GUARD, (path) => {
+      const chat = listOn() ? chatOfPath(path) : null;
+      if (chat) return setChatId(chat);
+      setChatId(null);
+      setListOpen(false);
+      if (!webReady.current) {
+        pending.current = path;
+        return;
+      }
       web.current?.injectJavaScript(`window.location.assign(${JSON.stringify(path)});true;`);
     });
     // A link of our website tapped while the app is already open: its page comes in front, over the phone's own chat too.
     const links = Linking.addEventListener('url', (e) => {
       const page = linkedPage(e.url, GUARD);
       if (!page) return;
+      const chat = listOn() ? chatOfPath(page) : null;
+      if (chat) return setChatId(chat);
       setChatId(null);
+      setListOpen(false);
+      if (!webReady.current) {
+        pending.current = page;
+        return;
+      }
       web.current?.injectJavaScript(`window.location.assign(${JSON.stringify(page)});true;`);
     });
     const stopToken = push.onAddressChanged((a) => void api.registerDevice(a.platform, a.token, VERSION).then((ok) => ok && (lastToken.current = a.token)));
@@ -233,10 +289,12 @@ function Shell() {
       links.remove();
       stopToken();
     };
-  }, [api, store, registerAddress, invite, chatStore]);
+  }, [api, store, registerAddress, invite, chatStore, listOn]);
 
   const closeChatRef = useRef(closeChat);
   closeChatRef.current = closeChat;
+  const listOpenRef = useRef(listOpen);
+  listOpenRef.current = listOpen;
 
   // Android's Back button closes the phone's own chat first, then goes back inside the website.
   useEffect(() => {
@@ -246,6 +304,7 @@ function Shell() {
         closeChatRef.current();
         return true;
       }
+      if (listOpenRef.current) return false; // the first page of the app: Back leaves it
       if (canGoBack.current) {
         web.current?.goBack();
         return true;
@@ -254,6 +313,19 @@ function Shell() {
     });
     return () => sub.remove();
   }, []);
+
+  const askPush = useCallback(async () => {
+    const result = await push.requestPushPermission();
+    setPermission(result);
+    if (result === 'granted') void registerAddress();
+    // Refused for good: the phone no longer asks, only its settings can change it.
+    else if (result === 'denied') void Linking.openSettings().catch(() => {});
+  }, [registerAddress]);
+  /** From the app's own list. The chat with the National Coordinator opens on the website (its welcome and quick buttons). */
+  const openChat = useCallback((key: string) => {
+    if (chatStore?.getMeta(`web:${key}`) === '1') openPageRef.current(paths(key).web);
+    else setChatId(key);
+  }, [chatStore]);
 
   const onMessage = useCallback(
     async (e: WebViewMessageEvent) => {
@@ -278,18 +350,29 @@ function Shell() {
         }
         if (chatSync && (await store.load())) setChatId(m.communityId);
         else web.current?.injectJavaScript(openChatInWebScript(m.communityId));
+      } else if (m.type === 'gn-chats') {
+        if (m.lang) {
+          setLang(m.lang);
+          chatStore?.setMeta('lang', m.lang);
+        }
+        if (m.me) {
+          chatStore?.setMeta('me', JSON.stringify(m.me));
+          setMe(m.me);
+        }
+        if (m.show || m.off) chatStore?.setMeta('chatlist', m.off ? 'off' : 'on');
+        setListOpen(m.show && listSync !== null && (await store.load()) !== null);
+      } else if (m.type === 'gn-bell') {
+        setBell(m.count);
       } else if (m.type === 'gn-register') {
         await registerAddress();
       } else if (m.type === 'gn-request-push') {
-        const result = await push.requestPushPermission();
-        setPermission(result);
-        if (result === 'granted') void registerAddress();
+        await askPush();
       }
     },
-    [api, store, registerAddress, chatStore, chatSync, invite, forgetMember],
+    [api, store, registerAddress, chatStore, chatSync, listSync, invite, forgetMember],
   );
 
-  if (!source) return <View style={styles.center}><ActivityIndicator size="large" color="#16349a" /></View>;
+  if (!source && !listOpen) return <View style={styles.center}><ActivityIndicator size="large" color="#16349a" /></View>;
 
   return (
     <View
@@ -301,7 +384,7 @@ function Shell() {
       style={[styles.fill, { paddingTop: insets.top, paddingBottom: keyboardTop === null ? insets.bottom : Math.max(insets.bottom, screenCovered, keyboard), backgroundColor: '#ffffff' }]}
     >
       <StatusBar style="dark" />
-      <Web
+      {source && <Web
         ref={web}
         source={source}
         style={styles.fill}
@@ -317,7 +400,15 @@ function Shell() {
           if (d === 'open-outside') void Linking.openURL(req.url).catch(() => {});
           return d === 'load-in-app';
         }}
-        onLoadEnd={() => setLoading(false)}
+        onLoadStart={() => {
+          webReady.current = false;
+        }}
+        onLoadEnd={() => {
+          setLoading(false);
+          webReady.current = true;
+          if (pending.current) web.current?.injectJavaScript(openPageScript(pending.current));
+          pending.current = null;
+        }}
         onError={() => setOffline(true)}
         onHttpError={() => {}}
         onLoad={() => setOffline(false)}
@@ -332,7 +423,7 @@ function Shell() {
         geolocationEnabled={false}
         allowFileAccess={false}
         mixedContentMode="never"
-      />
+      />}
       {loading && <View style={styles.overlay}><ActivityIndicator size="large" color="#16349a" /></View>}
       {offline && (
         <View style={styles.overlay}>
@@ -340,6 +431,26 @@ function Shell() {
           <Pressable style={styles.retry} onPress={() => { setOffline(false); web.current?.reload(); }} accessibilityRole="button">
             <Text style={styles.retryText}>{t('try_again')}</Text>
           </Pressable>
+        </View>
+      )}
+      {listOpen && chatStore && listSync && (
+        <View style={{ position: 'absolute', left: 0, right: 0, top: insets.top, bottom: insets.bottom, backgroundColor: '#ffffff' }}>
+          <SafeScreen>
+            <ChatListScreen
+              origin={ORIGIN}
+              store={chatStore}
+              sync={listSync}
+              live={liveLine}
+              me={me}
+              bell={bell}
+              active={chatId === null}
+              askForNotifications={permission !== 'granted'}
+              onAskNotifications={() => void askPush()}
+              accessToken={() => store.accessToken()}
+              onOpenChat={openChat}
+              onOpenPage={openPage}
+            />
+          </SafeScreen>
         </View>
       )}
       {chatId && chatStore && chatSync && (

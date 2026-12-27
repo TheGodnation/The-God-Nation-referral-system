@@ -35,6 +35,8 @@ router.get('/public', asyncHandler(async (_req, res) => {
     },
     // The switch for the phone app's own chat screen: set NATIVE_CHAT=off on the server to send everyone back to the website's chat.
     nativeChat: String(process.env.NATIVE_CHAT ?? 'on').toLowerCase() !== 'off',
+    // The phone app's own Chats page (list): NATIVE_CHAT_LIST=off shows the website's page in the app again.
+    nativeChatList: ![process.env.NATIVE_CHAT, process.env.NATIVE_CHAT_LIST].some((v) => String(v ?? 'on').toLowerCase() === 'off'),
     // Set PLAY_STORE_PUBLIC=on once anyone can install the app: the join page then offers it on Android phones.
     playStore: String(process.env.PLAY_STORE_PUBLIC ?? 'off').toLowerCase() === 'on',
     content: (settings?.content as Record<string, string> | null) ?? {},

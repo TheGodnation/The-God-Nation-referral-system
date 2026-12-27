@@ -4,7 +4,8 @@
 
 type NativeWindow = Window & {
   ReactNativeWebView?: { postMessage: (message: string) => void };
-  __GN_NATIVE?: { push?: 'granted' | 'denied' | 'undetermined'; hasSession?: boolean; version?: string; platform?: string; diag?: string; chat?: boolean; chatPrivate?: boolean };
+  __GN_NATIVE?: { push?: 'granted' | 'denied' | 'undetermined'; hasSession?: boolean; version?: string; platform?: string; diag?: string; chat?: boolean; chatPrivate?: boolean; chatList?: boolean };
+  __GN_GO?: (path: string) => void;
 };
 const w = (): NativeWindow | null => (typeof window === 'undefined' ? null : (window as NativeWindow));
 
@@ -65,6 +66,38 @@ export function nativeChatSupported(): boolean {
 /** True when the app can also show private chats on its own screen (an older app that only shows assembly chats does not say so). */
 export function nativePrivateChatSupported(): boolean {
   return w()?.__GN_NATIVE?.chatPrivate === true;
+}
+
+/** True when the app has its own Chats page. */
+export function nativeChatListSupported(): boolean {
+  return w()?.__GN_NATIVE?.chatList === true;
+}
+
+export interface NativeMe { firstName: string; photoUrl: string | null; sex: string | null; isNew: boolean; leaderId: string | null }
+
+/** Tells the app that the Chats page is in front, so that it shows its own (with who is signed in). */
+export function showNativeChats(language: string, me: NativeMe): void {
+  postToNative({ type: 'gn-chats', show: true, lang: language.startsWith('fr') ? 'fr' : 'en', ...me });
+}
+
+/** The Chats page was left; `off`: the website's own page is to be used from now on. */
+export function hideNativeChats(off = false): void {
+  postToNative({ type: 'gn-chats', show: false, ...(off ? { off: true } : {}) });
+}
+
+/** The number on the bell of the app's own Chats page. */
+export function nativeBell(count: number): void {
+  postToNative({ type: 'gn-bell', count });
+}
+
+/** Lets the app change the page of the website without loading it again (a tab of its bottom bar, a link in a chat). */
+export function letAppNavigate(go: (path: string) => void): () => void {
+  const win = w();
+  if (!win || !isNativeShell()) return () => {};
+  win.__GN_GO = go;
+  return () => {
+    if (win.__GN_GO === go) delete win.__GN_GO;
+  };
 }
 
 /** Asks the app to show this assembly chat on its own screen, in the language this member reads. */

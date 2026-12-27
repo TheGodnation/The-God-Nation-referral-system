@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { HomePage } from './pages/HomePage';
 import { JoinPage } from './pages/JoinPage';
+import { NativePages } from './components/member/NativePages';
 import { LandingVisitTracker } from './components/LandingVisitTracker';
 import { AdsConsentBanner } from './components/AdsConsentBanner';
 import { InAppBrowserBar } from './components/InAppBrowserBar';
@@ -132,6 +133,7 @@ export default function App() {
     <AuthProvider>
       <MemberAuthProvider>
         <LandingVisitTracker />
+        <NativePages />
         <AdsConsentBanner />
         <InAppBrowserBar />
         <Suspense fallback={<RouteFallback />}>

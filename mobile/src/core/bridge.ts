@@ -1,5 +1,6 @@
 import { KEY_PATTERN, paths } from './chatKey';
 import { isLang, type Lang } from './texts';
+import type { Me } from './chatList';
 
 // The two-way message line between the website (inside the web view) and the app. The website only ever talks to the app through
 // these few messages, each checked strictly; anything else is ignored.
@@ -10,7 +11,10 @@ export type FromWeb =
   | { type: 'gn-badge'; count: number }
   | { type: 'gn-request-push' }
   | { type: 'gn-register' }
-  | { type: 'gn-open-chat'; communityId: string; lang?: Lang };
+  | { type: 'gn-open-chat'; communityId: string; lang?: Lang }
+  /** The website's Chats page is in front (`show`), or was left. `off`: the server wants the website's own page (the app's list stays away). */
+  | { type: 'gn-chats'; show: boolean; off: boolean; lang?: Lang; me?: Me }
+  | { type: 'gn-bell'; count: number };
 
 const TOKEN = /^[A-Za-z0-9_-]{20,200}$/;
 
@@ -50,6 +54,21 @@ export function parseFromWeb(raw: unknown): FromWeb | null {
       if (typeof id !== 'string' || !KEY_PATTERN.test(id)) return null;
       return { type: 'gn-open-chat', communityId: id, ...(isLang(m.lang) ? { lang: m.lang } : {}) };
     }
+    case 'gn-chats': {
+      const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
+      const photo = text(m.photoUrl, 300);
+      return {
+        type: 'gn-chats',
+        show: m.show === true && m.off !== true,
+        off: m.off === true,
+        ...(isLang(m.lang) ? { lang: m.lang } : {}),
+        ...(typeof m.firstName === 'string' ? { me: { firstName: text(m.firstName, 60), photoUrl: /^\/api\/[A-Za-z0-9/?=&_.%-]+$/.test(photo) ? photo : null, sex: m.sex === 'MALE' || m.sex === 'FEMALE' ? m.sex : null, isNew: m.isNew === true, leaderId: /^[A-Za-z0-9-]{1,64}$/.test(text(m.leaderId, 65)) ? text(m.leaderId, 64) : null } } : {}),
+      };
+    }
+    case 'gn-bell': {
+      const c = m.count;
+      return typeof c === 'number' && Number.isFinite(c) ? { type: 'gn-bell', count: Math.max(0, Math.min(999, Math.floor(c))) } : null;
+    }
     default:
       return null;
   }
@@ -70,6 +89,8 @@ export interface NativeState {
   chat?: boolean;
   /** The app can also show private chats on its own screen (an older app that can only show assembly chats does not say this). */
   chatPrivate?: boolean;
+  /** The app has its own Chats page. */
+  chatList?: boolean;
 }
 
 /** The script that gives the website the app's state (it also tells the page to look again). */
@@ -81,9 +102,11 @@ export function stateScript(state: NativeState): string {
 /** Script that tells the website the app's own chat screen was closed (the page then goes back). */
 export const chatClosedScript = "(function(){try{window.dispatchEvent(new Event('gn-native-chat-closed'));}catch(e){}})();true;";
 
-/** Script that opens a page of the website from the app's own chat screen (the live event); the path is checked before (urlGuard). */
+/** Script that opens a page of the website from the app's own screens (the live event, a tab of the bottom bar); the path is checked before (urlGuard). */
 export function openPageScript(path: string): string {
-  return `(function(){try{window.location.assign(${JSON.stringify(path)});}catch(e){}})();true;`;
+  // The website changes page by itself when it can (at once, nothing is loaded again); otherwise the address is opened.
+  const p = JSON.stringify(path);
+  return `(function(){try{if(window.__GN_GO&&${p}.indexOf('/member/')===0){window.__GN_GO(${p});}else{window.location.assign(${p});}}catch(e){}})();true;`;
 }
 
 /** Script that opens the same chat in the website instead (the app's own screen was left for a voice message, photo or card). */

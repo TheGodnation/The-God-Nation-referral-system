@@ -9,6 +9,7 @@ import { ConnectionBar } from './member/ConnectionBar';
 import { OfflinePrefetch } from './member/OfflinePrefetch';
 import { NotificationsAskScreen } from './member/NotificationsAskScreen';
 import { WelcomeBackBanner } from './member/WelcomeBackBanner';
+import { HideAppChats } from './member/NativePages';
 import { AcceptTermsScreen } from './member/AcceptTermsScreen';
 
 // Phase 3C equivalent of ProtectedRoute/RequireAuth, but for the entirely
@@ -33,7 +34,12 @@ export function RequireMember({ children }: { children: ReactNode }) {
   // Someone who has not yet accepted the current Terms of Use and Privacy Policy is asked once,
   // before anything else opens (missing, e.g. offline from a saved copy, never blocks).
   if (member.termsAccepted === false && location.pathname !== '/member/complete-profile') {
-    return <AcceptTermsScreen />;
+    return (
+      <>
+        <HideAppChats />
+        <AcceptTermsScreen />
+      </>
+    );
   }
 
   return (
