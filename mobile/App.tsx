@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type Ref } from 'react';
-import { ActivityIndicator, BackHandler, Keyboard, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Keyboard, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { ChatScreen } from './src/chat/ChatScreen';
-import { ChatSync } from './src/core/chatSync';
 import { LiveLine, type SocketLike } from './src/core/liveLine';
-import { openChatStore } from './src/core/expoSqliteDb';
-import { uploadFile } from './src/chat/media';
-import { removeAllCopies, removeCopies } from './src/chat/files';
+import { removeAllCopies } from './src/chat/files';
+import { phoneChats, secureStorage, somethingWaits, tokens } from './src/phone';
+import { sendLaterIfNeeded } from './src/background';
+import { KeepSending } from './src/core/keepSending';
+import { SafeScreen, watchForErrors } from './src/crash';
+import { UpdateNotice } from './src/UpdateNotice';
+import * as Network from 'expo-network';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
 import { WebView as RNWebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
 import { ALLOWED_HOSTS, ORIGIN, START_PATH, USER_AGENT_APP_NAME } from './src/config';
 import { decide, linkedPage, memberPath } from './src/core/urlGuard';
 import { chatClosedScript, openChatInWebScript, openPageScript, parseFromWeb, stateScript, type NativeState, type PushPermission } from './src/core/bridge';
-import { TokenStore, type SecureStorage } from './src/core/tokens';
 import { MobileApi, enterUrl } from './src/core/api';
 import { InstallInvite } from './src/core/installInvite';
-import { isLang, setLang, t } from './src/core/texts';
+import { setLang, t } from './src/core/texts';
 import * as Application from 'expo-application';
 import * as push from './src/notifications';
 
@@ -34,17 +35,11 @@ const GUARD = { allowedHosts: ALLOWED_HOSTS };
 const VERSION = Constants.expoConfig?.version ?? '2.0.0';
 const PLATFORM: 'android' | 'ios' = Platform.OS === 'ios' ? 'ios' : 'android';
 
-const secureStorage: SecureStorage = {
-  get: (k) => SecureStore.getItemAsync(k),
-  set: (k, v) => SecureStore.setItemAsync(k, v),
-  remove: (k) => SecureStore.deleteItemAsync(k),
-};
-
 function Shell() {
   const insets = useSafeAreaInsets();
   const web = useRef<WebHandle>(null);
   const canGoBack = useRef(false);
-  const store = useMemo(() => new TokenStore(secureStorage, ORIGIN, (u, i) => fetch(u, i) as never), []);
+  const store = tokens;
   const api = useMemo(() => new MobileApi(store, ORIGIN, (u, i) => fetch(u, i) as never), [store]);
   // Who invited this person, handed over by the Play Store after the install (Android).
   const invite = useMemo(() => new InstallInvite(secureStorage, () => (Platform.OS === 'android' ? Application.getInstallReferrerAsync() : Promise.reject(new Error('no Play Store')))), []);
@@ -91,20 +86,30 @@ function Shell() {
   }, []);
 
   // The phone's own chat: its saved messages (a file on the phone), the talk with the server, and the live line.
-  const chatStore = useMemo(() => {
-    try {
-      const opened = openChatStore(removeCopies);
-      const kept = opened.getMeta('lang'); // the language the member read last time
-      if (isLang(kept)) setLang(kept);
-      return opened;
-    } catch {
-      return null; // no file store: the website's chat is used as before
-    }
-  }, []);
-  const chatSync = useMemo(
-    () => (chatStore ? new ChatSync({ store: chatStore, origin: ORIGIN, fetchFn: (u, i) => fetch(u, i) as never, accessToken: () => store.accessToken(), uploadFile }) : null),
-    [chatStore, store],
-  );
+  const chatStore = phoneChats()?.store ?? null;
+  const chatSync = phoneChats()?.sync ?? null;
+  // What was written without internet goes by itself: also when its chat is closed, and later when the app is closed too.
+  const sendingRef = useRef<KeepSending | null>(null);
+  useEffect(() => {
+    if (!chatSync) return undefined;
+    const sending = new KeepSending({ waiting: somethingWaits, send: () => chatSync.flush() });
+    sending.start();
+    const app = AppState.addEventListener('change', (s) => {
+      if (s === 'active') sending.start();
+      else if (s === 'background') {
+        sending.stop();
+        void sendLaterIfNeeded();
+      }
+    });
+    const net = Network.addNetworkStateListener((n) => n.isConnected && sending.now());
+    sendingRef.current = sending;
+    return () => {
+      sending.stop();
+      app.remove();
+      net.remove();
+      sendingRef.current = null;
+    };
+  }, [chatSync]);
   const liveLine = useMemo(
     () =>
       new LiveLine({
@@ -115,6 +120,10 @@ function Shell() {
     [store],
   );
   const [chatId, setChatId] = useState<string | null>(null);
+  // A chat was left: what still waits in it goes on being sent.
+  useEffect(() => {
+    if (chatId === null) sendingRef.current?.now();
+  }, [chatId]);
   /** Nothing of a member stays on the phone once their sign-in is over: chats, names, unsent messages, recordings, pictures. */
   const forgetMember = useCallback(() => {
     chatStore?.wipe();
@@ -342,6 +351,7 @@ function Shell() {
           collapsable={false}
           style={{ position: 'absolute', left: 0, right: 0, top: insets.top, bottom: insets.bottom, paddingBottom: chatCovered, backgroundColor: '#ffffff' }}
         >
+          <SafeScreen>
           <ChatScreen
             chatKey={chatId}
             origin={ORIGIN}
@@ -353,16 +363,20 @@ function Shell() {
             onOpenWeb={openChatInWeb}
             onOpenPage={openPage}
           />
+          </SafeScreen>
         </View>
       )}
     </View>
   );
 }
 
+watchForErrors();
+
 export default function App() {
   return (
     <SafeAreaProvider>
       <Shell />
+      <UpdateNotice />
     </SafeAreaProvider>
   );
 }

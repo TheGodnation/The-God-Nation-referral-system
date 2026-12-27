@@ -1,4 +1,5 @@
 import { forgetSharedReads } from './roomShare';
+import { noteArrival } from './healthCounters';
 import { personFromBearerHeader } from './mobileBearer';
 import type { IncomingMessage, Server } from 'http';
 import type { Duplex } from 'stream';
@@ -25,6 +26,7 @@ interface Conn {
   everything: boolean;
   alive: boolean;
   refreshedAt: number;
+  openedAt: number;
 }
 
 const conns = new Set<Conn>();
@@ -37,6 +39,16 @@ const MEMBERSHIP_REFRESH_MS = 3 * 60_000;
 
 export const liveLineEnabled = () => String(process.env.LIVE_LINE ?? 'on').toLowerCase() !== 'off';
 export const liveLineStats = () => ({ connections: conns.size, people: byPerson.size });
+
+/**
+ * Measures how fast messages arrive (for the morning health note): called when a phone fetched what is new. Counts only a phone that was
+ * already on the live line when the message was written; one that comes back after an hour says nothing about speed.
+ */
+export function noteFetched(personId: string, newest: { createdAt: Date; senderPersonId?: string | null } | undefined, now = Date.now()): void {
+  if (!newest || newest.senderPersonId === personId) return;
+  const written = newest.createdAt.getTime();
+  for (const c of byPerson.get(personId) ?? []) if (c.openedAt < written) return noteArrival(now - written);
+}
 
 function send(conn: Conn, message: unknown): void {
   if (conn.ws.readyState !== WebSocket.OPEN) return;
@@ -250,7 +262,7 @@ export function attachLiveLine(server: Server): WebSocketServer {
       if (!personId) return refuse(socket, 401, 'Unauthorized');
       if ((byPerson.get(personId)?.size ?? 0) >= MAX_PER_PERSON) return refuse(socket, 429, 'Too Many Requests');
       wss.handleUpgrade(req, socket, head, (ws) => {
-        const conn: Conn = { ws, personId, communityIds: new Set(), everything: false, alive: true, refreshedAt: 0 };
+        const conn: Conn = { ws, personId, communityIds: new Set(), everything: false, alive: true, refreshedAt: 0, openedAt: Date.now() };
         conns.add(conn);
         const mine = byPerson.get(personId) ?? new Set<Conn>();
         mine.add(conn);

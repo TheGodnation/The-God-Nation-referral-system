@@ -1,3 +1,4 @@
+import { peekCounts, takeCounts } from '../lib/healthCounters';
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import http from 'http';
 import type { AddressInfo } from 'net';
@@ -6,7 +7,7 @@ import bcrypt from 'bcryptjs';
 import { WebSocket } from 'ws';
 import { createApp } from '../app';
 import { prisma } from '../lib/prisma';
-import { attachLiveLine } from '../lib/liveLine';
+import { attachLiveLine, noteFetched } from '../lib/liveLine';
 import { bootstrap } from './testUtils';
 
 // The live line: a signal reaches the people of a chat, and only them, within a moment of a message being written.
@@ -95,6 +96,22 @@ describe('The live line', () => {
     expect(ca.got.some((m) => m.t === 'poke' && m.id === community.id)).toBe(true);
     await new Promise((r) => setTimeout(r, 300));
     expect(co.got.some((m) => m.t === 'poke')).toBe(false);
+  });
+
+  it('measures how long a message took to reach a phone that was listening; not one that was away, nor the writer', async () => {
+    const [a, b] = [await member('Timed writer'), await member('Timed reader')];
+    const cb = connect(b.cookie);
+    await cb.opened;
+    await until(() => cb.got.length > 0);
+    takeCounts();
+    const measured = () => peekCounts().arrivals.reduce((x, y) => x + y, 0);
+    const now = Date.now() + 5000;
+    noteFetched(b.person.id, { createdAt: new Date(now - 700), senderPersonId: a.person.id }, now);
+    expect(peekCounts().arrivals[1]).toBe(1); // within a second
+    noteFetched(b.person.id, { createdAt: new Date(now - 3600_000), senderPersonId: a.person.id }, now); // written while away
+    noteFetched(b.person.id, { createdAt: new Date(now - 700), senderPersonId: b.person.id }, now); // their own
+    noteFetched(a.person.id, { createdAt: new Date(now - 700), senderPersonId: b.person.id }, now); // not on the line
+    expect(measured()).toBe(1);
   });
 
   it('signals a reaction and a read position too (the ticks change at once)', async () => {

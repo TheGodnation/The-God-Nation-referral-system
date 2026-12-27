@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../app';
+import { takeCounts } from '../lib/healthCounters';
 
 // A crashed screen reports itself: only logged, cut short, anyone may send.
 const app = createApp();
@@ -28,6 +29,15 @@ describe('POST /api/client-errors', () => {
     const res = await request(app).post('/api/client-errors').set('X-Forwarded-For', '10.160.0.9').send({ kind: 'upload', message: 'Book PDF upload failed: storage status 403, 4000000 bytes' });
     expect(res.status).toBe(202);
     expect(log.mock.calls.some((c) => c[0] === '[client-error]' && String(c[1]).includes('"kind":"upload"'))).toBe(true);
+  });
+
+  it('takes a report of the phone app, and counts it for the morning note when the app had to stop', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    takeCounts();
+    const report = (fatal: boolean) => request(app).post('/api/client-errors').set('X-Forwarded-For', '10.160.0.11').send({ kind: 'app', message: 'TypeError: x', fatal, version: '2.0.0 (100)', userAgent: 'android 34' });
+    expect((await report(true)).status).toBe(202);
+    expect((await report(false)).status).toBe(202);
+    expect(takeCounts().appCrashes).toBe(1);
   });
 
   it('refuses a report with no message, and has a limit', async () => {

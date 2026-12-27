@@ -279,4 +279,16 @@ describe('real push for the phone app (Firebase)', () => {
     delete process.env.FCM_SERVICE_ACCOUNT_JSON;
     resetNativePushForTests();
   });
+
+  it('says which versions of the app are too old, only when the server was told', async () => {
+    const ask = async () => (await request(app).get('/api/mobile/app-version')).body;
+    expect(await ask()).toEqual({ min: 0, latest: 0 });
+    process.env.APP_MIN_VERSION = '100';
+    process.env.APP_LATEST_VERSION = ' 102 ';
+    expect(await ask()).toEqual({ min: 100, latest: 102 });
+    process.env.APP_MIN_VERSION = 'soon';
+    expect((await ask()).min).toBe(0);
+    delete process.env.APP_MIN_VERSION;
+    delete process.env.APP_LATEST_VERSION;
+  });
 });

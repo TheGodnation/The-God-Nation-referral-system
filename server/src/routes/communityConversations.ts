@@ -55,7 +55,7 @@ import {
 import { isStorageConfigured, createUploadUrl, createDownloadUrl, headObject } from '../lib/storage';
 import { profilePhotoPath, groupPhotoPath } from '../lib/profilePhoto';
 import { notifyPostLiked, notifyPostReplied } from '../lib/notifications';
-import { pokeCommunity } from '../lib/liveLine';
+import { noteFetched, pokeCommunity } from '../lib/liveLine';
 import { communityAudience, groupFaces, groupMessageReceipt, isOnline, setTyping, clearTyping, whoIsTyping, whoIsRecording } from '../lib/presence';
 import { EDIT_WINDOW_MS, UNSEND_WINDOW_MS, editMessageSchema, searchQuerySchema } from '../lib/chatActions';
 import { pushToPerson, pushToPersons } from '../lib/push';
@@ -455,6 +455,7 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
   // More new messages than one page: the app simply reloads the latest page.
   const newerOverflow = afterCursor ? rows.length > limit : undefined;
   const page = afterCursor ? rows.slice(0, limit) : rows.slice(0, limit).reverse();
+  if (afterCursor && page.length) noteFetched(personId, page[page.length - 1]);
   const leaderIds = new Set(groupLeaders.map((l) => l.personId));
   const readAtByPerson = new Map(reads.map((r) => [r.personId, r.lastReadAt]));
   const viewerLanguage = appLanguage(req, viewerPerson?.preferredLanguage);
