@@ -7,8 +7,8 @@ import type { LiveState } from '../lib/liveEvent';
 let state: LiveState | null = null;
 let error: { status: number; message: string } | null = null;
 const refresh = vi.fn(async () => {});
-const api = vi.hoisted(() => ({ here: vi.fn(), start: vi.fn(), join: vi.fn(), raise: vi.fn(), lower: vi.fn(), startTurn: vi.fn(), door: vi.fn(), next: vi.fn(), call: vi.fn(), stop: vi.fn(), extend: vi.fn(), turnSeconds: vi.fn(), remove: vi.fn(), end: vi.fn() }));
-const room = vi.hoisted(() => ({ status: 'connected' as 'idle' | 'connecting' | 'connected' | 'error', talking: new Set<string>(), micOn: false, error: '', join: vi.fn(async () => {}), leave: vi.fn(), setMic: vi.fn(async () => true) }));
+const api = vi.hoisted(() => ({ here: vi.fn(), start: vi.fn(), join: vi.fn(), raise: vi.fn(), lower: vi.fn(), startTurn: vi.fn(), door: vi.fn(), next: vi.fn(), call: vi.fn(), stop: vi.fn(), extend: vi.fn(), turnSeconds: vi.fn(), remove: vi.fn(), end: vi.fn(), openMics: vi.fn(), sendCaption: vi.fn() }));
+const room = vi.hoisted(() => ({ status: 'connected' as 'idle' | 'connecting' | 'connected' | 'error', talking: new Set<string>(), micOn: false, error: '', join: vi.fn(async () => {}), leave: vi.fn(), setMic: vi.fn(async () => true), soundBlocked: false, playSound: vi.fn() }));
 
 vi.mock('../lib/liveEvent', async (orig) => {
   const real = await orig<typeof import('../lib/liveEvent')>();
@@ -63,6 +63,8 @@ beforeEach(() => {
   room.status = 'connected';
   room.micOn = false;
   room.error = '';
+  room.soundBlocked = false;
+  room.playSound.mockClear();
   Object.values(api).forEach((f) => f.mockReset().mockResolvedValue({}));
   room.setMic.mockClear();
   room.join.mockClear();
@@ -274,5 +276,59 @@ describe('the live event: captions', () => {
     room.micOn = true;
     await show();
     expect(senderOpts.last?.active).toBe(false); // a listener
+  });
+});
+
+describe('the live event: every microphone open', () => {
+  const open = (over: Partial<LiveState> = {}) => base({ event: { ...base().event, openMics: true }, ...over });
+
+  it('joins with one tap, microphone on, and is told so before tapping', async () => {
+    state = open();
+    room.status = 'idle';
+    api.join.mockResolvedValue({ url: 'wss://x', token: 't', role: 'listener', openMics: true });
+    await show();
+    expect(screen.getByText(/Your microphone will be on/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Join the live/ }));
+    await waitFor(() => expect(room.join).toHaveBeenCalledWith(expect.anything(), { speak: true, freshPass: expect.any(Function) }));
+  });
+
+  it('switches their own microphone off and on; no hand to raise', async () => {
+    state = open();
+    room.micOn = true;
+    await show();
+    expect(screen.queryByRole('button', { name: /Raise my hand/ })).toBeNull();
+    expect(room.setMic).not.toHaveBeenCalled(); // theirs to switch: nothing turns it off for them
+    fireEvent.click(screen.getByRole('button', { name: /Turn my microphone off/ }));
+    expect(room.setMic).toHaveBeenCalledWith(false);
+  });
+
+  it('muted by the host: the microphone is switched off by itself', async () => {
+    room.micOn = true;
+    await show();
+    await waitFor(() => expect(room.setMic).toHaveBeenCalledWith(false));
+    expect(screen.queryByTestId('live-own-mic')).toBeNull();
+  });
+
+  it('where the phone holds the sound back, one tap lets it be heard', async () => {
+    state = open();
+    room.soundBlocked = true;
+    await show();
+    fireEvent.click(screen.getByRole('button', { name: /Tap here to hear/ }));
+    expect(room.playSound).toHaveBeenCalled();
+  });
+
+  it('the host mutes everyone with one tap, and opens them again', async () => {
+    const me = { isHost: true, personId: 'h', handId: null, status: null, position: null };
+    state = open({ me, listeners: [P('a', 'Grace Nkwain')] });
+    const view = await show();
+    expect(screen.queryByText(/CLOSED — tap to open/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Mute everyone/ }));
+    await waitFor(() => expect(api.openMics).toHaveBeenCalledWith('e1', false));
+    view.unmount();
+    state = base({ me, listeners: [] });
+    await show();
+    expect(screen.getByText(/CLOSED — tap to open/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Open all microphones/ }));
+    await waitFor(() => expect(api.openMics).toHaveBeenLastCalledWith('e1', true));
   });
 });

@@ -24,6 +24,7 @@ import {
   removeHand,
   setDoor,
   setLiveClockForTests,
+  setOpenMics,
   setTurnSeconds,
   startEvent,
   startTurn,
@@ -70,7 +71,12 @@ afterEach(() => {
   setLiveClockForTests(null);
 });
 
-const start = async () => startEvent({ hostPersonId: host.id, communityId: groupId, title: 'Evening prayer', notify: false });
+/** A live with everyone muted (turns by raised hand). A live starts with every microphone open: see its own test below. */
+const start = async () => {
+  const ev = await startEvent({ hostPersonId: host.id, communityId: groupId, title: 'Evening prayer', notify: false });
+  await setOpenMics(ev.id, host.id, false);
+  return ev;
+};
 const expectError = async (p: Promise<unknown>, status: number, code?: string) => {
   const err = await p.then(() => null, (e) => e);
   expect(err).toBeInstanceOf(LiveError);
@@ -107,6 +113,38 @@ describe('starting and joining', () => {
 });
 
 describe('the door, the line and the turns', () => {
+  it('starts with every microphone open; "Mute everyone" takes them all, and opening gives them back', async () => {
+    const ev = await startEvent({ hostPersonId: host.id, communityId: groupId, title: 'Evening', notify: false });
+    const m = await person('Member', { groupId });
+    expect((await eventState(ev.id, m.id)).event.openMics).toBe(true);
+    expect(await joinPass(ev.id, m.id)).toMatchObject({ role: 'listener', openMics: true, token: `S.${m.id}` });
+    present.push({ identity: host.id, name: 'Host' }, { identity: m.id, name: 'Member' });
+    calls.length = 0;
+    await setOpenMics(ev.id, host.id, false);
+    expect(calls).toEqual([`mute:${m.id}`]); // never the host
+    expect(await joinPass(ev.id, m.id)).toMatchObject({ openMics: false, token: `L.${m.id}` });
+    calls.length = 0;
+    await setOpenMics(ev.id, host.id, true);
+    expect(calls).toEqual([`speak:${m.id}`]);
+    await expectError(setOpenMics(ev.id, m.id, false), 403, 'NOT_HOST');
+    const res = await eventState(ev.id, m.id);
+    expect(res.event.doorOpen).toBe(false);
+  });
+
+  it('muting everyone ends a turn under way and empties the line', async () => {
+    const ev = await start();
+    const m = await person('Member', { groupId });
+    await setDoor(ev.id, host.id, true);
+    await raiseHand(ev.id, m.id);
+    await callNext(ev.id, host.id);
+    await startTurn(ev.id, m.id);
+    calls.length = 0;
+    await setOpenMics(ev.id, host.id, false);
+    expect(calls).toContain(`mute:${m.id}`);
+    const s = await eventState(ev.id, host.id);
+    expect([s.speaking, s.called, s.line.length, s.event.doorOpen]).toEqual([null, null, 0, false]);
+  });
+
   it('a hand can be raised only while the door is open, once per person, and the line keeps the order', async () => {
     const ev = await start();
     const [a, b, c] = [await person('A', { groupId }), await person('B', { groupId }), await person('C', { groupId })];

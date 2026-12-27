@@ -31,6 +31,30 @@ export function Face({ p, size = 44, ring = false, talking = false }: { p: LiveP
 
 export type Run = (fn: () => Promise<unknown>) => Promise<void>;
 
+/** Where the phone holds the sound back until a tap. */
+export function HearButton({ room }: { room: ReturnType<typeof useLiveRoom> }) {
+  const { t } = useTranslation();
+  if (!room.soundBlocked) return null;
+  return (
+    <button type="button" onClick={room.playSound} className="mt-3 block w-full rounded-2xl bg-gold-400 px-4 py-4 text-[17px] font-black text-brand-900" data-testid="live-hear">
+      🔊 {t('live.tapToHear')}
+    </button>
+  );
+}
+
+/** While every microphone is open: this person's own, on or off. */
+export function OwnMic({ room }: { room: ReturnType<typeof useLiveRoom> }) {
+  const { t } = useTranslation();
+  return (
+    <div data-testid="live-own-mic">
+      <p className="mb-2 text-center text-[13px] font-bold">{t(room.micOn ? 'live.ownMicOnNote' : 'live.ownMicOffNote')}</p>
+      <button type="button" aria-pressed={room.micOn} onClick={() => void room.setMic(!room.micOn)} className={`block w-full rounded-2xl px-4 py-4 text-base font-extrabold ${room.micOn ? 'bg-emerald-600 text-white' : 'bg-gold-400 text-brand-950'}`}>
+        {room.micOn ? `🎙️ ${t('live.ownMicTurnOff')}` : `🔇 ${t('live.ownMicTurnOn')}`}
+      </button>
+    </div>
+  );
+}
+
 export function CalledView({ turn, state, startLeft, run, eventId, room }: { turn: LiveTurn; state: LiveState; startLeft: (e: string | null) => number | null; run: Run; eventId: string; room: ReturnType<typeof useLiveRoom> }) {
   const { t } = useTranslation();
   const first = turn.name.split(' ')[0];
@@ -128,6 +152,14 @@ export function HostPanel({ state, eventId, run, busy, secondsLeft, room, captio
 
       {captions}
 
+      <div className="rounded-2xl bg-white/10 p-3" data-testid="live-all-mics">
+        <p className="mb-2 text-sm font-bold">{t(ev.openMics ? 'live.allMicsOpen' : 'live.allMicsClosed')}</p>
+        <button type="button" disabled={busy} onClick={() => void run(() => liveApi.openMics(eventId, !ev.openMics))} className={`block w-full rounded-2xl px-4 py-3.5 text-base font-extrabold disabled:opacity-50 ${ev.openMics ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`} data-testid="live-mics-switch">
+          {ev.openMics ? `🔇 ${t('live.muteAll')}` : `🎙️ ${t('live.openAll')}`}
+        </button>
+      </div>
+
+      {!ev.openMics && (<>
       <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/10 p-3">
         <p className="flex-1 font-bold">🚪 {t('live.door', 'Door')}</p>
         <button type="button" disabled={busy} onClick={() => void run(() => liveApi.door(eventId, !ev.doorOpen))} className={`rounded-full px-4 py-1.5 text-xs font-extrabold ${ev.doorOpen ? 'border border-emerald-400/60 bg-emerald-500/20 text-emerald-200' : 'border border-white/30 bg-white/10 text-white/80'}`}>
@@ -158,11 +190,13 @@ export function HostPanel({ state, eventId, run, busy, secondsLeft, room, captio
         </button>
       </div>
 
+      </>)}
+
       <div className="rounded-2xl bg-white/10 p-3">
-        <p className="mb-2 text-[11px] font-extrabold tracking-wider text-white/60">{t('live.listeningNow', 'LISTENING NOW ({{count}}) — TAP TO INVITE TO SPEAK', { count: state.listening })}</p>
+        <p className="mb-2 text-[11px] font-extrabold tracking-wider text-white/60">{t(ev.openMics ? 'live.listeningNowOpen' : 'live.listeningNow', 'LISTENING NOW ({{count}}) — TAP TO INVITE TO SPEAK', { count: state.listening })}</p>
         <div className="flex flex-wrap gap-2">
           {(state.listeners ?? []).map((p) => (
-            <button key={p.personId} type="button" disabled={busy} onClick={() => void run(() => liveApi.call(eventId, p.personId))} title={p.name} aria-label={t('live.inviteToSpeak', 'Invite {{name}} to speak', { name: p.name })} className="rounded-full">
+            <button key={p.personId} type="button" disabled={busy || ev.openMics} onClick={() => void run(() => liveApi.call(eventId, p.personId))} title={p.name} aria-label={t('live.inviteToSpeak', 'Invite {{name}} to speak', { name: p.name })} className="rounded-full">
               <Face p={p} size={40} talking={room.talking.has(p.personId)} />
             </button>
           ))}

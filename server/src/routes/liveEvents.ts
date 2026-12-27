@@ -22,6 +22,7 @@ import {
   raiseHand,
   removeHand,
   setDoor,
+  setOpenMics,
   setTurnSeconds,
   startEvent,
   startTurn,
@@ -109,6 +110,12 @@ router.delete('/:id/hand', liveActionLimiter, requireCsrf, asyncHandler(async (r
 
 router.post('/:id/start-turn', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
   await startTurn(idOf(req), who(req));
+  res.json({ ok: true });
+}));
+
+router.post('/:id/open-mics', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const { open } = doorSchema.parse(req.body);
+  await setOpenMics(idOf(req), who(req), open);
   res.json({ ok: true });
 }));
 

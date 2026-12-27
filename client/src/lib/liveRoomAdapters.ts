@@ -17,10 +17,14 @@ export interface RoomAdapter {
   /** What the others say, as it arrives (for the recording of the live). */
   remoteTracks(): MediaStreamTrack[];
   disconnect(): Promise<void>;
+  /** Lets the sound be heard after the phone held it back (from a tap). */
+  playSound?(): Promise<void>;
 }
 export interface AdapterHooks {
   onTalking: (identities: Set<string>) => void;
   onDisconnected: () => void;
+  /** The phone does not let the page play sound until a tap (or does again). */
+  onSoundBlocked?: (blocked: boolean) => void;
   /** Asks the server for a fresh pass (for example one with the right to speak for this turn). */
   freshPass: () => Promise<PassInfo>;
 }

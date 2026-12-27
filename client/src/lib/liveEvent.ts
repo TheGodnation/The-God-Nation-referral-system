@@ -10,7 +10,7 @@ export interface LivePerson { personId: string; name: string; photoUrl: string |
 export interface LiveTurn extends LivePerson { handId: string; invited: boolean; endsAt: string | null; secondsLeft: number | null; startsBefore: string | null }
 export interface LiveState {
   serverNow: string;
-  event: { id: string; communityId: string; provider: string; title: string; status: 'LIVE' | 'ENDED'; doorOpen: boolean; turnSeconds: number; startedAt: string; endedAt: string | null; warningSeconds: number; callWindowSeconds: number };
+  event: { id: string; communityId: string; provider: string; title: string; status: 'LIVE' | 'ENDED'; doorOpen: boolean; openMics?: boolean; turnSeconds: number; startedAt: string; endedAt: string | null; warningSeconds: number; callWindowSeconds: number };
   host: LivePerson;
   speaking: LiveTurn | null;
   called: LiveTurn | null;
@@ -89,7 +89,7 @@ export interface SoundService { id: 'livekit' | 'agora' | 'daily'; label: string
 export const liveApi = {
   providers: () => api.get<{ providers: SoundService[] }>('/api/live-events/providers', { timeoutMs: 8000 }),
   start: (communityId: string, title: string, provider?: string) => api.post<{ id: string }>('/api/live-events', { communityId, title, ...(provider ? { provider } : {}) }),
-  join: (id: string) => api.post<{ url: string; token: string; role: 'host' | 'speaker' | 'listener'; provider: string; room: string; identity: string }>(`/api/live-events/${id}/join`),
+  join: (id: string) => api.post<{ url: string; token: string; role: 'host' | 'speaker' | 'listener'; openMics?: boolean; provider: string; room: string; identity: string }>(`/api/live-events/${id}/join`),
   /** A short clip of the speaker's voice, for the live captions (best effort). */
   sendCaption: async (id: string, clip: Blob) => {
     const headers: Record<string, string> = { 'Content-Type': clip.type || 'audio/webm' };
@@ -117,6 +117,7 @@ export const liveApi = {
   raise: (id: string) => api.post(`/api/live-events/${id}/hand`),
   lower: (id: string) => api.delete(`/api/live-events/${id}/hand`),
   startTurn: (id: string) => api.post(`/api/live-events/${id}/start-turn`),
+  openMics: (id: string, open: boolean) => api.post(`/api/live-events/${id}/open-mics`, { open }),
   door: (id: string, open: boolean) => api.post(`/api/live-events/${id}/door`, { open }),
   next: (id: string) => api.post(`/api/live-events/${id}/next`),
   call: (id: string, personId: string) => api.post(`/api/live-events/${id}/call`, { personId }),
