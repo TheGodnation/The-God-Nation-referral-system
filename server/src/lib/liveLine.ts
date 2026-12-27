@@ -145,6 +145,20 @@ function later(key: string, delayMs: number, run: () => void): void {
   );
 }
 
+/** Who has read something since the last signal about it, by group. */
+const readers = new Map<string, Set<string>>();
+
+/**
+ * A "read" mark changes only the ticks of those whose messages are on the screen, and the unread number on the reader's own other phones:
+ * they alone are told, not everybody in the chat.
+ */
+async function pokeAboutReading(communityId: string, conversationId: string, who: Set<string>): Promise<void> {
+  const recent = await prisma.message.findMany({ where: { conversationId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 60, select: { senderPersonId: true } });
+  forgetSharedReads(communityId);
+  const message: Poke = { t: 'poke', k: 'g', id: communityId };
+  for (const id of new Set([...who, ...recent.map((m) => m.senderPersonId)])) for (const c of byPerson.get(id) ?? []) send(c, message);
+}
+
 const READ_MARKS_MS = 3000;
 const lastReadPoke = new Map<string, number>();
 const GROUP_MODELS = new Set(['Message', 'MessageReaction', 'MessagePin', 'MessageAttachment', 'CommunityConversationRead']);
@@ -191,10 +205,14 @@ async function signal(params: any, result: any): Promise<void> {
       // "Read" marks come from every reader of a message. The first one is signalled at once (the ticks change); those that follow are
       // gathered for a few seconds, or a full chat would ask again for each of them.
       if (community && model === 'CommunityConversationRead') {
+        const reader = result?.personId ?? params.args?.where?.personId ?? params.args?.create?.personId;
+        if (typeof reader === 'string') readers.set(community, (readers.get(community) ?? new Set<string>()).add(reader));
         const wait = Math.max(delay, (lastReadPoke.get(community) ?? 0) + READ_MARKS_MS - Date.now());
         later(`gr:${community}`, wait, () => {
           lastReadPoke.set(community, Date.now());
-          pokeCommunity(community);
+          const people = readers.get(community) ?? new Set<string>();
+          readers.delete(community);
+          void pokeAboutReading(community, conversationId, people).catch(() => pokeCommunity(community));
         });
       }
       else if (community) later(`g:${community}`, delay, () => pokeCommunity(community));

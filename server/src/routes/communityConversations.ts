@@ -1,4 +1,5 @@
 import { forgetSharedReads, sharedReads } from '../lib/roomShare';
+import { aboutPerson } from '../lib/viewerCache';
 import { agreeToAssembly } from '../lib/assemblyAgreeing';
 import { communityNameFor, wantsFrench } from '../lib/communityName';
 import { allowWriting, muteNotice, noticeOf, SanctionError, stopWriting, stoppedIn } from '../lib/sanctions';
@@ -35,9 +36,9 @@ import {
   markCommunityConversationRead,
   getCommunityConversationUnreadCount,
   historyCutoffFor,
-  historyCutoffOf,
+  cutoffToRead,
   postingBlockOf,
-  standingIn,
+  standingToRead,
   hideMessageForPerson,
 } from '../lib/communityConversation';
 import {
@@ -251,7 +252,7 @@ router.get('/:communityId/conversation', asyncHandler(async (req, res) => {
         select: { id: true, name: true, nameFr: true, photoStorageKey: true, photoUpdatedAt: true, aboutEn: true, aboutFr: true, postingPolicy: true },
       }),
     ),
-    standingIn(personId, communityId),
+    standingToRead(personId, communityId),
   ]);
   if (!community) {
     return res.status(404).json({ error: 'Community not found.' });
@@ -265,7 +266,7 @@ router.get('/:communityId/conversation', asyncHandler(async (req, res) => {
     shared('settings', () => prisma.settings.findUnique({ where: { id: 'singleton' }, select: { newMemberHistoryFrom: true } })),
     prisma.person.findUnique({ where: { id: personId }, select: { preferredLanguage: true } }),
   ]);
-  const cutoff = await historyCutoffOf(me, conversation.id, settings?.newMemberHistoryFrom ?? null);
+  const cutoff = await cutoffToRead(me, personId, conversation.id, settings?.newMemberHistoryFrom ?? null);
   const [unreadCount, last, pins, canPostTeaching, faces] = await Promise.all([
     getCommunityConversationUnreadCount(personId, conversation.id, communityId, cutoff),
     prisma.message.findFirst({
@@ -342,7 +343,7 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
   const shared = sharedReads(communityId);
   const [community, me] = await Promise.all([
     shared('community', () => prisma.community.findUnique({ where: { id: communityId }, select: { postingPolicy: true } })),
-    standingIn(personId, communityId),
+    standingToRead(personId, communityId),
   ]);
   if (!community) {
     return res.status(404).json({ error: 'Community not found.' });
@@ -361,7 +362,7 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
   const cursorId = parsed.data.before || parsed.data.after || null;
   const [conversation, settings, cursorMessage] = await Promise.all([
     shared('conversation', () => getOrCreateConversation(communityId)),
-    shared('settings', () => prisma.settings.findUnique({ where: { id: 'singleton' }, select: { newMemberHistoryFrom: true } })),
+    aboutPerson('settings', () => prisma.settings.findUnique({ where: { id: 'singleton' }, select: { newMemberHistoryFrom: true } })),
     cursorId ? shared(`message:${cursorId}`, () => prisma.message.findUnique({ where: { id: cursorId }, select: { id: true, createdAt: true, conversationId: true } })) : null,
   ]);
   if (cursorId && (!cursorMessage || cursorMessage.conversationId !== conversation.id)) {
@@ -371,8 +372,8 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
   const afterCursor = parsed.data.before ? null : cursorMessage;
   const [cutoff, hiddenHere] = await Promise.all([
     // A newcomer sees only the last 30 earlier messages and what came since.
-    historyCutoffOf(me, conversation.id, settings?.newMemberHistoryFrom ?? null),
-    prisma.messageHiddenForPerson.count({ where: { personId, message: { conversationId: conversation.id } } }),
+    cutoffToRead(me, personId, conversation.id, settings?.newMemberHistoryFrom ?? null),
+    aboutPerson(`hidden:${personId}:${conversation.id}`, () => prisma.messageHiddenForPerson.count({ where: { personId, message: { conversationId: conversation.id } } })),
   ]);
   // Most people see the same messages, read once for all. Someone who hid a message, or a newcomer looking from before their first
   // message, has their own reading.
@@ -438,7 +439,7 @@ router.get('/:communityId/conversation/messages', asyncHandler(async (req, res) 
     getCommunityConversationUnreadCount(personId, conversation.id, communityId, cutoff),
     shared('audience', () => communityAudience(communityId)),
     shared('reads', () => prisma.communityConversationRead.findMany({ where: { conversationId: conversation.id }, select: { personId: true, lastReadAt: true } })),
-    prisma.person.findUnique({ where: { id: personId }, select: { preferredLanguage: true } }),
+    aboutPerson(`language:${personId}`, () => prisma.person.findUnique({ where: { id: personId }, select: { preferredLanguage: true } })),
     // The group's leaders, so their messages carry "★ Leader" (the central admin keeps their own badge).
     shared('leaders', () => prisma.roleAssignment.findMany({ where: { communityId, roleType: 'SCOPED_LEADER', status: 'ACTIVE' }, select: { personId: true } })),
     // For the central admin: who is stopped from writing here (shown with a 🚫 by their name).
@@ -956,12 +957,18 @@ router.post(
   asyncHandler(async (req, res) => {
     const { communityId } = req.params;
 
-    if (!(await contextTargetExists('COMMUNITY', communityId))) {
+    const personId = req.conversationActorPersonId!;
+    // Every open phone says it has read a new message: what is the same for all of them, or was just asked about this person, is not asked
+    // again. (A read mark is the person's own, and only for a chat they may read.)
+    const shared = sharedReads(communityId);
+    const [community, me] = await Promise.all([
+      shared('community', () => prisma.community.findUnique({ where: { id: communityId }, select: { postingPolicy: true } })),
+      standingToRead(personId, communityId),
+    ]);
+    if (!community) {
       return res.status(404).json({ error: 'Community not found.' });
     }
-
-    const personId = req.conversationActorPersonId!;
-    if (!(await hasConversationAccess(personId, communityId))) {
+    if (!me.access) {
       return res.status(403).json({ error: 'You do not have access to this community\'s conversation.' });
     }
 
@@ -970,15 +977,21 @@ router.post(
       return res.status(400).json({ error: 'A messageId is required.' });
     }
 
-    const conversation = await getOrCreateConversation(communityId);
-
-    const message = await prisma.message.findUnique({ where: { id: parsed.data.messageId } });
+    const { messageId } = parsed.data;
+    const [conversation, settings] = await Promise.all([
+      shared('conversation', () => getOrCreateConversation(communityId)),
+      aboutPerson('settings', () => prisma.settings.findUnique({ where: { id: 'singleton' }, select: { newMemberHistoryFrom: true } })),
+    ]);
+    const [message, cutoff] = await Promise.all([
+      shared(`message:${messageId}`, () => prisma.message.findUnique({ where: { id: messageId }, select: { id: true, createdAt: true, conversationId: true } })),
+      cutoffToRead(me, personId, conversation.id, settings?.newMemberHistoryFrom ?? null),
+    ]);
     if (!message || message.conversationId !== conversation.id) {
       return res.status(400).json({ error: 'Invalid message reference.' });
     }
 
     await markCommunityConversationRead(personId, conversation.id, message.createdAt);
-    const unreadCount = await getCommunityConversationUnreadCount(personId, conversation.id, communityId);
+    const unreadCount = await getCommunityConversationUnreadCount(personId, conversation.id, communityId, cutoff);
 
     res.json({ unreadCount });
   }),

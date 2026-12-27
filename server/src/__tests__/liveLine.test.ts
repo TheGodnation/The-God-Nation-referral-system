@@ -136,6 +136,13 @@ describe('The live line', () => {
     const community = await prisma.community.create({ data: { name: 'Live group reads' } });
     const conversation = await prisma.conversation.create({ data: { communityId: community.id } });
     for (const p of [a, ...readers]) await prisma.communityMembership.create({ data: { personId: p.person.id, communityId: community.id, status: 'ACTIVE' } });
+    // The message they are reading: its writer sees the ticks change. Somebody who wrote nothing here has no ticks, and is not asked to look.
+    await prisma.message.create({ data: { conversationId: conversation.id, senderPersonId: a.person.id, body: 'Read me' } });
+    const silent = await member('Silent');
+    await prisma.communityMembership.create({ data: { personId: silent.person.id, communityId: community.id, status: 'ACTIVE' } });
+    const cs = connect(silent.cookie);
+    await cs.opened;
+    await until(() => cs.got.length > 0);
     const ca = connect(a.cookie);
     await ca.opened;
     await until(() => ca.got.length > 0);
@@ -151,6 +158,7 @@ describe('The live line', () => {
     expect(pokes()).toBe(1);
     // The last mark is never lost.
     expect(await until(() => pokes() === 2, 4000)).toBe(true);
+    expect(cs.got.some((m) => m.t === 'poke')).toBe(false);
   });
 
   it('signals both people of a private chat and no one else', async () => {

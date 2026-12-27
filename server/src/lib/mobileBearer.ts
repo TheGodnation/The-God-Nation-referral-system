@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import type { IncomingMessage } from 'http';
 import { prisma } from './prisma';
 import { hashToken } from './auth';
+import { aboutSignIn } from './viewerCache';
 import { touchLastSeen } from './presence';
 
 // The phone app's own sign-in (an access token in the Authorization header) accepted on the chat routes the native chat uses, with the
@@ -47,14 +48,23 @@ const BEARER = /^Bearer\s+([A-Za-z0-9_-]{20,200})$/;
 
 /** The member behind a valid phone access token, or null. Never throws for a bad token. */
 export async function memberFromAccessToken(token: string): Promise<NonNullable<Request['member']> | null> {
-  const session = await prisma.mobileSession.findUnique({ where: { accessHash: hashToken(token) } });
+  const accessHash = hashToken(token);
+  const found = await aboutSignIn(`app:${accessHash}`, async () => {
+    const session = await prisma.mobileSession.findUnique({ where: { accessHash } });
+    const account = session && (await prisma.memberAccount.findUnique({ where: { id: session.memberAccountId }, include: { person: true } }));
+    return session && account ? { session, account, noted: 0 } : null;
+  });
   const now = Date.now();
-  if (!session || session.revokedAt || session.accessExpiresAt.getTime() <= now || session.expiresAt.getTime() <= now) return null;
-  const account = await prisma.memberAccount.findUnique({ where: { id: session.memberAccountId }, include: { person: true } });
-  if (!account || account.person.erasedAt || account.person.deletionRequestedAt) return null;
+  if (!found) return null;
+  const { session, account } = found;
+  if (session.revokedAt || session.accessExpiresAt.getTime() <= now || session.expiresAt.getTime() <= now) return null;
+  if (account.person.erasedAt || account.person.deletionRequestedAt) return null;
   const p = account.person;
-  touchLastSeen(account.personId, p.lastSeenAt);
-  if (now - session.lastUsedAt.getTime() > 60_000) prisma.mobileSession.update({ where: { id: session.id }, data: { lastUsedAt: new Date(now) } }).catch(() => {});
+  // Once for each reading of the sign-in, not at every request.
+  const first = found.noted === 0;
+  found.noted += 1;
+  if (first) touchLastSeen(account.personId, p.lastSeenAt);
+  if (first && now - session.lastUsedAt.getTime() > 60_000) prisma.mobileSession.update({ where: { id: session.id }, data: { lastUsedAt: new Date(now) } }).catch(() => {});
   return {
     memberAccountId: account.id,
     personId: account.personId,
