@@ -178,7 +178,8 @@ export function buildRows(messages: ServerMessage[], outbox: OutboxItem[], now: 
 }
 
 export function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+  // Signs around a name ("|| HQ ASSEMBLY ||") are not letters of it.
+  const parts = name.trim().split(/\s+/).filter((p) => /[\p{L}\p{N}]/u.test(p));
   return ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
 }
 

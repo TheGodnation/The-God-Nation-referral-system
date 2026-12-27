@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isStoreApp } from '../lib/storeApp';
 import { api } from '../lib/api';
+import { nativeBell } from '../lib/nativeShell';
 
 type NotificationType =
   | 'FOLLOW_UP_ASSIGNED'
@@ -130,6 +131,12 @@ export function NotificationBell() {
   }
 
   useEffect(loadUnreadCount, []);
+  // The app's own Chats page shows the same number, and its bell opens this list ("?bell=1").
+  useEffect(() => nativeBell(unreadCount), [unreadCount]);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('bell') === '1') toggleOpen();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Keeps the badge fresh while the app is open: every 30 seconds, the moment the app comes back to the front, and the
   // instant a push arrives (the service worker tells the open page). Nothing is fetched while the app is hidden.

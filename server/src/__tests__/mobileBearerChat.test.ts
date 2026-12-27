@@ -174,6 +174,20 @@ describe('the phone token on the assembly chat', () => {
     expect((await anon.get(`/api/group-photos/${g.id}`)).status).toBe(401);
   });
 
+  it('opens what the cards of a chat, a student\'s chat and the app\'s Chats page need, as the member themself', async () => {
+    const me = await phoneMember('cards');
+    const anon = request(app);
+    for (const path of ['/api/member/training/agreement', '/api/member/exam-world']) {
+      expect((await anon.get(path).set(bearer(me.token))).status, path).toBe(200);
+      expect((await anon.get(path)).status, path).toBe(401);
+    }
+    expect((await anon.get('/api/gatherings/00000000-0000-4000-8000-000000000000').set(bearer(me.token))).status).toBe(404);
+    expect((await anon.post('/api/member/teaching-rota/rate').set(bearer(me.token)).send({ messageId: 'none', level: 'GOOD' })).status).toBeGreaterThanOrEqual(400);
+    expect((await anon.post('/api/private-messages/read-all').set(bearer(me.token)).send({})).status).toBe(200);
+    // The acts of the room itself stay on the website (its cookie and CSRF token).
+    expect((await anon.post('/api/gatherings/00000000-0000-4000-8000-000000000000/presence').set(bearer(me.token)).send({ phase: 'START' })).status).toBeGreaterThanOrEqual(401);
+  });
+
   it('is accepted only on the chat paths: nothing else is reachable with the phone token this way', async () => {
     const me = await phoneMember('c');
     const anon = request(app);

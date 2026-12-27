@@ -10,6 +10,11 @@ export function kindOf(key: string): ChatKind {
 export function idOf(key: string): string {
   return key.startsWith('p:') ? key.slice(2) : key;
 }
+/** The chat a page of the website is about ("/member/chats/group/<id>" or ".../private/<id>", nothing after it); null for any other page. */
+export function chatOfPath(path: string): string | null {
+  const m = /^\/member\/chats\/(group|private)\/([A-Za-z0-9-]{1,64})\/?$/.exec(path);
+  return m ? (m[1] === 'private' ? privateKey(m[2]) : m[2]) : null;
+}
 export function privateKey(conversationId: string): string {
   return `p:${conversationId}`;
 }

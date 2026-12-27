@@ -13,6 +13,8 @@ const ALLOWED = [
   // The first step of sending a photo or voice message to an assembly chat (the private one lives under the private routes below).
   /^\/api\/communities\/[A-Za-z0-9-]+\/attachments\/authorize$/,
   /^\/api\/private-messages\/conversations(\/|$)/,
+  // "Mark all as read" on the app's own Chats page.
+  /^\/api\/private-messages\/read-all$/,
   // The live events (listening, raising a hand, the host's controls) from the phone app.
   /^\/api\/live-events(\/|$)/,
   /^\/api\/member\/me\/community-memberships$/,
@@ -21,6 +23,11 @@ const ALLOWED = [
   /^\/api\/member\/blocks(\/[A-Za-z0-9-]+)?$/,
   // Forwarding a message, and what its screen needs (the times of the chats, and whether the label may be left off).
   /^\/api\/chat\/forward(\/(options|activity))?$/,
+  // The cards of a chat (a gathering, the rating of a teaching) and a student's chat with the National Coordinator (journey, conditions).
+  /^\/api\/gatherings\/[A-Za-z0-9-]+$/,
+  /^\/api\/member\/teaching-rota\/rate$/,
+  /^\/api\/member\/training\/(agreement|agree)$/,
+  /^\/api\/member\/exam-world$/,
   // Pictures of people next to their messages (the route redirects to a short-lived signed link).
   /^\/api\/people\/[A-Za-z0-9-]+\/photo$/,
   // The picture of an assembly, at the top of its chat.

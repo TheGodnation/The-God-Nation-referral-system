@@ -19,12 +19,14 @@ interface Props {
   /** Asked once more before it is done. */
   onDelete: (how: 'hide' | 'unsend' | 'remove') => void;
   onPin: (on: boolean) => void;
+  /** Start choosing several messages, this one first. */
+  onSelect: () => void;
   /** Both answer null when done, or the words to show when not. */
   onReport: (kind: ReportKind, note: string) => Promise<string | null>;
   onBlock: () => Promise<string | null>;
 }
 
-export function MessageMenu({ message, actions, onClose, onReply, onReact, onForward, onEdit, onDelete, onPin, onReport, onBlock }: Props) {
+export function MessageMenu({ message, actions, onClose, onReply, onReact, onForward, onEdit, onDelete, onPin, onSelect, onReport, onBlock }: Props) {
   const [reporting, setReporting] = useState(false);
   const [kind, setKind] = useState<ReportKind>('IMMORAL');
   const [note, setNote] = useState('');
@@ -97,6 +99,7 @@ export function MessageMenu({ message, actions, onClose, onReply, onReact, onFor
               {actions.copy !== null && <Line icon="📋" label={t('copy')} onPress={() => { void Clipboard.setStringAsync(actions.copy!).catch(() => {}); onClose(); }} />}
               {actions.edit && <Line icon="✏️" label={t('edit')} onPress={() => { onEdit(); onClose(); }} />}
               {actions.pin !== null && <Line icon="📌" label={t(actions.pin ? 'pin' : 'unpin')} onPress={() => { onPin(actions.pin === true); onClose(); }} />}
+              <Line icon="☑️" label={t('select')} onPress={() => { onSelect(); onClose(); }} />
               {actions.hide && <Line icon="🗑️" label={t('hide')} onPress={() => remove('hide')} />}
               {actions.unsend && <Line icon="🗑️" label={t('unsend')} danger onPress={() => remove('unsend')} />}
               {actions.remove && <Line icon="🗑️" label={t('remove')} danger onPress={() => remove('remove')} />}

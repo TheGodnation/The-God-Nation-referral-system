@@ -7447,6 +7447,9 @@
     "playing_sound_off": "🔇 Son coupé"
   },
   "room": {
+    "not_open": "La salle n'a pas pu s'ouvrir. Veuillez vérifier votre connexion.",
+    "try_again": "Réessayer",
+    "go_back": "Retour",
     "title": "Salle de méditation et de prière",
     "enter": "Entrer dans la salle",
     "listen_room": "Écouter la salle",

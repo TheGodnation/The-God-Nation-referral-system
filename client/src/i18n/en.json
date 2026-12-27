@@ -7447,6 +7447,9 @@
     "playing_sound_off": "🔇 Sound off"
   },
   "room": {
+    "not_open": "The room could not be opened. Please check your internet.",
+    "try_again": "Try again",
+    "go_back": "Go back",
     "title": "Meditation and Prayer Room",
     "enter": "Enter the room",
     "listen_room": "Listen to the room",

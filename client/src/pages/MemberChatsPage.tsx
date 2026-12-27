@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLivePoke } from '../lib/liveLine';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { NotificationBell } from '../components/NotificationBell';
+import { hideNativeChats, isNativeShell, nativeChatListSupported, showNativeChats } from '../lib/nativeShell';
+import { useMyLeader } from '../lib/useMyLeader';
+import { usePublicSettings } from '../lib/usePublicSettings';
 import { ClayIcon } from '../components/avatar3d';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
@@ -199,9 +203,51 @@ function NotInAssemblyCard() {
   );
 }
 
+/**
+ * Inside the phone app, the Chats page is the app's own (it opens at once, also without internet): this page then only says who is signed
+ * in and keeps the bottom bar and the bell's number going behind it. Everywhere else, with the switch off on the server, or with "?web=1"
+ * (the app's "Teachings and announcements" and its bell), the website's page below is used.
+ */
+export function MemberChatsPage() {
+  const { search } = useLocation();
+  const { loaded, nativeChatList } = usePublicSettings();
+  const web = new URLSearchParams(search).get('web') === '1';
+  const able = isNativeShell() && nativeChatListSupported();
+  const off = able && loaded && nativeChatList === false;
+  useEffect(() => {
+    if (off) hideNativeChats(true);
+  }, [off]);
+  if (!able || web || off) return <MemberChatsPageWeb />;
+  return loaded ? <ChatsInApp /> : <div className="min-h-screen bg-slate-50" data-testid="native-chats-waiting" />;
+}
+
+function ChatsInApp() {
+  const { i18n } = useTranslation();
+  const { member } = useMemberAuth();
+  const isNew = useIsNewMember();
+  const leaderId = useMyLeader()?.personId ?? null;
+  const navigate = useNavigate();
+  // Someone who joined from a shared post goes back to finish reading it, once (as on the website's page).
+  useEffect(() => {
+    const back = takePostToReturnTo();
+    if (back) navigate(back, { replace: true });
+  }, [navigate]);
+  useEffect(() => {
+    if (!member) return;
+    showNativeChats(i18n.language, { firstName: (member.name ?? '').split(' ')[0] || '', photoUrl: member.photoUrl ?? null, sex: member.sex ?? null, isNew, leaderId });
+  }, [member, isNew, leaderId, i18n.language]);
+  useEffect(() => () => hideNativeChats(), []);
+  return (
+    <div className="min-h-screen bg-slate-50" data-testid="native-chats-handed">
+      <div className="hidden"><NotificationBell /></div>
+      <MemberNav />
+    </div>
+  );
+}
+
 // "Chats": one page, nothing hidden behind tabs. The member's assemblies come first (always in the same order), then the private
 // messages (newest first), then the Events, Leadership and Teaching cards and the announcements.
-export function MemberChatsPage() {
+function MemberChatsPageWeb() {
   const { t } = useTranslation();
   const { member } = useMemberAuth();
   const navigate = useNavigate();

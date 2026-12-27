@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { createAudioPlayer, setAudioModeAsync, useAudioPlayerStatus, type AudioPlayer } from 'expo-audio';
+import { fasterVoice, pauseVoice, playVoice, seekVoice, useVoice } from './voice';
 import { clock, sizeLabel, type ShownAttachment } from '../core/chatView';
 import { openDocument } from './files';
 import { t } from '../core/texts';
@@ -11,80 +11,26 @@ import { t } from '../core/texts';
 
 type UrlFor = (attachmentId: string) => Promise<string | null>;
 
-// Only one voice message plays at a time.
-let current: AudioPlayer | null = null;
-const SPEEDS = [1, 1.5, 2];
-
-export function VoiceBubble({ attachment, urlFor, own }: { attachment: ShownAttachment; urlFor: UrlFor; own: boolean }) {
-  const playerRef = useRef<AudioPlayer | null>(null);
-  const [ready, setReady] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [speed, setSpeed] = useState(1);
+export function VoiceBubble({ attachment, urlFor, own, who }: { attachment: ShownAttachment; urlFor: UrlFor; own: boolean; who: string }) {
+  const v = useVoice(attachment.id);
   const width = useRef(0);
-  // The status hook needs a player from the first render; one without a source is made lazily and replaced on the first tap.
-  if (!playerRef.current) playerRef.current = createAudioPlayer(null);
-  const player = playerRef.current;
-  const status = useAudioPlayerStatus(player);
-
-  useEffect(() => {
-    return () => {
-      if (current === player) current = null;
-      try {
-        player.remove();
-      } catch {
-        /* already released */
-      }
-    };
-  }, [player]);
-
-  useEffect(() => {
-    if (status.didJustFinish) void player.seekTo(0);
-  }, [status.didJustFinish, player]);
-
-  const toggle = async () => {
-    setFailed(false);
-    if (status.playing) return player.pause();
-    if (current && current !== player) current.pause();
-    if (!ready) {
-      setLoading(true);
-      const url = await urlFor(attachment.id);
-      setLoading(false);
-      if (!url) return setFailed(true);
-      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false }).catch(() => {});
-      player.replace(url);
-      setReady(true);
-    }
-    current = player;
-    player.play();
-    player.setPlaybackRate(speed);
-  };
-  const faster = () => {
-    const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
-    setSpeed(next);
-    if (ready) player.setPlaybackRate(next);
-  };
-  /** A tap on the line goes to that moment. */
-  const seek = (x: number) => {
-    if (ready && width.current > 0 && status.duration > 0) void player.seekTo(Math.max(0, Math.min(1, x / width.current)) * status.duration);
-  };
-
-  const total = status.duration && status.duration > 0 ? status.duration * 1000 : attachment.durationMs ?? 0;
-  const shown = status.playing || status.currentTime > 0 ? status.currentTime * 1000 : total;
-  const fraction = total > 0 ? Math.min(1, (status.currentTime * 1000) / total) : 0;
-
+  const total = v.length > 0 ? v.length * 1000 : attachment.durationMs ?? 0;
+  const at = v.at * 1000;
+  const fraction = total > 0 ? Math.min(1, at / total) : 0;
+  const touched = v.id !== null && !v.loading && !v.failed;
   return (
     <View style={styles.voice}>
-      <Pressable onPress={() => void toggle()} style={[styles.play, own && styles.playOwn]} accessibilityRole="button" accessibilityLabel={t(status.playing ? 'pause' : 'play')}>
-        {loading ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.playText}>{status.playing ? '❚❚' : '▶'}</Text>}
+      <Pressable onPress={() => void playVoice(attachment.id, who, () => urlFor(attachment.id))} hitSlop={4} style={[styles.play, own && styles.playOwn]} accessibilityRole="button" accessibilityLabel={`${t(v.playing ? 'pause' : 'play')}: ${t('voice_message')}, ${clock(total)}`}>
+        {v.loading ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.playText} allowFontScaling={false}>{v.playing ? '❚❚' : '▶'}</Text>}
       </Pressable>
       <View style={styles.voiceBody}>
-        <Pressable onPress={(e) => seek(e.nativeEvent.locationX)} onLayout={(e) => { width.current = e.nativeEvent.layout.width; }} hitSlop={{ top: 12, bottom: 12 }} style={styles.trackTap}>
+        {/* A tap on the line goes to that moment. */}
+        <Pressable onPress={(e) => width.current > 0 && seekVoice(attachment.id, e.nativeEvent.locationX / width.current)} onLayout={(e) => { width.current = e.nativeEvent.layout.width; }} hitSlop={{ top: 12, bottom: 12 }} style={styles.trackTap} accessible={false}>
           <View style={styles.track} pointerEvents="none"><View style={[styles.fill, { width: `${Math.round(fraction * 100)}%` }]} /></View>
         </Pressable>
-        <Text style={styles.voiceTime}>{failed ? t('load_failed') : clock(shown)}</Text>
+        <Text style={styles.voiceTime}>{v.failed ? t('load_failed') : clock(v.playing || at > 0 ? at : total)}</Text>
       </View>
-      {ready && <Pressable onPress={faster} hitSlop={8} style={styles.speed} accessibilityRole="button" accessibilityLabel={`${t('speed')} ${speed}`}><Text style={styles.speedText}>{speed}×</Text></Pressable>}
+      {touched && <Pressable onPress={fasterVoice} hitSlop={8} style={styles.speed} accessibilityRole="button" accessibilityLabel={`${t('speed')} ${v.speed}`}><Text style={styles.speedText} maxFontSizeMultiplier={1.3}>{v.speed}×</Text></Pressable>}
     </View>
   );
 }
@@ -124,7 +70,7 @@ export function VideoBubble({ attachment, urlFor }: { attachment: ShownAttachmen
   const [busy, setBusy] = useState(false);
   const open = async () => {
     setBusy(true);
-    if (current) current.pause();
+    pauseVoice();
     const u = await urlFor(attachment.id);
     setBusy(false);
     if (u) setUrl(u);

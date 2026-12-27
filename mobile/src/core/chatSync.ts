@@ -1,6 +1,8 @@
 import type { ChatStore, ServerMessage } from './chatStore';
 import { applyChange, type RecentChange } from './chatView';
-import { kindOf, paths } from './chatKey';
+import { idOf, kindOf, paths } from './chatKey';
+import type { Level } from './cards';
+import { journeyOf, type Journey } from './journey';
 import { plainText } from './richText';
 import { forwardBody, targetsFrom, type ForwardTarget } from './forward';
 import { messagePath, reactionsOf, reportBody, type ReportKind } from './messageActions';
@@ -287,7 +289,7 @@ export class ChatSync {
    * Sends a copy of a message to other chats; null when done, or the words to show. It is never tried again by itself: when the answer
    * was lost the copies may already be there, and a second try would send them twice.
    */
-  async forward(key: string, messageId: string, picked: string[], markForwarded?: boolean): Promise<string | null> {
+  async forward(key: string, messageId: string | string[], picked: string[], markForwarded?: boolean): Promise<string | null> {
     const r = await this.call('POST', '/api/chat/forward', forwardBody(key, messageId, picked, markForwarded));
     return r.kind === 'answer' ? this.outcome(r) : t('forward_unsure');
   }
@@ -295,6 +297,37 @@ export class ChatSync {
   private outcome(r: { kind: string; ok?: boolean; json?: any }): string | null {
     if (r.kind === 'answer' && r.ok) return null;
     return r.kind === 'answer' && typeof r.json?.error === 'string' ? r.json.error : t('failed_network');
+  }
+
+  // ----- the special cards, and a student's chat with the National Coordinator -----
+
+  /** The gathering of a card, as the server tells it (read by gatheringOf); null when it could not be asked. */
+  async gathering(eventId: string): Promise<unknown | null> {
+    const r = await this.call('GET', `/api/gatherings/${encodeURIComponent(eventId)}`);
+    return r.kind === 'answer' && r.ok ? r.json : null;
+  }
+
+  /** Rates a teaching (null takes the rating back): the card as it is now, or null when it could not be saved. */
+  async rate(messageId: string, level: Level | null): Promise<unknown | null> {
+    const r = await this.call('POST', '/api/member/teaching-rota/rate', { messageId, level });
+    if (r.kind !== 'answer' || !r.ok || !r.json?.card) return null;
+    this.d.store.patchMessage(messageId, (m) => ({ ...m, ratingCard: r.json.card }));
+    return r.json.card;
+  }
+
+  /** Does the member still have to answer the conditions of the Leadership Academy, in this private chat? */
+  async agreementPending(key: string): Promise<boolean> {
+    const r = await this.call('GET', '/api/member/training/agreement');
+    return r.kind === 'answer' && r.ok && r.json?.pending === true && r.json?.conversationId === idOf(key);
+  }
+  /** "Yes, I agree". The app asks for the founder's approval, as the Play Store app always did. */
+  async agree(): Promise<boolean> {
+    const r = await this.call('POST', '/api/member/training/agree', { approval: true });
+    return r.kind === 'answer' && r.ok;
+  }
+  async journey(): Promise<Journey | null> {
+    const r = await this.call('GET', '/api/member/exam-world');
+    return r.kind === 'answer' && r.ok ? journeyOf(r.json) : null;
   }
 
   /** The live event going on in this group; null when the server could not be asked (what is shown then stays). */

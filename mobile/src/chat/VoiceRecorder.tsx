@@ -5,6 +5,7 @@ import { clock } from '../core/chatView';
 import { t } from '../core/texts';
 import { sizeOfFile } from './media';
 import { removeCopies } from './files';
+import { pauseVoice } from './voice';
 
 // The recording row that replaces the message bar while a voice message is recorded: a red dot, the time, ✕ to throw it away and ➤
 // to send it. The file stays on the phone (the outbox keeps it until it is uploaded), so a recording is never lost to a bad network.
@@ -28,6 +29,7 @@ export function VoiceRecorder({ onDone, onCancel }: { onDone: (v: RecordedVoice)
           Alert.alert(t('microphone'), t('allow_microphone'));
           return onCancel();
         }
+        pauseVoice();
         await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
         await recorder.prepareToRecordAsync();
         if (!alive) return;
