@@ -449,6 +449,8 @@ const photoRefSchema = z.object({
 });
 
 const createPostSchema = z.object({
+  // Made on the phone: a post sent again after a lost answer is saved (and announced) once.
+  id: z.string().uuid().optional(),
   body: z.string().trim().max(MAX_UPDATE_BODY).default(''),
   youtubeUrl: z.string().trim().max(500).optional(),
   photos: z.array(photoRefSchema).max(MAX_PHOTOS_PER_UPDATE).default([]),
@@ -464,6 +466,15 @@ router.post('/', updatePostLimiter, requireCsrf, requireViewer, requirePerson, a
     return res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid post.' });
   }
   const d = parsed.data;
+  // This very post is already here (the phone never got the answer): nothing more to do.
+  const alreadyHere = async (): Promise<boolean> => {
+    const known = d.id ? await prisma.updatePost.findUnique({ where: { id: d.id }, select: { authorPersonId: true } }) : null;
+    if (!known) return false;
+    if (known.authorPersonId === personId) res.status(200).json({ id: d.id });
+    else res.status(409).json({ error: 'Please send this post again.' });
+    return true;
+  };
+  if (await alreadyHere()) return;
 
   let youtubeVideoId: string | null = null;
   if (d.youtubeUrl) {
@@ -493,24 +504,32 @@ router.post('/', updatePostLimiter, requireCsrf, requireViewer, requirePerson, a
     }
   }
 
-  const post = await prisma.updatePost.create({
-    data: {
-      authorPersonId: personId,
-      body: d.body,
-      audience: d.audience,
-      youtubeVideoId,
-      ...voice.data,
-      photos: {
-        create: d.photos.map((ph, position) => ({
-          storageKey: ph.storageKey,
-          mimeType: ph.mimeType,
-          byteSize: ph.byteSize,
-          position,
-        })),
+  let post: { id: string };
+  try {
+    post = await prisma.updatePost.create({
+      data: {
+        ...(d.id ? { id: d.id } : {}),
+        authorPersonId: personId,
+        body: d.body,
+        audience: d.audience,
+        youtubeVideoId,
+        ...voice.data,
+        photos: {
+          create: d.photos.map((ph, position) => ({
+            storageKey: ph.storageKey,
+            mimeType: ph.mimeType,
+            byteSize: ph.byteSize,
+            position,
+          })),
+        },
       },
-    },
-    select: { id: true },
-  });
+      select: { id: true },
+    });
+  } catch (err) {
+    // The same post came twice at the same moment: the other one is saving it.
+    if (d.id && (err as { code?: string }).code === 'P2002' && (await alreadyHere())) return;
+    throw err;
+  }
 
   // Fire-and-forget: never delays or can fail the post response. See
   // translation.ts's own comment for the "best-effort, degrades silently"

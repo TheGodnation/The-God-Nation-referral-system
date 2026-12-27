@@ -1,4 +1,5 @@
 import { clearCommentOutbox } from './commentOutbox';
+import { clearPostOutbox } from './postOutbox';
 import { setAppBadgeCount } from './appBadge';
 import { postToNative } from './nativeShell';
 import { rememberSex } from './personSex';
@@ -178,6 +179,7 @@ export function MemberAuthProvider({ children }: { children: ReactNode }) {
     // So do messages still waiting for network: they must never be sent from the next person's account.
     clearAllOutboxes();
     clearCommentOutbox();
+    void clearPostOutbox();
     // And files still being sent in a chat.
     void clearAllPending();
     // So do the lists kept for offline use (Learn, the School and its books).

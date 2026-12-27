@@ -9,6 +9,8 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError, NetworkError, getSavedFirst } from '../../lib/api';
 import { isNativeShell } from '../../lib/nativeShell';
 import { dropComment, keepComment, newCommentId, onCommentOutbox, waitingFor, type WaitingComment } from '../../lib/commentOutbox';
+import { dropPost, keepPost, keepPostDraft, onPostOutbox, postBeingSent, postDraft, retryPost, sendWaitingPosts, waitingPosts, type WaitingPost } from '../../lib/postOutbox';
+import { draftKeyFor, loadDraft, saveDraft } from '../../lib/drafts';
 import { CommentsSheet } from './CommentsSheet';
 import { Avatar } from '../Avatar';
 import { useMemberAuth } from '../../lib/MemberAuthContext';
@@ -156,7 +158,10 @@ function Composer({ onPosted, wall, onClose }: { onPosted: () => void; wall: boo
   const { t } = useTranslation();
   const fileInput = useRef<HTMLInputElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
-  const [body, setBody] = useState('');
+  const ownerId = member?.personId;
+  const draftKey = ownerId ? draftKeyFor(ownerId, 'post') : undefined;
+  // A half-written post is still there when the app was closed: its words here, its photos and recording from the phone's store below.
+  const [body, setBody] = useState(() => loadDraft(draftKey));
   // The link whose preview card the writer took off: the post is sent without the card.
   const [noCardFor, setNoCardFor] = useState<string | null>(null);
   const [audience, setAudience] = useState<'EVERYONE' | 'FRIENDS'>('EVERYONE');
@@ -166,6 +171,37 @@ function Composer({ onPosted, wall, onClose }: { onPosted: () => void; wall: boo
   const [preparing, setPreparing] = useState(false);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const draftRead = useRef(false);
+  useEffect(() => {
+    if (!ownerId) return undefined;
+    let alive = true;
+    void postDraft(ownerId).then((d) => {
+      if (!alive) return;
+      draftRead.current = true;
+      if (!d) return;
+      setFiles((prev) => (prev.length ? prev : d.photos.map((p, i) => ({ key: `kept-${i}`, blob: p.blob, name: p.name, preview: previewUrl(p.blob) }))));
+      setVoiceRec((prev) => prev ?? d.voice ?? null);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [ownerId]);
+  useEffect(() => {
+    if (ownerId && draftRead.current) void keepPostDraft(ownerId, files.map((f) => ({ name: f.name, type: baseMime(f.blob.type), blob: f.blob })), voiceRec ?? undefined);
+  }, [ownerId, files, voiceRec]);
+
+  function posted() {
+    setVoiceRec(null);
+    setNoCardFor(null);
+    setBody('');
+    saveDraft(draftKey, '');
+    if (ownerId) void keepPostDraft(ownerId, []);
+    files.forEach((f) => revokeUrl(f.preview));
+    setFiles([]);
+    if (textRef.current) textRef.current.style.height = '';
+    onClose?.();
+  }
 
   async function addFiles(list: FileList | null) {
     if (!list || list.length === 0) return;
@@ -215,6 +251,19 @@ function Composer({ onPosted, wall, onClose }: { onPosted: () => void; wall: boo
     }
     if (isTooLong(body, MAX_POST_CHARS)) return;
     setPosting(true);
+    const words = body.trim();
+    const text = noCardFor && firstUrl(words) === noCardFor ? withoutPreview(words) : words;
+    // Kept on the phone first, then sent (now, or by itself when the network is back): it shows at the top of the page meanwhile.
+    if (ownerId) {
+      const photos = files.map((f) => ({ name: f.name, type: baseMime(f.blob.type), blob: f.blob }));
+      if (await keepPost({ id: newCommentId(), ownerId, body: text, audience, photos, ...(voiceRec ? { voice: voiceRec } : {}) })) {
+        void sendWaitingPosts(ownerId);
+        setPosting(false);
+        posted();
+        return;
+      }
+    }
+    // This phone cannot keep it: sent from here, as before.
     try {
       const photos = [];
       for (const file of files) {
@@ -229,16 +278,9 @@ function Composer({ onPosted, wall, onClose }: { onPosted: () => void; wall: boo
       }
       const voice = voiceRec ? await uploadVoice('/api/updates/voice/authorize', voiceRec) : undefined;
       // Members share words, photos and their voice (no YouTube links).
-      const text = body.trim();
-      await api.post('/api/updates', { body: noCardFor && firstUrl(text) === noCardFor ? withoutPreview(text) : text, photos, audience, ...(voice ? { voice } : {}) });
-      setVoiceRec(null);
-      setNoCardFor(null);
-      setBody('');
-      files.forEach((f) => revokeUrl(f.preview));
-      setFiles([]);
-      if (textRef.current) textRef.current.style.height = '';
+      await api.post('/api/updates', { body: text, photos, audience, ...(voice ? { voice } : {}) });
       onPosted();
-      onClose?.();
+      posted();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'STORAGE_UNAVAILABLE') setError(t('updates.photos_unavailable'));
       else if (err instanceof ApiError) setError(err.message);
@@ -280,6 +322,7 @@ function Composer({ onPosted, wall, onClose }: { onPosted: () => void; wall: boo
         value={body}
         onValueChange={(next) => {
           setBody(next);
+          saveDraft(draftKey, next);
           const el = textRef.current;
           if (el) {
             el.style.height = 'auto';
@@ -358,6 +401,100 @@ function Composer({ onPosted, wall, onClose }: { onPosted: () => void; wall: boo
         )}
       </div>
     </form>
+  );
+}
+
+/** My posts the server does not have yet, above the others: going now, waiting for the network, or refused. */
+function WaitingPosts({ onSent, wall }: { onSent: () => void; wall: boolean }) {
+  const { member } = useMemberAuth();
+  const ownerId = member?.personId;
+  const [posts, setPosts] = useState<WaitingPost[]>([]);
+  const [going, setGoing] = useState<string | null>(null);
+  const sentRef = useRef(onSent);
+  sentRef.current = onSent;
+  // The ones the member deleted here: their leaving is not a post that was shared.
+  const dropped = useRef(new Set<string>());
+  useEffect(() => {
+    if (!ownerId) return undefined;
+    let alive = true;
+    let had: string[] = [];
+    const look = () =>
+      void waitingPosts(ownerId).then((now) => {
+        if (!alive) return;
+        const ids = now.map((p) => p.id);
+        if (had.some((id) => !ids.includes(id) && !dropped.current.has(id))) sentRef.current();
+        had = ids;
+        setPosts(now);
+        setGoing(postBeingSent());
+      });
+    look();
+    const stop = onPostOutbox(look);
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [ownerId]);
+  return (
+    <>
+      {posts.map((p) => (
+        <WaitingPostCard
+          key={p.id}
+          post={p}
+          going={going === p.id}
+          wall={wall}
+          onDelete={() => {
+            dropped.current.add(p.id);
+            void dropPost(p.id);
+          }}
+          onRetry={() => void retryPost(p.id).then(() => sendWaitingPosts(p.ownerId))}
+        />
+      ))}
+    </>
+  );
+}
+
+function WaitingPostCard({ post, going, wall, onDelete, onRetry }: { post: WaitingPost; going: boolean; wall: boolean; onDelete: () => void; onRetry: () => void }) {
+  const { t } = useTranslation();
+  const { member } = useMemberAuth();
+  const [previews, setPreviews] = useState<(string | null)[]>([]);
+  useEffect(() => {
+    const urls = post.photos.map((p) => previewUrl(p.blob));
+    setPreviews(urls);
+    return () => urls.forEach(revokeUrl);
+    // The photos of a kept post never change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [post.id]);
+  return (
+    <article className={`space-y-2 bg-white p-3.5 shadow-sm ${wall ? 'sm:rounded-xl' : 'rounded-xl border border-slate-100'}`} data-testid="post-waiting">
+      <div className="flex items-center gap-2.5">
+        <Avatar name={member?.name ?? ''} photoUrl={member?.photoUrl ?? null} size={40} personId={null} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[15px] font-bold text-slate-900">{member?.name}</p>
+          <p role="status" className={`text-xs font-semibold ${post.refused ? 'text-red-700' : 'text-brand-700'}`}>
+            {post.refused ? `${t('updates.post_refused')} ${post.refused}` : going ? t('updates.posting') : `🕓 ${t('updates.post_waiting')}`}
+          </p>
+        </div>
+      </div>
+      {post.body && <RichText className="line-clamp-6 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-slate-900" text={post.body} headings comfort />}
+      {previews.length > 0 && (
+        <div className="grid grid-cols-4 gap-2">
+          {previews.map((u, i) => (u ? <img key={u} src={u} alt="" className="aspect-square w-full rounded-lg object-cover" /> : <span key={i} className="aspect-square rounded-lg bg-slate-200" />))}
+        </div>
+      )}
+      {post.voice && <p className="text-sm font-semibold text-slate-600">🎤 {t('updates.post_voice')}</p>}
+      {!going && (
+        <div className="flex gap-4 text-sm font-semibold">
+          {post.refused && (
+            <button type="button" className="text-brand-700 hover:underline" onClick={onRetry}>
+              {t('updates.post_retry')}
+            </button>
+          )}
+          <button type="button" className="text-red-700 hover:underline" onClick={onDelete}>
+            {t('updates.delete')}
+          </button>
+        </div>
+      )}
+    </article>
   );
 }
 
@@ -1487,6 +1624,7 @@ export function UpdatesFeed({
         </div>
       )}
       {showComposer && data?.viewer.canPost && (composer === 'launcher' ? <ComposerLauncher onPosted={load} /> : <Composer onPosted={load} wall={wall} />)}
+      {showComposer && <WaitingPosts onSent={load} wall={wall} />}
       {error && <p className="px-4 text-sm text-red-700">{error}</p>}
       {!data && !error && <p className="py-6 text-center text-slate-400">{t('updates.loading')}</p>}
       {data && data.items.length === 0 && <p className="py-6 text-center text-slate-500">{t('updates.empty')}</p>}
