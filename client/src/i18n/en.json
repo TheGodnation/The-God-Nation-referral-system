@@ -2046,6 +2046,10 @@
     "message_them": "Message / say hello"
   },
   "updates": {
+    "post_waiting": "Waiting for internet. Your post will go by itself.",
+    "post_refused": "Could not be shared:",
+    "post_retry": "Try again",
+    "post_voice": "Voice recording",
     "comment_waiting": "Waiting for internet. It will be sent by itself.",
     "no_comments": "No comments yet. Be the first.",
     "report": "Report this post",

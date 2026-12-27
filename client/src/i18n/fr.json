@@ -2046,6 +2046,10 @@
     "message_them": "Écrire / saluer"
   },
   "updates": {
+    "post_waiting": "En attente d’internet. Votre publication partira toute seule.",
+    "post_refused": "Publication impossible :",
+    "post_retry": "Réessayer",
+    "post_voice": "Enregistrement vocal",
     "comment_waiting": "En attente d’internet. Il partira tout seul.",
     "no_comments": "Pas encore de commentaires. Soyez le premier.",
     "report": "Signaler cette publication",

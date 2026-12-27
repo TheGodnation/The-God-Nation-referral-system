@@ -123,6 +123,21 @@ describe('Updates feed — posting and viewing', () => {
     });
   });
 
+  it('a post sent again after a lost answer is saved once, also when both come together; its id cannot be used by somebody else', async () => {
+    const a = await loginAsMember('Waiting Poster');
+    const b = await loginAsMember('Other Poster');
+    const id = '5f0c2c52-4f1a-4c57-9a77-0c1f5f7f9a11';
+    expect((await post(a.agent, a.csrf, { id, body: 'Written offline' })).status).toBe(201);
+    const again = await post(a.agent, a.csrf, { id, body: 'Written offline' });
+    expect([again.status, again.body.id]).toEqual([200, id]);
+    expect((await post(b.agent, b.csrf, { id, body: 'Mine now' })).status).toBe(409);
+    const id2 = '5f0c2c52-4f1a-4c57-9a77-0c1f5f7f9a12';
+    const both = await Promise.all([1, 2].map(() => post(a.agent, a.csrf, { id: id2, body: 'Twice at once' })));
+    expect(both.map((r) => r.status).every((n) => n === 200 || n === 201)).toBe(true);
+    expect(await prisma.updatePost.count({ where: { authorPersonId: a.person.id } })).toBe(2);
+    expect(await prisma.updatePost.count({ where: { authorPersonId: b.person.id } })).toBe(0);
+  });
+
   it('refuses an empty post and a bad YouTube link', async () => {
     const a = await loginAsMember('Empty Poster');
     expect((await post(a.agent, a.csrf, { body: '   ' })).body.code).toBe('EMPTY_POST');
