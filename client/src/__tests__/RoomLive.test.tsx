@@ -98,25 +98,25 @@ describe('the live for the people in the room', () => {
     expect(api.join).toHaveBeenLastCalledWith('l2');
   });
 
-  it('raises a hand only when the door is open, and is told when it is their turn', async () => {
+  it('everybody can speak: each their own button; muted: told to listen', () => {
     sound.status = 'connected';
+    sound.micOn = false;
+    state = base({ event: { ...base().event, openMics: true } });
     const { rerender } = render(view(app()));
-    expect(screen.queryByTestId('room-live-raise')).toBeNull();
-    state = base({ event: { ...base().event, doorOpen: true } });
+    fireEvent.click(screen.getByRole('button', { name: /Turn my microphone on/ }));
+    expect(sound.setMic).toHaveBeenCalledWith(true);
+    state = base();
     rerender(view(app()));
-    fireEvent.click(screen.getByTestId('room-live-raise'));
-    await waitFor(() => expect(api.raise).toHaveBeenCalledWith('l1'));
-    state = base({ called: { ...P('me', 'Marie Test'), handId: 'x', invited: false, endsAt: null, secondsLeft: null, startsBefore: '' } });
-    rerender(view(app()));
-    fireEvent.click(screen.getByText(/Start speaking/, { selector: 'button' }));
-    await waitFor(() => expect(api.startTurn).toHaveBeenCalledWith('l1'));
+    expect(screen.queryByTestId('live-own-mic')).toBeNull();
+    expect(screen.getByTestId('live-muted')).toHaveTextContent('The microphones are off');
+    expect(screen.queryByText(/Raise my hand/)).toBeNull();
   });
 
-  it('the host has the controls here, without a second "End" button', () => {
+  it('the host has the one button here, without a second "End" button', () => {
     sound.status = 'connected';
     state = base({ me: { isHost: true, personId: 'h', handId: null, status: null, position: null }, listeners: [] });
     render(view({ ...app(), canSwitch: true }));
-    expect(screen.getByText(/CLOSED — tap to open/)).toBeInTheDocument();
+    expect(screen.getByTestId('live-mics-switch')).toHaveTextContent('Turn on all microphones');
     expect(screen.queryByText('End the event')).toBeNull();
   });
 });

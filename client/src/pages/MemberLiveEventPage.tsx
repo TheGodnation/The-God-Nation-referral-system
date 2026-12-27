@@ -7,21 +7,20 @@ import { useLiveRoom } from '../lib/useLiveRoom';
 import { useCaptionSender } from '../lib/useCaptionSender';
 import { useCaptionChoice, useLiveCaptions } from '../lib/useLiveCaptions';
 import { CaptionPanel } from '../components/live/CaptionPanel';
-import { CalledView, Face, HearButton, HostPanel, OwnMic, Ring, SpeakingView, clock, type Run } from '../components/live/LiveViews';
+import { Face, HearButton, HostPanel, OwnMic, type Run } from '../components/live/LiveViews';
 
-// The live event screen (design: docs/live-events/design.html). Listening while the host speaks; with the door open a member raises a hand,
-// waits in a visible line and, when called, taps "Start speaking" for a limited turn. The host has the control panel. The server decides
-// who may speak; this screen only shows it and switches this person's microphone on when the server has given them the turn.
+// The live event screen. A live starts with every microphone open: whoever joins hears, is heard, and switches their own microphone. The
+// host has one button: mute everybody, or turn all microphones on again (the founder, 27 December 2026: no door, no raised hands, no
+// turns). The server decides who may speak; this screen only shows it.
 
 export function MemberLiveEventPage() {
   const { t, i18n } = useTranslation();
   const { eventId = '' } = useParams();
   const navigate = useNavigate();
-  const { state, error, refresh, secondsLeft, startLeft } = useLiveEvent(eventId);
+  const { state, error, refresh } = useLiveEvent(eventId);
   const room = useLiveRoom();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const warned = useRef<string | null>(null);
   const [captionChoice, setCaptionChoice] = useCaptionChoice(i18n.language?.startsWith('fr') ? 'fr' : 'en');
 
   const say = useCallback((e: unknown) => setNotice(e instanceof ApiError ? e.message : t('live.network', 'The network is slow. Please try again.')), [t]);
@@ -43,21 +42,18 @@ export function MemberLiveEventPage() {
   );
 
   const isHost = state?.me.isHost ?? false;
-  const speakingMe = !!state && state.speaking?.personId === state.me.personId;
   const connected = room.status === 'connected';
   const captionLines = useLiveCaptions(eventId, state?.event.communityId, connected && captionChoice !== 'off');
-  // The host's voice, or the voice of the person whose turn it is, is sent in short clips for the captions.
-  useCaptionSender({ active: connected && room.micOn && (isHost || speakingMe), getTrack: room.localTrack, send: (clip) => liveApi.sendCaption(eventId, clip) });
+  // The host's voice is sent in short clips for the captions.
+  useCaptionSender({ active: connected && room.micOn && isHost, getTrack: room.localTrack, send: (clip) => liveApi.sendCaption(eventId, clip) });
 
-  // The microphone follows the server: on for the host, and for whoever's turn it is; off for everyone else.
+  // Muted by the host: this person's microphone goes off. Open, it is their own to switch.
+  const muted = state ? state.event.openMics !== true : false;
   useEffect(() => {
-    if (!connected || !state) return;
-    if (isHost) return; // the host's microphone is only changed by the host's own mute button
-    if (state.event.openMics) return; // their own to switch while every microphone is open
-    if (speakingMe && !room.micOn) void room.setMic(true);
-    if (!speakingMe && room.micOn) void room.setMic(false);
+    if (!connected || isHost || !muted) return; // the host's microphone is only changed by the host's own button
+    if (room.micOn) void room.setMic(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, speakingMe, isHost, state?.speaking?.handId, state?.event.openMics]);
+  }, [connected, muted, isHost, room.micOn]);
 
   // Tells the server this person is here, listening (it shows the host who is in the room, whichever sound service is used).
   useEffect(() => {
@@ -66,21 +62,6 @@ export function MemberLiveEventPage() {
     const timer = window.setInterval(() => void liveApi.here(eventId).catch(() => {}), 20_000);
     return () => window.clearInterval(timer);
   }, [connected, eventId]);
-
-  // A short buzz when the 30-second warning begins (phones that allow it).
-  const mine = speakingMe ? state?.speaking ?? null : null;
-  const left = mine ? secondsLeft(mine.endsAt) : null;
-  useEffect(() => {
-    if (!mine || left === null || !state) return;
-    if (left <= state.event.warningSeconds && warned.current !== mine.handId) {
-      warned.current = mine.handId;
-      try {
-        navigator.vibrate?.([200, 100, 200]);
-      } catch {
-        /* not available */
-      }
-    }
-  }, [mine, left, state]);
 
   if (error) {
     return (
@@ -113,7 +94,6 @@ export function MemberLiveEventPage() {
       const pass = await liveApi.join(eventId);
       await room.join(pass, { speak: pass.role === 'host' || pass.openMics === true, freshPass: () => liveApi.join(eventId) });
     });
-  const calledMe = state.called && state.called.personId === state.me.personId;
 
   return (
     <Shell>
@@ -144,13 +124,9 @@ export function MemberLiveEventPage() {
           </button>
         </div>
       ) : isHost ? (
-        <HostPanel state={state} eventId={eventId} run={run} busy={busy} secondsLeft={secondsLeft} room={room} captions={<CaptionPanel lines={captionLines} choice={captionChoice} onChoice={setCaptionChoice} compact />} />
-      ) : speakingMe && state.speaking ? (
-        <SpeakingView turn={state.speaking} state={state} secondsLeft={secondsLeft} run={run} eventId={eventId} />
-      ) : calledMe && state.called ? (
-        <CalledView turn={state.called} state={state} startLeft={startLeft} run={run} eventId={eventId} room={room} />
+        <HostPanel state={state} eventId={eventId} run={run} busy={busy} room={room} captions={<CaptionPanel lines={captionLines} choice={captionChoice} onChoice={setCaptionChoice} compact />} />
       ) : (
-        <ListenerView state={state} secondsLeft={secondsLeft} talking={room.talking} run={run} busy={busy} eventId={eventId} room={room} captions={<CaptionPanel lines={captionLines} choice={captionChoice} onChoice={setCaptionChoice} />} />
+        <ListenerView state={state} room={room} captions={<CaptionPanel lines={captionLines} choice={captionChoice} onChoice={setCaptionChoice} />} />
       )}
     </Shell>
   );
@@ -160,86 +136,21 @@ function Shell({ children }: { children: React.ReactNode }) {
   return <div className="min-h-screen bg-gradient-to-b from-brand-950 via-brand-800 to-brand-600 pb-8 text-white" data-testid="live-event-page">{children}</div>;
 }
 
-function ListenerView({ state, secondsLeft, talking, run, busy, eventId, captions, room }: { room: ReturnType<typeof useLiveRoom>; captions: React.ReactNode; state: LiveState; secondsLeft: (e: string | null) => number | null; talking: Set<string>; run: Run; busy: boolean; eventId: string }) {
+function ListenerView({ state, captions, room }: { state: LiveState; captions: React.ReactNode; room: ReturnType<typeof useLiveRoom> }) {
   const { t } = useTranslation();
-  const ev = state.event;
-  const speaking = state.speaking;
-  const left = speaking ? secondsLeft(speaking.endsAt) : null;
-  const hostTalking = talking.has(state.host.personId);
-  const next = state.line[0];
+  const open = state.event.openMics === true;
   return (
-    <div className="pb-36">
-      <div className="mt-2 text-center">
-        <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold ${ev.openMics || ev.doorOpen ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200' : 'border-white/25 bg-white/10 text-white/70'}`}>
-          {ev.openMics ? `🎙️ ${t('live.micsOpenChip')}` : <>🚪 {ev.doorOpen ? t('live.doorOpenChip', 'Door open — raise your hand to speak') : t('live.doorClosedChip', 'The door is closed — listening')}</>}
-        </span>
+    <div className="pb-40">
+      <div className="mt-6 text-center">
+        <div className="inline-block"><Face p={state.host} size={128} ring talking={room.talking.has(state.host.personId)} /></div>
+        <p className="mt-3 text-xl font-extrabold">{state.host.name}</p>
+        <p className="text-xs font-bold tracking-wider text-gold-400">★ {t('live.hostTag', 'HOST')}</p>
       </div>
-
-      {speaking ? (
-        <div className="mx-4 mt-4 flex items-center gap-3 rounded-3xl border border-gold-400/50 bg-white/10 p-4">
-          <Face p={speaking} size={64} ring talking={talking.has(speaking.personId)} />
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-extrabold tracking-wider text-gold-400">{t('live.speakingNow', 'SPEAKING NOW')}</p>
-            <p className="truncate text-lg font-extrabold">{speaking.name}</p>
-          </div>
-          <Ring fraction={(left ?? 0) / ev.turnSeconds} warn={(left ?? 99) <= ev.warningSeconds}>
-            <span className="text-xl font-extrabold">{clock(left)}</span>
-            <span className="text-[10px] text-white/60">{t('live.left', 'left')}</span>
-          </Ring>
-        </div>
-      ) : (
-        <div className="mt-6 text-center">
-          <div className="inline-block"><Face p={state.host} size={128} ring talking={hostTalking} /></div>
-          <p className="mt-3 text-xl font-extrabold">{state.host.name}</p>
-          <p className="text-xs font-bold tracking-wider text-gold-400">★ {t('live.hostSpeaking', 'HOST · SPEAKING')}</p>
-        </div>
-      )}
 
       {captions}
 
-      {state.called && (
-        <div className="mx-4 mt-3 rounded-2xl bg-white/10 p-3">
-          <p className="text-[11px] font-extrabold tracking-wider text-white/60">{t('live.upNext', 'UP NEXT')}</p>
-          <div className="mt-1 flex items-center gap-3"><Face p={state.called} size={40} /><p className="font-bold">{state.called.name}</p><span className="ml-auto rounded-full bg-emerald-500/25 px-2 py-1 text-[11px] font-bold text-emerald-200">{t('live.getReady', 'GET READY')}</span></div>
-        </div>
-      )}
-      {!state.called && next && speaking && (
-        <div className="mx-4 mt-3 rounded-2xl bg-white/10 p-3">
-          <p className="text-[11px] font-extrabold tracking-wider text-white/60">{t('live.upNext', 'UP NEXT')}</p>
-          <div className="mt-1 flex items-center gap-3"><Face p={next} size={40} /><p className="font-bold">{next.name}</p></div>
-        </div>
-      )}
-
-      {state.line.length > 0 && (
-        <div className="mx-4 mt-3 rounded-2xl bg-white/10 p-3">
-          <p className="mb-1 text-[11px] font-extrabold tracking-wider text-white/60">{t('live.theLine', 'THE LINE ({{count}})', { count: state.line.length })}</p>
-          <ul>
-            {state.line.map((l) => {
-              const me = l.handId === state.me.handId;
-              return (
-                <li key={l.handId} className={`flex items-center gap-3 rounded-xl px-2 py-1.5 ${me ? 'border border-gold-400/60 bg-gold-400/15' : ''}`}>
-                  <span className={`grid h-6 w-6 place-items-center rounded-full text-xs font-extrabold ${me ? 'bg-gold-400 text-brand-950' : 'bg-white/15'}`}>{l.position}</span>
-                  <Face p={l} size={36} />
-                  <p className="font-semibold">{me ? t('live.you', 'You') : l.name}</p>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-
-      {!speaking && !state.called && ev.doorOpen && state.line.length === 0 && <p className="mt-4 text-center text-white/70">{t('live.noHands', 'Nobody has raised a hand yet.')}</p>}
-
       <div className="fixed inset-x-0 bottom-0 bg-gradient-to-t from-brand-950 via-brand-950/95 to-transparent px-4 pb-5 pt-6">
-        {ev.openMics ? <OwnMic room={room} /> : state.me.status === 'WAITING' ? (
-          <button type="button" disabled={busy} onClick={() => void run(() => liveApi.lower(eventId))} className="block w-full rounded-2xl border border-white/25 bg-white/15 px-4 py-4 text-base font-extrabold">
-            ✋ {t('live.handRaised', 'Hand raised · you are number {{n}} · Lower my hand', { n: state.me.position })}
-          </button>
-        ) : (
-          <button type="button" disabled={busy || !ev.doorOpen} onClick={() => void run(() => liveApi.raise(eventId))} className={`block w-full rounded-2xl px-4 py-4 text-base font-extrabold ${ev.doorOpen ? 'bg-gradient-to-b from-gold-400 to-gold-500 text-brand-950 shadow-lg' : 'bg-white/10 text-white/50'}`}>
-            ✋ {t('live.raise', 'Raise my hand')}
-          </button>
-        )}
+        {open ? <OwnMic room={room} /> : <p role="status" className="rounded-2xl border-2 border-rose-400 bg-rose-500/20 px-4 py-4 text-center text-[17px] font-black" data-testid="live-muted">🔇 {t('live.mutedNow')}</p>}
       </div>
     </div>
   );
