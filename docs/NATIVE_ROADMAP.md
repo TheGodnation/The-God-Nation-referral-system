@@ -1,5 +1,7 @@
 # Road to a native, WhatsApp-like app (agreed 19 December 2026)
 
+**What is done and what remains today: `docs/WHAT_REMAINS.md`.**
+
 **Goal (the founder's words):** the app must work like WhatsApp: messages arrive at once, chats open instantly and offline,
 live programs are smooth. Built gradually, in small releases; the server, the database and all data stay as they are.
 
