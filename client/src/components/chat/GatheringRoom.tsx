@@ -272,18 +272,23 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
       : t('room.status_sharing');
   const myParts = room.queue.items.filter((i) => i.isOwn && i.kind === 'SHARING').length;
   const paused = Boolean(room.me.suspended);
-  // While the live is on everyone listens (a recording made now would catch its sound): recording comes back when it is off.
+  // While the live is on everyone listens; recording opens when it is off (the founder, 27 December 2026). Someone already recording when
+  // it starts may finish: the live is quiet on their phone until then (lib/liveQuiet.ts).
   const liveOn = Boolean(room.live?.app || room.live?.youtube);
   const canShare = room.sharingsOn && info.sharingOpen && !closed && !paused && !liveOn && (leader || myParts < 3);
   const amenOpen = closed || now >= endsAt;
   // "👉 Now: …": the one thing to do, in a few words, for whoever is looking at the screen.
   const roundMine = active?.mine.joined ?? false;
+  // The live is the one thing to follow (unless prayer points are being given, or everyone is praying): the page says only that.
+  const teachingLive = liveOn && !active && step !== 'TOPICS';
   const nowText: { text: string; sub?: string } | null = closed || now < startsAt
     ? null
     : active
     ? { text: roundMine ? t('room.now_praying') : t('room.now_join'), sub: roundMine ? t('room.now_praying_sub') : t('room.now_join_sub') }
-    : liveOn && !leader && step !== 'TOPICS'
-    ? { text: t('roomlive.now_listen'), sub: room.live?.app ? t('roomlive.now_listen_app') : t('roomlive.now_listen_youtube') }
+    : teachingLive
+    ? leader
+      ? null
+      : { text: t('roomlive.now_listen'), sub: room.live?.app ? t('roomlive.now_listen_app') : t('roomlive.now_listen_youtube') }
     : step === 'TOPICS' && !leader
     ? { text: t('room.now_topics'), sub: t('room.topic_consent') }
     : step === 'WELCOME'
@@ -364,8 +369,8 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
             <span aria-hidden="true" className="text-[17px] leading-none">←</span> {t('room.back')}
           </button>
           {!closed ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white" data-testid="room-live">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" /> {t('room.live_count', { count: Math.max(room.listening, 1) })}
+            <span className="rounded-full bg-white/10 px-2.5 py-1 text-center text-[11.5px] font-extrabold text-white" data-testid="room-live">
+              👥 {t('room.people_here', { count: Math.max(room.listening, 1) })}
             </span>
           ) : (
             <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider">{t('room.ended')}</span>
@@ -395,11 +400,13 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
             })}
           </div>
 
-          <p className="text-center text-[19px] font-extrabold leading-snug" data-testid="room-status">
-            {status}
-          </p>
+          {!teachingLive && (
+            <p className="text-center text-[19px] font-extrabold leading-snug" data-testid="room-status">
+              {status}
+            </p>
+          )}
 
-          {room.ordered && !leader && !closed && now >= startsAt && (
+          {!teachingLive && room.ordered && !leader && !closed && now >= startsAt && (
             <>
               <div className="rounded-3xl bg-gradient-to-b from-[#2d49d6] to-[#16227a] px-4 py-3 text-center shadow-[0_0_34px_rgba(70,100,255,0.5)] ring-1 ring-white/25" data-testid="room-banner">
                 <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-gold-400">{t('room.alert_now')}</p>
@@ -447,7 +454,7 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
               <p className="mt-1 text-[12.5px] text-indigo-200">{t('room.meditate_minutes_left')}</p>
             </div>
           )}
-          {!closed && !leader && step !== 'BEFORE' && room.sharingsOn && !info.sharingOpen && (
+          {!closed && !leader && !teachingLive && step !== 'BEFORE' && room.sharingsOn && !info.sharingOpen && (
             <p className="rounded-2xl bg-white/[0.07] px-3 py-3 text-center text-[13.5px] font-semibold text-indigo-100" data-testid="contrib-locked">
               {t('room.contrib_locked')}
             </p>
@@ -488,6 +495,7 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
               {myParts === 0 && <small className="block text-[12.5px] font-bold opacity-75">{t('room.share_big_sub')} 👆</small>}
             </button>
           )}
+          {teachingLive && !leader && room.sharingsOn && <p className="text-center text-[13px] font-semibold text-indigo-200" data-testid="share-in-live">{t('roomlive.share_note')}</p>}
           {amenOpen && !room.me.amen && (
             <button type="button" onClick={() => void act(`${base}/amen`, 'post')} className="w-full rounded-[20px] bg-green-600 py-4 text-[19px] font-black text-white active:scale-[0.99]" data-testid="room-amen">
               🙏 {t('room.amen_big')}

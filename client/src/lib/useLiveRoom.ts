@@ -12,6 +12,7 @@ export function useLiveRoom() {
   const [talking, setTalking] = useState<Set<string>>(new Set());
   const [micOn, setMicOn] = useState(false);
   const [error, setError] = useState('');
+  const quiet = useRef(false);
 
   const leave = useCallback(() => {
     const a = adapter.current;
@@ -53,6 +54,7 @@ export function useLiveRoom() {
     }
     adapter.current = a;
     try {
+      a.setQuiet(quiet.current);
       await a.connect(pass);
       setStatus('connected');
       if (opts.speak) await a.setMic(true).then(() => setMicOn(true)).catch(() => setError('mic'));
@@ -81,8 +83,14 @@ export function useLiveRoom() {
     return false;
   }, []);
 
+  /** Silences the live on this phone while its person records something (kept for the next join too). */
+  const setQuiet = useCallback((on: boolean) => {
+    quiet.current = on;
+    adapter.current?.setQuiet(on);
+  }, []);
+
   /** This person's own microphone sound (for the live captions), or null. */
   const localTrack = useCallback(() => adapter.current?.localTrack() ?? null, []);
 
-  return { status, talking, micOn, error, join, leave, setMic, localTrack };
+  return { status, talking, micOn, error, join, leave, setMic, setQuiet, localTrack };
 }

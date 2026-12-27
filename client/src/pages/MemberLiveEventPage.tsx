@@ -137,7 +137,7 @@ export function MemberLiveEventPage() {
           <p className="mt-1 text-xs font-bold tracking-wider text-gold-400">★ {t('live.hostTag', 'HOST')}</p>
           <p className="mx-auto mt-4 max-w-xs text-white/75">{t('live.joinHint', 'Tap the button to listen. Your microphone stays off.')}</p>
           <button type="button" onClick={() => void join()} disabled={busy || room.status === 'connecting'} className="mx-auto mt-6 block w-full max-w-xs rounded-2xl bg-gradient-to-b from-gold-400 to-gold-500 px-6 py-4 text-lg font-extrabold text-brand-950 shadow-lg disabled:opacity-60">
-            🎧 {room.status === 'connecting' ? t('live.connecting', 'Connecting…') : isHost ? t('live.startSound', 'Start the sound') : t('live.joinButton', 'Join the live')}
+            🎧 {room.status === 'connecting' ? t('live.connecting', 'Connecting…') : isHost ? t('live.startSound', 'Turn on my microphone') : t('live.joinButton', 'Join the live')}
           </button>
         </div>
       ) : isHost ? (

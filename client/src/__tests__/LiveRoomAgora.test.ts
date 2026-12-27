@@ -5,7 +5,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const calls: string[] = [];
 const handlers: Record<string, (...a: any[]) => any> = {};
 const track = { stop: vi.fn(), close: vi.fn() };
+const remote = { audioTrack: { setVolume: (v: number) => calls.push(`volume:${v}`), play: () => {} } };
 const client = {
+  remoteUsers: [remote],
   on: (e: string, h: (...a: any[]) => any) => { handlers[e] = h; },
   enableAudioVolumeIndicator: () => calls.push('volume'),
   setClientRole: async (r: string) => { calls.push(`role:${r}`); },
@@ -33,6 +35,18 @@ describe('the Agora adapter', () => {
     expect(calls).toEqual(['volume', 'role:audience', 'join:app|ge-1|listen-token|p1']);
     handlers['volume-indicator']([{ uid: 'p9', level: 40 }, { uid: 'p8', level: 1 }]);
     expect(talking).toHaveBeenCalledWith(new Set(['p9']));
+  });
+
+  it('is silent on this phone while its person records, and heard again after', async () => {
+    const { agoraAdapter } = await import('../lib/liveRoomAgora');
+    const a = agoraAdapter({ onTalking: vi.fn(), onDisconnected: vi.fn(), freshPass: async () => ({ url: 'app', token: 't' }) });
+    await a.connect({ url: 'app', token: 'listen-token', room: 'ge-1', identity: 'p1' });
+    calls.length = 0;
+    a.setQuiet(true);
+    // Someone who starts to speak meanwhile is silent too.
+    await handlers['user-published'](remote, 'audio');
+    a.setQuiet(false);
+    expect(calls).toEqual(['volume:0', 'subscribe', 'volume:0', 'volume:100']);
   });
 
   it('speaks only after a fresh pass: renew, host, publish; and goes back to audience at the end', async () => {

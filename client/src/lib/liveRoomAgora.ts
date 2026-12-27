@@ -11,6 +11,7 @@ export function agoraAdapter(hooks: AdapterHooks): RoomAdapter {
   let client: IAgoraRTCClient | null = null;
   let mic: IMicrophoneAudioTrack | null = null;
   let me = '';
+  let quiet = false;
   return {
     async connect(pass: PassInfo) {
       const c = AgoraRTC.createClient({ mode: 'live', codec: 'vp8' });
@@ -19,6 +20,7 @@ export function agoraAdapter(hooks: AdapterHooks): RoomAdapter {
       c.on('user-published', async (user, mediaType) => {
         if (mediaType !== 'audio') return;
         await c.subscribe(user, 'audio');
+        user.audioTrack?.setVolume(quiet ? 0 : 100);
         user.audioTrack?.play();
       });
       c.on('volume-indicator', (volumes) => {
@@ -60,6 +62,10 @@ export function agoraAdapter(hooks: AdapterHooks): RoomAdapter {
         t.close();
       }
       await c.setClientRole('audience').catch(() => {});
+    },
+    setQuiet(on) {
+      quiet = on;
+      client?.remoteUsers.forEach((u) => u.audioTrack?.setVolume(on ? 0 : 100));
     },
     micOn: () => mic !== null,
     localTrack: () => mic?.getMediaStreamTrack() ?? null,
