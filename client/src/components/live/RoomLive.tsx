@@ -9,7 +9,7 @@ import { useCaptionSender } from '../../lib/useCaptionSender';
 import { useCaptionChoice, useLiveCaptions } from '../../lib/useLiveCaptions';
 import type { RoomInfo } from '../chat/GatheringCard';
 import { CaptionPanel } from './CaptionPanel';
-import { CalledView, Face, HearButton, HostPanel, OwnMic, SpeakingView, clock } from './LiveViews';
+import { Face, HearButton, HostPanel, OwnMic } from './LiveViews';
 
 // The live inside the Meditation and Prayer Room (server: lib/roomLive.ts). The National Coordinator turns it on to teach, off while people
 // record what they understood, and on again: in our app (people raise a hand and speak too) or by YouTube (only the teacher speaks).
@@ -154,7 +154,7 @@ function YoutubeLive({ videoId }: { videoId: string }) {
 
 function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; recorded: boolean; communityId: string; wanted: { current: boolean } }) {
   const { t, i18n } = useTranslation();
-  const { state, refresh, secondsLeft, startLeft } = useLiveEvent(liveId, communityId);
+  const { state, refresh } = useLiveEvent(liveId, communityId);
   const sound = useLiveRoom();
   const quiet = useLiveQuiet();
   const { setQuiet } = sound;
@@ -179,7 +179,6 @@ function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; re
   );
 
   const isHost = state?.me.isHost ?? false;
-  const speakingMe = !!state && state.speaking?.personId === state.me.personId;
   const connected = sound.status === 'connected';
   // The teacher's page records the live from the moment its sound is on until the live is off (then it goes on sending what is left).
   const [notRecording, setNotRecording] = useState(false);
@@ -202,7 +201,7 @@ function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; re
     return stop ?? undefined;
   }, [record, liveId]);
   const lines = useLiveCaptions(liveId, communityId, connected && captionChoice !== 'off');
-  useCaptionSender({ active: connected && sound.micOn && (isHost || speakingMe), getTrack: sound.localTrack, send: (clip) => liveApi.sendCaption(liveId, clip) });
+  useCaptionSender({ active: connected && sound.micOn && isHost, getTrack: sound.localTrack, send: (clip) => liveApi.sendCaption(liveId, clip) });
 
   const join = () =>
     run(async () => {
@@ -218,13 +217,13 @@ function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; re
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The microphone follows the server, as on the live event's own page: on only for whoever's turn it is (the host has a mute button).
+  // Muted by the host: this person's microphone goes off, as on the live event's own page. Open, it is their own to switch.
+  const muted = state ? state.event.openMics !== true : false;
   useEffect(() => {
-    if (!connected || !state || isHost || state.event.openMics) return; // open: this person's own to switch
-    if (speakingMe && !sound.micOn) void sound.setMic(true);
-    if (!speakingMe && sound.micOn) void sound.setMic(false);
+    if (!connected || isHost || !muted) return;
+    if (sound.micOn) void sound.setMic(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, speakingMe, isHost, state?.speaking?.handId, state?.event.openMics]);
+  }, [connected, muted, isHost, sound.micOn]);
   useEffect(() => {
     if (!connected) return undefined;
     const here = () => void liveApi.here(liveId).catch(() => {});
@@ -235,7 +234,6 @@ function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; re
 
   if (!state || state.event.status === 'ENDED') return null;
   const ev = state.event;
-  const calledMe = state.called?.personId === state.me.personId;
   const problem = notice || (sound.error === 'connect' ? t('live.connectError') : sound.error === 'mic' ? t('live.micError') : sound.error === 'provider' ? t('live.providerNotReady') : '');
   const alert = problem ? <p role="alert" className="mt-2 rounded-xl bg-rose-500/25 px-3 py-2 text-[13px] text-rose-100">{problem}</p> : null;
   const joinButton = (
@@ -253,7 +251,7 @@ function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; re
   if (isHost) {
     return (
       <section className="rounded-3xl border border-red-500/60 bg-white/[0.05] py-1" data-testid="room-live-host">
-        {connected ? <HostPanel inRoom state={state} eventId={liveId} run={run} busy={busy} secondsLeft={secondsLeft} room={sound} captions={captions} /> : <div className="p-3">{joinButton}</div>}
+        {connected ? <HostPanel inRoom state={state} eventId={liveId} run={run} busy={busy} room={sound} captions={captions} /> : <div className="p-3">{joinButton}</div>}
         {connected && sound.soundBlocked && <div className="px-3 pb-3"><HearButton room={sound} /></div>}
         {recordedLine && <div className="px-3 pb-3">{recordedLine}</div>}
         {alert && <div className="px-3 pb-3">{alert}</div>}
@@ -261,16 +259,14 @@ function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; re
     );
   }
 
-  const speaker = state.speaking ?? state.host;
   return (
     <section className="rounded-3xl border-2 border-red-500 bg-red-600/10 p-3" data-testid="room-live">
       <div className="flex items-center gap-3">
-        <Face p={speaker} size={56} ring talking={sound.talking.has(speaker.personId)} />
+        <Face p={state.host} size={56} ring talking={sound.talking.has(state.host.personId)} />
         <div className="min-w-0 flex-1">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-extrabold tracking-wide"><i className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />{t('live.liveTag')}</span>
-          <p className="mt-0.5 truncate text-[16px] font-black">{state.speaking ? state.speaking.name : t('roomlive.member_live', { name: state.host.name })}</p>
+          <p className="mt-0.5 truncate text-[16px] font-black">{t('roomlive.member_live', { name: state.host.name })}</p>
         </div>
-        {state.speaking && <span className="text-[20px] font-black tabular-nums text-gold-400">{clock(secondsLeft(state.speaking.endsAt))}</span>}
       </div>
       {recordedLine}
       {!connected ? (
@@ -282,29 +278,10 @@ function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; re
         <>
           <HearButton room={sound} />
           <div className="-mx-4">{captions}</div>
-          {state.line.length > 0 && <p className="mt-2 text-center text-[12.5px] font-bold text-indigo-100">✋ {state.line.slice(0, 3).map((l) => l.name.split(' ')[0]).join(', ')}{state.line.length > 3 ? ` +${state.line.length - 3}` : ''}</p>}
-          {ev.openMics ? <div className="mt-3"><OwnMic room={sound} /></div> : state.me.status === 'WAITING' ? (
-            <button type="button" disabled={busy} onClick={() => void run(() => liveApi.lower(liveId))} className="mt-3 w-full rounded-2xl border border-white/25 bg-white/15 px-4 py-3 text-[14px] font-extrabold" data-testid="room-live-lower">
-              ✋ {t('live.handRaised', { n: state.me.position })}
-            </button>
-          ) : ev.doorOpen ? (
-            <button type="button" disabled={busy} onClick={() => void run(() => liveApi.raise(liveId))} className="mt-3 w-full rounded-2xl bg-gold-400 px-4 py-3.5 text-[16px] font-black text-brand-900" data-testid="room-live-raise">
-              ✋ {t('live.raise')}
-            </button>
-          ) : null}
+          <div className="mt-3">{ev.openMics ? <OwnMic room={sound} /> : <p role="status" className="rounded-2xl border-2 border-rose-400 bg-rose-500/20 px-4 py-3 text-center text-[15px] font-black" data-testid="live-muted">🔇 {t('live.mutedNow')}</p>}</div>
         </>
       )}
       {alert}
-      {connected && (calledMe || speakingMe) && (
-        <div className="fixed inset-0 z-[80] overflow-y-auto bg-gradient-to-b from-brand-950 via-brand-800 to-brand-600 pb-28" role="dialog" aria-modal="true" data-testid="room-live-turn">
-          {speakingMe && state.speaking ? (
-            <SpeakingView turn={state.speaking} state={state} secondsLeft={secondsLeft} run={run} eventId={liveId} />
-          ) : state.called ? (
-            <CalledView turn={state.called} state={state} startLeft={startLeft} run={run} eventId={liveId} room={sound} />
-          ) : null}
-          {alert && <div className="px-4">{alert}</div>}
-        </div>
-      )}
     </section>
   );
 }

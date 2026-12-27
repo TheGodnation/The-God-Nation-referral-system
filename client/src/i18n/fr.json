@@ -8570,10 +8570,12 @@
     "today": "inscrite aujourd’hui"
   },
   "live": {
+    "inTheLive": "Dans le direct : {{count}}",
+    "mutedNow": "Les micros sont coupés. Écoutez, s’il vous plaît.",
     "muteAll": "Couper tous les micros",
     "openAll": "Ouvrir tous les micros",
-    "allMicsOpen": "Tous les micros sont ouverts. Ceux qui rejoignent sont entendus.",
-    "allMicsClosed": "Tous les micros sont coupés. Vous seul(e) êtes entendu(e).",
+    "allMicsOpen": "Tout le monde peut parler",
+    "allMicsClosed": "Vous seul(e) êtes entendu(e)",
     "micsOpenChip": "Les micros sont ouverts",
     "ownMicOnNote": "Votre micro est ouvert. Tout le monde vous entend.",
     "ownMicOffNote": "Votre micro est coupé.",
@@ -8677,7 +8679,7 @@
     "video_title": "Le direct",
     "member_live": "{{name}} est en direct",
     "now_listen": "écoutez le direct",
-    "now_listen_app": "Pour parler, ouvrez votre micro quand les micros sont ouverts.",
+    "now_listen_app": "Vous pouvez parler quand les micros sont ouverts.",
     "now_listen_youtube": "Il s’affiche en haut de cette page.",
     "mic_on": "Allumer mon micro",
     "share_note": "Vous enregistrerez ce que vous avez compris quand le direct sera terminé.",
