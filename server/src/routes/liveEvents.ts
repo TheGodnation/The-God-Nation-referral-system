@@ -6,6 +6,7 @@ import { asyncHandler } from '../lib/asyncHandler';
 import { liveActionLimiter, liveStateLimiter } from '../lib/rateLimit';
 import { providerChoices } from '../lib/liveKit';
 import { addCaption, captionsAfter } from '../lib/liveCaptions';
+import { addPiece, finishRecording } from '../lib/liveRecording';
 import {
   LiveError,
   callNext,
@@ -83,6 +84,17 @@ router.post('/:id/captions', captionLimiter, requireCsrf, express.raw({ type: ()
 router.get('/:id/captions', liveStateLimiter, asyncHandler(async (req, res) => {
   const after = Number.parseInt(String(req.query.after ?? '0'), 10);
   res.json({ captions: await captionsAfter(idOf(req), who(req), Number.isFinite(after) && after > 0 ? after : 0) });
+}));
+
+// The recording of a live held in a prayer room: the teacher's page sends it in small pieces, then says when everything is sent.
+router.post('/:id/recording', liveActionLimiter, requireCsrf, express.raw({ type: () => true, limit: '3mb' }), asyncHandler(async (req, res) => {
+  const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  await addPiece(idOf(req), who(req), { take: String(req.query.take ?? ''), seq: Number(req.query.seq), body, mime: String(req.headers['content-type'] ?? '') });
+  res.status(201).json({ ok: true });
+}));
+router.post('/:id/recording/done', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  await finishRecording(idOf(req), who(req));
+  res.json({ ok: true });
 }));
 
 router.post('/:id/hand', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {

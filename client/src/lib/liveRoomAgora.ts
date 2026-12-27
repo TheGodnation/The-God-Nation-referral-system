@@ -69,6 +69,7 @@ export function agoraAdapter(hooks: AdapterHooks): RoomAdapter {
     },
     micOn: () => mic !== null,
     localTrack: () => mic?.getMediaStreamTrack() ?? null,
+    remoteTracks: () => (client?.remoteUsers ?? []).flatMap((u) => (u.audioTrack ? [u.audioTrack.getMediaStreamTrack()] : [])),
     async disconnect() {
       const c = client;
       client = null;

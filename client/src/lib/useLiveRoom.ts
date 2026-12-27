@@ -92,5 +92,13 @@ export function useLiveRoom() {
   /** This person's own microphone sound (for the live captions), or null. */
   const localTrack = useCallback(() => adapter.current?.localTrack() ?? null, []);
 
-  return { status, talking, micOn, error, join, leave, setMic, setQuiet, localTrack };
+  /** Everything heard in the live: this person's own microphone and what the others say (for the recording). */
+  const heard = useCallback((): MediaStreamTrack[] => {
+    const a = adapter.current;
+    if (!a) return [];
+    const mine = a.localTrack();
+    return [...(mine ? [mine] : []), ...a.remoteTracks()];
+  }, []);
+
+  return { status, talking, micOn, error, join, leave, setMic, setQuiet, localTrack, heard };
 }

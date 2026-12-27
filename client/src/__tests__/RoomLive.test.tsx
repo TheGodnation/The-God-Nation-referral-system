@@ -12,8 +12,10 @@ import { RoomLive } from '../components/live/RoomLive';
 let state: LiveState | null = null;
 const refresh = vi.fn(async () => {});
 const api = vi.hoisted(() => ({ providers: vi.fn(), here: vi.fn(), join: vi.fn(), raise: vi.fn(), lower: vi.fn(), startTurn: vi.fn(), sendCaption: vi.fn() }));
-const sound = vi.hoisted(() => ({ status: 'idle' as 'idle' | 'connected', talking: new Set<string>(), micOn: false, error: '', join: vi.fn(async () => {}), leave: vi.fn(), setMic: vi.fn(async () => true), setQuiet: vi.fn(), localTrack: () => null }));
+const sound = vi.hoisted(() => ({ status: 'idle' as 'idle' | 'connected', talking: new Set<string>(), micOn: false, error: '', join: vi.fn(async () => {}), leave: vi.fn(), setMic: vi.fn(async () => true), setQuiet: vi.fn(), heard: () => [], localTrack: () => null }));
 vi.mock('../lib/liveEvent', async (orig) => ({ ...(await orig<typeof import('../lib/liveEvent')>()), liveApi: api, useLiveEvent: () => ({ state, error: null, refresh, secondsLeft: () => 100, startLeft: () => 12 }) }));
+const recorder = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
+vi.mock('../lib/liveRecorder', () => ({ startLiveRecorder: recorder.start }));
 vi.mock('../lib/useLiveRoom', () => ({ useLiveRoom: () => sound }));
 vi.mock('../lib/useLiveCaptions', () => ({ useLiveCaptions: () => [], useCaptionChoice: () => ['en', vi.fn()] }));
 vi.mock('../lib/useCaptionSender', () => ({ useCaptionSender: () => {} }));
@@ -32,6 +34,8 @@ const turnOff = vi.fn(async () => {});
 const view = (live: typeof off | ReturnType<typeof app> | Record<string, unknown>) => <RoomLive live={live as never} communityId="g1" turnOn={turnOn} turnOff={turnOff} />;
 
 beforeEach(() => {
+  recorder.start.mockReset().mockReturnValue(recorder.stop);
+  recorder.stop.mockReset();
   state = base();
   sound.status = 'idle';
   sound.join.mockClear();
@@ -141,7 +145,8 @@ describe('recording and the live', () => {
   const room = (over: Partial<RoomInfo> = {}): RoomInfo => ({
     step: 'SHARING', stepAt: null, closedAt: null, serverNow: new Date().toISOString(), sharingsOn: true, topicsOn: false, listening: 7, contributionsOpen: true, topicsOpen: false, meditationEndsAt: null,
     reactions: { AMEN: 0, POWER: 0, GLORY: 0, LOVE: 0 }, recentReactions: [], comments: [], myWord: null, closingWord: null, ordered: true, leaderWords: [], me: { minutes: 1, required: 30, counted: false, amen: false, reacted: false }, canLead: false,
-    queue: { paused: false, heads: { en: null, fr: null }, items: [], suspended: [] }, live: { ...off, youtube: 'dQw4w9WgXcQ' }, ...over,
+    queue: { paused: false, heads: { en: null, fr: null }, items: [], suspended: [] }, live: { ...off, youtube: 'dQw4w9WgXcQ' },
+    recordings: [{ id: 'r1', part: 1, videoId: null, ready: true, durationMs: 1_390_000, createdAt: new Date().toISOString() }, { id: 'r2', part: 2, videoId: 'dQw4w9WgXcQ', ready: true, durationMs: null, createdAt: new Date().toISOString() }, { id: 'r3', part: 3, videoId: null, ready: false, durationMs: null, createdAt: new Date().toISOString() }], ...over,
   });
   const show = (r: RoomInfo) => (
     <MemoryRouter>
@@ -167,5 +172,53 @@ describe('recording and the live', () => {
     expect(screen.getByTestId('now-line')).toHaveTextContent('Speak for 5 minutes at most');
     expect(screen.queryByTestId('share-in-live')).toBeNull();
     expect(screen.getByTestId('gathering-share')).toBeInTheDocument();
+  });
+
+  it('whoever comes later finds the live teachings, first to last; not while a live is on', () => {
+    const { rerender } = render(show(room()));
+    expect(screen.queryByTestId('live-teachings')).toBeNull();
+    rerender(show(room({ live: off })));
+    expect(screen.getByTestId('live-teaching-1')).toHaveTextContent('Live teaching · Part 1');
+    expect(screen.getByTestId('live-teaching-1')).toHaveTextContent('23:10');
+    expect(screen.getByTestId('live-teaching-3')).toHaveTextContent('Getting ready');
+    fireEvent.click(screen.getByText(/Watch/));
+    expect(screen.getByTitle('Live teaching · Part 2')).toHaveAttribute('src', expect.stringContaining('/embed/dQw4w9WgXcQ'));
+  });
+});
+
+describe('the recording of the live', () => {
+  const recorded = { ...off, app: { id: 'l1', provider: 'livekit', recorded: true } };
+  const asHost = () => base({ me: { isHost: true, personId: 'h', handId: null, status: null, position: null }, listeners: [] });
+
+  it('everyone is told; only the host\'s page records, from when its sound is on until the live is off', () => {
+    const { rerender, unmount } = render(view(recorded));
+    expect(screen.getByTestId('room-live-recorded')).toHaveTextContent('This live is recorded');
+    sound.status = 'connected';
+    rerender(view(recorded));
+    expect(recorder.start).not.toHaveBeenCalled();
+    unmount();
+
+    sound.status = 'idle';
+    state = asHost();
+    const mine = render(view({ ...recorded, canSwitch: true }));
+    expect(recorder.start).not.toHaveBeenCalled();
+    sound.status = 'connected';
+    mine.rerender(view({ ...recorded, canSwitch: true }));
+    expect(recorder.start).toHaveBeenCalledTimes(1);
+    // The sound drops for a moment: still the same recording.
+    sound.status = 'idle';
+    mine.rerender(view({ ...recorded, canSwitch: true }));
+    expect(recorder.stop).not.toHaveBeenCalled();
+    mine.rerender(view({ ...off, canSwitch: true }));
+    expect(recorder.stop).toHaveBeenCalledTimes(1);
+    expect(recorder.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('a host whose phone cannot record is told so', () => {
+    recorder.start.mockReturnValue(null);
+    sound.status = 'connected';
+    state = asHost();
+    render(view({ ...recorded, canSwitch: true }));
+    expect(screen.getByTestId('room-live-recorded')).toHaveTextContent('cannot record the live');
   });
 });

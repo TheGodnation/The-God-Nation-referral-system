@@ -8666,6 +8666,15 @@
     "now_listen_app": "To speak live, raise your hand when the door is open.",
     "now_listen_youtube": "It shows at the top of this page.",
     "mic_on": "Turn on my microphone",
-    "share_note": "You will record what you understood when the live is over."
+    "share_note": "You will record what you understood when the live is over.",
+    "recorded": "This live is recorded",
+    "not_recorded": "This phone cannot record the live. The live goes on as usual.",
+    "teachings": "Live teachings",
+    "teachings_help": "Were you not here? Listen to what happened, from Part 1.",
+    "teaching_part": "Live teaching · Part {{n}}",
+    "listen": "Listen",
+    "watch": "Watch",
+    "preparing": "Getting ready…",
+    "remove_confirm": "Remove this live teaching from the room for everyone?"
   }
 }

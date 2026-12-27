@@ -8666,6 +8666,15 @@
     "now_listen_app": "Pour parler en direct, levez la main quand la porte est ouverte.",
     "now_listen_youtube": "Il s’affiche en haut de cette page.",
     "mic_on": "Allumer mon micro",
-    "share_note": "Vous enregistrerez ce que vous avez compris quand le direct sera terminé."
+    "share_note": "Vous enregistrerez ce que vous avez compris quand le direct sera terminé.",
+    "recorded": "Ce direct est enregistré",
+    "not_recorded": "Ce téléphone ne peut pas enregistrer le direct. Le direct continue normalement.",
+    "teachings": "Enseignements en direct",
+    "teachings_help": "Vous n’étiez pas là ? Écoutez ce qui s’est passé, depuis la partie 1.",
+    "teaching_part": "Enseignement en direct · Partie {{n}}",
+    "listen": "Écouter",
+    "watch": "Regarder",
+    "preparing": "En préparation…",
+    "remove_confirm": "Retirer cet enseignement de la salle pour tout le monde ?"
   }
 }

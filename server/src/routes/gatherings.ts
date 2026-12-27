@@ -11,6 +11,7 @@ import { createDownloadUrl, isStorageConfigured } from '../lib/storage';
 import { GatheringError, gatheringInfo, markPresence, removeSharing, saveSharing } from '../lib/gatherings';
 import { forgetSharedReads } from '../lib/roomShare';
 import { addComment, addWord, adjustMeditation, amen, closeWithoutWord, finishMeditation, ping, react, removeComment, setStep, setTopicsOpen, startMeditation } from '../lib/gatheringRoom';
+import { recordingKey, removeRecording } from '../lib/liveRecording';
 import { turnRoomLiveOff, turnRoomLiveOn } from '../lib/roomLive';
 import { liftSuspension, moveSharing, muteItem, playControl, setPaused, skip, suspendPerson, voiceKey } from '../lib/gatheringQueue';
 import { addTopic, amenRound, joinRound, leaderCandidates, prayerAudioKey, removeTopic, sendMix, sendSmallMix, sendVoice, setLeaders, startRound } from '../lib/prayerRounds';
@@ -191,6 +192,21 @@ const liveOnSchema = z.discriminatedUnion('by', [
 ]);
 router.post('/:eventId/live', socialMutationLimiter, requireCsrf, action((req, personId) => turnRoomLiveOn(personId, req.params.eventId, liveOnSchema.parse(req.body)), 201));
 router.delete('/:eventId/live', socialMutationLimiter, requireCsrf, action((req, personId) => turnRoomLiveOff(personId, req.params.eventId)));
+
+// The live teachings kept for whoever comes later.
+router.get('/:eventId/recordings/:recordingId/url', asyncHandler(async (req, res) => {
+  const personId = await allowed(req, res);
+  if (!personId) return;
+  try {
+    const storageKey = await recordingKey(req.params.eventId, req.params.recordingId);
+    if (!isStorageConfigured()) return res.status(503).json({ error: 'Recordings are not available right now.' });
+    const { url, expiresAt } = await createDownloadUrl({ storageKey });
+    res.json({ url, expiresAt });
+  } catch (err) {
+    fail(res, err);
+  }
+}));
+router.delete('/:eventId/recordings/:recordingId', socialMutationLimiter, requireCsrf, action((req, personId) => removeRecording(personId, req.params.eventId, req.params.recordingId)));
 
 // The meditation countdown, and the opening of the prayer requests: all the leader's.
 router.post('/:eventId/meditation', socialMutationLimiter, requireCsrf, action((req, personId) => startMeditation(personId, req.params.eventId, z.object({ minutes: z.number().int() }).parse(req.body).minutes)));

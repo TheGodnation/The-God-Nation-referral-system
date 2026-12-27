@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../lib/api';
 import { liveApi, useLiveEvent, type SoundService } from '../../lib/liveEvent';
 import { useLiveQuiet } from '../../lib/liveQuiet';
+import { startLiveRecorder } from '../../lib/liveRecorder';
 import { useLiveRoom } from '../../lib/useLiveRoom';
 import { useCaptionSender } from '../../lib/useCaptionSender';
 import { useCaptionChoice, useLiveCaptions } from '../../lib/useLiveCaptions';
@@ -33,7 +34,7 @@ export function RoomLive({ live, communityId, turnOn, turnOff }: { live: Live; c
       )}
       {/* The teacher's own phone does not play the YouTube live: its sound would go back into the microphone. */}
       {live.youtube && !live.canSwitch && <YoutubeLive videoId={live.youtube} />}
-      {live.app && <AppLive key={live.app.id} liveId={live.app.id} communityId={communityId} wanted={wanted} />}
+      {live.app && <AppLive key={live.app.id} liveId={live.app.id} recorded={Boolean(live.app.recorded)} communityId={communityId} wanted={wanted} />}
     </>
   );
 }
@@ -151,7 +152,7 @@ function YoutubeLive({ videoId }: { videoId: string }) {
   );
 }
 
-function AppLive({ liveId, communityId, wanted }: { liveId: string; communityId: string; wanted: { current: boolean } }) {
+function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; recorded: boolean; communityId: string; wanted: { current: boolean } }) {
   const { t, i18n } = useTranslation();
   const { state, refresh, secondsLeft, startLeft } = useLiveEvent(liveId, communityId);
   const sound = useLiveRoom();
@@ -180,6 +181,26 @@ function AppLive({ liveId, communityId, wanted }: { liveId: string; communityId:
   const isHost = state?.me.isHost ?? false;
   const speakingMe = !!state && state.speaking?.personId === state.me.personId;
   const connected = sound.status === 'connected';
+  // The teacher's page records the live from the moment its sound is on until the live is off (then it goes on sending what is left).
+  const [notRecording, setNotRecording] = useState(false);
+  const heard = useRef(sound.heard);
+  heard.current = sound.heard;
+  const [soundCame, setSoundCame] = useState(false);
+  useEffect(() => {
+    if (connected) setSoundCame(true);
+  }, [connected]);
+  const record = recorded && isHost && soundCame;
+  useEffect(() => {
+    if (!record) return undefined;
+    const stop = startLiveRecorder({
+      tracks: () => heard.current(),
+      send: (take, seq, piece) => liveApi.sendRecording(liveId, take, seq, piece),
+      done: () => liveApi.recordingDone(liveId),
+      onFailed: () => setNotRecording(true),
+    });
+    setNotRecording(stop === null);
+    return stop ?? undefined;
+  }, [record, liveId]);
   const lines = useLiveCaptions(liveId, communityId, connected && captionChoice !== 'off');
   useCaptionSender({ active: connected && sound.micOn && (isHost || speakingMe), getTrack: sound.localTrack, send: (clip) => liveApi.sendCaption(liveId, clip) });
 
@@ -222,12 +243,18 @@ function AppLive({ liveId, communityId, wanted }: { liveId: string; communityId:
       {isHost ? '🎙' : '🎧'} {sound.status === 'connecting' ? t('live.connecting') : isHost ? t('roomlive.mic_on') : t('live.joinButton')}
     </button>
   );
+  const recordedLine = recorded ? (
+    <p className="mt-2 text-center text-[12.5px] font-bold text-indigo-100" data-testid="room-live-recorded">
+      <span className="text-red-400">⏺</span> {t(isHost && notRecording ? 'roomlive.not_recorded' : 'roomlive.recorded')}
+    </p>
+  ) : null;
   const captions = <CaptionPanel lines={lines} choice={captionChoice} onChoice={setCaptionChoice} compact />;
 
   if (isHost) {
     return (
       <section className="rounded-3xl border border-red-500/60 bg-white/[0.05] py-1" data-testid="room-live-host">
         {connected ? <HostPanel inRoom state={state} eventId={liveId} run={run} busy={busy} secondsLeft={secondsLeft} room={sound} captions={captions} /> : <div className="p-3">{joinButton}</div>}
+        {recordedLine && <div className="px-3 pb-3">{recordedLine}</div>}
         {alert && <div className="px-3 pb-3">{alert}</div>}
       </section>
     );
@@ -244,6 +271,7 @@ function AppLive({ liveId, communityId, wanted }: { liveId: string; communityId:
         </div>
         {state.speaking && <span className="text-[20px] font-black tabular-nums text-gold-400">{clock(secondsLeft(state.speaking.endsAt))}</span>}
       </div>
+      {recordedLine}
       {!connected ? (
         <>
           {joinButton}

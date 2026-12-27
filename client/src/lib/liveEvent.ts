@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from './api';
+import { api, ApiError } from './api';
 import { readCookie } from './cookies';
 import { useLiveConnected, useLivePoke } from './liveLine';
 
@@ -98,6 +98,21 @@ export const liveApi = {
     const res = await fetch(`/api/live-events/${encodeURIComponent(id)}/captions`, { method: 'POST', credentials: 'include', headers, body: clip });
     return res.ok;
   },
+  /** A few seconds of the live, for those who will listen to it later (only the host's page sends them). */
+  sendRecording: async (id: string, take: string, seq: number, piece: Blob) => {
+    const headers: Record<string, string> = { 'Content-Type': piece.type || 'audio/webm' };
+    const csrf = readCookie('csrf_token');
+    if (csrf) headers['X-CSRF-Token'] = csrf;
+    const gone = new AbortController();
+    const timer = window.setTimeout(() => gone.abort(), 60_000);
+    try {
+      const res = await fetch(`/api/live-events/${encodeURIComponent(id)}/recording?take=${take}&seq=${seq}`, { method: 'POST', credentials: 'include', headers, body: piece, signal: gone.signal });
+      if (!res.ok) throw new ApiError(res.status, 'not kept');
+    } finally {
+      window.clearTimeout(timer);
+    }
+  },
+  recordingDone: async (id: string) => void (await api.post(`/api/live-events/${id}/recording/done`)),
   here: (id: string) => api.post(`/api/live-events/${id}/here`),
   raise: (id: string) => api.post(`/api/live-events/${id}/hand`),
   lower: (id: string) => api.delete(`/api/live-events/${id}/hand`),
