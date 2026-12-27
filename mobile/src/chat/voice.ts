@@ -15,6 +15,10 @@ const set = (change: Partial<Playing>) => {
   watchers.forEach((w) => w());
 };
 
+/** The voice messages played to the end since the app was opened. */
+const ended = new Set<string>();
+export const wasHeard = (id: string | null): boolean => id !== null && ended.has(id);
+
 let player: AudioPlayer | null = null;
 const release = () => {
   try {
@@ -29,6 +33,7 @@ function thePlayer(): AudioPlayer {
   player.addListener('playbackStatusUpdate', (s) => {
     if (now.loading) return;
     if (s.didJustFinish) {
+      if (now.id) ended.add(now.id);
       void player?.seekTo(0);
       player?.pause();
       release();

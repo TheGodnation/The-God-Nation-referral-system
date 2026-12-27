@@ -14,12 +14,14 @@ export interface RecordedVoice { uri: string; mimeType: 'audio/mp4'; name: strin
 
 const MIN_MS = 1000;
 
-export function VoiceRecorder({ onDone, onCancel }: { onDone: (v: RecordedVoice) => void; onCancel: () => void }) {
+/** `maxMs`: the recording stops there by itself (a teaching is 7 minutes at most). */
+export function VoiceRecorder({ onDone, onCancel, maxMs }: { maxMs?: number; onDone: (v: RecordedVoice) => void; onCancel: () => void }) {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [seconds, setSeconds] = useState(0);
   const started = useRef(false);
   const finished = useRef(false);
 
+  const finishRef = useRef<(send: boolean) => Promise<void>>(async () => {});
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -40,7 +42,11 @@ export function VoiceRecorder({ onDone, onCancel }: { onDone: (v: RecordedVoice)
         onCancel();
       }
     })();
-    const timer = setInterval(() => setSeconds(Math.round(recorder.currentTime ?? 0)), 250);
+    const timer = setInterval(() => {
+      const at = recorder.currentTime ?? 0;
+      setSeconds(Math.round(at));
+      if (maxMs && at * 1000 >= maxMs) void finishRef.current(true);
+    }, 250);
     return () => {
       alive = false;
       clearInterval(timer);
@@ -73,13 +79,15 @@ export function VoiceRecorder({ onDone, onCancel }: { onDone: (v: RecordedVoice)
     onDone({ uri, mimeType: 'audio/mp4', name: `voice-${Date.now()}.m4a`, size, durationMs: lengthMs });
   };
 
+  finishRef.current = finish;
+
   return (
     <View style={styles.row}>
       <Pressable onPress={() => void finish(false)} hitSlop={10} style={styles.cancel} accessibilityRole="button" accessibilityLabel={t('throw_away')}>
         <Text style={styles.cancelText}>✕</Text>
       </Pressable>
       <View style={styles.dot} />
-      <Text style={styles.time}>{clock(seconds * 1000)}</Text>
+      <Text style={styles.time}>{clock(seconds * 1000)}{maxMs ? ` / ${clock(maxMs)}` : ''}</Text>
       <Text style={styles.hint} numberOfLines={1}>{t('recording')}</Text>
       <Pressable onPress={() => void finish(true)} style={styles.send} accessibilityRole="button" accessibilityLabel={t('send_voice')}>
         <Text style={styles.sendText}>➤</Text>

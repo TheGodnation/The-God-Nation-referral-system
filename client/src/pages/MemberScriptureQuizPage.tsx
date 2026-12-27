@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ScriptureQuiz } from '../components/chat/ScriptureQuiz';
 import { PageShell } from '../components/PageShell';
 
@@ -6,11 +6,12 @@ import { PageShell } from '../components/PageShell';
 export function MemberScriptureQuizPage() {
   const { turnId = '' } = useParams();
   const navigate = useNavigate();
+  const [query] = useSearchParams();
   return (
     <PageShell minimal>
       <section className="mx-auto max-w-md px-4 py-6">
         <div className="card">
-          <ScriptureQuiz turnId={turnId} onClose={() => (window.history.length > 1 ? navigate(-1) : navigate('/member/chats', { replace: true }))} />
+          <ScriptureQuiz turnId={turnId} heardAlready={query.get('heard') === '1'} onClose={() => (window.history.length > 1 ? navigate(-1) : navigate('/member/chats', { replace: true }))} />
         </div>
       </section>
     </PageShell>
