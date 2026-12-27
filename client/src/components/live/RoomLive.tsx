@@ -9,7 +9,7 @@ import { useCaptionSender } from '../../lib/useCaptionSender';
 import { useCaptionChoice, useLiveCaptions } from '../../lib/useLiveCaptions';
 import type { RoomInfo } from '../chat/GatheringCard';
 import { CaptionPanel } from './CaptionPanel';
-import { CalledView, Face, HostPanel, SpeakingView, clock } from './LiveViews';
+import { CalledView, Face, HearButton, HostPanel, OwnMic, SpeakingView, clock } from './LiveViews';
 
 // The live inside the Meditation and Prayer Room (server: lib/roomLive.ts). The National Coordinator turns it on to teach, off while people
 // record what they understood, and on again: in our app (people raise a hand and speak too) or by YouTube (only the teacher speaks).
@@ -208,7 +208,7 @@ function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; re
     run(async () => {
       wanted.current = true;
       const pass = await liveApi.join(liveId);
-      await sound.join(pass, { speak: pass.role === 'host', freshPass: () => liveApi.join(liveId) });
+      await sound.join(pass, { speak: pass.role === 'host' || pass.openMics === true, freshPass: () => liveApi.join(liveId) });
     });
   const started = useRef(false);
   useEffect(() => {
@@ -220,11 +220,11 @@ function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; re
 
   // The microphone follows the server, as on the live event's own page: on only for whoever's turn it is (the host has a mute button).
   useEffect(() => {
-    if (!connected || !state || isHost) return;
+    if (!connected || !state || isHost || state.event.openMics) return; // open: this person's own to switch
     if (speakingMe && !sound.micOn) void sound.setMic(true);
     if (!speakingMe && sound.micOn) void sound.setMic(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, speakingMe, isHost, state?.speaking?.handId]);
+  }, [connected, speakingMe, isHost, state?.speaking?.handId, state?.event.openMics]);
   useEffect(() => {
     if (!connected) return undefined;
     const here = () => void liveApi.here(liveId).catch(() => {});
@@ -254,6 +254,7 @@ function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; re
     return (
       <section className="rounded-3xl border border-red-500/60 bg-white/[0.05] py-1" data-testid="room-live-host">
         {connected ? <HostPanel inRoom state={state} eventId={liveId} run={run} busy={busy} secondsLeft={secondsLeft} room={sound} captions={captions} /> : <div className="p-3">{joinButton}</div>}
+        {connected && sound.soundBlocked && <div className="px-3 pb-3"><HearButton room={sound} /></div>}
         {recordedLine && <div className="px-3 pb-3">{recordedLine}</div>}
         {alert && <div className="px-3 pb-3">{alert}</div>}
       </section>
@@ -275,13 +276,14 @@ function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; re
       {!connected ? (
         <>
           {joinButton}
-          <p className="mt-1.5 text-center text-[12px] text-indigo-200">{t('live.joinHint')}</p>
+          <p className="mt-1.5 text-center text-[12px] text-indigo-200">{t(ev.openMics ? 'live.joinHintOpen' : 'live.joinHint')}</p>
         </>
       ) : (
         <>
+          <HearButton room={sound} />
           <div className="-mx-4">{captions}</div>
           {state.line.length > 0 && <p className="mt-2 text-center text-[12.5px] font-bold text-indigo-100">✋ {state.line.slice(0, 3).map((l) => l.name.split(' ')[0]).join(', ')}{state.line.length > 3 ? ` +${state.line.length - 3}` : ''}</p>}
-          {state.me.status === 'WAITING' ? (
+          {ev.openMics ? <div className="mt-3"><OwnMic room={sound} /></div> : state.me.status === 'WAITING' ? (
             <button type="button" disabled={busy} onClick={() => void run(() => liveApi.lower(liveId))} className="mt-3 w-full rounded-2xl border border-white/25 bg-white/15 px-4 py-3 text-[14px] font-extrabold" data-testid="room-live-lower">
               ✋ {t('live.handRaised', { n: state.me.position })}
             </button>

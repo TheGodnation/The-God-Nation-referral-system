@@ -12,12 +12,14 @@ export function useLiveRoom() {
   const [talking, setTalking] = useState<Set<string>>(new Set());
   const [micOn, setMicOn] = useState(false);
   const [error, setError] = useState('');
+  const [soundBlocked, setSoundBlocked] = useState(false);
   const quiet = useRef(false);
 
   const leave = useCallback(() => {
     const a = adapter.current;
     adapter.current = null;
     setMicOn(false);
+    setSoundBlocked(false);
     setTalking(new Set());
     setStatus('idle');
     if (a) void a.disconnect();
@@ -34,6 +36,7 @@ export function useLiveRoom() {
     try {
       a = await makeAdapter(pass.provider ?? 'livekit', {
         onTalking: setTalking,
+        onSoundBlocked: setSoundBlocked,
         onDisconnected: () => {
           if (adapter.current === a) {
             adapter.current = null;
@@ -100,5 +103,7 @@ export function useLiveRoom() {
     return [...(mine ? [mine] : []), ...a.remoteTracks()];
   }, []);
 
-  return { status, talking, micOn, error, join, leave, setMic, setQuiet, localTrack, heard };
+  const playSound = useCallback(() => void adapter.current?.playSound?.().then(() => setSoundBlocked(false)).catch(() => {}), []);
+
+  return { status, talking, micOn, error, soundBlocked, playSound, join, leave, setMic, setQuiet, localTrack, heard };
 }

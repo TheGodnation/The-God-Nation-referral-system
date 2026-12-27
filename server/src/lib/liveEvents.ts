@@ -34,6 +34,8 @@ interface Effects {
   provider: string;
   /** Changes to make in LiveKit after the database change is saved. */
   speak: { room: string; identity: string; canSpeak: boolean }[];
+  /** Every listener at once ("Mute everyone", or all microphones opened again). */
+  everyone?: { room: string; hostPersonId: string; canSpeak: boolean };
   closeRoom?: string;
   poke?: string;
 }
@@ -47,6 +49,13 @@ export function setLiveClockForTests(fn: (() => Date) | null): void {
 async function applyEffects(e: Effects): Promise<void> {
   const d = driverFor(e.provider);
   for (const s of e.speak) await d.setCanSpeak(s.room, s.identity, s.canSpeak).catch((err) => console.warn('[live] could not change who may speak', { room: s.room, err: String(err?.message ?? err).slice(0, 120) }));
+  if (e.everyone) {
+    const { room, hostPersonId, canSpeak } = e.everyone;
+    const there = (await d.listParticipants(room).catch(() => [])).filter((p) => p.identity !== hostPersonId);
+    const done = await Promise.allSettled(there.map((p) => d.setCanSpeak(room, p.identity, canSpeak)));
+    const failed = done.filter((r) => r.status === 'rejected').length;
+    if (failed) console.warn('[live] could not change who may speak', { room, failed, of: there.length });
+  }
   if (e.closeRoom) await d.closeRoom(e.closeRoom).catch(() => {});
   if (e.poke) pokeLiveEvent(e.poke);
 }
@@ -136,7 +145,7 @@ export async function startEvent(input: { hostPersonId: string; communityId: str
   const existing = await prisma.liveEvent.findFirst({ where: { communityId: input.communityId, status: 'LIVE' } });
   if (existing) throw new LiveError(409, 'A live event is already going on in this group.', 'ALREADY_LIVE');
   const ev = await prisma.liveEvent.create({
-    data: { communityId: input.communityId, hostPersonId: input.hostPersonId, title, provider, roomName: `ge-${crypto.randomBytes(9).toString('hex')}`, turnSeconds: DEFAULT_TURN_SECONDS, gatheringId: input.gatheringId ?? null },
+    data: { communityId: input.communityId, hostPersonId: input.hostPersonId, title, provider, roomName: `ge-${crypto.randomBytes(9).toString('hex')}`, turnSeconds: DEFAULT_TURN_SECONDS, gatheringId: input.gatheringId ?? null, openMics: true },
   });
   pokeLiveEvent(ev.communityId);
   if (input.notify !== false) {
@@ -167,6 +176,23 @@ export async function endEvent(eventId: string, hostPersonId: string | null): Pr
 }
 
 // ---------- the host's controls ----------
+
+/**
+ * A live starts with every microphone open: whoever joins is heard, so people can be greeted and answer. "Mute everyone" leaves only the
+ * host's (raising a hand and speaking in turn works as before); opened again, each person switches their own microphone on.
+ */
+export async function setOpenMics(eventId: string, hostPersonId: string, open: boolean): Promise<void> {
+  await act(eventId, async (tx, ev, now, fx) => {
+    requireHost(ev, hostPersonId);
+    requireLive(ev);
+    // A turn under way is over: from now on either everyone may speak, or nobody but the host.
+    await endCurrent(tx, ev, now, fx);
+    await tx.liveHand.updateMany({ where: { eventId, status: 'WAITING' }, data: { status: 'REMOVED', endedAt: now } });
+    await tx.liveEvent.update({ where: { id: eventId }, data: { openMics: open, doorOpen: false } });
+    fx.everyone = { room: ev.roomName, hostPersonId: ev.hostPersonId, canSpeak: open };
+    fx.poke = ev.communityId;
+  });
+}
 
 export async function setDoor(eventId: string, hostPersonId: string, open: boolean): Promise<void> {
   await act(eventId, async (tx, ev, _now, fx) => {
@@ -300,7 +326,7 @@ export async function startTurn(eventId: string, personId: string): Promise<Live
 
 // ---------- joining and the state everyone sees ----------
 
-export async function joinPass(eventId: string, personId: string): Promise<{ url: string; token: string; role: 'host' | 'speaker' | 'listener'; provider: string; room: string; identity: string }> {
+export async function joinPass(eventId: string, personId: string): Promise<{ url: string; token: string; role: 'host' | 'speaker' | 'listener'; openMics: boolean; provider: string; room: string; identity: string }> {
   const ev = await prisma.liveEvent.findUnique({ where: { id: eventId } });
   if (!ev) throw new LiveError(404, 'This live event does not exist.');
   requireLive(ev);
@@ -308,9 +334,9 @@ export async function joinPass(eventId: string, personId: string): Promise<{ url
   const person = await prisma.person.findUnique({ where: { id: personId }, select: { name: true } });
   const speaking = ev.hostPersonId === personId ? null : await prisma.liveHand.findFirst({ where: { eventId, personId, status: 'SPEAKING' } });
   const role = ev.hostPersonId === personId ? 'host' : speaking ? 'speaker' : 'listener';
-  const pass = await driverFor(ev.provider).pass(ev.roomName, personId, person?.name ?? 'Member', role !== 'listener', speaking?.turnEndsAt ?? undefined);
+  const pass = await driverFor(ev.provider).pass(ev.roomName, personId, person?.name ?? 'Member', role !== 'listener' || ev.openMics, speaking?.turnEndsAt ?? undefined);
   if (!pass) throw new LiveError(503, 'Live audio is not set up on the server yet.', 'NOT_CONFIGURED');
-  return { ...pass, role, provider: ev.provider, room: ev.roomName, identity: personId };
+  return { ...pass, role, openMics: ev.openMics, provider: ev.provider, room: ev.roomName, identity: personId };
 }
 
 const participantCache = new Map<string, { at: number; people: { identity: string; name: string }[] }>();
@@ -366,7 +392,7 @@ export async function eventState(eventId: string, viewerPersonId: string) {
   const isHost = ev.hostPersonId === viewerPersonId;
   return {
     serverNow: now.toISOString(),
-    event: { id: ev.id, communityId: ev.communityId, provider: ev.provider, title: ev.title, status: ev.status, doorOpen: ev.doorOpen, turnSeconds: ev.turnSeconds, startedAt: ev.startedAt.toISOString(), endedAt: ev.endedAt?.toISOString() ?? null, warningSeconds: WARNING_SECONDS, callWindowSeconds: CALL_WINDOW_MS / 1000 },
+    event: { id: ev.id, communityId: ev.communityId, provider: ev.provider, title: ev.title, status: ev.status, doorOpen: ev.doorOpen, openMics: ev.openMics, turnSeconds: ev.turnSeconds, startedAt: ev.startedAt.toISOString(), endedAt: ev.endedAt?.toISOString() ?? null, warningSeconds: WARNING_SECONDS, callWindowSeconds: CALL_WINDOW_MS / 1000 },
     host: card(ev.hostPersonId),
     speaking: speakingHand ? turn(speakingHand) : null,
     called: calledHand ? turn(calledHand) : null,

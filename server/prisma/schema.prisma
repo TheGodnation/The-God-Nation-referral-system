@@ -5883,6 +5883,8 @@ model MobileDevice {
 // in the order of the line, each for a limited time. The database is the one place that knows the line, the turn and the timer;
 // LiveKit only carries the sound (who may speak is set in LiveKit from here).
 model LiveEvent {
+  /// Every microphone may be on (a small gathering talking together); "Mute everyone" turns it off.
+  openMics     Boolean  @default(false)
   id           String    @id @default(uuid())
   communityId  String
   hostPersonId String

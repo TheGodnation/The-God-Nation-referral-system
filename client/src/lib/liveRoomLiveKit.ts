@@ -23,12 +23,16 @@ export function liveKitAdapter(hooks: AdapterHooks): RoomAdapter {
         remote.delete(track);
         track.detach().forEach((el) => el.remove());
       });
+      r.on(RoomEvent.AudioPlaybackStatusChanged, () => hooks.onSoundBlocked?.(!r.canPlaybackAudio));
       r.on(RoomEvent.ActiveSpeakersChanged, (speakers) => hooks.onTalking(new Set(speakers.map((s) => s.identity))));
       r.on(RoomEvent.Disconnected, () => {
         if (room === r) hooks.onDisconnected();
       });
       await r.connect(pass.url, pass.token);
       await r.startAudio().catch(() => {});
+    },
+    async playSound() {
+      await room?.startAudio();
     },
     async setMic(on) {
       if (!room) throw new Error('not connected');
