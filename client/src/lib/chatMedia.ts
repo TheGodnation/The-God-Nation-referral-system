@@ -302,13 +302,13 @@ export async function makeThumb(file: Blob): Promise<string | undefined> {
   }
 }
 
-/** Best recording format this phone/browser supports. MP4 first because it
- * plays on both Android and iPhone. */
+/** Best recording format this phone/browser supports. For voice: MP4 with AAC sound first, the one every phone can play (asking for
+ * plain "audio/mp4" made newer Android phones put Opus sound inside it, which iPhones and some other phones cannot play); then WebM. */
 export function pickRecorderMime(kind: 'audio' | 'video'): string | undefined {
   if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') return undefined;
   const options =
     kind === 'audio'
-      ? ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']
+      ? ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
       : ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'];
   return options.find((t) => MediaRecorder.isTypeSupported(t) && isAllowedAttachmentMime(baseMime(t)));
 }

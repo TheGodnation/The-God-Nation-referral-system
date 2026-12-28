@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Avatar } from '../Avatar';
 import { noteHeard } from '../../lib/heardVoices';
 import { formatBytes } from '../../lib/attachmentLimits';
+import { reportClientError } from '../../lib/reportError';
 import { attachLevel, knownLift, levelBlocked, levelSupported, markLevelBlocked, measureNote, primeLevel, type LevelGraph } from '../../lib/voiceLevel';
 
 // A WhatsApp-style voice note: the sender's photo beside a play button, a
@@ -406,7 +407,12 @@ export function VoiceNotePlayer({
                   if (linkRetries.current < 2) {
                     linkRetries.current += 1;
                     onRetry?.();
-                  } else setBroken(true);
+                  } else {
+                    // Reported, so that the phones and recordings that will not play can be seen.
+                    const audio = audioRef.current;
+                    reportClientError('script', new Error(`voice will not play: error ${audio?.error?.code ?? '?'}, ${byteSize} bytes, aac=${audio?.canPlayType('audio/mp4;codecs=mp4a.40.2') || 'no'}, opusmp4=${audio?.canPlayType('audio/mp4;codecs=opus') || 'no'}, webm=${audio?.canPlayType('audio/webm;codecs=opus') || 'no'}`));
+                    setBroken(true);
+                  }
                 }}
                 onEnded={() => {
                   noteHeard(seedId);
