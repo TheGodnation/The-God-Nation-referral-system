@@ -1,5 +1,4 @@
 import { announceJoined } from '../lib/joinNotice';
-import { tellAddedPerson } from '../lib/notifications';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
@@ -80,7 +79,6 @@ router.post(
         });
 
     await announceJoined(communityId, [person.id]);
-    await tellAddedPerson(person.id, communityId);
     await recordAudit({
       actorId: req.user!.id,
       actorEmail: req.user!.email,

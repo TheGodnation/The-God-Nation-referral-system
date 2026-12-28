@@ -8129,30 +8129,10 @@
     "turn_on_now": "Activer maintenant",
     "nothing_appears": "Si rien n'apparaît, nous vous montrons où appuyer"
   },
-  "messageSign": {
-    "new_one": "{{count}} nouveau",
-    "new_other": "{{count}} nouveaux",
-    "from_one": "{{count}} nouveau message de {{name}}. L’ouvrir",
-    "from_other": "{{count}} nouveaux messages de {{name}}. Les ouvrir",
-    "several_one": "{{count}} nouveau message privé. Le voir",
-    "several_other": "{{count}} nouveaux messages privés. Les voir"
-  },
-  "founderCard": {
-    "kicker": "Nouveau message",
-    "coordinator": "Coordinateur national",
-    "read_reply": "Lire et répondre",
-    "close": "Fermer"
-  },
-  "newGroup": {
-    "kicker": "Vous avez été ajouté(e) à un nouveau groupe",
-    "people_one": "{{count}} personne s’y trouve.",
-    "people_other": "{{count}} personnes s’y trouvent.",
-    "hello": "Dites bonjour, pour qu’on sache que vous êtes là.",
-    "button": "Ouvrir et dire bonjour"
-  },
   "founderMessage": {
     "tap_to_read": "Touchez pour lire",
     "read": "Lire",
+    "aria": "Vous avez {{count}} nouveau message de {{name}}. Ouvrir",
     "bar_title": "Message de {{name}}",
     "bar_sub_one": "{{count}} nouveau message privé",
     "bar_sub_other": "{{count}} nouveaux messages privés"

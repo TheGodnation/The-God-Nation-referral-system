@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '../Avatar';
 import type { FounderMessage } from '../../lib/founderMessage';
-import type { UnreadSign } from '../../lib/unreadSign';
 
 // A 3D gold envelope with the red number of messages.
 function Envelope({ count }: { count: number }) {
@@ -31,44 +30,35 @@ function Envelope({ count }: { count: number }) {
 }
 
 /**
- * In the Chats banner, in the free space beside "N online now": a gold envelope that pulses and wiggles whenever any private message
- * waits, with a bouncing "Tap to read" bubble for the first seconds. One chat waiting: it opens it. Several: it goes down to the
- * private messages, where each is listed. It takes no height. Gone once read.
+ * In the Chats banner, in the free space beside "N online now": a gold sign that pulses and wiggles, with a bouncing "Tap to read your
+ * message" bubble for the first seconds. It takes no height, so nothing below it (the assembly's "Tap to say hi") moves. Gone once read.
  */
-export function MessageSign({ sign, onSeveral }: { sign: UnreadSign; onSeveral: () => void }) {
+export function FounderMessageSign({ message }: { message: FounderMessage }) {
   const { t } = useTranslation();
   const [tip, setTip] = useState(true);
   useEffect(() => {
     const timer = window.setTimeout(() => setTip(false), 8000);
     return () => window.clearTimeout(timer);
   }, []);
-  const label =
-    sign.chats === 1 ? t('messageSign.from', { name: sign.name || t('privateChat.headquarters'), count: sign.count }) : t('messageSign.several', { count: sign.count });
-  const pill = 'fm-pill inline-flex items-center gap-1.5 rounded-full bg-gradient-to-br from-amber-200 to-amber-400 py-1 pl-1 pr-2.5 text-[12px] font-black text-amber-900';
-  const inside = (
-    <>
-      <Envelope count={sign.count} />
-      {t('messageSign.new', { count: sign.count })}
-      <span className="fm-nudge inline-block" aria-hidden="true">{sign.chats === 1 ? '›' : '↓'}</span>
-    </>
-  );
+  const who = message.name || t('privateChat.headquarters');
   return (
-    <span className="relative ml-auto shrink-0" data-testid="message-sign">
+    <span className="relative ml-auto shrink-0" data-testid="founder-sign">
       {tip && (
-        <span className="fm-tip pointer-events-none absolute bottom-full right-0 mb-1 whitespace-nowrap rounded-xl bg-white px-2.5 py-1 text-[12px] font-black text-brand-900 shadow-lg" data-testid="message-sign-tip">
+        <span className="fm-tip pointer-events-none absolute bottom-full right-0 mb-1 whitespace-nowrap rounded-xl bg-white px-2.5 py-1 text-[12px] font-black text-brand-900 shadow-lg" data-testid="founder-sign-tip">
           👇 {t('founderMessage.tap_to_read')}
           <span className="absolute -bottom-1 right-8 h-2.5 w-2.5 rotate-45 rounded-sm bg-white" aria-hidden="true" />
         </span>
       )}
-      {sign.chats === 1 ? (
-        <Link to={`/member/chats/private/${sign.id}`} aria-label={label} className={pill} data-testid="message-sign-link">
-          {inside}
-        </Link>
-      ) : (
-        <button type="button" onClick={onSeveral} aria-label={label} className={pill} data-testid="message-sign-link">
-          {inside}
-        </button>
-      )}
+      <Link
+        to={`/member/chats/private/${message.id}`}
+        aria-label={t('founderMessage.aria', { name: who, count: message.unreadCount }) ?? ''}
+        className="fm-pill inline-flex items-center gap-1.5 rounded-full bg-gradient-to-br from-amber-200 to-amber-400 py-1 pl-1 pr-2.5 text-[12px] font-black text-amber-900"
+        data-testid="founder-sign-link"
+      >
+        <Envelope count={message.unreadCount} />
+        {t('founderMessage.read')}
+        <span className="fm-nudge inline-block" aria-hidden="true">›</span>
+      </Link>
     </span>
   );
 }

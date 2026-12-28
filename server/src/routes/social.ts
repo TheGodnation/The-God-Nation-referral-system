@@ -671,7 +671,7 @@ router.post('/messages/start', messageSendLimiter, requireCsrf, requireMember, a
   const conversation = existing ?? (await getOrCreatePrivateConversation(other, { type: 'PERSON', personId: me }));
 
   await prisma.privateMessage.create({
-    data: { conversationId: conversation.id, senderPersonId: me, body: parsed.data.body, byHand: true },
+    data: { conversationId: conversation.id, senderPersonId: me, body: parsed.data.body },
   });
   await notifyPrivateMessageReceived(conversation, { type: 'PERSON', personId: me });
   res.status(201).json({ conversationId: conversation.id });

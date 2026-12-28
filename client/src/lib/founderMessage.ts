@@ -5,8 +5,8 @@ import { chatListKey } from './chatCache';
 import { useMemberAuth } from './MemberAuthContext';
 import type { ConversationRow } from '../components/chat/PrivateChatList';
 
-// The private message the member has not read yet from the National Coordinator (the central admin, or Headquarters): shown as a gold
-// line inside the assembly chat (asked by the central admin on 13 December 2026).
+// The private message the member has not read yet from the National Coordinator (the central admin, or Headquarters): shown as a moving
+// sign in the Chats banner and as a gold line inside the assembly chat (asked by the central admin on 13 December 2026).
 
 export interface FounderMessage {
   id: string;

@@ -99,11 +99,6 @@ body {
 .fm-pill { animation: fm-ring 1.4s ease-out infinite, fm-wiggle 2.4s ease-in-out infinite; }
 .fm-tip { animation: fm-bob 0.9s ease-in-out infinite; }
 .fm-nudge { animation: fm-nudge 0.7s ease-in-out infinite; }
-@keyframes fm-drop {
-  from { transform: translateY(-115%); }
-  to { transform: translateY(0); }
-}
-.fm-drop { animation: fm-drop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
 @media (prefers-reduced-motion: reduce) {
-  .fm-pill, .fm-tip, .fm-nudge, .fm-drop { animation: none; }
+  .fm-pill, .fm-tip, .fm-nudge { animation: none; }
 }

@@ -20,8 +20,7 @@ import { GiftDeskCard } from './MemberGiftOrderPage';
 import { TeachingStrip } from '../components/teaching/TeachingStrip';
 import { useIsNewMember } from '../components/PageNote';
 import { PrivateChatList, chatListTime, type ConversationRow } from '../components/chat/PrivateChatList';
-import { pickUnreadSign } from '../lib/unreadSign';
-import { NewGroupCards } from '../components/chat/NewGroupCards';
+import { pickFounderMessage } from '../lib/founderMessage';
 import { mediaKind } from '../components/chat/types';
 import { Announcements } from '../components/Announcements';
 import { api } from '../lib/api';
@@ -42,9 +41,6 @@ interface MembershipRow {
   isLeadershipTeam?: boolean;
   /** Opened by the National Coordinator without being a member there. */
   asCoordinator?: boolean;
-  joinedAt?: string;
-  /** Added to this group lately and not opened yet. */
-  justAdded?: boolean;
 }
 
 interface GroupMeta {
@@ -75,8 +71,10 @@ function GroupRow({
   m,
   onUnread,
   onMeta,
+  hidden,
 }: {
   m: MembershipRow;
+  hidden?: boolean;
   onUnread?: (communityId: string, count: number) => void;
   onMeta?: (m: MembershipRow, meta: GroupMeta) => void;
 }) {
@@ -133,7 +131,7 @@ function GroupRow({
   const welcome = Boolean(meta?.agreementRequired);
   const name = meta?.name || m.communityName;
   return (
-    <li>
+    <li className={hidden ? 'hidden' : undefined}>
       <Link to={`/member/chats/group/${m.communityId}`} className={cardClass(hq)} data-testid="group-card">
         <span className="flex items-center gap-3">
           <Avatar name={m.communityName} photoUrl={meta?.photoUrl} size={56} />
@@ -303,8 +301,6 @@ function MemberChatsPageWeb() {
   const [groupLastAt, setGroupLastAt] = useState<Record<string, string>>({});
   const onGroupUnread = useCallback((id: string, n: number) => setGroupUnread((prev) => (prev[id] === n ? prev : { ...prev, [id]: n })), []);
   const onGroupMeta = useCallback((m: MembershipRow, meta: GroupMeta) => {
-    const people = meta.memberCount;
-    if (people) setGroupPeople((prev) => (prev[m.communityId] === people ? prev : { ...prev, [m.communityId]: people }));
     const at = meta.lastMessage?.createdAt;
     if (at) setGroupLastAt((prev) => (prev[m.communityId] === at ? prev : { ...prev, [m.communityId]: at }));
     if (m.generation === 0 && meta.memberCount) setFamilyCount(meta.memberCount);
@@ -317,25 +313,28 @@ function MemberChatsPageWeb() {
   const onPrivateRows = useCallback((rows: ConversationRow[]) => setPrivateRows(rows), []);
   const assembliesUnread = Object.values(groupUnread).reduce((a, b) => a + b, 0);
   const isNewMember = useIsNewMember();
-  // Any unread private message: a moving envelope in the banner, until it is read.
-  const unreadSign = useMemo(() => pickUnreadSign(privateRows), [privateRows]);
-  const [groupPeople, setGroupPeople] = useState<Record<string, number>>({});
+  // An unread private message from the National Coordinator (or Headquarters): a moving sign in the banner, until it is read.
+  const founderMsg = useMemo(() => pickFounderMessage(privateRows), [privateRows]);
   const jump = (id: string) => {
     const el = document.getElementById(id);
     if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   const noAssembly = memberships !== null && active.length === 0 && coordinatorOnly.length === 0;
+  // Only the first two assemblies show at first, so the first private message is always in view right under them.
+  const FIRST_ASSEMBLIES = 2;
   const [moreAssemblies, setMoreAssemblies] = useState(false);
   // Order: the three important groups first (fixed), then the others with the latest message first (before anything is known, their
-  // fixed order). Every group the member belongs to shows: a folded one was too easy to miss.
+  // fixed order). The others wait behind one button; the groups among them with new messages are named under it.
   const orderedActive = useMemo(() => {
     const at = (m: MembershipRow) => groupLastAt[m.communityId] ?? '';
     return [...active].sort((x, y) => priorityOf(x) - priorityOf(y) || (priorityOf(x) === 3 ? at(y).localeCompare(at(x)) : 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, groupLastAt]);
-  // Only the other assemblies the National Coordinator can open (they are not a member there) wait behind a button.
-  const hiddenCount = coordinatorOnly.length;
-  const hiddenWithNew = coordinatorOnly.filter((m) => (groupUnread[m.communityId] ?? 0) > 0);
+  const shownCount = Math.max(FIRST_ASSEMBLIES, active.filter((m) => priorityOf(m) < 3).length);
+  const hiddenAssemblies = active.length > shownCount ? active.length - shownCount : 0;
+  const hiddenCount = hiddenAssemblies + coordinatorOnly.length;
+  const hiddenGroups = [...orderedActive.slice(shownCount), ...coordinatorOnly];
+  const hiddenWithNew = hiddenGroups.filter((m) => (groupUnread[m.communityId] ?? 0) > 0);
   const hiddenUnread = hiddenWithNew.reduce((n, m) => n + (groupUnread[m.communityId] ?? 0), 0);
 
   // The teaching strip sits below the chats (slim, so it never pushes the chats down).
@@ -369,13 +368,12 @@ function MemberChatsPageWeb() {
   return (
     <PageShell minimal>
       <section className="mx-auto max-w-2xl px-4 pb-16 pt-0">
-        <ChatsHero firstName={(member?.name ?? '').split(' ')[0] || ''} familyCount={familyCount} isNew={isNewMember} faces={family.faces} onlineCount={family.online} message={unreadSign} onSeveralMessages={() => jump('private-section')} />
+        <ChatsHero firstName={(member?.name ?? '').split(' ')[0] || ''} familyCount={familyCount} isNew={isNewMember} faces={family.faces} onlineCount={family.online} message={founderMsg} />
         {/* Only the notifications bar is shown here. The steps (install, notifications, joining us elsewhere) open from the link
             in the founder's welcome message, so a new member's first screen is not crowded. */}
         <InstallOrNotifyBar compact className="mb-3" />
         <MarkAllReadButton />
         <GiftDeskCard />
-        <NewGroupCards groups={active.filter((m) => m.justAdded)} people={groupPeople} />
         <div className="space-y-8">
           <section id="assemblies-section" className="scroll-mt-3" data-testid="assemblies-section">
             {heading(
@@ -391,10 +389,10 @@ function MemberChatsPageWeb() {
             )}
             {memberships === null && <p className="px-1 text-sm text-slate-400">{t('memberDashboard.loading')}</p>}
             {noAssembly && <NotInAssemblyCard />}
-            {/* Every group the member belongs to. */}
+            {/* One list for all assemblies: the folded ones stay loaded (so their new messages still count) and just do not show. */}
             <ul className="space-y-3">
-              {orderedActive.map((m) => (
-                <GroupRow key={m.communityId} m={m} onUnread={onGroupUnread} onMeta={onGroupMeta} />
+              {orderedActive.map((m, i) => (
+                <GroupRow key={m.communityId} m={m} hidden={!moreAssemblies && i >= shownCount} onUnread={onGroupUnread} onMeta={onGroupMeta} />
               ))}
             </ul>
             {hiddenCount > 0 && !moreAssemblies && (

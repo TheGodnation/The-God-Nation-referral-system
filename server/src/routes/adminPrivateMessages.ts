@@ -95,7 +95,7 @@ router.post('/conversations', leadershipMutationLimiter, requireCsrf, asyncHandl
     else conversationsCreated += 1;
 
     await prisma.privateMessage.create({
-      data: { conversationId: conversation.id, senderUserId: initiatorUserId, body: d.body, byHand: true },
+      data: { conversationId: conversation.id, senderUserId: initiatorUserId, body: d.body },
     });
     await notifyPrivateMessageReceived(conversation, { type: 'USER', userId: initiatorUserId });
   }
