@@ -3838,8 +3838,8 @@
     "f_description_fr": "Détails en français (facultatif)",
     "f_fr_help": "Les francophones voient le titre et les détails en français. S’ils sont vides, ils voient ceux du dessus.",
     "f_card": "Carte dans la discussion",
-    "card_meditation": "Méditation collective",
-    "card_prayer": "Prière collective",
+    "card_meditation": "Méditation et prière",
+    "card_prayer": "Méditation et prière",
     "f_card_help": "La carte est publiée dans la discussion de l'assemblée 5 minutes avant le début : le passage biblique, qui est présent, et les partages vocaux.",
     "scripture_help": "Le passage biblique de cette date (chaque date a le sien). Écrivez-le en anglais et en français : chaque membre lit sa propre langue.",
     "f_scripture_ref": "Référence biblique",
@@ -7277,8 +7277,8 @@
     "closed": "Le bloc de jetons de ce jour est fermé : la récompense ne peut plus bouger."
   },
   "gathering": {
-    "kicker_meditation": "Méditation collective",
-    "kicker_prayer": "Prière collective",
+    "kicker_meditation": "Méditation et prière",
+    "kicker_prayer": "Méditation et prière",
     "stage_meditate": "Méditer · 30 min",
     "stage_pray": "Prier · 30 min",
     "stage_sharing": "Partages",
@@ -7402,7 +7402,7 @@
     "share_text": "🙏 {{title}} — {{when}}. Suivez en direct avec The God Nation : {{link}}",
     "copy_link": "Copier le lien",
     "copied": "Lien copié",
-    "kicker_meditation_prayer": "Méditation et prière collectives"
+    "kicker_meditation_prayer": "Méditation et prière"
   },
   "kingsInfo": {
     "kicker": "Preuve de fidélité",
@@ -8570,6 +8570,23 @@
     "today": "inscrite aujourd’hui"
   },
   "live": {
+    "askToSpeak": "Je veux parler",
+    "youAreNext": "C’est bientôt à vous. Préparez-vous.",
+    "youAreNumber": "Vous êtes numéro {{n}}",
+    "afterThem": "Après {{name}}, c’est à vous.",
+    "takeNameOff": "Pas maintenant : retirer mon nom",
+    "itIsYourTurn": "{{name}}, c’est à vous",
+    "turnOnAndSpeak": "Ouvrir mon micro et parler",
+    "iHaveFinished": "J’ai fini",
+    "youAreSpeaking": "Vous parlez. Tout le monde vous entend.",
+    "isSpeaking": "{{name}} parle",
+    "waitingFor": "En attente du micro de {{name}}",
+    "letSpeak": "Donner la parole à {{name}}",
+    "doneThenNext": "{{done}} a fini : au tour de {{next}}",
+    "isDone": "{{name}} a fini",
+    "waitingToSpeak": "En attente de parler",
+    "speaking": "parle",
+    "called": "appelé(e)",
     "inTheLive": "Dans le direct : {{count}}",
     "mutedNow": "Les micros sont coupés. Écoutez, s’il vous plaît.",
     "muteAll": "Couper tous les micros",
@@ -8662,6 +8679,11 @@
     "captionsAuto": "Traduction automatique"
   },
   "roomlive": {
+    "record_instead": "Mon réseau est faible : enregistrer",
+    "sent": "Enregistrements reçus",
+    "play_all": "Faire entendre à tous",
+    "playing": "Tout le monde écoute…",
+    "pray_live": "Priez dans le direct. Ouvrez votre micro quand le responsable le demande.",
     "on": "DIRECT ALLUMÉ",
     "off": "DIRECT ÉTEINT",
     "only_you": "Vous seul(e) voyez ceci",

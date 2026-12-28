@@ -83,7 +83,7 @@ describe('the live event: a listener', () => {
   it('muted by the host: told to listen, with no door, hand or turn to understand', async () => {
     await show();
     expect(screen.getByTestId('live-muted')).toHaveTextContent('The microphones are off. Please listen.');
-    expect(screen.queryByText(/door|Raise my hand|UP NEXT|THE LINE/i)).toBeNull();
+    expect(screen.queryByText(/door|time per turn/i)).toBeNull();
   });
 });
 
@@ -102,6 +102,71 @@ describe('the live event: the host', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     fireEvent.click(screen.getByRole('button', { name: /End the event/ }));
     await waitFor(() => expect(api.end).toHaveBeenCalledWith('e1'));
+  });
+});
+
+describe('the live event: speaking in turn, while muted', () => {
+  const N = (n: string, name: string, pos: number) => ({ ...P(n, name), handId: `h-${n}`, position: pos, invited: false });
+  const me = (status: 'WAITING' | 'CALLED' | 'SPEAKING' | null, position: number | null = null) => ({ isHost: false, personId: 'me', handId: status ? 'h-me' : null, status, position });
+  const turn = (n: string, name: string) => ({ ...P(n, name), handId: `h-${n}`, invited: false, endsAt: null, secondsLeft: null, startsBefore: null });
+
+  it('one button asks to speak', async () => {
+    await show();
+    fireEvent.click(screen.getByRole('button', { name: /I want to speak/ }));
+    await waitFor(() => expect(api.raise).toHaveBeenCalledWith('e1'));
+  });
+
+  it('the next person is told to get ready, sees the order, and can take their name off', async () => {
+    state = base({ speaking: turn('a', 'Marie Example'), line: [N('me', 'Paul Example', 1), N('c', 'Ruth Example', 2)], me: me('WAITING', 1) });
+    await show();
+    expect(screen.getByText('You are next. Get ready.')).toBeTruthy();
+    expect(screen.getByText('After Marie, it is you.')).toBeTruthy();
+    expect(screen.getByTestId('live-line')).toHaveTextContent('Ruth Example');
+    fireEvent.click(screen.getByRole('button', { name: /take my name off/ }));
+    await waitFor(() => expect(api.lower).toHaveBeenCalledWith('e1'));
+  });
+
+  it('called: their turn starts when they tap, and only then the microphone goes on; no clock is shown', async () => {
+    state = base({ called: turn('me', 'Marie Example'), me: me('CALLED') });
+    await show();
+    expect(screen.getByText('Marie, it is your turn')).toBeTruthy();
+    expect(room.setMic).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Turn on my microphone and speak/ }));
+    await waitFor(() => expect(room.setMic).toHaveBeenCalledWith(true));
+    expect(api.startTurn).toHaveBeenCalledWith('e1');
+    expect(screen.queryByText(/seconds|0:00/)).toBeNull();
+  });
+
+  it('speaking: says they are heard, and they can finish', async () => {
+    room.micOn = true;
+    state = base({ speaking: turn('me', 'Marie Example'), me: me('SPEAKING') });
+    await show();
+    expect(screen.getByText('You are speaking. Everyone hears you.')).toBeTruthy();
+    expect(room.setMic).not.toHaveBeenCalled(); // muted does not switch off the person whose turn it is
+    fireEvent.click(screen.getByRole('button', { name: /I have finished/ }));
+    await waitFor(() => expect(api.lower).toHaveBeenCalledWith('e1'));
+  });
+
+  it('the host: lets the first speak, then one button ends a turn and calls the next', async () => {
+    const host = { isHost: true, personId: 'h', handId: null, status: null, position: null };
+    state = base({ me: host, line: [N('a', 'Marie Example', 1), N('b', 'Paul Example', 2)], listeners: [] });
+    const view = await show();
+    expect(screen.getByTestId('live-line')).toHaveTextContent('Marie Example');
+    fireEvent.click(screen.getByRole('button', { name: /Let Marie speak/ }));
+    await waitFor(() => expect(api.next).toHaveBeenCalledWith('e1'));
+    view.unmount();
+    state = base({ me: host, speaking: turn('a', 'Marie Example'), line: [N('b', 'Paul Example', 1)], listeners: [] });
+    const second = await show();
+    expect(screen.getByTestId('live-all-mics')).toHaveTextContent('Marie is speaking');
+    fireEvent.click(screen.getByRole('button', { name: /Marie is done: let Paul speak/ }));
+    await waitFor(() => expect(api.next).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: /Mute everybody/ }));
+    await waitFor(() => expect(api.openMics).toHaveBeenCalledWith('e1', false));
+    second.unmount();
+    state = base({ me: host, speaking: turn('a', 'Marie Example'), listeners: [] });
+    await show();
+    fireEvent.click(screen.getByRole('button', { name: /Marie is done/ }));
+    await waitFor(() => expect(api.stop).toHaveBeenCalledWith('e1'));
   });
 });
 

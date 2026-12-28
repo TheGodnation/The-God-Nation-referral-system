@@ -315,7 +315,8 @@ export async function saveSharing(personId: string, eventId: string, input: { en
   if (!input.en && !input.fr) throw new GatheringError('Please record your sharing first.', 400, 'EMPTY');
   const founder = await isCentralAdminPerson(personId);
   const leader = founder || (await canLeadPrayer(personId, eventId));
-  if (!leader && !contributionsOpen(event, now)) throw new GatheringError('The leader has not opened contributions yet.', 409, 'NOT_OPEN');
+  // While the live is on, somebody whose network is weak may record instead of speaking in it, also before the sharing is opened.
+  if (!leader && !contributionsOpen(event, now) && !(await prisma.liveEvent.count({ where: { gatheringId: eventId, status: 'LIVE' } }))) throw new GatheringError('The leader has not opened contributions yet.', 409, 'NOT_OPEN');
   const maxMs = founder ? FOUNDER_MAX_MS : MEMBER_MAX_MS;
   for (const clip of [input.en, input.fr]) if (clip) await verifyClip(clip, event.communityId, maxMs);
   if (input.en && input.fr && input.en.storageKey === input.fr.storageKey) throw new GatheringError('Duplicate recording reference.');

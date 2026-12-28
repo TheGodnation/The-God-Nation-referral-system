@@ -825,11 +825,11 @@ describe('The leader runs the evening', () => {
     expect(screen.queryByTestId('meditate-clock')).toBeNull();
   });
 
-  it('the leader opens and closes prayer requests with one button', async () => {
-    const lead = info({ canLead: true, room: roomOf({ canLead: true, topicsOpen: false }) });
-    await enter({ 'PUT /api/gatherings/e1/topics/open': () => ({ body: lead }) }, lead);
-    fireEvent.click(screen.getByTestId('leader-topics'));
-    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/topics/open'))?.body).toEqual({ open: true }));
+  it('the steps are Welcome, Share, Pray: no Amen step, and prayer is always there; no written requests to open', async () => {
+    await enter({}, info({ room: roomOf({ canLead: true, topicsOn: false }) }));
+    expect(screen.getByTestId('room-steps').textContent).toMatch(/Welcome.*Share.*Pray/);
+    expect(screen.getByTestId('room-steps')).not.toHaveTextContent('Amen');
+    expect(screen.queryByTestId('leader-topics')).toBeNull();
   });
 
   it('members see that prayer requests are not open yet', async () => {

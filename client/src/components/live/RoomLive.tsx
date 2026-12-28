@@ -9,7 +9,8 @@ import { useCaptionSender } from '../../lib/useCaptionSender';
 import { useCaptionChoice, useLiveCaptions } from '../../lib/useLiveCaptions';
 import type { RoomInfo } from '../chat/GatheringCard';
 import { CaptionPanel } from './CaptionPanel';
-import { Face, HearButton, HostPanel, OwnMic } from './LiveViews';
+import { Face, HearButton, HostPanel, MyTurn } from './LiveViews';
+import { formatDuration } from '../../lib/chatMedia';
 
 // The live inside the Meditation and Prayer Room (server: lib/roomLive.ts). The National Coordinator turns it on to teach, off while people
 // record what they understood, and on again: in our app (people raise a hand and speak too) or by YouTube (only the teacher speaks).
@@ -17,7 +18,18 @@ import { Face, HearButton, HostPanel, OwnMic } from './LiveViews';
 type Live = NonNullable<RoomInfo['live']>;
 type TurnOn = (body: { by: 'app'; provider?: string } | { by: 'youtube'; link: string }) => Promise<void>;
 
-export function RoomLive({ live, communityId, turnOn, turnOff }: { live: Live; communityId: string; turnOn: TurnOn; turnOff: () => Promise<void> }) {
+/** A voice somebody recorded and sent while the live is on; the host chooses when everyone hears it. */
+export interface SentVoice { id: string; name: string; durationMs: number; createdAt: string }
+export interface RoomVoices {
+  /** Opens the recorder, for someone whose network is too weak to speak in the live; null when they may not send one. */
+  record: (() => void) | null;
+  sent: SentVoice[];
+  play: (id: string) => Promise<void>;
+  /** The id of the voice everyone is hearing now. */
+  playing: string | null;
+}
+
+export function RoomLive({ live, communityId, turnOn, turnOff, voices }: { live: Live; communityId: string; turnOn: TurnOn; turnOff: () => Promise<void>; voices?: RoomVoices }) {
   // Once someone has tapped to hear the live, the next "live on" of the evening starts by itself on their phone.
   const wanted = useRef(false);
   return (
@@ -34,7 +46,7 @@ export function RoomLive({ live, communityId, turnOn, turnOff }: { live: Live; c
       )}
       {/* The teacher's own phone does not play the YouTube live: its sound would go back into the microphone. */}
       {live.youtube && !live.canSwitch && <YoutubeLive videoId={live.youtube} />}
-      {live.app && <AppLive key={live.app.id} liveId={live.app.id} recorded={Boolean(live.app.recorded)} communityId={communityId} wanted={wanted} />}
+      {live.app && <AppLive key={live.app.id} liveId={live.app.id} recorded={Boolean(live.app.recorded)} communityId={communityId} wanted={wanted} voices={voices} />}
     </>
   );
 }
@@ -152,13 +164,18 @@ function YoutubeLive({ videoId }: { videoId: string }) {
   );
 }
 
-function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; recorded: boolean; communityId: string; wanted: { current: boolean } }) {
+function AppLive({ liveId, recorded, communityId, wanted, voices }: { liveId: string; recorded: boolean; communityId: string; wanted: { current: boolean }; voices?: RoomVoices }) {
   const { t, i18n } = useTranslation();
   const { state, refresh } = useLiveEvent(liveId, communityId);
   const sound = useLiveRoom();
   const quiet = useLiveQuiet();
   const { setQuiet } = sound;
   useEffect(() => setQuiet(quiet), [quiet, setQuiet]);
+  // While this person records, their live microphone is off, so that only their own words are in the recording.
+  useEffect(() => {
+    if (quiet && sound.micOn) void sound.setMic(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quiet, sound.micOn]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [captionChoice, setCaptionChoice] = useCaptionChoice(i18n.language?.startsWith('fr') ? 'fr' : 'en');
@@ -218,7 +235,8 @@ function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; re
   }, []);
 
   // Muted by the host: this person's microphone goes off, as on the live event's own page. Open, it is their own to switch.
-  const muted = state ? state.event.openMics !== true : false;
+  // Muted, and not their turn (called, or speaking).
+  const muted = state ? state.event.openMics !== true && state.me.status !== 'CALLED' && state.me.status !== 'SPEAKING' : false;
   useEffect(() => {
     if (!connected || isHost || !muted) return;
     if (sound.micOn) void sound.setMic(false);
@@ -231,6 +249,21 @@ function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; re
     const timer = window.setInterval(here, 20_000);
     return () => window.clearInterval(timer);
   }, [connected, liveId]);
+
+  // While a recording is played to everyone, the host's microphone is off (their phone's speaker would go back into it), then on again.
+  const playing = voices?.playing ?? null;
+  const offForPlaying = useRef(false);
+  useEffect(() => {
+    if (!isHost) return;
+    if (playing && sound.micOn) {
+      offForPlaying.current = true;
+      void sound.setMic(false);
+    } else if (!playing && offForPlaying.current) {
+      offForPlaying.current = false;
+      void sound.setMic(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHost, playing]);
 
   if (!state || state.event.status === 'ENDED') return null;
   const ev = state.event;
@@ -253,6 +286,19 @@ function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; re
       <section className="rounded-3xl border border-red-500/60 bg-white/[0.05] py-1" data-testid="room-live-host">
         {connected ? <HostPanel inRoom state={state} eventId={liveId} run={run} busy={busy} room={sound} captions={captions} /> : <div className="p-3">{joinButton}</div>}
         {connected && sound.soundBlocked && <div className="px-3 pb-3"><HearButton room={sound} /></div>}
+        {voices && voices.sent.length > 0 && (
+          <div className="mx-4 mb-3 rounded-2xl bg-white/10 p-3" data-testid="live-sent">
+            <p className="mb-1 text-[11px] font-extrabold uppercase tracking-wider text-white/70">{t('roomlive.sent')}</p>
+            {voices.sent.map((v) => (
+              <div key={v.id} className="flex items-center gap-2 py-1">
+                <span className="min-w-0 flex-1 truncate font-bold">📼 {v.name} · {formatDuration(v.durationMs)}</span>
+                <button type="button" disabled={busy || playing === v.id} onClick={() => void run(async () => { await liveApi.openMics(liveId, false); await voices.play(v.id); })} className="rounded-full bg-gold-400 px-3 py-1.5 text-[13px] font-black text-brand-900 disabled:opacity-60" data-testid="live-play">
+                  {playing === v.id ? t('roomlive.playing') : `▶ ${t('roomlive.play_all')}`}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         {recordedLine && <div className="px-3 pb-3">{recordedLine}</div>}
         {alert && <div className="px-3 pb-3">{alert}</div>}
       </section>
@@ -278,8 +324,19 @@ function AppLive({ liveId, recorded, communityId, wanted }: { liveId: string; re
         <>
           <HearButton room={sound} />
           <div className="-mx-4">{captions}</div>
-          <div className="mt-3">{ev.openMics ? <OwnMic room={sound} /> : <p role="status" className="rounded-2xl border-2 border-rose-400 bg-rose-500/20 px-4 py-3 text-center text-[15px] font-black" data-testid="live-muted">🔇 {t('live.mutedNow')}</p>}</div>
+          <div className="mt-3"><MyTurn state={state} eventId={liveId} run={run} busy={busy} room={sound} /></div>
         </>
+      )}
+      {voices?.record && (
+        <button type="button" onClick={voices.record} className="mt-3 w-full rounded-2xl border-2 border-white/35 px-4 py-3 text-[14px] font-extrabold" data-testid="live-record">
+          📼 {t('roomlive.record_instead')}
+        </button>
+      )}
+      {connected && state.me.status === 'CALLED' && (
+        <div className="fixed inset-0 z-[80] flex flex-col justify-center bg-gradient-to-b from-brand-950 via-brand-800 to-brand-600 px-5" role="dialog" aria-modal="true" data-testid="room-live-turn">
+          <MyTurn state={state} eventId={liveId} run={run} busy={busy} room={sound} />
+          {alert}
+        </div>
       )}
       {alert}
     </section>

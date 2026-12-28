@@ -15,7 +15,7 @@ import { keepYoutube, recordingReady } from './liveRecording';
 
 type Room = { id: string; communityId: string; closedAt: Date | null; cancelledAt?: Date | null; liveVideoId: string | null; liveVideoOn: boolean };
 
-export interface RoomLiveNow { app: { id: string; provider: string; /** Everyone is told: "This live is recorded". */ recorded: boolean } | null; youtube: string | null }
+export interface RoomLiveNow { app: { id: string; provider: string; /** Everyone is told: "This live is recorded". */ recorded: boolean } | null; youtube: string | null; /** When the live that is on was turned on. */ since?: string }
 
 /**
  * Where the live may be turned on in a room: like the live events, a test group only, until ROOM_LIVE=headquarters (the Headquarters too),
@@ -30,8 +30,8 @@ export async function roomLiveAllowedIn(communityId: string, setting = process.e
 
 export async function roomLiveNow(room: Room): Promise<RoomLiveNow> {
   if (room.closedAt) return { app: null, youtube: null };
-  const app = await prisma.liveEvent.findFirst({ where: { gatheringId: room.id, status: 'LIVE' }, orderBy: { startedAt: 'desc' }, select: { id: true, provider: true } });
-  return { app: app && { ...app, recorded: await recordingReady() }, youtube: !app && room.liveVideoOn ? room.liveVideoId : null };
+  const app = await prisma.liveEvent.findFirst({ where: { gatheringId: room.id, status: 'LIVE' }, orderBy: { startedAt: 'desc' }, select: { id: true, provider: true, startedAt: true } });
+  return { app: app && { id: app.id, provider: app.provider, recorded: await recordingReady() }, youtube: !app && room.liveVideoOn ? room.liveVideoId : null, ...(app ? { since: app.startedAt.toISOString() } : {}) };
 }
 
 /** What the room shows, and (for the National Coordinator) whether the switch is there, with the last YouTube live to turn on again. */

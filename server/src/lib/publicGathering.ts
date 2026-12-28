@@ -77,7 +77,6 @@ export async function publicGatheringInfo(eventId: string, lang: 'en' | 'fr', no
     eventId: event.id,
     communityId: event.communityId,
     kind: event.gatheringKind,
-    // A corporate meditation "with prayer" (prayer requests and corporate prayer) is called "Corporate meditation and prayer".
     topicsOn: event.topicsOn,
     title: french && event.titleFr ? event.titleFr : event.title,
     startsAt: event.startsAt.toISOString(),
@@ -185,7 +184,8 @@ export async function gatheringPreview(eventId: string, lang: 'en' | 'fr') {
   if (!info) return null;
   const french = lang === 'fr';
   const when = new Date(info.startsAt).toLocaleString(french ? 'fr-FR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Douala' });
-  const kind = info.kind === 'PRAYER' ? (french ? 'Prière collective' : 'Group prayer') : info.topicsOn ? (french ? 'Méditation et prière collectives' : 'Corporate meditation and prayer') : french ? 'Méditation collective' : 'Corporate meditation';
+  // Meditation and prayer are one programme with one card (the founder, 28 December 2026), whatever an older one was made as.
+  const kind = french ? 'Méditation et prière' : 'Meditation and Prayer';
   const lead = french ? 'Suivez en direct sur The God Nation.' : 'Follow it live on The God Nation.';
   return {
     title: `🙏 ${kind}${info.scriptureRef ? ` · ${info.scriptureRef}` : ''}`,

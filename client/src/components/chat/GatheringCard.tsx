@@ -181,7 +181,7 @@ export interface RoomInfo {
   me: { minutes: number; required: number; counted: boolean; amen: boolean; reacted: boolean; suspended?: boolean };
   canLead: boolean;
   /** The live inside the room: held in our app (people can speak too) or by YouTube; the switch is the National Coordinator's. */
-  live?: { app: { id: string; provider: string; recorded?: boolean } | null; youtube: string | null; canSwitch: boolean; lastYoutube: string | null };
+  live?: { app: { id: string; provider: string; recorded?: boolean } | null; youtube: string | null; canSwitch: boolean; lastYoutube: string | null; /** When the live that is on was turned on. */ since?: string };
   /** The live teachings of the evening, kept for whoever comes later ("Part 1", "Part 2" ...). */
   recordings?: LiveTeaching[];
   /** The live line of voices, with what each language list is playing now. */

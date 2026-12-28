@@ -6,12 +6,12 @@ import { useQuietWhile } from '../lib/liveQuiet';
 import { MemoryRouter } from 'react-router-dom';
 import { GatheringRoom } from '../components/chat/GatheringRoom';
 import type { GatheringInfo, RoomInfo } from '../components/chat/GatheringCard';
-import { RoomLive } from '../components/live/RoomLive';
+import { RoomLive, type RoomVoices } from '../components/live/RoomLive';
 
 // The live inside the prayer room: the National Coordinator's switch, and what the people in the room see and tap.
 let state: LiveState | null = null;
 const refresh = vi.fn(async () => {});
-const api = vi.hoisted(() => ({ providers: vi.fn(), here: vi.fn(), join: vi.fn(), raise: vi.fn(), lower: vi.fn(), startTurn: vi.fn(), sendCaption: vi.fn() }));
+const api = vi.hoisted(() => ({ providers: vi.fn(), here: vi.fn(), join: vi.fn(), raise: vi.fn(), lower: vi.fn(), startTurn: vi.fn(), sendCaption: vi.fn(), openMics: vi.fn() }));
 const sound = vi.hoisted(() => ({ status: 'idle' as 'idle' | 'connected', talking: new Set<string>(), micOn: false, error: '', join: vi.fn(async () => {}), leave: vi.fn(), setMic: vi.fn(async () => true), setQuiet: vi.fn(), heard: () => [], localTrack: () => null }));
 vi.mock('../lib/liveEvent', async (orig) => ({ ...(await orig<typeof import('../lib/liveEvent')>()), liveApi: api, useLiveEvent: () => ({ state, error: null, refresh, secondsLeft: () => 100, startLeft: () => 12 }) }));
 const recorder = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
@@ -109,7 +109,7 @@ describe('the live for the people in the room', () => {
     rerender(view(app()));
     expect(screen.queryByTestId('live-own-mic')).toBeNull();
     expect(screen.getByTestId('live-muted')).toHaveTextContent('The microphones are off');
-    expect(screen.queryByText(/Raise my hand/)).toBeNull();
+    expect(screen.getByTestId('turn-ask')).toHaveTextContent('I want to speak');
   });
 
   it('the host has the one button here, without a second "End" button', () => {
@@ -118,6 +118,50 @@ describe('the live for the people in the room', () => {
     render(view({ ...app(), canSwitch: true }));
     expect(screen.getByTestId('live-mics-switch')).toHaveTextContent('Turn on all microphones');
     expect(screen.queryByText('End the event')).toBeNull();
+  });
+});
+
+describe('a weak network, and playing a recording to everyone', () => {
+  const sent = { id: 's1', name: 'Ruth Example', durationMs: 72_000, createdAt: new Date().toISOString() };
+  const voices = (over: Partial<RoomVoices> = {}): RoomVoices => ({ record: null, sent: [], play: vi.fn(async () => {}), playing: null, ...over });
+  const withVoices = (v: RoomVoices, live: Record<string, unknown> = app()) => <RoomLive live={live as never} communityId="g1" turnOn={turnOn} turnOff={turnOff} voices={v} />;
+
+  it('offers to record instead, also before joining the live', () => {
+    const record = vi.fn();
+    render(withVoices(voices({ record })));
+    fireEvent.click(screen.getByRole('button', { name: /My network is weak: record instead/ }));
+    expect(record).toHaveBeenCalled();
+  });
+
+  it('the live microphone goes off while they record', async () => {
+    sound.status = 'connected';
+    sound.micOn = true;
+    state = base({ event: { ...base().event, openMics: true } });
+    render(<><Recording on />{withVoices(voices())}</>);
+    await waitFor(() => expect(sound.setMic).toHaveBeenCalledWith(false));
+  });
+
+  it('the host sees what was sent and plays it to everyone, muting first; their own microphone is off while it plays, then on again', async () => {
+    sound.status = 'connected';
+    sound.micOn = true;
+    state = base({ me: { isHost: true, personId: 'h', handId: null, status: null, position: null }, listeners: [] });
+    const v = voices({ sent: [sent] });
+    const { rerender } = render(withVoices(v, { ...app(), canSwitch: true }));
+    expect(screen.getByTestId('live-sent')).toHaveTextContent('Ruth Example · 1:12');
+    fireEvent.click(screen.getByRole('button', { name: /Play to everyone/ }));
+    await waitFor(() => expect(v.play).toHaveBeenCalledWith('s1'));
+    expect(api.openMics).toHaveBeenCalledWith('l1', false);
+    await act(async () => rerender(withVoices(voices({ sent: [sent], playing: 's1' }), { ...app(), canSwitch: true })));
+    expect(sound.setMic).toHaveBeenLastCalledWith(false);
+    sound.micOn = false;
+    await act(async () => rerender(withVoices(voices({ sent: [sent], playing: null }), { ...app(), canSwitch: true })));
+    expect(sound.setMic).toHaveBeenLastCalledWith(true);
+  });
+
+  it('a member never sees what others sent in the live card', () => {
+    sound.status = 'connected';
+    render(withVoices(voices({ sent: [sent] })));
+    expect(screen.queryByTestId('live-sent')).toBeNull();
   });
 });
 
