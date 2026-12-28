@@ -1,3 +1,4 @@
+import { reportClientError } from './reportError';
 import { useEffect, useRef, useState } from 'react';
 import {
   ChatUploadError,
@@ -202,7 +203,10 @@ export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage)
       const ok = await postRef.current({ body: w.caption, attachments: w.uploaded, replyToMessageId: w.replyToMessageId });
       if (!workMap.has(id)) return;
       if (ok) finish(id);
-      else update(id, { status: 'failed', problem: 'failed' });
+      else {
+        reportClientError('upload', new Error(`file uploaded but the message could not be posted: ${w.uploaded?.length ?? 0} file(s), online=${navigator.onLine}`));
+        update(id, { status: 'failed', problem: 'failed' });
+      }
     } catch (err) {
       if (err instanceof UploadCancelled || signal.aborted) return;
       w.controller.abort(); // stop the message's other files too
