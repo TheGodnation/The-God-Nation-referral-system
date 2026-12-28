@@ -217,29 +217,34 @@ describe('The banner: online count, no photo strip', () => {
   });
 });
 
-describe('First two assemblies, then the private messages', () => {
+describe('Every group shows, then the private messages', () => {
   const four = [
     { communityId: 'hq', communityName: 'Headquarters', status: 'ACTIVE', generation: 0 },
     { communityId: 'lt', communityName: 'Leadership Team', status: 'ACTIVE', generation: 1, isLeadershipTeam: true },
     { communityId: 'g2', communityName: 'Generation 2', status: 'ACTIVE', generation: 2 },
     { communityId: 'g3', communityName: 'Generation 3', status: 'ACTIVE', generation: 3 },
   ];
+  const overseen = [
+    { communityId: 'o1', communityName: 'Buea Assembly', status: 'ACTIVE', generation: 2, asCoordinator: true },
+    { communityId: 'o2', communityName: 'Kribi Assembly', status: 'ACTIVE', generation: 2, asCoordinator: true },
+  ];
 
-  it('shows the first two assemblies and folds the others behind one button that says how many', async () => {
+  it('shows every group the member belongs to, with no button to unfold', async () => {
     stub({ memberships: four });
+    open();
+    await waitFor(() => expect(screen.getAllByTestId('group-card')).toHaveLength(4));
+    for (const card of screen.getAllByTestId('group-card')) expect(card.closest('li')).not.toHaveClass('hidden');
+    expect(screen.queryByTestId('show-more-assemblies')).toBeNull();
+  });
+
+  it('only the assemblies the Coordinator is not a member of wait behind a button', async () => {
+    stub({ memberships: [...four, ...overseen] });
     open();
     const btn = await screen.findByTestId('show-more-assemblies');
     expect(btn).toHaveTextContent('Show my other assemblies (2)');
     expect(screen.getByTestId('other-assemblies')).toHaveClass('hidden');
     fireEvent.click(btn);
     expect(screen.getByTestId('other-assemblies')).not.toHaveClass('hidden');
-    expect(screen.queryByTestId('show-more-assemblies')).toBeNull();
-  });
-
-  it('has no fold button when there are two assemblies or fewer', async () => {
-    stub({ memberships: four.slice(0, 2) });
-    open();
-    await screen.findAllByTestId('group-card');
     expect(screen.queryByTestId('show-more-assemblies')).toBeNull();
   });
 
@@ -251,11 +256,13 @@ describe('First two assemblies, then the private messages', () => {
     { communityId: 'pr', communityName: 'Prayer Team', status: 'ACTIVE', generation: 2 },
   ];
 
-  it('counts new messages in the folded assemblies on the fold button', async () => {
-    stub({ memberships: four, group: { unreadCount: 2 } });
+  it('counts new messages of those waiting assemblies on the button, and names them', async () => {
+    stub({ memberships: [...four, ...overseen], unreadBy: { o1: 3, o2: 1, g2: 5 } });
     open();
     const btn = await screen.findByTestId('show-more-assemblies');
     await waitFor(() => expect(within(btn).getByLabelText('4 new messages')).toBeInTheDocument());
+    const links = within(screen.getByTestId('hidden-new')).getAllByTestId('hidden-new-link');
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/member/chats/group/o1', '/member/chats/group/o2']);
   });
 
   it('puts the General Assembly, the Coordination team and Leadership development first, in that order', async () => {
@@ -266,8 +273,8 @@ describe('First two assemblies, then the private messages', () => {
     expect(names[0]).toContain('General Assembly');
     expect(names[1]).toContain('Coordination Team');
     expect(names[2]).toContain('Leadership Development');
-    // The two other groups wait behind the button.
-    expect(screen.getByTestId('show-more-assemblies')).toHaveTextContent('Show my other assemblies (2)');
+    // The two other groups follow them.
+    expect(names).toHaveLength(5);
   });
 
   it('the groups inside the Headquarters are generation 0 too, yet the order stays Headquarters, Coordination team, Leadership development', async () => {
@@ -286,7 +293,6 @@ describe('First two assemblies, then the private messages', () => {
     expect(names[1]).toContain('Coordination Team');
     expect(names[2]).toContain('Leadership Development');
     expect(names[3]).toContain('Youth Team');
-    expect(screen.getByTestId('show-more-assemblies')).toHaveTextContent('Show my other assemblies (1)');
   });
 
   it('recognises the real name of the Headquarters group, "|| HQ ASSEMBLY ||", and puts it first', async () => {
@@ -315,26 +321,6 @@ describe('First two assemblies, then the private messages', () => {
     expect(names[1]).toContain('Leadership Development');
   });
 
-  it('names the folded groups that have new messages, and one tap opens that group', async () => {
-    stub({ memberships: five, unreadBy: { pr: 3, yt: 1, co: 2 } });
-    open();
-    const card = await screen.findByTestId('hidden-new');
-    const links = within(card).getAllByTestId('hidden-new-link');
-    expect(links).toHaveLength(2);
-    expect(card).toHaveTextContent('Prayer Team');
-    expect(card).toHaveTextContent('Youth Team');
-    // A visible important group (Coordination) is not listed there.
-    expect(card).not.toHaveTextContent('Coordination Team');
-    expect(links.find((l) => l.textContent?.includes('Prayer'))).toHaveAttribute('href', '/member/chats/group/pr');
-  });
-
-  it('shows no "new messages in" card when the folded groups have nothing new', async () => {
-    stub({ memberships: five, unreadBy: { hq: 2, co: 1 } });
-    open();
-    await screen.findByTestId('show-more-assemblies');
-    expect(screen.queryByTestId('hidden-new')).toBeNull();
-  });
-
   it('lets the private chats flow: all of them show, newest first, with no "Show all" button', async () => {
     const mk = (i: number) => ({ id: `c${i}`, createdAt: `2026-11-1${i}T10:00:00Z`, otherPartyType: 'MEMBER', otherPartyName: `Friend ${i}`, otherPartyPersonId: `x${i}`, unreadCount: 0, lastMessage: { body: `hi ${i}`, attachmentMimeType: null, isOwn: false, createdAt: `2026-11-1${i}T10:00:00Z` } });
     stub({ privateItems: [mk(1), mk(2), mk(3), mk(4)] });
@@ -346,54 +332,56 @@ describe('First two assemblies, then the private messages', () => {
     expect(screen.queryByTestId('show-all-private')).toBeNull();
   });
 
-  it('shows the first private message right after the two assemblies', async () => {
+  it('puts the private messages under the groups', async () => {
     stub({ memberships: four, privateItems: [{ id: 'w', createdAt: '2026-11-18T10:00:00Z', otherPartyType: 'CENTRAL_AUTHORITY', otherPartyName: null, unreadCount: 1, lastMessage: { body: 'Welcome', attachmentMimeType: null, isOwn: false, createdAt: '2026-11-18T10:00:00Z' } }] });
     open();
     await screen.findAllByTestId('private-card');
     const cards = screen.getAllByTestId('group-card');
     const priv = screen.getByTestId('private-card');
-    // The first two group cards come before the first private message; the folded ones are hidden (and come first in the page only in the DOM, not on screen).
     expect(cards[0].compareDocumentPosition(priv) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(cards[1].compareDocumentPosition(priv) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
-describe("The founder's message sign and the jump buttons", () => {
+describe('The moving envelope and the jump buttons', () => {
   const hqChat = (unread: number) => ({ id: 'w1', createdAt: '2026-11-18T10:00:00Z', otherPartyType: 'CENTRAL_AUTHORITY', otherPartyName: null, unreadCount: unread, lastMessage: { body: 'Welcome to The God Nation family, we are glad you are here', attachmentMimeType: null, isOwn: false, createdAt: '2026-11-18T10:00:00Z' } });
-  const coordinatorChat = (unread: number) => ({ ...hqChat(unread), id: 'c9', otherPartyType: 'MEMBER', otherPartyName: 'Evangelist Stanley A. Ndoh', otherPartyPersonId: 'f1', otherPartyBadge: 'NATIONAL_COORDINATOR' });
+  const friendChat = (unread: number) => ({ ...hqChat(unread), id: 'c9', otherPartyType: 'MEMBER', otherPartyName: 'Mama Ngum', otherPartyPersonId: 'x' });
 
-  it('an unread message from Headquarters shows a moving sign in the banner, linking to the message, and no card pushes the assemblies down', async () => {
+  it('an unread message shows a moving envelope in the banner, linking to that chat', async () => {
     stub({ daysAgo: 2, privateItems: [hqChat(1)] });
     open();
-    const link = await screen.findByTestId('founder-sign-link');
+    const link = await screen.findByTestId('message-sign-link');
     expect(link).toHaveAttribute('href', '/member/chats/private/w1');
-    expect(link).toHaveTextContent('Read');
-    expect(screen.getByTestId('founder-sign-tip')).toHaveTextContent('Tap to read');
-    // It sits inside the banner, in the faces row: no separate card above the assemblies any more.
-    expect(screen.getByTestId('chats-hero')).toContainElement(screen.getByTestId('founder-sign'));
-    expect(screen.queryByTestId('welcome-from-founder')).toBeNull();
+    expect(link).toHaveTextContent('1 new');
+    expect(screen.getByTestId('message-sign-tip')).toHaveTextContent('Tap to read');
+    expect(screen.getByTestId('chats-hero')).toContainElement(screen.getByTestId('message-sign'));
   });
 
-  it('also shows for a private message the National Coordinator sent as himself, and for members who are not new', async () => {
-    stub({ daysAgo: 200, privateItems: [coordinatorChat(2)] });
+  it('shows for anybody’s private message, not only the Coordinator’s', async () => {
+    stub({ daysAgo: 200, privateItems: [friendChat(2)] });
     open();
-    const link = await screen.findByTestId('founder-sign-link');
+    const link = await screen.findByTestId('message-sign-link');
     expect(link).toHaveAttribute('href', '/member/chats/private/c9');
-    expect(link).toHaveAccessibleName(/2 new message from Evangelist Stanley A\. Ndoh/);
+    expect(link).toHaveAccessibleName('2 new messages from Mama Ngum. Open them');
   });
 
-  it('is gone once the message has been read (no unread left)', async () => {
+  it('when several people wrote, a tap goes down to the private messages', async () => {
+    const spy = vi.fn();
+    Element.prototype.scrollIntoView = spy;
+    stub({ privateItems: [hqChat(1), friendChat(2)] });
+    open();
+    const sign = await screen.findByTestId('message-sign-link');
+    await waitFor(() => expect(sign).toHaveTextContent('3 new'));
+    expect(sign).not.toHaveAttribute('href');
+    fireEvent.click(sign);
+    expect((spy.mock.instances[0] as Element).id).toBe('private-section');
+  });
+
+  it('is gone once everything has been read', async () => {
     stub({ daysAgo: 2, privateItems: [hqChat(0)] });
     open();
     await screen.findByTestId('private-card');
-    expect(screen.queryByTestId('founder-sign')).toBeNull();
-  });
-
-  it('is not shown for an ordinary private chat', async () => {
-    stub({ daysAgo: 2, privateItems: [{ ...hqChat(1), otherPartyType: 'MEMBER', otherPartyName: 'Mama Ngum', otherPartyPersonId: 'x' }] });
-    open();
-    await screen.findByTestId('private-card');
-    expect(screen.queryByTestId('founder-sign')).toBeNull();
+    expect(screen.queryByTestId('message-sign')).toBeNull();
   });
 
   it('the button beside "My assemblies" scrolls to the private messages, and the one beside them scrolls back', async () => {
@@ -408,5 +396,34 @@ describe("The founder's message sign and the jump buttons", () => {
     expect((spy.mock.instances[0] as Element).id).toBe('private-section');
     fireEvent.click(screen.getByTestId('jump-to-assemblies'));
     expect((spy.mock.instances[1] as Element).id).toBe('assemblies-section');
+  });
+});
+
+describe('The green card for a group just added', () => {
+  const memberships = [
+    { communityId: 'hq', communityName: 'Headquarters', status: 'ACTIVE', generation: 0, joinedAt: '2026-01-01T00:00:00Z' },
+    { communityId: 'pr', communityName: 'Prayer Team', status: 'ACTIVE', generation: 2, joinedAt: '2026-12-28T00:00:00Z', justAdded: true },
+  ];
+
+  it('names the new group, says how many are inside, and goes once opened', async () => {
+    stub({ memberships, group: { memberCount: 12 } });
+    const view = open();
+    const card = await screen.findByTestId('new-group-card');
+    expect(card).toHaveTextContent('You have been added to a new group');
+    expect(card).toHaveTextContent('Prayer Team');
+    await waitFor(() => expect(card).toHaveTextContent('12 people are inside.'));
+    expect(card).toHaveAttribute('href', '/member/chats/group/pr');
+    fireEvent.click(card);
+    view.unmount();
+    open();
+    await screen.findAllByTestId('group-card');
+    expect(screen.queryByTestId('new-group-card')).toBeNull();
+  });
+
+  it('is not shown for the groups they already know', async () => {
+    stub({ memberships: memberships.slice(0, 1) });
+    open();
+    await screen.findAllByTestId('group-card');
+    expect(screen.queryByTestId('new-group-card')).toBeNull();
   });
 });
