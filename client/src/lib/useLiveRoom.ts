@@ -14,6 +14,7 @@ export function useLiveRoom() {
   const [error, setError] = useState('');
   const [soundBlocked, setSoundBlocked] = useState(false);
   const quiet = useRef(false);
+  const setMicRef = useRef<(on: boolean) => Promise<boolean>>(async () => false);
 
   const leave = useCallback(() => {
     const a = adapter.current;
@@ -45,6 +46,13 @@ export function useLiveRoom() {
           }
         },
         freshPass: opts.freshPass ?? (async () => pass),
+        // Muted by the host: the button must say so at once. Given the word back: the microphone comes on by itself (not while
+        // this person is recording).
+        onMayPublish: (may) => {
+          if (adapter.current !== a) return;
+          if (!may) void setMicRef.current(false);
+          else if (!quiet.current) void setMicRef.current(true);
+        },
       });
     } catch {
       a = null;
@@ -85,6 +93,8 @@ export function useLiveRoom() {
     setMicOn(a.micOn());
     return false;
   }, []);
+
+  setMicRef.current = setMic;
 
   /** Silences the live on this phone while its person records something (kept for the next join too). */
   const setQuiet = useCallback((on: boolean) => {

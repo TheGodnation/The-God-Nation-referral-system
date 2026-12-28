@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../lib/api';
 import { liveApi, useLiveEvent, type LiveState } from '../lib/liveEvent';
 import { useLiveRoom } from '../lib/useLiveRoom';
+import { useMicFollowsHost } from '../lib/useMicFollowsHost';
 import { useCaptionSender } from '../lib/useCaptionSender';
 import { useCaptionChoice, useLiveCaptions } from '../lib/useLiveCaptions';
 import { CaptionPanel } from '../components/live/CaptionPanel';
@@ -47,14 +48,7 @@ export function MemberLiveEventPage() {
   // The host's voice is sent in short clips for the captions.
   useCaptionSender({ active: connected && room.micOn && isHost, getTrack: room.localTrack, send: (clip) => liveApi.sendCaption(eventId, clip) });
 
-  // Muted by the host: this person's microphone goes off. Open, it is their own to switch.
-  // Muted, and not their turn (called, or speaking).
-  const muted = state ? state.event.openMics !== true && state.me.status !== 'CALLED' && state.me.status !== 'SPEAKING' : false;
-  useEffect(() => {
-    if (!connected || isHost || !muted) return; // the host's microphone is only changed by the host's own button
-    if (room.micOn) void room.setMic(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, muted, isHost, room.micOn]);
+  useMicFollowsHost({ state, room, connected });
 
   // Tells the server this person is here, listening (it shows the host who is in the room, whichever sound service is used).
   useEffect(() => {

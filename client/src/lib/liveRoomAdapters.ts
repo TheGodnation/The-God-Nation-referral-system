@@ -25,6 +25,8 @@ export interface AdapterHooks {
   onDisconnected: () => void;
   /** The phone does not let the page play sound until a tap (or does again). */
   onSoundBlocked?: (blocked: boolean) => void;
+  /** The sound service says this person may now send sound, or may no longer (the host's doing). */
+  onMayPublish?: (may: boolean) => void;
   /** Asks the server for a fresh pass (for example one with the right to speak for this turn). */
   freshPass: () => Promise<PassInfo>;
 }

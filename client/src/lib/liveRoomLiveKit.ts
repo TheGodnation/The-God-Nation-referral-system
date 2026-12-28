@@ -25,6 +25,11 @@ export function liveKitAdapter(hooks: AdapterHooks): RoomAdapter {
       });
       r.on(RoomEvent.AudioPlaybackStatusChanged, () => hooks.onSoundBlocked?.(!r.canPlaybackAudio));
       r.on(RoomEvent.ActiveSpeakersChanged, (speakers) => hooks.onTalking(new Set(speakers.map((s) => s.identity))));
+      // The host muted this phone or gave it back the word.
+      r.on(RoomEvent.ParticipantPermissionsChanged, (before, participant) => {
+        const may = participant.permissions?.canPublish;
+        if (participant === r.localParticipant && before && may !== undefined && before.canPublish !== may) hooks.onMayPublish?.(may);
+      });
       r.on(RoomEvent.Disconnected, () => {
         if (room === r) hooks.onDisconnected();
       });

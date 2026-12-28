@@ -22,7 +22,7 @@ import {
   raiseHand,
   removeHand,
   setDoor,
-  setOpenMics,
+  letSpeak, mutePerson, setOpenMics,
   setTurnSeconds,
   startEvent,
   startTurn,
@@ -116,6 +116,21 @@ router.post('/:id/start-turn', liveActionLimiter, requireCsrf, asyncHandler(asyn
 router.post('/:id/open-mics', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
   const { open } = doorSchema.parse(req.body);
   await setOpenMics(idOf(req), who(req), open);
+  res.json({ ok: true });
+}));
+
+// The host lets one person speak, or mutes them.
+router.post('/:id/let-speak', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const parsed = personSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Who should speak?' });
+  await letSpeak(idOf(req), who(req), parsed.data.personId);
+  res.json({ ok: true });
+}));
+
+router.post('/:id/mute', liveActionLimiter, requireCsrf, asyncHandler(async (req, res) => {
+  const parsed = personSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Who should be muted?' });
+  await mutePerson(idOf(req), who(req), parsed.data.personId);
   res.json({ ok: true });
 }));
 

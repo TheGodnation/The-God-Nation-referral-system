@@ -182,8 +182,54 @@ export async function setOpenMics(eventId: string, hostPersonId: string, open: b
     // A turn under way is over. Those waiting keep their place when everybody is muted; with every microphone open there is no line.
     await endCurrent(tx, ev, now, fx);
     if (open) await tx.liveHand.updateMany({ where: { eventId, status: 'WAITING' }, data: { status: 'REMOVED', endedAt: now } });
-    await tx.liveEvent.update({ where: { id: eventId }, data: { openMics: open, doorOpen: false } });
+    await tx.liveEvent.update({ where: { id: eventId }, data: { openMics: open, doorOpen: false, mutedIds: [] } });
     fx.everyone = { room: ev.roomName, hostPersonId: ev.hostPersonId, canSpeak: open };
+    fx.poke = ev.communityId;
+  });
+}
+
+/**
+ * The host picks one person and lets them speak: their microphone comes on by itself. While everybody is muted only one such person
+ * speaks at a time (whoever spoke before is done); with every microphone open it simply un-mutes that person.
+ */
+export async function letSpeak(eventId: string, hostPersonId: string, personId: string): Promise<void> {
+  await act(eventId, async (tx, ev, now, fx) => {
+    requireHost(ev, hostPersonId);
+    requireLive(ev);
+    if (personId === ev.hostPersonId) throw new LiveError(400, 'The host does not need a turn.');
+    if (!(await hasConversationAccess(personId, ev.communityId))) throw new LiveError(403, 'This person is not a member of this group.', 'NO_ACCESS');
+    const mine = await tx.liveHand.findFirst({ where: { eventId, personId, status: { in: [...OPEN] } } });
+    if (ev.openMics) {
+      await tx.liveEvent.update({ where: { id: eventId }, data: { mutedIds: ev.mutedIds.filter((id) => id !== personId) } });
+      if (mine) await tx.liveHand.update({ where: { id: mine.id }, data: { status: 'DONE', endedAt: now } });
+    } else {
+      const others = await tx.liveHand.findMany({ where: { eventId, personId: { not: personId }, status: { in: ['SPEAKING', 'CALLED'] } } });
+      for (const h of others) {
+        await tx.liveHand.update({ where: { id: h.id }, data: { status: h.status === 'SPEAKING' ? 'DONE' : 'SKIPPED', endedAt: now } });
+        if (h.status === 'SPEAKING') fx.speak.push({ room: ev.roomName, identity: h.personId, canSpeak: false });
+      }
+      const speaking = { status: 'SPEAKING', calledAt: now, speakingStartedAt: now, turnEndsAt: null };
+      if (mine) await tx.liveHand.update({ where: { id: mine.id }, data: speaking });
+      else await tx.liveHand.create({ data: { eventId, personId, invited: true, ...speaking } });
+    }
+    fx.speak.push({ room: ev.roomName, identity: personId, canSpeak: true });
+    fx.poke = ev.communityId;
+  });
+}
+
+/** The host mutes one person. They stay in the live and keep listening. */
+export async function mutePerson(eventId: string, hostPersonId: string, personId: string): Promise<void> {
+  await act(eventId, async (tx, ev, now, fx) => {
+    requireHost(ev, hostPersonId);
+    requireLive(ev);
+    if (personId === ev.hostPersonId) throw new LiveError(400, 'Use your own microphone button.');
+    if (ev.openMics) {
+      await tx.liveEvent.update({ where: { id: eventId }, data: { mutedIds: [...new Set([...ev.mutedIds, personId])] } });
+    } else {
+      const turns = await tx.liveHand.findMany({ where: { eventId, personId, status: { in: ['SPEAKING', 'CALLED'] } } });
+      for (const h of turns) await tx.liveHand.update({ where: { id: h.id }, data: { status: h.status === 'SPEAKING' ? 'DONE' : 'SKIPPED', endedAt: now } });
+    }
+    fx.speak.push({ room: ev.roomName, identity: personId, canSpeak: false });
     fx.poke = ev.communityId;
   });
 }
@@ -282,7 +328,7 @@ export async function raiseHand(eventId: string, personId: string): Promise<Live
     const mine = await tx.liveHand.findFirst({ where: { eventId, personId, status: { in: [...OPEN] } } });
     if (mine) return mine;
     // While every microphone is open there is nothing to ask for: a turn is asked for while people are muted.
-    if (ev.openMics) throw new LiveError(409, 'Everybody can speak now: turn your microphone on.', 'ALL_OPEN');
+    if (ev.openMics && !ev.mutedIds.includes(personId)) throw new LiveError(409, 'Everybody can speak now: turn your microphone on.', 'ALL_OPEN');
     const hand = await tx.liveHand.create({ data: { eventId, personId } });
     fx.poke = ev.communityId;
     return hand;
@@ -330,9 +376,11 @@ export async function joinPass(eventId: string, personId: string): Promise<{ url
   const person = await prisma.person.findUnique({ where: { id: personId }, select: { name: true } });
   const speaking = ev.hostPersonId === personId ? null : await prisma.liveHand.findFirst({ where: { eventId, personId, status: 'SPEAKING' } });
   const role = ev.hostPersonId === personId ? 'host' : speaking ? 'speaker' : 'listener';
-  const pass = await driverFor(ev.provider).pass(ev.roomName, personId, person?.name ?? 'Member', role !== 'listener' || ev.openMics, speaking?.turnEndsAt ?? undefined);
+  // Open to this person: every microphone is on and the host has not muted theirs.
+  const open = ev.openMics && !ev.mutedIds.includes(personId);
+  const pass = await driverFor(ev.provider).pass(ev.roomName, personId, person?.name ?? 'Member', role !== 'listener' || open, speaking?.turnEndsAt ?? undefined);
   if (!pass) throw new LiveError(503, 'Live audio is not set up on the server yet.', 'NOT_CONFIGURED');
-  return { ...pass, role, openMics: ev.openMics, provider: ev.provider, room: ev.roomName, identity: personId };
+  return { ...pass, role, openMics: open, provider: ev.provider, room: ev.roomName, identity: personId };
 }
 
 const participantCache = new Map<string, { at: number; people: { identity: string; name: string }[] }>();
@@ -393,9 +441,13 @@ export async function eventState(eventId: string, viewerPersonId: string) {
     speaking: speakingHand ? turn(speakingHand) : null,
     called: calledHand ? turn(calledHand) : null,
     line: waiting.map((h, i) => ({ handId: h.id, position: i + 1, invited: h.invited, ...card(h.personId) })),
-    me: { isHost, personId: viewerPersonId, handId: myHand?.id ?? null, status: myHand?.status ?? null, position: myHand?.status === 'WAITING' ? waiting.findIndex((h) => h.id === myHand.id) + 1 : null },
+    me: { isHost, personId: viewerPersonId, handId: myHand?.id ?? null, status: myHand?.status ?? null, position: myHand?.status === 'WAITING' ? waiting.findIndex((h) => h.id === myHand.id) + 1 : null, muted: ev.openMics && ev.mutedIds.includes(viewerPersonId) },
     listening: here.filter((p) => p.identity !== ev.hostPersonId).length,
-    listeners: isHost ? here.filter((p) => p.identity !== ev.hostPersonId).map((p) => card(p.identity)) : undefined,
+    listeners: isHost
+      ? here
+          .filter((p) => p.identity !== ev.hostPersonId)
+          .map((p) => ({ ...card(p.identity), canSpeak: ev.openMics ? !ev.mutedIds.includes(p.identity) : speakingHand?.personId === p.identity }))
+      : undefined,
   };
 }
 

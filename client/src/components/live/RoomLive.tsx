@@ -5,6 +5,7 @@ import { liveApi, useLiveEvent, type SoundService } from '../../lib/liveEvent';
 import { useLiveQuiet } from '../../lib/liveQuiet';
 import { startLiveRecorder } from '../../lib/liveRecorder';
 import { useLiveRoom } from '../../lib/useLiveRoom';
+import { useMicFollowsHost } from '../../lib/useMicFollowsHost';
 import { useCaptionSender } from '../../lib/useCaptionSender';
 import { useCaptionChoice, useLiveCaptions } from '../../lib/useLiveCaptions';
 import type { RoomInfo } from '../chat/GatheringCard';
@@ -234,14 +235,8 @@ function AppLive({ liveId, recorded, communityId, wanted, voices }: { liveId: st
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Muted by the host: this person's microphone goes off, as on the live event's own page. Open, it is their own to switch.
-  // Muted, and not their turn (called, or speaking).
-  const muted = state ? state.event.openMics !== true && state.me.status !== 'CALLED' && state.me.status !== 'SPEAKING' : false;
-  useEffect(() => {
-    if (!connected || isHost || !muted) return;
-    if (sound.micOn) void sound.setMic(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, muted, isHost, sound.micOn]);
+  // Muted and given the word by the host, as on the live event's own page.
+  useMicFollowsHost({ state, room: sound, connected, hold: quiet });
   useEffect(() => {
     if (!connected) return undefined;
     const here = () => void liveApi.here(liveId).catch(() => {});

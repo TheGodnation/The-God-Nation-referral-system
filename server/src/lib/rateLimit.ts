@@ -28,11 +28,17 @@ export const leadLimiter = rateLimit({
   message: { error: 'Too many attempts. Please try again later.' },
 });
 
+/**
+ * Everything under /api. Someone signed in is counted as themself, not by address: a room full of people on one Wi-Fi (or one phone
+ * company's shared address) would otherwise use up one allowance between them, and a live would start refusing their buttons.
+ */
 export const generalApiLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 300,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: ((req: { member?: { personId: string }; user?: { id: string }; ip?: string }) =>
+    req.member ? `m:${req.member.personId}` : req.user ? `u:${req.user.id}` : `ip:${req.ip ?? 'unknown'}`) as never,
 });
 
 // Leader account-setup completion (token -> password). Not as tight as

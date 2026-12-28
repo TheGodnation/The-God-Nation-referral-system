@@ -15,9 +15,9 @@ export interface LiveState {
   speaking: LiveTurn | null;
   called: LiveTurn | null;
   line: (LivePerson & { handId: string; position: number; invited: boolean })[];
-  me: { isHost: boolean; personId: string; handId: string | null; status: 'WAITING' | 'CALLED' | 'SPEAKING' | null; position: number | null };
+  me: { isHost: boolean; personId: string; handId: string | null; status: 'WAITING' | 'CALLED' | 'SPEAKING' | null; position: number | null; /** The host muted them while the other microphones are open. */ muted?: boolean };
   listening: number;
-  listeners?: LivePerson[];
+  listeners?: (LivePerson & { canSpeak?: boolean })[];
 }
 
 export interface CurrentLive { id: string; title: string; hostName: string; doorOpen: boolean; startedAt: string }
@@ -121,6 +121,8 @@ export const liveApi = {
   door: (id: string, open: boolean) => api.post(`/api/live-events/${id}/door`, { open }),
   next: (id: string) => api.post(`/api/live-events/${id}/next`),
   call: (id: string, personId: string) => api.post(`/api/live-events/${id}/call`, { personId }),
+  letSpeak: (id: string, personId: string) => api.post(`/api/live-events/${id}/let-speak`, { personId }),
+  mute: (id: string, personId: string) => api.post(`/api/live-events/${id}/mute`, { personId }),
   stop: (id: string) => api.post(`/api/live-events/${id}/stop`),
   extend: (id: string, seconds: number) => api.post(`/api/live-events/${id}/extend`, { seconds }),
   turnSeconds: (id: string, seconds: number) => api.post(`/api/live-events/${id}/turn-seconds`, { seconds }),
