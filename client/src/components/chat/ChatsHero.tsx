@@ -2,8 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { NotificationBell } from '../NotificationBell';
 import { Avatar } from '../Avatar';
 import type { Face } from './ChatCards';
-import type { FounderMessage } from '../../lib/founderMessage';
-import { FounderMessageSign } from './FounderMessageSign';
+import type { UnreadSign } from '../../lib/unreadSign';
+import { MessageSign } from './FounderMessageSign';
 
 // The welcome banner at the top of the Chats page: the founder's worship photograph under a deep blue shade, the logo, a
 // greeting by name, and one line saying the member belongs to a family. Compact on purpose, so the assemblies stay in view.
@@ -14,14 +14,17 @@ export function ChatsHero({
   faces = [],
   onlineCount = null,
   message = null,
+  onSeveralMessages,
 }: {
   firstName: string;
   familyCount: number | null;
   isNew: boolean;
   faces?: Face[];
   onlineCount?: number | null;
-  /** An unread private message from the National Coordinator: shown as a moving sign in the faces row (no extra height). */
-  message?: FounderMessage | null;
+  /** Unread private messages: a moving envelope in the faces row (no extra height). */
+  message?: UnreadSign | null;
+  /** Several private chats wait: go down to them. */
+  onSeveralMessages?: () => void;
 }) {
   const { t } = useTranslation();
   const hour = new Date().getHours();
@@ -64,7 +67,7 @@ export function ChatsHero({
                 {t('chatsPage.online_now', { count: onlineCount })}
               </span>
             )}
-            {message && <FounderMessageSign message={message} />}
+            {message && <MessageSign sign={message} onSeveral={() => onSeveralMessages?.()} />}
           </div>
         )}
       </div>

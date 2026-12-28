@@ -927,7 +927,24 @@ export async function notifyAddedToAssembly(personIds: string[], assembly: { id:
       targetId: assembly.id,
     })),
   });
-  pushToPersons(personIds, { title: '🙏 ' + assembly.name, body: `You were added to ${assembly.name}.`, url: `/member/chats/group/${assembly.id}` }).catch(() => {});
+  // The phone alert is in each reader's own language.
+  const people = await prisma.person.findMany({ where: { id: { in: personIds } }, select: { id: true, preferredLanguage: true } });
+  const french = new Set(people.filter((p) => String(p.preferredLanguage ?? '').toLowerCase().startsWith('fr')).map((p) => p.id));
+  const alert = (ids: string[], body: string) => {
+    if (ids.length > 0) pushToPersons(ids, { title: '🙏 ' + assembly.name, body, url: `/member/chats/group/${assembly.id}` }).catch(() => {});
+  };
+  alert(personIds.filter((id) => !french.has(id)), `You have been added to ${assembly.name}. Open and say hello.`);
+  alert(personIds.filter((id) => french.has(id)), `Vous avez été ajouté(e) à ${assembly.name}. Ouvrez et dites bonjour.`);
+}
+
+/** One person added to a group by hand (by the coordinator or a leader): the same note, with the group's name looked up. */
+export async function tellAddedPerson(personId: string, communityId: string): Promise<void> {
+  try {
+    const community = await prisma.community.findUnique({ where: { id: communityId }, select: { id: true, name: true } });
+    if (community) await notifyAddedToAssembly([personId], community);
+  } catch (err) {
+    console.error('[notifications] could not tell an added person', { error: err instanceof Error ? err.message : String(err) });
+  }
 }
 
 // ---- Sanctions (mutes and removal requests) -------------------------------------------------------

@@ -33,20 +33,27 @@ export function useCaptionSender(opts: { active: boolean; getTrack: () => MediaS
     let chunks: Blob[] = [];
     let alive = true;
 
+    let again: number | null = null;
     const begin = () => {
       if (!alive) return;
       chunks = [];
       cutter.reset();
-      recorder = new Recorder(stream, { mimeType: type });
-      recorder.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data);
-      const mine = recorder;
-      recorder.onstop = () => {
-        const worth = cutter.worthSending;
-        const clip = new Blob(chunks, { type: mine.mimeType || type });
-        if (alive && worth && clip.size > 0) void Promise.resolve(sendRef.current(clip)).catch(() => {});
-        if (alive) begin();
-      };
-      recorder.start();
+      try {
+        recorder = new Recorder(stream, { mimeType: type });
+        recorder.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data);
+        const mine = recorder;
+        recorder.onstop = () => {
+          const worth = cutter.worthSending;
+          const clip = new Blob(chunks, { type: mine.mimeType || type });
+          if (alive && worth && clip.size > 0) void Promise.resolve(sendRef.current(clip)).catch(() => {});
+          if (alive) begin();
+        };
+        recorder.start();
+      } catch {
+        // An older phone can refuse to start again for a moment (seen on Android 8): tried again shortly, never an error.
+        recorder = null;
+        again = window.setTimeout(begin, 2000);
+      }
     };
     begin();
 
@@ -62,6 +69,7 @@ export function useCaptionSender(opts: { active: boolean; getTrack: () => MediaS
 
     return () => {
       alive = false;
+      if (again) window.clearTimeout(again);
       window.clearInterval(tick);
       try {
         if (recorder && recorder.state !== 'inactive') recorder.stop();

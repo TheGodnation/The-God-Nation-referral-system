@@ -14,7 +14,7 @@ import {
   type UploadedAttachment,
   type UploadProblem,
 } from '../../lib/chatMedia';
-import { chatBitrate, enhanceMic, explainMicProblem, micProblemKey, openMic, reportMicProblem, type EnhancedMic } from '../../lib/voiceCapture';
+import { chatBitrate, enhanceMic, explainMicProblem, micProblemKey, openMic, reportMicProblem, startRecorder, type EnhancedMic } from '../../lib/voiceCapture';
 import { VideoRecorder } from './VideoRecorder';
 import { TEACHING_FROM_MS, TurnVoiceSheet, type MyTurn, type RecordedVoice } from './ScriptureTurn';
 import { MediaPreview } from './MediaPreview';
@@ -424,10 +424,18 @@ export function ChatComposer({
     // level meter on screen keeps listening to the plain microphone.
     const enhanced = enhanceMic(stream);
     enhancedRef.current = enhanced;
-    const rec = new MediaRecorder(enhanced.stream, { mimeType: mime, audioBitsPerSecond: chatBitrate() });
     chunksRef.current = [];
-    rec.ondataavailable = (e) => e.data.size > 0 && chunksRef.current.push(e.data);
-    rec.start(500);
+    let rec: MediaRecorder;
+    try {
+      rec = startRecorder(enhanced.stream, { mimeType: mime, audioBitsPerSecond: chatBitrate() }, (e) => e.data.size > 0 && chunksRef.current.push(e.data));
+    } catch (err) {
+      stream.getTracks().forEach((tr) => tr.stop());
+      enhanced.close();
+      enhancedRef.current = null;
+      setError(t('groupChat.mic_busy'));
+      reportMicProblem(err, 'chat');
+      return false;
+    }
     recorderRef.current = rec;
     streamRef.current = stream;
     bankedMsRef.current = 0;

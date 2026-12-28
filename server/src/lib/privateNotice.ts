@@ -7,16 +7,16 @@ import { notifyPrivateMessageReceived } from './notifications';
  * message "Message all my people" sends). Never throws: a notice that cannot be sent must not undo what caused it.
  * Returns whether it was sent.
  */
-export async function sendPrivateNotice(fromPersonId: string, toPersonId: string, body: string): Promise<boolean> {
-  return (await sendPrivateNoticeId(fromPersonId, toPersonId, body)) !== null;
+export async function sendPrivateNotice(fromPersonId: string, toPersonId: string, body: string, opts: { byHand?: boolean } = {}): Promise<boolean> {
+  return (await sendPrivateNoticeId(fromPersonId, toPersonId, body, opts)) !== null;
 }
 
 /** The same, returning the message's id (null when it could not be sent). */
-export async function sendPrivateNoticeId(fromPersonId: string, toPersonId: string, body: string): Promise<string | null> {
+export async function sendPrivateNoticeId(fromPersonId: string, toPersonId: string, body: string, opts: { byHand?: boolean } = {}): Promise<string | null> {
   if (fromPersonId === toPersonId) return null;
   try {
     const conversation = await getOrCreatePrivateConversation(toPersonId, { type: 'PERSON', personId: fromPersonId });
-    const message = await prisma.privateMessage.create({ data: { conversationId: conversation.id, senderPersonId: fromPersonId, body } });
+    const message = await prisma.privateMessage.create({ data: { conversationId: conversation.id, senderPersonId: fromPersonId, body, byHand: opts.byHand ?? false } });
     await notifyPrivateMessageReceived(conversation, { type: 'PERSON', personId: fromPersonId }).catch(() => {});
     return message.id;
   } catch (err) {
