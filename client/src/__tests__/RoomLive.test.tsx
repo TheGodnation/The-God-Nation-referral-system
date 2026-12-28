@@ -116,7 +116,7 @@ describe('the live for the people in the room', () => {
     sound.status = 'connected';
     state = base({ me: { isHost: true, personId: 'h', handId: null, status: null, position: null }, listeners: [] });
     render(view({ ...app(), canSwitch: true }));
-    expect(screen.getByTestId('live-mics-switch')).toHaveTextContent('Turn on all microphones');
+    expect(screen.getByTestId('live-mics-open')).toHaveTextContent('Turn on all microphones');
     expect(screen.queryByText('End the event')).toBeNull();
   });
 });

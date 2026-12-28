@@ -16,8 +16,10 @@ import {
   eventState,
   heartbeat,
   joinPass,
+  letSpeak,
   liveAllowedIn,
   lowerHand,
+  mutePerson,
   raiseHand,
   removeHand,
   setDoor,
@@ -229,6 +231,57 @@ describe('the door, the line and the turns', () => {
     await lowerHand(ev.id, a.id);
     advance(1); await raiseHand(ev.id, a.id);
     expect((await eventState(ev.id, a.id)).line.map((l) => l.personId)).toEqual([b.id, a.id]);
+  });
+});
+
+describe('the host picks one person', () => {
+  const mics = () => calls.filter((c) => c.startsWith('speak:') || c.startsWith('mute:'));
+
+  it('everybody muted: lets one speak at once (one at a time), and mutes them again', async () => {
+    const ev = await start();
+    const a = await person('Ann', { groupId });
+    const b = await person('Ben', { groupId });
+    calls.length = 0;
+    await letSpeak(ev.id, host.id, a.id);
+    expect(mics()).toEqual([`speak:${a.id}`]);
+    expect((await joinPass(ev.id, a.id)).role).toBe('speaker');
+    calls.length = 0;
+    await letSpeak(ev.id, host.id, b.id);
+    expect(mics()).toEqual([`mute:${a.id}`, `speak:${b.id}`]);
+    expect((await eventState(ev.id, b.id)).speaking?.personId).toBe(b.id);
+    await mutePerson(ev.id, host.id, b.id);
+    expect((await eventState(ev.id, b.id)).speaking).toBeNull();
+    expect((await joinPass(ev.id, b.id)).role).toBe('listener');
+  });
+
+  it('every microphone open: mutes one person only, who may ask for the word; opening again clears it', async () => {
+    const ev = await startEvent({ hostPersonId: host.id, communityId: groupId, title: 'Open', notify: false });
+    const a = await person('Ann', { groupId });
+    const b = await person('Ben', { groupId });
+    present.push({ identity: host.id, name: '' }, { identity: a.id, name: '' }, { identity: b.id, name: '' });
+    await mutePerson(ev.id, host.id, a.id);
+    expect((await eventState(ev.id, a.id)).me.muted).toBe(true);
+    expect((await eventState(ev.id, b.id)).me.muted).toBe(false);
+    // Coming back in does not get round it.
+    expect(await joinPass(ev.id, a.id)).toMatchObject({ openMics: false, token: `L.${a.id}` });
+    expect((await joinPass(ev.id, b.id)).openMics).toBe(true);
+    const seen = (await eventState(ev.id, host.id)).listeners!;
+    expect(seen.find((p) => p.personId === a.id)?.canSpeak).toBe(false);
+    expect(seen.find((p) => p.personId === b.id)?.canSpeak).toBe(true);
+    await raiseHand(ev.id, a.id);
+    await letSpeak(ev.id, host.id, a.id);
+    expect((await eventState(ev.id, a.id)).me).toMatchObject({ muted: false, status: null });
+    await mutePerson(ev.id, host.id, a.id);
+    await setOpenMics(ev.id, host.id, true);
+    expect((await eventState(ev.id, a.id)).me.muted).toBe(false);
+  });
+
+  it('is the host’s alone to do', async () => {
+    const ev = await start();
+    const a = await person('Ann', { groupId });
+    const b = await person('Ben', { groupId });
+    await expectError(letSpeak(ev.id, a.id, b.id), 403, 'NOT_HOST');
+    await expectError(mutePerson(ev.id, a.id, b.id), 403, 'NOT_HOST');
   });
 });
 

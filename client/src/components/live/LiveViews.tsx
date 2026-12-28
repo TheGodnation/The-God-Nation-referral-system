@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '../Avatar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { liveApi, type LivePerson, type LiveState } from '../../lib/liveEvent';
 import type { useLiveRoom } from '../../lib/useLiveRoom';
 
@@ -73,16 +73,17 @@ function Line({ state }: { state: LiveState }) {
 export function MyTurn({ state, eventId, run, busy, room }: { state: LiveState; eventId: string; run: Run; busy: boolean; room: ReturnType<typeof useLiveRoom> }) {
   const { t } = useTranslation();
   const status = state.me.status;
+  const muted = state.me.muted === true;
   // A buzz when it becomes their turn (phones that allow it).
   useEffect(() => {
-    if (status !== 'CALLED') return;
+    if (status !== 'CALLED' && status !== 'SPEAKING') return;
     try {
       navigator.vibrate?.([250, 120, 250]);
     } catch {
       /* not available */
     }
   }, [status]);
-  if (state.event.openMics === true) return <OwnMic room={room} />;
+  if (state.event.openMics === true && !muted) return <OwnMic room={room} />;
   const big = 'block w-full rounded-2xl px-4 py-4 text-[17px] font-black disabled:opacity-50';
   const away = (label: string) => (
     <button type="button" disabled={busy} onClick={() => void run(() => liveApi.lower(eventId))} className="mt-2 block w-full rounded-2xl border-2 border-white/35 px-4 py-3 text-[15px] font-extrabold" data-testid="turn-done">{label}</button>
@@ -97,7 +98,7 @@ export function MyTurn({ state, eventId, run, busy, room }: { state: LiveState; 
     <div className="space-y-2 text-center" data-testid="live-my-turn">
       {status === null && (
         <>
-          <p role="status" className="text-[14px] font-bold" data-testid="live-muted">🔇 {t('live.mutedNow')}</p>
+          <p role="status" className="text-[14px] font-bold" data-testid="live-muted">🔇 {t(muted ? 'live.hostMutedYou' : 'live.mutedNow')}</p>
           <button type="button" disabled={busy} onClick={() => void run(() => liveApi.raise(eventId))} className={`${big} bg-gold-400 text-brand-950`} data-testid="turn-ask">✋ {t('live.askToSpeak')}</button>
         </>
       )}
@@ -136,6 +137,13 @@ export function HostPanel({ state, eventId, run, busy, room, captions, inRoom = 
   const now = state.speaking ?? state.called;
   const next = state.line[0];
   const muting = open || Boolean(now);
+  // The person tapped in the list, to let them speak or to mute them.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const person = people.find((p) => p.personId === chosen) ?? null;
+  const act = (fn: () => Promise<unknown>) => {
+    setChosen(null);
+    void run(fn);
+  };
   return (
     <div className="space-y-3 px-4 pb-10 pt-3">
       <div className="flex items-center gap-3 rounded-2xl bg-white/10 p-3">
@@ -150,16 +158,23 @@ export function HostPanel({ state, eventId, run, busy, room, captions, inRoom = 
           {open ? `🎙️ ${t('live.allMicsOpen')}` : state.speaking ? `🎙️ ${t('live.isSpeaking', { name: first(state.speaking.name) })}` : state.called ? `⏳ ${t('live.waitingFor', { name: first(state.called.name) })}` : `🔇 ${t('live.allMicsClosed')}`}
         </p>
         {!open && (now || next) && (
-          <button type="button" disabled={busy} onClick={() => void run(() => (next ? liveApi.next(eventId) : liveApi.stop(eventId)))} className="mt-3 block w-full rounded-2xl bg-gold-400 px-4 py-4 text-[18px] font-black text-brand-950 shadow-lg disabled:opacity-50" data-testid="live-next">
+          <button type="button" disabled={busy} onClick={() => void run(() => (next ? liveApi.letSpeak(eventId, next.personId) : liveApi.stop(eventId)))} className="mt-3 block w-full rounded-2xl bg-gold-400 px-4 py-4 text-[18px] font-black text-brand-950 shadow-lg disabled:opacity-50" data-testid="live-next">
             {now && next ? `⏭ ${t('live.doneThenNext', { done: first(now.name), next: first(next.name) })}` : next ? `▶ ${t('live.letSpeak', { name: first(next.name) })}` : `✓ ${t('live.isDone', { name: first(now!.name) })}`}
           </button>
         )}
-        <button type="button" disabled={busy} onClick={() => void run(() => liveApi.openMics(eventId, !muting))} className={`mt-3 block w-full rounded-2xl px-4 py-5 text-[20px] font-black text-white shadow-lg disabled:opacity-50 ${muting ? 'bg-rose-600' : 'bg-emerald-600'}`} data-testid="live-mics-switch">
-          {muting ? `🔇 ${t('live.muteAll')}` : `🎙️ ${t('live.openAll')}`}
-        </button>
+        {muting && (
+          <button type="button" disabled={busy} onClick={() => void run(() => liveApi.openMics(eventId, false))} className="mt-3 block w-full rounded-2xl bg-rose-600 px-4 py-5 text-[20px] font-black text-white shadow-lg disabled:opacity-50" data-testid="live-mics-switch">
+            🔇 {t('live.muteAll')}
+          </button>
+        )}
+        {!open && (
+          <button type="button" disabled={busy} onClick={() => void run(() => liveApi.openMics(eventId, true))} className="mt-3 block w-full rounded-2xl bg-emerald-600 px-4 py-4 text-[18px] font-black text-white shadow-lg disabled:opacity-50" data-testid="live-mics-open">
+            🎙️ {t('live.openAll')}
+          </button>
+        )}
       </div>
 
-      {!open && state.line.length > 0 && (
+      {state.line.length > 0 && (
         <div>
           <p className="mb-1.5 px-1 text-[11px] font-extrabold uppercase tracking-wider text-white/70">{t('live.waitingToSpeak')}</p>
           <Line state={{ ...state, speaking: null, called: null }} />
@@ -170,12 +185,33 @@ export function HostPanel({ state, eventId, run, busy, room, captions, inRoom = 
 
       <div className="rounded-2xl bg-white/10 p-3" data-testid="live-people">
         <p className="mb-2 text-[13px] font-extrabold text-white/80">{t('live.inTheLive', { count: state.listening })}</p>
+        {people.length > 0 && <p className="mb-2 text-[13px] leading-snug text-white/75">{t('live.tapAPerson')}</p>}
+        {person && (
+          <div className="mb-3 rounded-2xl border-2 border-gold-400 bg-brand-900 p-3 text-center" data-testid="live-person">
+            <p className="truncate text-[17px] font-black">{person.name}</p>
+            {person.canSpeak ? (
+              <button type="button" disabled={busy} onClick={() => act(() => liveApi.mute(eventId, person.personId))} className="mt-2 block w-full rounded-2xl bg-rose-600 px-4 py-3.5 text-[17px] font-black disabled:opacity-50" data-testid="live-person-mute">
+                🔇 {t('live.muteOne', { name: first(person.name) })}
+              </button>
+            ) : (
+              <button type="button" disabled={busy} onClick={() => act(() => liveApi.letSpeak(eventId, person.personId))} className="mt-2 block w-full rounded-2xl bg-emerald-600 px-4 py-3.5 text-[17px] font-black disabled:opacity-50" data-testid="live-person-speak">
+                🎙️ {t('live.letSpeak', { name: first(person.name) })}
+              </button>
+            )}
+            <button type="button" onClick={() => setChosen(null)} className="mt-2 block w-full rounded-2xl border-2 border-white/35 px-4 py-2.5 text-[14px] font-extrabold">
+              {t('live.closePerson')}
+            </button>
+          </div>
+        )}
         <div className="flex flex-wrap gap-3">
           {people.map((p) => (
-            <span key={p.personId} className="flex w-16 flex-col items-center gap-1 text-center">
-              <Face p={p} size={44} talking={room.talking.has(p.personId)} />
+            <button type="button" key={p.personId} onClick={() => setChosen(p.personId)} aria-pressed={chosen === p.personId} aria-label={`${p.name}: ${t(p.canSpeak ? 'live.canSpeakNow' : 'live.listeningOnly')}`} className="flex w-16 flex-col items-center gap-1 text-center" data-testid="live-face">
+              <span className="relative">
+                <Face p={p} size={44} talking={room.talking.has(p.personId)} />
+                <span aria-hidden="true" className={`absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full text-[11px] ${p.canSpeak ? 'bg-emerald-600' : 'bg-rose-600'}`}>{p.canSpeak ? '🎙' : '🔇'}</span>
+              </span>
               <span className="w-full truncate text-[11.5px] font-bold">{first(p.name)}</span>
-            </span>
+            </button>
           ))}
           {people.length === 0 && <p className="text-sm text-white/65">{t('live.nobodyYet', 'Nobody is listening yet.')}</p>}
         </div>

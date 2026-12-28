@@ -5885,6 +5885,8 @@ model MobileDevice {
 model LiveEvent {
   /// Every microphone may be on (a small gathering talking together); "Mute everyone" turns it off.
   openMics     Boolean  @default(false)
+  /// People the host muted one by one while every microphone is open.
+  mutedIds     String[] @default([])
   id           String    @id @default(uuid())
   communityId  String
   hostPersonId String

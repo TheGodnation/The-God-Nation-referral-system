@@ -261,7 +261,8 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
   const amenOpen = closed || now >= endsAt;
   // The voices recorded since the live went on, for the host to play to everyone, and the recorder for a weak network.
   const voices = {
-    record: room.sharingsOn && !closed && !paused && (leader || myParts < 3) ? () => setRecording({ mode: 'sharing' }) : null,
+    // While the live is on, someone with a weak network may always record, whether or not sharing has been opened.
+    record: (room.sharingsOn || Boolean(room.live?.app)) && !closed && !paused && (leader || myParts < 3) ? () => setRecording({ mode: 'sharing' }) : null,
     sent: room.queue.items
       .filter((i) => i.type === 'SHARING' && !i.isOwn && i.createdAt >= (room.live?.since ?? ''))
       .map((i) => ({ id: i.id, name: i.name, durationMs: (i.en ?? i.fr)?.durationMs ?? 0, createdAt: i.createdAt })),
