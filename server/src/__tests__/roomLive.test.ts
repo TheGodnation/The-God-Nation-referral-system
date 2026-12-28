@@ -169,11 +169,11 @@ describe('The live inside the prayer room', () => {
     }
   });
 
-  it('while the live is on, somebody with a weak network may record, even before the sharing is opened; the host can play it to everyone', async () => {
+  it('somebody may record at any time, also before the sharing is opened and while the live is on; the host can play it to everyone', async () => {
     const { group, event } = await room('Live Test Group', { roomStep: 'WELCOME', contributionsOpenedAt: null });
     const member = await person('Member', group.id);
     const clip = () => ({ storageKey: generateStorageKey(group.id), mimeType: 'audio/webm', byteSize: 1000, durationMs: 60_000 });
-    await expect(saveSharing(member.id, event.id, { en: clip() })).rejects.toMatchObject({ code: 'NOT_OPEN' });
+    expect(await saveSharing(member.id, event.id, { en: clip() })).toBeTruthy();
     await turnRoomLiveOn(host.id, event.id, { by: 'app' });
     const id = await saveSharing(member.id, event.id, { en: clip() });
     const info = (await gatheringInfo(event.id, host.id, 'en')).room;

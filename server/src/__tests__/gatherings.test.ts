@@ -971,13 +971,13 @@ describe('The leader runs the evening', () => {
     expect((await helper.agent.get(url)).body.room.recentJoins).toBeNull();
   });
 
-  it('starts as a quiet welcome; members cannot contribute or give prayer requests until the leader opens them', async () => {
+  it('starts as a quiet welcome; members may record at once, but give prayer requests only when the leader opens them', async () => {
     const { c, founder, member, e, url } = await evening();
     const view = (await member.agent.get(url)).body;
     expect(view.room.step).toBe('WELCOME');
     expect(view.room).toMatchObject({ contributionsOpen: false, topicsOpen: false, meditationEndsAt: null });
-    expect(view.sharingOpen).toBe(false);
-    expect((await send(member, 'post', `${url}/sharings`, { en: clip(c.id) })).body.code).toBe('NOT_OPEN');
+    expect(view.sharingOpen).toBe(true);
+    expect((await send(member, 'post', `${url}/sharings`, { en: clip(c.id) })).status).toBe(201);
     expect((await send(member, 'post', `${url}/topics`, { text: 'Healing' })).body.code).toBe('TOPICS_OFF');
     // The leader can always contribute (his own word first), and always give prayer points.
     expect((await send(founder, 'post', `${url}/sharings`, { en: clip(c.id) })).status).toBe(201);

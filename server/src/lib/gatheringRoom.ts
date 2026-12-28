@@ -2,6 +2,7 @@ import { readOnce, type ReadOnce } from './roomShare';
 import { translateGatheringVoice, translationView } from './gatheringTranslation';
 import { Prisma, type RoomStep } from '@prisma/client';
 import { prisma } from './prisma';
+import { ensurePresence } from './gatheringPresence';
 import { profilePhotoPath } from './profilePhoto';
 import { pushToPersonsLocalized } from './pushLocalized';
 import { centralAdminPerson } from './trainingWelcome';
@@ -295,11 +296,7 @@ export async function ping(personId: string, eventId: string, now = new Date()) 
   if (event.cancelledAt || event.closedAt) return { counted: false };
   const t = now.getTime();
   if (t < event.startsAt.getTime() - START_OPENS_BEFORE_MS || t > event.endsAt.getTime() + AUTO_CLOSE_AFTER_MS) return { counted: false };
-  const presence = await prisma.gatheringPresence.upsert({
-    where: { eventId_personId: { eventId, personId } },
-    create: { eventId, personId, startAt: now },
-    update: {},
-  });
+  const presence = await ensurePresence(eventId, personId, { startAt: now });
   const due = !presence.lastPingAt || t - presence.lastPingAt.getTime() >= PING_EVERY_MS;
   if (!due) return { counted: false };
   // Taken only if still free, so two phones at the same moment count once.
@@ -318,7 +315,7 @@ export async function amen(personId: string, eventId: string, now = new Date()) 
   const event = await loadGathering(eventId);
   if (event.cancelledAt) throw new GatheringError('This gathering was cancelled.', 409, 'CANCELLED');
   if (now.getTime() < event.startsAt.getTime() - START_OPENS_BEFORE_MS) throw new GatheringError('Not open yet.', 409, 'NOT_YET');
-  await prisma.gatheringPresence.upsert({ where: { eventId_personId: { eventId, personId } }, create: { eventId, personId, startAt: now, amenAt: now }, update: {} });
+  await ensurePresence(eventId, personId, { startAt: now, amenAt: now });
   await prisma.gatheringPresence.updateMany({ where: { eventId, personId, amenAt: null }, data: { amenAt: now } });
   return awardPresenceFor(eventId, personId, now);
 }

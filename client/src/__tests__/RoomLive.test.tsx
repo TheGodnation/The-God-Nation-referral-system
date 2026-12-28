@@ -129,7 +129,7 @@ describe('a weak network, and playing a recording to everyone', () => {
   it('offers to record instead, also before joining the live', () => {
     const record = vi.fn();
     render(withVoices(voices({ record })));
-    fireEvent.click(screen.getByRole('button', { name: /My network is weak: record instead/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Record and send/ }));
     expect(record).toHaveBeenCalled();
   });
 

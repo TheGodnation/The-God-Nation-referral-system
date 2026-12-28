@@ -7589,7 +7589,7 @@
     "play_all_progress": "{{n}} of {{total}}",
     "step_welcome": "Welcome",
     "status_welcome": "👋 Welcome. The leader is speaking",
-    "welcome_hint": "Read the instructions below, then wait for the leader to open the sharing.",
+    "welcome_hint": "Read the instructions below. You may record at any time.",
     "meditate_minutes_left": "minutes left · the leader may change this time",
     "status_meditate_done": "🤫 Meditation time is complete. Waiting for the leader",
     "contrib_locked": "🔒 Sharing opens when the leader opens it",
@@ -8685,7 +8685,8 @@
     "captionsAuto": "Automatic translation"
   },
   "roomlive": {
-    "record_instead": "My network is weak: record instead",
+    "record_send": "Record and send",
+    "record_send_sub": "Good when the network is weak",
     "sent": "Recordings sent",
     "play_all": "Play to everyone",
     "playing": "Playing to everyone…",
@@ -8710,7 +8711,7 @@
     "now_listen_app": "You can speak when the microphones are on.",
     "now_listen_youtube": "It shows at the top of this page.",
     "mic_on": "Turn on my microphone",
-    "share_note": "You will record what you understood when the live is over.",
+    "share_note": "You can record now, with the button above, or when the live is over.",
     "recorded": "This live is recorded",
     "not_recorded": "This phone cannot record the live. The live goes on as usual.",
     "teachings": "Live teachings",

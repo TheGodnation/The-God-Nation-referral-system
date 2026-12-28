@@ -2,6 +2,7 @@ import { readOnce, sharedReads, type ReadOnce } from './roomShare';
 import { translateGatheringVoice } from './gatheringTranslation';
 import { Prisma, type AssemblyEvent } from '@prisma/client';
 import { prisma } from './prisma';
+import { ensurePresence } from './gatheringPresence';
 import { getOrCreateConversation } from './communityConversation';
 import { centralAdminPerson } from './trainingWelcome';
 import { isCentralAdminPerson } from './centralAdmin';
@@ -274,11 +275,7 @@ export async function markPresence(personId: string, eventId: string, phase: 'ST
   if (t < opens.getTime()) throw new GatheringError('Not open yet.', 409, 'NOT_YET');
   if (t > closes.getTime()) throw new GatheringError('Closed.', 409, 'CLOSED');
   const field = phase === 'START' ? 'startAt' : 'endAt';
-  const presence = await prisma.gatheringPresence.upsert({
-    where: { eventId_personId: { eventId, personId } },
-    create: { eventId, personId, [field]: now },
-    update: {},
-  });
+  const presence = await ensurePresence(eventId, personId, { [field]: now });
   if (!presence[field]) await prisma.gatheringPresence.updateMany({ where: { id: presence.id, [field]: null }, data: { [field]: now } });
   const tokens = await awardPresence(presence.id, now);
   return { tokens };
@@ -315,8 +312,8 @@ export async function saveSharing(personId: string, eventId: string, input: { en
   if (!input.en && !input.fr) throw new GatheringError('Please record your sharing first.', 400, 'EMPTY');
   const founder = await isCentralAdminPerson(personId);
   const leader = founder || (await canLeadPrayer(personId, eventId));
-  // While the live is on, somebody whose network is weak may record instead of speaking in it, also before the sharing is opened.
-  if (!leader && !contributionsOpen(event, now) && !(await prisma.liveEvent.count({ where: { gatheringId: eventId, status: 'LIVE' } }))) throw new GatheringError('The leader has not opened contributions yet.', 409, 'NOT_OPEN');
+  // Anyone in the gathering may record at any time while it is open: the leader does not have to open it first, and a live being on
+  // does not stop it (the founder, 28 December 2026).
   const maxMs = founder ? FOUNDER_MAX_MS : MEMBER_MAX_MS;
   for (const clip of [input.en, input.fr]) if (clip) await verifyClip(clip, event.communityId, maxMs);
   if (input.en && input.fr && input.en.storageKey === input.fr.storageKey) throw new GatheringError('Duplicate recording reference.');
@@ -420,7 +417,7 @@ export async function gatheringInfo(eventId: string, viewerId: string, lang: 'en
     mine: { startAt: mine?.startAt?.toISOString() ?? null, endAt: mine?.endAt?.toISOString() ?? null, tokens: myTokens ? round6(myTokens.amount.toNumber()) : null, tookPart: acted },
     windows: { startOpensAt: w.startOpensAt.toISOString(), startClosesAt: w.startClosesAt.toISOString(), endOpensAt: w.endOpensAt.toISOString(), endClosesAt: w.endClosesAt.toISOString() },
     reward,
-    sharingOpen: !event.cancelledAt && sharingOpen(event, t) && (contributionsOpen(event, now) || prayer.canLead),
+    sharingOpen: !event.cancelledAt && sharingOpen(event, t),
     isFounder: founder?.id === viewerId,
     maxMs: founder?.id === viewerId ? FOUNDER_MAX_MS : MEMBER_MAX_MS,
     founderWord: founderSharing ? item(founderSharing) : null,

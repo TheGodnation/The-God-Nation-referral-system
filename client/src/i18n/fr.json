@@ -7589,7 +7589,7 @@
     "play_all_progress": "{{n}} sur {{total}}",
     "step_welcome": "Accueil",
     "status_welcome": "👋 Bienvenue. Le responsable parle",
-    "welcome_hint": "Lisez les consignes ci-dessous, puis attendez que le responsable ouvre le partage.",
+    "welcome_hint": "Lisez les consignes ci-dessous. Vous pouvez enregistrer à tout moment.",
     "meditate_minutes_left": "minutes restantes · le responsable peut changer ce temps",
     "status_meditate_done": "🤫 Le temps de méditation est terminé. En attente du responsable",
     "contrib_locked": "🔒 Le partage s’ouvre quand le responsable l’ouvre",
@@ -8685,7 +8685,8 @@
     "captionsAuto": "Traduction automatique"
   },
   "roomlive": {
-    "record_instead": "Mon réseau est faible : enregistrer",
+    "record_send": "Enregistrer et envoyer",
+    "record_send_sub": "Utile quand le réseau est faible",
     "sent": "Enregistrements reçus",
     "play_all": "Faire entendre à tous",
     "playing": "Tout le monde écoute…",
@@ -8710,7 +8711,7 @@
     "now_listen_app": "Vous pouvez parler quand les micros sont ouverts.",
     "now_listen_youtube": "Il s’affiche en haut de cette page.",
     "mic_on": "Allumer mon micro",
-    "share_note": "Vous enregistrerez ce que vous avez compris quand le direct sera terminé.",
+    "share_note": "Vous pouvez enregistrer maintenant, avec le bouton ci-dessus, ou quand le direct sera terminé.",
     "recorded": "Ce direct est enregistré",
     "not_recorded": "Ce téléphone ne peut pas enregistrer le direct. Le direct continue normalement.",
     "teachings": "Enseignements en direct",
