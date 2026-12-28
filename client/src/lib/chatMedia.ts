@@ -1,3 +1,4 @@
+import { reportClientError } from './reportError';
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import { isAllowedAttachmentMime, maxBytesForMime } from './attachmentLimits';
@@ -120,16 +121,19 @@ export class UploadCancelled extends Error {
 
 // Sends the file with XMLHttpRequest, the one browser tool that reports how
 // much has gone up so far (fetch can't), for the progress circle.
+/** How long to wait before sending a file again after the network dropped it. */
+const RETRY_WAITS_MS = [1500, 4000];
+
 function putWithProgress(url: string, body: Blob, mimeType: string, onProgress: (fraction: number) => void, signal?: AbortSignal) {
-  return new Promise<boolean>((resolve, reject) => {
+  return new Promise<number>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', url);
     xhr.setRequestHeader('Content-Type', mimeType);
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
     };
-    xhr.onload = () => resolve(xhr.status >= 200 && xhr.status < 300);
-    xhr.onerror = () => resolve(false);
+    xhr.onload = () => resolve(xhr.status);
+    xhr.onerror = () => resolve(0);
     xhr.onabort = () => reject(new UploadCancelled());
     signal?.addEventListener('abort', () => xhr.abort(), { once: true });
     xhr.send(body);
@@ -161,19 +165,31 @@ export async function uploadChatFile(
     if (err instanceof ApiError && err.status === 503) throw new ChatUploadError('storage');
     if (err instanceof ApiError && /too large/i.test(err.message)) throw new ChatUploadError('size');
     if (err instanceof ApiError && /type/i.test(err.message)) throw new ChatUploadError('type');
+    reportClientError('upload', new Error(`upload failed asking for the link: status ${err instanceof ApiError ? err.status : 0}, ${body.size} bytes, ${mimeType}`));
     throw new ChatUploadError('failed');
   }
 
   if (opts.signal?.aborted) throw new UploadCancelled();
-  if (opts.onProgress && typeof XMLHttpRequest !== 'undefined') {
-    const ok = await putWithProgress(auth.uploadUrl, body, mimeType, opts.onProgress, opts.signal);
-    if (!ok) throw new ChatUploadError('failed');
-  } else {
+  // A weak network often drops the storage's answer after the last byte (the phone shows 99% and then "failed"): the file is sent
+  // again by itself, twice, before the person is asked to. What finally fails is reported, so it can be seen which step it was.
+  const send = async (): Promise<number> => {
+    if (opts.onProgress && typeof XMLHttpRequest !== 'undefined') return putWithProgress(auth.uploadUrl, body, mimeType, opts.onProgress, opts.signal);
     const put = await fetch(auth.uploadUrl, { method: 'PUT', headers: { 'Content-Type': mimeType }, body, signal: opts.signal }).catch(() => {
       if (opts.signal?.aborted) throw new UploadCancelled();
       return null;
     });
-    if (!put || !put.ok) throw new ChatUploadError('failed');
+    return !put ? 0 : put.ok ? 200 : (put.status ?? 400);
+  };
+  let status = await send();
+  for (const wait of RETRY_WAITS_MS) {
+    if (!(status === 0 || status === 408 || status >= 500)) break;
+    await new Promise((r) => setTimeout(r, wait));
+    if (opts.signal?.aborted) throw new UploadCancelled();
+    status = await send();
+  }
+  if (status < 200 || status >= 300) {
+    reportClientError('upload', new Error(`upload failed at storage: status ${status}, ${body.size} bytes, ${mimeType}, online=${typeof navigator === 'undefined' ? '?' : navigator.onLine}`));
+    throw new ChatUploadError('failed');
   }
   rememberJustSent(body, mimeType);
   // A voice note carries the length its recorder measured (see noteVoiceLength).

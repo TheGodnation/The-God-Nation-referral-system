@@ -169,7 +169,8 @@ describe('Sending a photo in the chat', () => {
 
   it('a failed upload says so and can be tried again', async () => {
     await pickPhoto();
-    await act(async () => FakeXhr.all[0].finish(0));
+    // A refusal by the storage (a dropped network is tried again by itself first: uploadRetry.test.ts).
+    await act(async () => FakeXhr.all[0].finish(403));
     expect(await screen.findByRole('alert')).toHaveTextContent('The file could not be sent');
     fireEvent.click(screen.getByRole('button', { name: /Try again/ }));
     await waitFor(() => expect(FakeXhr.all).toHaveLength(2));
