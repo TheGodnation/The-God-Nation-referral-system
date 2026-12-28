@@ -40,7 +40,7 @@ describe('the special cards', () => {
   it('a gathering: before, live, ended, cancelled', () => {
     expect(cardOf(msg({ kind: 'GATHERING', gathering: { eventId: 'e1' } }))).toEqual({ type: 'gathering', eventId: 'e1' });
     const g = { kind: 'MEDITATION', title: 'Group Bible meditation', scriptureRef: 'John 3', scripture: 'For God', startsAt: '2026-12-27T11:30:00Z', endsAt: '2026-12-27T13:00:00Z', cancelled: false, present: { count: 3, faces: [{ personId: 'p', name: 'Ada', photoUrl: null }] }, mine: { tokens: null }, room: { step: 'MEDITATE', topicsOn: true, listening: 5, reactions: { AMEN: 4, POWER: 0 } } };
-    expect(gatheringOf(g, NOW)).toMatchObject({ kicker: 'Corporate meditation and prayer', title: 'John 3', live: 'LIVE · 5', status: '', button: 'Enter the room', present: '3 present', reactions: '🙏 4', on: true });
+    expect(gatheringOf(g, NOW)).toMatchObject({ kicker: 'Meditation and Prayer', title: 'John 3', live: 'LIVE · 5', status: '', button: 'Enter the room', present: '3 present', reactions: '🙏 4', on: true });
     expect(gatheringOf(g, NOW - 3600_000)).toMatchObject({ live: '', button: 'Enter the room' });
     expect(gatheringOf(g, NOW - 3600_000)!.status).toMatch(/^Starts at/);
     expect(gatheringOf({ ...g, room: { ...g.room, step: 'CLOSED' } }, NOW + 9 * 3600_000)).toMatchObject({ live: '', button: 'Listen to the room', on: false });
