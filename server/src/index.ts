@@ -29,6 +29,7 @@ import { startTokenAnchorLoop } from './lib/tokenAnchor';
 import { ensureCentralAdminRepresentative } from './lib/giftOrders';
 import { logRecentCards, repairCardOrder } from './lib/teachingCards';
 import { startScheduledTeachingLoop } from './lib/scheduledTeachings';
+import { startAudioConvertLoop } from './lib/audioConvert';
 import { attachLiveLine } from './lib/liveLine';
 import { startScriptureLoop } from './lib/scriptureTurns';
 import { enforceLiveEvents } from './lib/liveEvents';
@@ -91,6 +92,8 @@ startTrainingReminderLoop();
 startStudentNudgeLoop();
 startTeachingReminderLoop();
 startDailyReadingLoop();
+// Voice recordings some phones cannot play are converted, newest first.
+startAudioConvertLoop();
 // The inviter's and the Leadership Academy book rewards (lib/tokenRewards.ts).
 startTokenRewardLoop();
 // Earlier rewards get their shares first (before any block is sealed), then the seals run.
