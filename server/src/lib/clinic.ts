@@ -200,7 +200,7 @@ async function sendBookWithMessage(personId: string, adminUserId: string, messag
     await prisma.privateMessage.create({ data: { conversationId: conversation.id, ...senderField, body: '', createdAt: at, attachments: { create: [attachment] } } });
   }
   await prisma.privateMessage.create({
-    data: { conversationId: conversation.id, ...senderField, body: announcement(message, language, book.bookId, !attachment), createdAt: new Date(at.getTime() + 1) },
+    data: { conversationId: conversation.id, ...senderField, body: announcement(message, language, book.bookId, !attachment), byHand: true, createdAt: new Date(at.getTime() + 1) },
   });
   await notifyPrivateMessageReceived(conversation, from).catch(() => {});
 }

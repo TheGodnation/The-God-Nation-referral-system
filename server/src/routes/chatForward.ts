@@ -262,6 +262,7 @@ router.post(
             data: {
               conversationId: target.conversation.id,
               body: message.body ?? '',
+              byHand: true,
               forwarded,
               createdAt: nextStamp(),
               ...(actor.type === 'PERSON' ? { senderPersonId: actor.personId } : { senderUserId: actor.userId }),

@@ -33,6 +33,7 @@ import {
 } from '../lib/attachmentPolicy';
 import { profilePhotoPath } from '../lib/profilePhoto';
 import { isCentralAdminPerson } from '../lib/centralAdmin';
+import { coordinatorCard } from '../lib/coordinatorCard';
 import { pokePrivateConversation } from '../lib/liveLine';
 import { isOnline, setTyping, clearTyping, whoIsTyping, whoIsRecording, type TickStatus } from '../lib/presence';
 import { parsePagination, paginatedResult } from '../lib/pagination';
@@ -216,6 +217,14 @@ router.get('/unread-summary', asyncHandler(async (req, res) => {
   // "chats": how many chats (assemblies and private chats) have something new. This is the number on the app's icon (like WhatsApp:
   // chats with news, never the count of messages, which can be hundreds).
   res.json({ groups, groupsTotal, privateTotal, total: groupsTotal + privateTotal, chats: Object.keys(groups).length + privateChats });
+}));
+
+// GET /api/private-messages/coordinator-card — the card that drops down on any page: the newest thing the National Coordinator wrote
+// themselves to this person that they have not read (the automatic messages never bring it up). Small, so it can be asked every
+// minute. Private messages are never sent to the translation service, so the words are shown as written.
+router.get('/coordinator-card', asyncHandler(async (req, res) => {
+  const actor = req.privateMessagingActor!;
+  res.json({ card: actor.type === 'PERSON' ? await coordinatorCard(actor.personId) : null });
 }));
 
 // POST /api/private-messages/read-all — "Mark all as read": every assembly chat and every private chat of the caller is read up to now.
@@ -631,6 +640,7 @@ router.post(
         body: parsed.data.body ?? '',
         replyToMessageId,
         clientId,
+        byHand: true,
         ...(actor.type === 'PERSON' ? { senderPersonId: actor.personId } : { senderUserId: actor.userId }),
         attachments: attachments.length
           ? {
