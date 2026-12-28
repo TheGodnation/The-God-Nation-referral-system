@@ -179,3 +179,21 @@ export function enhanceMic(raw: MediaStream): EnhancedMic {
     return plain;
   }
 }
+
+/**
+ * Starts recording. Some phones (older Android especially) refuse the first way asked (the quality chosen, or starting at that
+ * moment): the plain recorder is then tried. Throws only when the phone cannot record at all, so the person can be told.
+ */
+export function startRecorder(stream: MediaStream, options: MediaRecorderOptions, onData: (e: BlobEvent) => void): MediaRecorder {
+  const begin = (opts?: MediaRecorderOptions) => {
+    const rec = opts ? new MediaRecorder(stream, opts) : new MediaRecorder(stream);
+    rec.ondataavailable = onData;
+    rec.start(500);
+    return rec;
+  };
+  try {
+    return begin(options);
+  } catch {
+    return begin();
+  }
+}

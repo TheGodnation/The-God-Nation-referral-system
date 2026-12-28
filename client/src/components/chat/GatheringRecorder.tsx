@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuietWhile } from '../../lib/liveQuiet';
 import { api, ApiError } from '../../lib/api';
 import { baseMime, extensionFor, formatDuration, pickRecorderMime, uploadChatFile } from '../../lib/chatMedia';
-import { chatBitrate, enhanceMic, explainMicProblem, micProblemKey, openMic, reportMicProblem, type EnhancedMic } from '../../lib/voiceCapture';
+import { chatBitrate, enhanceMic, explainMicProblem, micProblemKey, openMic, reportMicProblem, startRecorder, type EnhancedMic } from '../../lib/voiceCapture';
 import type { GatheringInfo } from './GatheringCard';
 
 // The sheet for one's sharing on a gathering's card: record in one's own language (2 to 3 minutes), the other language if one
@@ -98,10 +98,17 @@ export function GatheringRecorder({ info, onClose, onSent, mode = 'sharing', tar
     const enhanced = enhanceMic(stream);
     enhancedRef.current = enhanced;
     streamRef.current = stream;
-    const rec = new MediaRecorder(enhanced.stream, { mimeType: mime, audioBitsPerSecond: chatBitrate() });
     chunksRef.current = [];
-    rec.ondataavailable = (e) => e.data.size > 0 && chunksRef.current.push(e.data);
-    rec.start(500);
+    let rec: MediaRecorder;
+    try {
+      rec = startRecorder(enhanced.stream, { mimeType: mime, audioBitsPerSecond: chatBitrate() }, (e) => e.data.size > 0 && chunksRef.current.push(e.data));
+    } catch (err) {
+      stream.getTracks().forEach((tr) => tr.stop());
+      enhanced.close();
+      setError(t('groupChat.mic_busy'));
+      reportMicProblem(err, 'chat');
+      return;
+    }
     recRef.current = rec;
     startedRef.current = Date.now();
     setElapsed(0);
