@@ -2621,9 +2621,6 @@ model PrivateMessage {
   translatedAt     DateTime?
   // Made by the sender's phone for each message (see Message.clientId).
   clientId         String?
-  // Written by a person themselves, not sent by the app on its own (the welcome, reminders). Only these bring up the
-  // National Coordinator's drop-down card.
-  byHand           Boolean   @default(false)
 
   conversation PrivateConversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   senderPerson Person?                    @relation(fields: [senderPersonId], references: [id], onDelete: Cascade)

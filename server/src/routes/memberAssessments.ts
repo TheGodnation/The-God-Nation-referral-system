@@ -18,7 +18,6 @@ import { shuffleOptionsFor, startTrainingAttempt, trainingExamState, TrainingExa
 import { asyncHandler } from '../lib/asyncHandler';
 import { listResults } from '../lib/examResults';
 import { PersonalAnswersError, personalQuestionsFor, prepareAnswers, recordFaith, savePersonalAnswers } from '../lib/faith';
-import { groupsJustAddedTo } from '../lib/justAdded';
 
 const router = Router();
 
@@ -395,8 +394,6 @@ router.get('/me/community-memberships', asyncHandler(async (req, res) => {
         orderBy: { name: 'asc' },
       })
     : [];
-  // Groups the member was added to lately and has not opened yet: the Chats page shows them a green card.
-  const justAdded = await groupsJustAddedTo(personId, memberships);
   // Generation (0 = Headquarters) so the Chats list can keep a fixed order.
   const generationOf = hqId && memberships.length + others.length > 0 ? await communityGenerations(hqId) : () => null;
   res.json({
@@ -411,7 +408,6 @@ router.get('/me/community-memberships', asyncHandler(async (req, res) => {
         communityName: communityNameFor(m.community, wantsFrench(req)),
         status: m.status,
         joinedAt: m.joinedAt,
-        ...(justAdded.has(m.community.id) ? { justAdded: true } : {}),
       })),
       ...others.map((c) => ({ communityId: c.id, communityName: communityNameFor(c, wantsFrench(req)), status: 'ACTIVE' as const, joinedAt: c.createdAt, asCoordinator: true, generation: generationOf(c.id), isLeadershipTeam: c.id === leadershipTeamId })),
     ],

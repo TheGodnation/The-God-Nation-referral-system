@@ -8129,30 +8129,10 @@
     "turn_on_now": "Turn on now",
     "nothing_appears": "If nothing appears, we show you where to tap"
   },
-  "messageSign": {
-    "new_one": "{{count}} new",
-    "new_other": "{{count}} new",
-    "from_one": "{{count}} new message from {{name}}. Open it",
-    "from_other": "{{count}} new messages from {{name}}. Open them",
-    "several_one": "{{count}} new private message. See it",
-    "several_other": "{{count}} new private messages. See them"
-  },
-  "founderCard": {
-    "kicker": "New message",
-    "coordinator": "National Coordinator",
-    "read_reply": "Read and reply",
-    "close": "Close"
-  },
-  "newGroup": {
-    "kicker": "You have been added to a new group",
-    "people_one": "{{count}} person is inside.",
-    "people_other": "{{count}} people are inside.",
-    "hello": "Say hello, so they know you are there.",
-    "button": "Open and say hello"
-  },
   "founderMessage": {
     "tap_to_read": "Tap to read",
     "read": "Read",
+    "aria": "You have {{count}} new message from {{name}}. Open it",
     "bar_title": "Message from {{name}}",
     "bar_sub_one": "{{count}} new private message",
     "bar_sub_other": "{{count}} new private messages"

@@ -33,12 +33,6 @@ Phone app: `NATIVE_CHAT=off` (the website's chat in the app), `NATIVE_CHAT_LIST=
 - A member's microphone follows the host (`client/src/lib/useMicFollowsHost.ts`): muted it goes off, given the word it comes on.
 - The host can tap a person: `POST /api/live-events/:id/let-speak` and `/mute` (`LiveEvent.mutedIds` while all mics are open).
 - `/api` requests of signed-in people are counted per person, not per address (a whole room shares one Wi-Fi).
-## Messages that must be seen (December 2026)
-- Chats banner: a moving envelope for every unread private message. One chat waiting opens it; several go down to the list.
-- The National Coordinator's drop-down card (`client/src/components/FounderDropCard.tsx`, `server/src/lib/coordinatorCard.ts`)
-  shows only what was written by hand (`PrivateMessage.byHand`). Any new route where a person writes their own words must set it;
-  automatic messages must not.
-- Green "added to a new group" card: `server/src/lib/justAdded.ts`. Every group a member belongs to shows on Chats.
 
 ## Accounts and ownership (to be completed with the owner)
 | Asset | Where | Owner and recovery details |
