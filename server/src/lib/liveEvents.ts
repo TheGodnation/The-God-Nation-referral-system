@@ -137,7 +137,10 @@ export async function startEvent(input: { hostPersonId: string; communityId: str
   const provider: LiveProvider = isLiveProvider(input.provider) ? input.provider : choices.find((c) => c.isDefault)!.id;
   if (!choices.find((c) => c.id === provider)?.configured) throw new LiveError(400, 'This sound service is not set up yet.', 'PROVIDER_NOT_READY');
   const existing = await prisma.liveEvent.findFirst({ where: { communityId: input.communityId, status: 'LIVE' } });
-  if (existing) throw new LiveError(409, 'A live event is already going on in this group.', 'ALREADY_LIVE');
+  // The Coordinator's own earlier live in this group never stands in the way of a new one: it is ended. (One left behind by a
+  // deleted card could not be reached to be ended, and "a live is already going on" stopped the evening.)
+  if (existing && existing.hostPersonId !== input.hostPersonId) throw new LiveError(409, 'A live event is already going on in this group.', 'ALREADY_LIVE');
+  if (existing) await endEvent(existing.id, null);
   const ev = await prisma.liveEvent.create({
     data: { communityId: input.communityId, hostPersonId: input.hostPersonId, title, provider, roomName: `ge-${crypto.randomBytes(9).toString('hex')}`, turnSeconds: DEFAULT_TURN_SECONDS, gatheringId: input.gatheringId ?? null, openMics: true },
   });

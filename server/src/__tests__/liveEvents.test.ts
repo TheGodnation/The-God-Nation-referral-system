@@ -89,7 +89,10 @@ describe('starting and joining', () => {
     await expectError(startEvent({ hostPersonId: plain.id, communityId: groupId, title: 'x', notify: false }), 403, 'NOT_HOST');
     const ev = await start();
     expect(ev).toMatchObject({ status: 'LIVE', doorOpen: false, turnSeconds: 180 });
-    await expectError(start(), 409, 'ALREADY_LIVE');
+    // One at a time: the Coordinator starting again ends the earlier one, so a live left behind never blocks the next.
+    const again = await start();
+    expect(again.id).not.toBe(ev.id);
+    expect(await prisma.liveEvent.findMany({ where: { communityId: groupId, status: 'LIVE' }, select: { id: true } })).toEqual([{ id: again.id }]);
   });
 
   it('while it is being tried out, only in a test group; the server can open it everywhere', async () => {

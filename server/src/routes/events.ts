@@ -1,3 +1,4 @@
+import { endRoomLive } from '../lib/roomLive';
 import { communityNameFor, wantsFrench } from '../lib/communityName';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
@@ -375,6 +376,7 @@ router.post('/:id/cancel', socialMutationLimiter, requireCsrf, asyncHandler(asyn
   if (!found) return;
   if (!found.canManage) return res.status(403).json({ error: 'Only the leaders of this assembly can cancel events.', code: 'NOT_ALLOWED' });
   await prisma.assemblyEvent.update({ where: { id: found.event.id }, data: { cancelledAt: new Date() } });
+  await endRoomLive(found.event.id).catch(() => {});
   await recordAudit({ action: 'EVENT_CANCELLED', targetType: 'AssemblyEvent', targetId: found.event.id });
   res.json({ ok: true });
 }));

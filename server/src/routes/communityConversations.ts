@@ -1,3 +1,4 @@
+import { endRoomLive } from '../lib/roomLive';
 import { forgetSharedReads, sharedReads } from '../lib/roomShare';
 import { aboutPerson } from '../lib/viewerCache';
 import { agreeToAssembly } from '../lib/assemblyAgreeing';
@@ -1210,6 +1211,8 @@ router.delete(
       // Removing a meditation or prayer card also cancels the gathering behind it (no more reminders, the room closes).
       if (message.kind === 'GATHERING') {
         const cancelled = await prisma.assemblyEvent.updateMany({ where: { gatheringMessageId: messageId, cancelledAt: null }, data: { cancelledAt: new Date() } });
+        // A live going on in that card's room ends with it.
+        for (const e of await prisma.assemblyEvent.findMany({ where: { gatheringMessageId: messageId }, select: { id: true } })) await endRoomLive(e.id).catch(() => {});
         if (cancelled.count > 0) await recordAudit({ actorId: req.user?.id ?? null, actorEmail: req.user?.email ?? null, action: 'EVENT_CANCELLED', targetType: 'Message', targetId: messageId, metadata: { communityId, reason: 'card removed' } });
       }
 
