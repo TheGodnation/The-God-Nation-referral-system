@@ -47,8 +47,20 @@ export function RoomLive({ live, communityId, turnOn, turnOff, voices }: { live:
       )}
       {/* The teacher's own phone does not play the YouTube live: its sound would go back into the microphone. */}
       {live.youtube && !live.canSwitch && <YoutubeLive videoId={live.youtube} />}
+      {live.youtube && !live.app && !live.canSwitch && voices?.record && <RecordButton record={voices.record} />}
       {live.app && <AppLive key={live.app.id} liveId={live.app.id} recorded={Boolean(live.app.recorded)} communityId={communityId} wanted={wanted} voices={voices} />}
     </>
+  );
+}
+
+/** For anyone in the live who would rather record what they have to say, or whose network is too weak to speak. */
+function RecordButton({ record }: { record: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button type="button" onClick={record} className="mt-3 w-full rounded-2xl border-2 border-white/35 px-4 py-3 text-[14px] font-extrabold" data-testid="live-record">
+      🎤 {t('roomlive.record_send')}
+      <small className="block text-[12.5px] font-bold opacity-75">{t('roomlive.record_send_sub')}</small>
+    </button>
   );
 }
 
@@ -172,9 +184,14 @@ function AppLive({ liveId, recorded, communityId, wanted, voices }: { liveId: st
   const quiet = useLiveQuiet();
   const { setQuiet } = sound;
   useEffect(() => setQuiet(quiet), [quiet, setQuiet]);
-  // While this person records, their live microphone is off, so that only their own words are in the recording.
+  // While this person records, their live microphone is off, so that only their own words are in the recording. Afterwards it is
+  // back as it was (unless the host has muted them meanwhile).
+  const offForRecording = useRef(false);
   useEffect(() => {
-    if (quiet && sound.micOn) void sound.setMic(false);
+    if (quiet && sound.micOn) {
+      offForRecording.current = true;
+      void sound.setMic(false);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quiet, sound.micOn]);
   const [busy, setBusy] = useState(false);
@@ -198,6 +215,13 @@ function AppLive({ liveId, recorded, communityId, wanted, voices }: { liveId: st
 
   const isHost = state?.me.isHost ?? false;
   const connected = sound.status === 'connected';
+  const maySpeak = isHost || (state ? !state.me.muted && (state.event.openMics === true || state.me.status === 'SPEAKING') : false);
+  useEffect(() => {
+    if (quiet || !offForRecording.current) return;
+    offForRecording.current = false;
+    if (maySpeak) void sound.setMic(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quiet]);
   // The teacher's page records the live from the moment its sound is on until the live is off (then it goes on sending what is left).
   const [notRecording, setNotRecording] = useState(false);
   const heard = useRef(sound.heard);
@@ -322,11 +346,7 @@ function AppLive({ liveId, recorded, communityId, wanted, voices }: { liveId: st
           <div className="mt-3"><MyTurn state={state} eventId={liveId} run={run} busy={busy} room={sound} /></div>
         </>
       )}
-      {voices?.record && (
-        <button type="button" onClick={voices.record} className="mt-3 w-full rounded-2xl border-2 border-white/35 px-4 py-3 text-[14px] font-extrabold" data-testid="live-record">
-          📼 {t('roomlive.record_instead')}
-        </button>
-      )}
+      {voices?.record && <RecordButton record={voices.record} />}
       {connected && state.me.status === 'CALLED' && (
         <div className="fixed inset-0 z-[80] flex flex-col justify-center bg-gradient-to-b from-brand-950 via-brand-800 to-brand-600 px-5" role="dialog" aria-modal="true" data-testid="room-live-turn">
           <MyTurn state={state} eventId={liveId} run={run} busy={busy} room={sound} />

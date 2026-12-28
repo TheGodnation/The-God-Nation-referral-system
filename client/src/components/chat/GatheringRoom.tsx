@@ -254,17 +254,16 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
       : t('room.status_sharing');
   const myParts = room.queue.items.filter((i) => i.isOwn && i.kind === 'SHARING').length;
   const paused = Boolean(room.me.suspended);
-  // While the live is on everyone listens; recording opens when it is off (the founder, 27 December 2026). Someone already recording when
-  // it starts may finish: the live is quiet on their phone until then (lib/liveQuiet.ts).
+  // Recording is always there for members (the founder, 28 December 2026). While a live is on, its button is in the live's own card,
+  // and the live is quiet on that phone while they record (lib/liveQuiet.ts).
   const liveOn = Boolean(room.live?.app || room.live?.youtube);
   const canShare = room.sharingsOn && info.sharingOpen && !closed && !paused && !liveOn && (leader || myParts < 3);
   const amenOpen = closed || now >= endsAt;
-  // The voices recorded since the live went on, for the host to play to everyone, and the recorder for a weak network.
+  // The recordings people sent, for the host to play to everyone, and the recorder.
   const voices = {
-    // While the live is on, someone with a weak network may always record, whether or not sharing has been opened.
-    record: (room.sharingsOn || Boolean(room.live?.app)) && !closed && !paused && (leader || myParts < 3) ? () => setRecording({ mode: 'sharing' }) : null,
+    record: (room.sharingsOn || Boolean(room.live?.app)) && info.sharingOpen && !closed && !paused && (leader || myParts < 3) ? () => setRecording({ mode: 'sharing' }) : null,
     sent: room.queue.items
-      .filter((i) => i.type === 'SHARING' && !i.isOwn && i.createdAt >= (room.live?.since ?? ''))
+      .filter((i) => i.type === 'SHARING' && !i.isOwn)
       .map((i) => ({ id: i.id, name: i.name, durationMs: (i.en ?? i.fr)?.durationMs ?? 0, createdAt: i.createdAt })),
     play: async (id: string) => onInfo(await api.post<GatheringInfo>(`${base}/queue/play`, { type: 'SHARING', id, mode: 'now' })),
     playing: room.queue.heads.en?.id ?? room.queue.heads.fr?.id ?? null,
@@ -468,7 +467,7 @@ export function GatheringRoom({ info, onInfo, onRefresh, onClose, canRemoveAll }
               {myParts === 0 && <small className="block text-[12.5px] font-bold opacity-75">{t('room.share_big_sub')} 👆</small>}
             </button>
           )}
-          {teachingLive && !leader && room.sharingsOn && <p className="text-center text-[13px] font-semibold text-indigo-200" data-testid="share-in-live">{t('roomlive.share_note')}</p>}
+          {teachingLive && !leader && voices.record && <p className="text-center text-[13px] font-semibold text-indigo-200" data-testid="share-in-live">{t('roomlive.share_note')}</p>}
           {amenOpen && !room.me.amen && (
             <button type="button" onClick={() => void act(`${base}/amen`, 'post')} className="w-full rounded-[20px] bg-green-600 py-4 text-[19px] font-black text-white active:scale-[0.99]" data-testid="room-amen">
               🙏 {t('room.amen_big')}
