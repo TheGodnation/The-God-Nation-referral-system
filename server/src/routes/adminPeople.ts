@@ -1,4 +1,5 @@
 import { announceJoined } from '../lib/joinNotice';
+import { tellAddedPerson } from '../lib/notifications';
 import { Router } from 'express';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -479,6 +480,7 @@ router.post('/people/:id/community-memberships', requireCsrf, asyncHandler(async
       });
 
   await announceJoined(community.id, [id]);
+  await tellAddedPerson(id, community.id);
   await recordAudit({
     actorId: req.user!.id,
     actorEmail: req.user!.email,
@@ -657,6 +659,7 @@ router.post('/people/:id/community-memberships/move', requireCsrf, asyncHandler(
   });
 
   await announceJoined(toCommunityId, [id]);
+  await tellAddedPerson(id, toCommunityId);
   res.json(moved);
 }));
 

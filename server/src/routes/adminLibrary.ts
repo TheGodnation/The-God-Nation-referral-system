@@ -1137,7 +1137,7 @@ router.post('/trainees/:personId/message', communityMutationLimiter, requireCsrf
   if (!person || person.erasedAt) return res.status(404).json({ error: 'Person not found.' });
   const from = await centralAdminPerson();
   if (!from) return res.status(409).json({ error: 'Link your admin account to your member profile first, so the message can come from your name.', code: 'NO_PROFILE' });
-  if (!(await sendPrivateNotice(from.id, person.id, parsed.data.body))) return res.status(502).json({ error: 'The message could not be sent. Please try again.' });
+  if (!(await sendPrivateNotice(from.id, person.id, parsed.data.body, { byHand: true }))) return res.status(502).json({ error: 'The message could not be sent. Please try again.' });
   await audit(req, 'TRAINEE_MESSAGED', 'Person', person.id);
   res.json({ sent: true });
 }));

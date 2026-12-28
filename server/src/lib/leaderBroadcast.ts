@@ -125,6 +125,7 @@ async function deliver(senderPersonId: string, chosenIds: string[], text: string
         data: {
           conversationId: conversation.id,
           senderPersonId,
+          byHand: true,
           body: theirText ? `${greeting}\n\n${theirText}` : greeting,
           attachments: copies.length
             ? { create: copies.map(({ storageKey, a }) => ({ storageKey, originalFilename: a.originalFilename, mimeType: a.mimeType, byteSize: a.byteSize, thumbDataUrl: a.thumb ?? null, pageCount: a.pageCount ?? null })) }

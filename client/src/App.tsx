@@ -8,6 +8,7 @@ import { LandingVisitTracker } from './components/LandingVisitTracker';
 import { AdsConsentBanner } from './components/AdsConsentBanner';
 import { InAppBrowserBar } from './components/InAppBrowserBar';
 import { ProtectedRoute, RequireAuth } from './components/ProtectedRoute';
+import { FounderDropCard } from './components/FounderDropCard';
 import { RequireMember } from './components/RequireMember';
 import { AuthProvider } from './lib/AuthContext';
 import { StoreHidden } from './components/StoreHidden';
@@ -140,6 +141,7 @@ export default function App() {
         <NativePages />
         <AdsConsentBanner />
         <InAppBrowserBar />
+        <FounderDropCard />
         <Suspense fallback={<RouteFallback />}>
           <Routes>
             <Route path="/" element={<HomePage />} />
