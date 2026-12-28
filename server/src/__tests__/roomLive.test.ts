@@ -1,11 +1,18 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { prisma } from '../lib/prisma';
 import { setLiveDriverForTests, type LiveDriver } from '../lib/liveKit';
-import { canStartIn, currentEventOf, setDoor, raiseHand } from '../lib/liveEvents';
+import { canStartIn, currentEventOf, setOpenMics, raiseHand } from '../lib/liveEvents';
 import { roomLiveAllowedIn, turnRoomLiveOff, turnRoomLiveOn } from '../lib/roomLive';
 import { closeWithoutWord } from '../lib/gatheringRoom';
-import { gatheringInfo } from '../lib/gatherings';
+import { playNow } from '../lib/gatheringQueue';
+import { gatheringInfo, saveSharing } from '../lib/gatherings';
+import { generateStorageKey } from '../lib/attachmentPolicy';
 import * as push from '../lib/push';
+
+vi.mock('../lib/storage', async () => {
+  const actual = await vi.importActual<typeof import('../lib/storage')>('../lib/storage');
+  return { ...actual, isStorageConfigured: () => true, headObject: vi.fn(async () => ({ contentLength: 1000, contentType: 'audio/webm' })) };
+});
 
 // The live inside the Meditation and Prayer Room: on to teach, off while people record, on again to hear them or to pray.
 let n = 0;
@@ -60,8 +67,8 @@ describe('The live inside the prayer room', () => {
     await turnRoomLiveOn(host.id, event.id, { by: 'app' });
     expect((await liveOf(event.id, member.id)).app!.id).toBe(first.id);
     expect(await currentEventOf(group.id, member.id)).toBeNull();
-    // Its members speak as in any live event.
-    await setDoor(first.id, host.id, true);
+    // Its members speak as in any live event: muted, they ask for a turn.
+    await setOpenMics(first.id, host.id, false);
     expect((await raiseHand(first.id, member.id)).status).toBe('WAITING');
 
     await turnRoomLiveOff(host.id, event.id);
@@ -160,5 +167,21 @@ describe('The live inside the prayer room', () => {
       delete process.env.ROOM_LIVE;
       await prisma.settings.update({ where: { id: 'singleton' }, data: { headquartersCommunityId: null } });
     }
+  });
+
+  it('while the live is on, somebody with a weak network may record, even before the sharing is opened; the host can play it to everyone', async () => {
+    const { group, event } = await room('Live Test Group', { roomStep: 'WELCOME', contributionsOpenedAt: null });
+    const member = await person('Member', group.id);
+    const clip = () => ({ storageKey: generateStorageKey(group.id), mimeType: 'audio/webm', byteSize: 1000, durationMs: 60_000 });
+    await expect(saveSharing(member.id, event.id, { en: clip() })).rejects.toMatchObject({ code: 'NOT_OPEN' });
+    await turnRoomLiveOn(host.id, event.id, { by: 'app' });
+    const id = await saveSharing(member.id, event.id, { en: clip() });
+    const info = (await gatheringInfo(event.id, host.id, 'en')).room;
+    expect(info.queue.items.map((i) => i.id)).toContain(id);
+    expect(info.live.since).toBeTruthy();
+    // Nothing plays by itself during the live; the host plays it, and everyone's room has it as the voice playing now.
+    expect(info.queue.heads.en).toBeNull();
+    await playNow(event.id, 'SHARING', id);
+    expect((await gatheringInfo(event.id, member.id, 'en')).room.queue.heads.en?.id).toBe(id);
   });
 });

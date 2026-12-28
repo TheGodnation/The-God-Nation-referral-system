@@ -20,7 +20,6 @@ export class LiveError extends Error {
 }
 
 /** How long a person called to speak has to tap "Start speaking" before the line moves on. */
-export const CALL_WINDOW_MS = 15_000;
 /** The warning that is shown when this many seconds of a turn are left. */
 export const WARNING_SECONDS = 30;
 export const MIN_TURN_SECONDS = 30;
@@ -60,17 +59,12 @@ async function applyEffects(e: Effects): Promise<void> {
   if (e.poke) pokeLiveEvent(e.poke);
 }
 
-/** Moves the clock-driven states along: a finished turn ends (and the microphone is switched off), a call nobody took expires. */
+/** Ends a turn whose set time is over (turns have none since 28 December 2026: one that was started before then still ends). */
 async function settle(tx: Tx, ev: LiveEvent, now: Date, fx: Effects): Promise<void> {
   const speaking = await tx.liveHand.findMany({ where: { eventId: ev.id, status: 'SPEAKING', turnEndsAt: { lte: now } } });
   for (const h of speaking) {
     await tx.liveHand.update({ where: { id: h.id }, data: { status: 'DONE', endedAt: now } });
     fx.speak.push({ room: ev.roomName, identity: h.personId, canSpeak: false });
-    fx.poke = ev.communityId;
-  }
-  const stale = await tx.liveHand.findMany({ where: { eventId: ev.id, status: 'CALLED', calledAt: { lte: new Date(now.getTime() - CALL_WINDOW_MS) } } });
-  for (const h of stale) {
-    await tx.liveHand.update({ where: { id: h.id }, data: { status: 'SKIPPED', endedAt: now } });
     fx.poke = ev.communityId;
   }
 }
@@ -185,9 +179,9 @@ export async function setOpenMics(eventId: string, hostPersonId: string, open: b
   await act(eventId, async (tx, ev, now, fx) => {
     requireHost(ev, hostPersonId);
     requireLive(ev);
-    // A turn under way is over: from now on either everyone may speak, or nobody but the host.
+    // A turn under way is over. Those waiting keep their place when everybody is muted; with every microphone open there is no line.
     await endCurrent(tx, ev, now, fx);
-    await tx.liveHand.updateMany({ where: { eventId, status: 'WAITING' }, data: { status: 'REMOVED', endedAt: now } });
+    if (open) await tx.liveHand.updateMany({ where: { eventId, status: 'WAITING' }, data: { status: 'REMOVED', endedAt: now } });
     await tx.liveEvent.update({ where: { id: eventId }, data: { openMics: open, doorOpen: false } });
     fx.everyone = { room: ev.roomName, hostPersonId: ev.hostPersonId, canSpeak: open };
     fx.poke = ev.communityId;
@@ -287,7 +281,8 @@ export async function raiseHand(eventId: string, personId: string): Promise<Live
     if (personId === ev.hostPersonId) throw new LiveError(400, 'The host does not need to raise a hand.');
     const mine = await tx.liveHand.findFirst({ where: { eventId, personId, status: { in: [...OPEN] } } });
     if (mine) return mine;
-    if (!ev.doorOpen) throw new LiveError(409, 'The door is closed right now.', 'DOOR_CLOSED');
+    // While every microphone is open there is nothing to ask for: a turn is asked for while people are muted.
+    if (ev.openMics) throw new LiveError(409, 'Everybody can speak now: turn your microphone on.', 'ALL_OPEN');
     const hand = await tx.liveHand.create({ data: { eventId, personId } });
     fx.poke = ev.communityId;
     return hand;
@@ -316,7 +311,8 @@ export async function startTurn(eventId: string, personId: string): Promise<Live
     if (speaking) await endCurrent(tx, ev, now, fx);
     const hand = await tx.liveHand.update({
       where: { id: mine.id },
-      data: { status: 'SPEAKING', speakingStartedAt: now, turnEndsAt: new Date(now.getTime() + ev.turnSeconds * 1000) },
+      // No clock: the turn ends when the host lets the next one speak, or the person says they have finished (the founder, 28 December 2026).
+      data: { status: 'SPEAKING', speakingStartedAt: now, turnEndsAt: null },
     });
     fx.speak.push({ room: ev.roomName, identity: personId, canSpeak: true });
     fx.poke = ev.communityId;
@@ -367,7 +363,7 @@ export async function eventState(eventId: string, viewerPersonId: string) {
   const now = clock();
   if (probe.status === 'LIVE') {
     const due = await prisma.liveHand.count({
-      where: { eventId, OR: [{ status: 'SPEAKING', turnEndsAt: { lte: now } }, { status: 'CALLED', calledAt: { lte: new Date(now.getTime() - CALL_WINDOW_MS) } }] },
+      where: { eventId, status: 'SPEAKING', turnEndsAt: { lte: now } },
     });
     if (due > 0) await act(eventId, async () => undefined);
   }
@@ -386,13 +382,13 @@ export async function eventState(eventId: string, viewerPersonId: string) {
     invited: h.invited,
     endsAt: h.turnEndsAt ? h.turnEndsAt.toISOString() : null,
     secondsLeft: h.turnEndsAt ? Math.max(0, Math.ceil((h.turnEndsAt.getTime() - now.getTime()) / 1000)) : null,
-    startsBefore: h.calledAt && h.status === 'CALLED' ? new Date(h.calledAt.getTime() + CALL_WINDOW_MS).toISOString() : null,
+    startsBefore: null,
   });
   const myHand = hands.find((h) => h.personId === viewerPersonId) ?? null;
   const isHost = ev.hostPersonId === viewerPersonId;
   return {
     serverNow: now.toISOString(),
-    event: { id: ev.id, communityId: ev.communityId, provider: ev.provider, title: ev.title, status: ev.status, doorOpen: ev.doorOpen, openMics: ev.openMics, turnSeconds: ev.turnSeconds, startedAt: ev.startedAt.toISOString(), endedAt: ev.endedAt?.toISOString() ?? null, warningSeconds: WARNING_SECONDS, callWindowSeconds: CALL_WINDOW_MS / 1000 },
+    event: { id: ev.id, communityId: ev.communityId, provider: ev.provider, title: ev.title, status: ev.status, doorOpen: ev.doorOpen, openMics: ev.openMics, turnSeconds: ev.turnSeconds, startedAt: ev.startedAt.toISOString(), endedAt: ev.endedAt?.toISOString() ?? null, warningSeconds: WARNING_SECONDS, callWindowSeconds: 0 },
     host: card(ev.hostPersonId),
     speaking: speakingHand ? turn(speakingHand) : null,
     called: calledHand ? turn(calledHand) : null,
@@ -410,11 +406,11 @@ export async function currentEventOf(communityId: string, viewerPersonId: string
   return ev ? { id: ev.id, title: ev.title, hostName: ev.hostPerson.name, doorOpen: ev.doorOpen, startedAt: ev.startedAt.toISOString() } : null;
 }
 
-/** Closes the turns that are over and the calls nobody took, for every live event (run every couple of seconds so a microphone never stays on). */
+/** Closes the turns whose set time is over, for every live event. */
 export async function enforceLiveEvents(): Promise<void> {
   const now = clock();
   const due = await prisma.liveHand.findMany({
-    where: { OR: [{ status: 'SPEAKING', turnEndsAt: { lte: now } }, { status: 'CALLED', calledAt: { lte: new Date(now.getTime() - CALL_WINDOW_MS) } }], event: { status: 'LIVE' } },
+    where: { status: 'SPEAKING', turnEndsAt: { lte: now }, event: { status: 'LIVE' } },
     select: { eventId: true },
     distinct: ['eventId'],
   });

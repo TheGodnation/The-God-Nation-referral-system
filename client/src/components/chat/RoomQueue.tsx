@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useListeningElsewhere } from '../../lib/liveQuiet';
+import { useListeningElsewhere, useLiveQuiet } from '../../lib/liveQuiet';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../lib/api';
 import { formatDuration } from '../../lib/chatMedia';
@@ -66,7 +66,9 @@ export function RoomQueue({
   const [error, setError] = useState<string | null>(null);
   const liveRef = useRef<HTMLAudioElement | null>(null);
   // Someone listening to an earlier live teaching does not hear the voices of the room over it.
-  const elsewhere = useListeningElsewhere();
+  const listening = useListeningElsewhere();
+  const recording = useLiveQuiet();
+  const elsewhere = listening || recording;
   // The player of the voices one listens to at one's own pace (a voice that is live plays on its own, see below).
   const player = usePlayer((key) => advance(key));
   const solo = player.active && player.view(player.active, 0).status !== 'idle' ? player.active : null;

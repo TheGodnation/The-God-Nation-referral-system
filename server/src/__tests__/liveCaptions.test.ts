@@ -6,7 +6,7 @@ import { prisma } from '../lib/prisma';
 import { bootstrap } from './testUtils';
 import { EmailService } from '../lib/email';
 import { setLiveDriverForTests, type LiveDriver } from '../lib/liveKit';
-import { callNext, setDoor, startEvent, startTurn, raiseHand } from '../lib/liveEvents';
+import { callNext, setOpenMics, startEvent, startTurn, raiseHand } from '../lib/liveEvents';
 
 // Live captions: clips from the speaker are written down and translated (here the translation service is replaced), kept, and read by the
 // members of the group in either language. Only the host and the person whose turn it is can send; silence adds nothing.
@@ -94,7 +94,7 @@ describe('live captions', () => {
     const aWeb = await signIn(a);
     const hostWeb = await signIn(host);
     expect((await send(aWeb, ev.id)).status).toBe(403);
-    await setDoor(ev.id, host.id, true);
+    await setOpenMics(ev.id, host.id, false);
     await raiseHand(ev.id, a.id);
     await raiseHand(ev.id, b.id);
     await callNext(ev.id, host.id);

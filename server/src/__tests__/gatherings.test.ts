@@ -481,15 +481,15 @@ describe('The shared card\'s link preview', () => {
     const c = await prisma.community.create({ data: { name: `HQ ${n++}` } });
     const e = await gathering(c.id, new Date(Date.now() + 60 * MIN), { gatheringKind: 'PRAYER', directionEn: 'Pray with faith' });
     const preview = await gatheringPreview(e.id, 'en');
-    expect(preview?.title).toBe('🙏 Group prayer · Psalm 1:1–3');
+    expect(preview?.title).toBe('🙏 Meditation and Prayer · Psalm 1:1–3');
     expect(preview?.text).toContain('Follow it live on The God Nation.');
-    expect((await gatheringPreview(e.id, 'fr'))?.title).toContain('Prière collective');
-    // One corporate meditation card: its name says "and prayer" when prayer is switched on.
+    expect((await gatheringPreview(e.id, 'fr'))?.title).toContain('Méditation et prière');
+    // One programme, one name, however it was made.
     const plain = await gathering(c.id, new Date(Date.now() + 90 * MIN), { topicsOn: false });
-    expect((await gatheringPreview(plain.id, 'en'))?.title).toBe('🙏 Corporate meditation · Psalm 1:1–3');
+    expect((await gatheringPreview(plain.id, 'en'))?.title).toBe('🙏 Meditation and Prayer · Psalm 1:1–3');
     const withPrayer = await gathering(c.id, new Date(Date.now() + 120 * MIN), { topicsOn: true });
-    expect((await gatheringPreview(withPrayer.id, 'en'))?.title).toBe('🙏 Corporate meditation and prayer · Psalm 1:1–3');
-    expect((await gatheringPreview(withPrayer.id, 'fr'))?.title).toContain('Méditation et prière collectives');
+    expect((await gatheringPreview(withPrayer.id, 'en'))?.title).toBe('🙏 Meditation and Prayer · Psalm 1:1–3');
+    expect((await gatheringPreview(withPrayer.id, 'fr'))?.title).toContain('Méditation et prière');
   });
 });
 

@@ -82,10 +82,10 @@ describe('Ordered words in the room', () => {
     expect(screen.getByTestId('now-line')).toHaveTextContent('you agree that the leader may read it or play it');
   });
 
-  it('the leader has the Prayer topics step button and the call; other groups do not', () => {
+  it('prayer points are given in the live, by voice: no written-requests step to open; the leader still has the prayer call', () => {
     const { rerender } = render(view(room({ canLead: true })));
-    expect(screen.getByTestId('leader-topics-step')).toBeInTheDocument();
-    expect(screen.getByTestId('leader-call')).toHaveTextContent('Prayer topics: send yours');
+    expect(screen.queryByTestId('leader-topics-step')).toBeNull();
+    expect(screen.getByTestId('leader-call')).toBeInTheDocument();
     rerender(view(room({ canLead: true, ordered: false })));
     expect(screen.queryByTestId('leader-topics-step')).toBeNull();
     expect(screen.queryByTestId('room-step-topics')).toBeNull();

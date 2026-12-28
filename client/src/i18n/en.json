@@ -3838,8 +3838,8 @@
     "f_description_fr": "Details in French (optional)",
     "f_fr_help": "French speakers see the French title and details. When they are empty, they see the ones above.",
     "f_card": "Card in the chat",
-    "card_meditation": "Corporate meditation",
-    "card_prayer": "Group prayer",
+    "card_meditation": "Meditation and Prayer",
+    "card_prayer": "Meditation and Prayer",
     "f_card_help": "The card is posted in the assembly's chat 5 minutes before the start: the scripture, who is present, and the voice sharings.",
     "scripture_help": "The scripture for this date (each date has its own). Write it in English and in French: each member reads their own language.",
     "f_scripture_ref": "Scripture reference",
@@ -7277,8 +7277,8 @@
     "closed": "This day's token block is closed, so the reward can no longer move."
   },
   "gathering": {
-    "kicker_meditation": "Corporate meditation",
-    "kicker_prayer": "Group prayer",
+    "kicker_meditation": "Meditation and Prayer",
+    "kicker_prayer": "Meditation and Prayer",
     "stage_meditate": "Meditate · 30 min",
     "stage_pray": "Pray · 30 min",
     "stage_sharing": "Sharing",
@@ -7402,7 +7402,7 @@
     "share_text": "🙏 {{title}} — {{when}}. Follow it live with The God Nation: {{link}}",
     "copy_link": "Copy the link",
     "copied": "Link copied",
-    "kicker_meditation_prayer": "Corporate meditation and prayer"
+    "kicker_meditation_prayer": "Meditation and Prayer"
   },
   "kingsInfo": {
     "kicker": "Proof of Faithfulness",
@@ -8570,6 +8570,23 @@
     "today": "joined today"
   },
   "live": {
+    "askToSpeak": "I want to speak",
+    "youAreNext": "You are next. Get ready.",
+    "youAreNumber": "You are number {{n}}",
+    "afterThem": "After {{name}}, it is you.",
+    "takeNameOff": "Not now: take my name off",
+    "itIsYourTurn": "{{name}}, it is your turn",
+    "turnOnAndSpeak": "Turn on my microphone and speak",
+    "iHaveFinished": "I have finished",
+    "youAreSpeaking": "You are speaking. Everyone hears you.",
+    "isSpeaking": "{{name}} is speaking",
+    "waitingFor": "Waiting for {{name}}’s microphone",
+    "letSpeak": "Let {{name}} speak",
+    "doneThenNext": "{{done}} is done: let {{next}} speak",
+    "isDone": "{{name}} is done",
+    "waitingToSpeak": "Waiting to speak",
+    "speaking": "speaking",
+    "called": "called",
     "inTheLive": "In the live: {{count}}",
     "mutedNow": "The microphones are off. Please listen.",
     "muteAll": "Mute everybody",
@@ -8662,6 +8679,11 @@
     "captionsAuto": "Automatic translation"
   },
   "roomlive": {
+    "record_instead": "My network is weak: record instead",
+    "sent": "Recordings sent",
+    "play_all": "Play to everyone",
+    "playing": "Playing to everyone…",
+    "pray_live": "Pray in the live. Turn your microphone on when the leader asks.",
     "on": "LIVE ON",
     "off": "LIVE OFF",
     "only_you": "Only you see this",

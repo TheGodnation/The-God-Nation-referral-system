@@ -7,7 +7,7 @@ import { useLiveRoom } from '../lib/useLiveRoom';
 import { useCaptionSender } from '../lib/useCaptionSender';
 import { useCaptionChoice, useLiveCaptions } from '../lib/useLiveCaptions';
 import { CaptionPanel } from '../components/live/CaptionPanel';
-import { Face, HearButton, HostPanel, OwnMic, type Run } from '../components/live/LiveViews';
+import { Face, HearButton, HostPanel, MyTurn, type Run } from '../components/live/LiveViews';
 
 // The live event screen. A live starts with every microphone open: whoever joins hears, is heard, and switches their own microphone. The
 // host has one button: mute everybody, or turn all microphones on again (the founder, 27 December 2026: no door, no raised hands, no
@@ -48,7 +48,8 @@ export function MemberLiveEventPage() {
   useCaptionSender({ active: connected && room.micOn && isHost, getTrack: room.localTrack, send: (clip) => liveApi.sendCaption(eventId, clip) });
 
   // Muted by the host: this person's microphone goes off. Open, it is their own to switch.
-  const muted = state ? state.event.openMics !== true : false;
+  // Muted, and not their turn (called, or speaking).
+  const muted = state ? state.event.openMics !== true && state.me.status !== 'CALLED' && state.me.status !== 'SPEAKING' : false;
   useEffect(() => {
     if (!connected || isHost || !muted) return; // the host's microphone is only changed by the host's own button
     if (room.micOn) void room.setMic(false);
@@ -126,7 +127,7 @@ export function MemberLiveEventPage() {
       ) : isHost ? (
         <HostPanel state={state} eventId={eventId} run={run} busy={busy} room={room} captions={<CaptionPanel lines={captionLines} choice={captionChoice} onChoice={setCaptionChoice} compact />} />
       ) : (
-        <ListenerView state={state} room={room} captions={<CaptionPanel lines={captionLines} choice={captionChoice} onChoice={setCaptionChoice} />} />
+        <ListenerView state={state} room={room} eventId={eventId} run={run} busy={busy} captions={<CaptionPanel lines={captionLines} choice={captionChoice} onChoice={setCaptionChoice} />} />
       )}
     </Shell>
   );
@@ -136,21 +137,22 @@ function Shell({ children }: { children: React.ReactNode }) {
   return <div className="min-h-screen bg-gradient-to-b from-brand-950 via-brand-800 to-brand-600 pb-8 text-white" data-testid="live-event-page">{children}</div>;
 }
 
-function ListenerView({ state, captions, room }: { state: LiveState; captions: React.ReactNode; room: ReturnType<typeof useLiveRoom> }) {
+function ListenerView({ state, captions, room, eventId, run, busy }: { state: LiveState; captions: React.ReactNode; room: ReturnType<typeof useLiveRoom>; eventId: string; run: Run; busy: boolean }) {
   const { t } = useTranslation();
-  const open = state.event.openMics === true;
+  // Who is being heard: the person whose turn it is, else the host.
+  const speaker = state.speaking ?? state.host;
   return (
-    <div className="pb-40">
+    <div className="pb-72">
       <div className="mt-6 text-center">
-        <div className="inline-block"><Face p={state.host} size={128} ring talking={room.talking.has(state.host.personId)} /></div>
-        <p className="mt-3 text-xl font-extrabold">{state.host.name}</p>
-        <p className="text-xs font-bold tracking-wider text-gold-400">★ {t('live.hostTag', 'HOST')}</p>
+        <div className="inline-block"><Face p={speaker} size={128} ring talking={room.talking.has(speaker.personId)} /></div>
+        <p className="mt-3 text-xl font-extrabold">{speaker.name}</p>
+        <p className="text-xs font-bold tracking-wider text-gold-400">{state.speaking ? t('live.speakingNow') : `★ ${t('live.hostTag', 'HOST')}`}</p>
       </div>
 
       {captions}
 
-      <div className="fixed inset-x-0 bottom-0 bg-gradient-to-t from-brand-950 via-brand-950/95 to-transparent px-4 pb-5 pt-6">
-        {open ? <OwnMic room={room} /> : <p role="status" className="rounded-2xl border-2 border-rose-400 bg-rose-500/20 px-4 py-4 text-center text-[17px] font-black" data-testid="live-muted">🔇 {t('live.mutedNow')}</p>}
+      <div className="fixed inset-x-0 bottom-0 max-h-[60vh] overflow-y-auto bg-gradient-to-t from-brand-950 via-brand-950/95 to-transparent px-4 pb-5 pt-6">
+        <MyTurn state={state} eventId={eventId} run={run} busy={busy} room={room} />
       </div>
     </div>
   );

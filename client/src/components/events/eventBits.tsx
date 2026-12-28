@@ -282,10 +282,6 @@ export function EventForm({
               <input type="checkbox" className="mt-1" checked={sharingsOn} onChange={(e) => setSharingsOn(e.target.checked)} data-testid="event-sharings" />
               <span>{t('events.f_sharings')}</span>
             </label>
-            <label className="flex items-start gap-2 text-sm text-slate-800">
-              <input type="checkbox" className="mt-1" checked={topicsOn} onChange={(e) => setTopicsOn(e.target.checked)} data-testid="event-topics" />
-              <span>{t('events.f_topics')}</span>
-            </label>
           </div>
           <div className="grid grid-cols-2 gap-3">
             {gatheringKind === 'PRAYER' && (

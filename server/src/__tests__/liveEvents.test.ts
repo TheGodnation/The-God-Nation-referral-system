@@ -7,7 +7,6 @@ import { bootstrap } from './testUtils';
 import { EmailService } from '../lib/email';
 import { providerChoices, setLiveDriverForTests, type LiveDriver } from '../lib/liveKit';
 import {
-  CALL_WINDOW_MS,
   LiveError,
   callNext,
   callPerson,
@@ -15,7 +14,6 @@ import {
   endEvent,
   enforceLiveEvents,
   eventState,
-  extendTurn,
   heartbeat,
   joinPass,
   liveAllowedIn,
@@ -25,7 +23,6 @@ import {
   setDoor,
   setLiveClockForTests,
   setOpenMics,
-  setTurnSeconds,
   startEvent,
   startTurn,
   stopTurn,
@@ -131,91 +128,74 @@ describe('the door, the line and the turns', () => {
     expect(res.event.doorOpen).toBe(false);
   });
 
-  it('muting everyone ends a turn under way and empties the line', async () => {
+  it('muting everyone ends the turn under way and keeps those waiting; opening every microphone empties the line', async () => {
     const ev = await start();
     const m = await person('Member', { groupId });
-    await setDoor(ev.id, host.id, true);
-    await raiseHand(ev.id, m.id);
+    const w = await person('Waiting', { groupId });
+    await raiseHand(ev.id, m.id); advance(1); await raiseHand(ev.id, w.id);
     await callNext(ev.id, host.id);
     await startTurn(ev.id, m.id);
     calls.length = 0;
     await setOpenMics(ev.id, host.id, false);
     expect(calls).toContain(`mute:${m.id}`);
-    const s = await eventState(ev.id, host.id);
-    expect([s.speaking, s.called, s.line.length, s.event.doorOpen]).toEqual([null, null, 0, false]);
+    let s = await eventState(ev.id, host.id);
+    expect([s.speaking, s.called, s.line.map((l) => l.personId)]).toEqual([null, null, [w.id]]);
+    await setOpenMics(ev.id, host.id, true);
+    s = await eventState(ev.id, host.id);
+    expect(s.line).toEqual([]);
   });
 
-  it('a hand can be raised only while the door is open, once per person, and the line keeps the order', async () => {
-    const ev = await start();
+  it('a turn is asked for only while people are muted, once per person, and the line keeps the order', async () => {
+    const open = await startEvent({ hostPersonId: host.id, communityId: groupId, title: 'x', notify: false });
     const [a, b, c] = [await person('A', { groupId }), await person('B', { groupId }), await person('C', { groupId })];
-    await expectError(raiseHand(ev.id, a.id), 409, 'DOOR_CLOSED');
-    await setDoor(ev.id, host.id, true);
-    const h1 = await raiseHand(ev.id, a.id);
-    advance(1); await raiseHand(ev.id, b.id);
-    advance(1); await raiseHand(ev.id, c.id);
-    expect((await raiseHand(ev.id, a.id)).id).toBe(h1.id); // again: the same hand
-    await expectError(raiseHand(ev.id, host.id), 400);
-    const st = await eventState(ev.id, c.id);
+    await expectError(raiseHand(open.id, a.id), 409, 'ALL_OPEN');
+    await setOpenMics(open.id, host.id, false);
+    const h1 = await raiseHand(open.id, a.id);
+    advance(1); await raiseHand(open.id, b.id);
+    advance(1); await raiseHand(open.id, c.id);
+    expect((await raiseHand(open.id, a.id)).id).toBe(h1.id); // again: the same hand
+    await expectError(raiseHand(open.id, host.id), 400);
+    const st = await eventState(open.id, c.id);
     expect(st.line.map((l) => l.personId)).toEqual([a.id, b.id, c.id]);
     expect(st.me).toMatchObject({ status: 'WAITING', position: 3, isHost: false });
-    // The door closes: those already in the line stay, nobody new can join.
-    await setDoor(ev.id, host.id, false);
-    expect((await eventState(ev.id, a.id)).line).toHaveLength(3);
-    const d = await person('D', { groupId });
-    await expectError(raiseHand(ev.id, d.id), 409, 'DOOR_CLOSED');
   });
 
-  it('"Next in line" calls the first; they start, speak for the set time, and the microphone switches off by itself', async () => {
+  it('a turn has no clock: it ends when the host lets the next one speak', async () => {
     const ev = await start();
     const a = await person('A', { groupId });
     const b = await person('B', { groupId });
-    await setDoor(ev.id, host.id, true);
     await raiseHand(ev.id, a.id); advance(1); await raiseHand(ev.id, b.id);
-    await setTurnSeconds(ev.id, host.id, 120);
     const called = await callNext(ev.id, host.id);
     expect(called).toMatchObject({ personId: a.id, status: 'CALLED' });
     expect((await eventState(ev.id, b.id)).called?.personId).toBe(a.id);
     expect((await eventState(ev.id, b.id)).me.position).toBe(1); // B is now first in the line
     await expectError(startTurn(ev.id, b.id), 409, 'NOT_CALLED');
+    // However long it takes to tap, the turn is still theirs.
+    advance(600);
+    await enforceLiveEvents();
     await startTurn(ev.id, a.id);
     expect(calls).toEqual([`speak:${a.id}`]);
-    let st = await eventState(ev.id, b.id);
-    expect(st.speaking).toMatchObject({ personId: a.id, secondsLeft: 120 });
-    advance(90);
-    st = await eventState(ev.id, b.id);
-    expect(st.speaking?.secondsLeft).toBe(30);
-    advance(31);
-    st = await eventState(ev.id, b.id); // the turn is over: closed here, microphone off
-    expect(st.speaking).toBeNull();
+    advance(3600);
+    await enforceLiveEvents();
+    const st = await eventState(ev.id, b.id);
+    expect(st.speaking).toMatchObject({ personId: a.id, endsAt: null, secondsLeft: null });
+    // While it is their turn their pass may send sound.
+    expect(await joinPass(ev.id, a.id)).toMatchObject({ role: 'speaker', token: `S.${a.id}` });
+    await callNext(ev.id, host.id);
     expect(calls).toEqual([`speak:${a.id}`, `mute:${a.id}`]);
     expect((await prisma.liveHand.findFirst({ where: { personId: a.id } }))!.status).toBe('DONE');
   });
 
-  it('a call nobody takes lapses after the window, and the host can then call the next', async () => {
-    const ev = await start();
-    const a = await person('A', { groupId });
-    const b = await person('B', { groupId });
-    await setDoor(ev.id, host.id, true);
-    await raiseHand(ev.id, a.id); advance(1); await raiseHand(ev.id, b.id);
-    await callNext(ev.id, host.id);
-    advance(CALL_WINDOW_MS / 1000 + 1);
-    await enforceLiveEvents(); // the server's own timer
-    expect((await prisma.liveHand.findFirst({ where: { personId: a.id } }))!.status).toBe('SKIPPED');
-    await expectError(startTurn(ev.id, a.id), 409, 'NOT_CALLED');
-    expect((await callNext(ev.id, host.id)).personId).toBe(b.id);
-  });
-
-  it('calling the next person thanks the one who speaks (microphone off); the host can call someone who did not raise a hand; the line can be empty', async () => {
+  it('a person who was called and does not come is passed over when the host moves on; someone who did not ask can be invited; the line can be empty', async () => {
     const ev = await start();
     const a = await person('A', { groupId });
     const b = await person('B', { groupId });
     const guest = await person('Guest', { groupId });
-    await setDoor(ev.id, host.id, true);
     await raiseHand(ev.id, a.id); advance(1); await raiseHand(ev.id, b.id);
     await callNext(ev.id, host.id);
-    await startTurn(ev.id, a.id);
-    await callNext(ev.id, host.id); // B
-    expect(calls).toEqual([`speak:${a.id}`, `mute:${a.id}`]);
+    await callNext(ev.id, host.id);
+    expect((await prisma.liveHand.findFirst({ where: { personId: a.id } }))!.status).toBe('SKIPPED');
+    await expectError(startTurn(ev.id, a.id), 409, 'NOT_CALLED');
     await startTurn(ev.id, b.id);
     await expectError(callNext(ev.id, host.id), 409, 'EMPTY_LINE');
     const invited = await callPerson(ev.id, host.id, guest.id);
@@ -225,34 +205,26 @@ describe('the door, the line and the turns', () => {
     await expectError(callPerson(ev.id, host.id, outsider.id), 403, 'NO_ACCESS');
   });
 
-  it('the host adds time, stops a turn, changes the length (within limits) and removes a person; a speaker can finish early; only the host does these', async () => {
+  it('the host ends a turn or takes a name off; a speaker can finish; only the host does these', async () => {
     const ev = await start();
     const a = await person('A', { groupId });
     const b = await person('B', { groupId });
-    await setDoor(ev.id, host.id, true);
     const hb = await (async () => { await raiseHand(ev.id, a.id); advance(1); return raiseHand(ev.id, b.id); })();
     await callNext(ev.id, host.id);
     await startTurn(ev.id, a.id);
-    await extendTurn(ev.id, host.id, 60);
-    expect((await eventState(ev.id, a.id)).speaking?.secondsLeft).toBe(240);
-    await expectError(extendTurn(ev.id, a.id, 60), 403, 'NOT_HOST');
-    await expectError(setTurnSeconds(ev.id, host.id, 5), 400);
-    await expectError(setTurnSeconds(ev.id, host.id, 99999), 400);
-    await setTurnSeconds(ev.id, host.id, 90);
-    await lowerHand(ev.id, a.id); // the speaker finishes early
+    await expectError(stopTurn(ev.id, b.id), 403, 'NOT_HOST');
+    await lowerHand(ev.id, a.id); // "I have finished"
     expect(calls).toEqual([`speak:${a.id}`, `mute:${a.id}`]);
     expect((await eventState(ev.id, a.id)).speaking).toBeNull();
     await removeHand(ev.id, host.id, hb.id);
     expect((await eventState(ev.id, a.id)).line).toEqual([]);
     await expectError(removeHand(ev.id, host.id, hb.id), 404);
-    await expectError(stopTurn(ev.id, b.id), 403, 'NOT_HOST');
   });
 
-  it('a person can lower their hand (leave the line) and raise it again at the end', async () => {
+  it('a person can take their name off and ask again, at the end of the line', async () => {
     const ev = await start();
     const a = await person('A', { groupId });
     const b = await person('B', { groupId });
-    await setDoor(ev.id, host.id, true);
     await raiseHand(ev.id, a.id); advance(1); await raiseHand(ev.id, b.id);
     await lowerHand(ev.id, a.id);
     advance(1); await raiseHand(ev.id, a.id);
@@ -323,10 +295,11 @@ describe('over the web', () => {
     expect(card.body.event).toMatchObject({ id, title: 'Evening prayer', doorOpen: false });
     const join = await memberWeb.raw.post(`/api/live-events/${id}/join`).set('X-CSRF-Token', memberWeb.csrf);
     expect(join.body).toMatchObject({ role: 'listener', url: 'wss://example.livekit.cloud' });
-    const closed = await memberWeb.raw.post(`/api/live-events/${id}/hand`).set('X-CSRF-Token', memberWeb.csrf);
-    expect(closed.status).toBe(409);
-    expect(closed.body.code).toBe('DOOR_CLOSED');
-    await hostWeb.raw.post(`/api/live-events/${id}/door`).set('X-CSRF-Token', hostWeb.csrf).send({ open: true });
+    const open = await memberWeb.raw.post(`/api/live-events/${id}/hand`).set('X-CSRF-Token', memberWeb.csrf);
+    expect(open.status).toBe(409);
+    expect(open.body.code).toBe('ALL_OPEN');
+    expect((await memberWeb.raw.post(`/api/live-events/${id}/open-mics`).set('X-CSRF-Token', memberWeb.csrf).send({ open: false })).status).toBe(403);
+    await hostWeb.raw.post(`/api/live-events/${id}/open-mics`).set('X-CSRF-Token', hostWeb.csrf).send({ open: false });
     expect((await memberWeb.raw.post(`/api/live-events/${id}/hand`).set('X-CSRF-Token', memberWeb.csrf)).status).toBe(201);
     expect((await memberWeb.raw.post(`/api/live-events/${id}/door`).set('X-CSRF-Token', memberWeb.csrf).send({ open: false })).status).toBe(403);
     expect((await hostWeb.raw.post(`/api/live-events/${id}/next`).set('X-CSRF-Token', hostWeb.csrf)).status).toBe(200);
