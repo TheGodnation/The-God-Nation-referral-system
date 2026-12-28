@@ -68,6 +68,7 @@ import { voiceSentInGroup } from '../lib/scriptureTurns';
 import { keepCardAfterTeaching, ratingCardInfos } from '../lib/teachingCards';
 import { dailyCardInfos } from '../lib/dailyReadings';
 import type { Language } from '@prisma/client';
+import { currentAttachmentId } from '../lib/audioConvert';
 
 // WhatsApp-style quick reactions. A short fixed list keeps it simple and
 // stops anyone storing arbitrary text as a "reaction".
@@ -1566,7 +1567,7 @@ router.get(
       return res.status(404).json({ error: 'Attachment not found.' });
     }
 
-    const attachment = await prisma.messageAttachment.findUnique({ where: { id: attachmentId } });
+    const attachment = await prisma.messageAttachment.findUnique({ where: { id: await currentAttachmentId(attachmentId) } });
     if (!attachment || attachment.messageId !== message.id) {
       return res.status(404).json({ error: 'Attachment not found.' });
     }

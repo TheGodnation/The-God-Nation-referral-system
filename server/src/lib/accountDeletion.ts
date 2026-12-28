@@ -3,6 +3,7 @@ import { prisma } from './prisma';
 import { recordAudit } from './audit';
 import { deleteObject, isStorageConfigured } from './storage';
 import { blockContacts, eraseSignupTraces, type DeletionMode } from './contactBlocks';
+import { originalsOf } from './audioConvert';
 
 // ---------------------------------------------------------------------------
 // "Delete my account" (agreed with the ministry):
@@ -168,6 +169,8 @@ export async function completeAccountDeletion(requestId: string, adminUserId: st
     person.photoStorageKey,
     person.coverStorageKey,
   ].filter((k): k is string => Boolean(k));
+  // Voice messages that were converted: their kept originals go too.
+  files.push(...(await originalsOf(files)));
 
   const now = new Date();
   const placeholderId = crypto.randomUUID();

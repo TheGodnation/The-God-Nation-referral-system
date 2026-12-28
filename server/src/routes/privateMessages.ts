@@ -48,6 +48,7 @@ import {
 } from '../lib/privateMessaging';
 import { isBlockedEitherWay } from '../lib/social';
 import { EDIT_WINDOW_MS, UNSEND_WINDOW_MS, editMessageSchema, searchQuerySchema } from '../lib/chatActions';
+import { currentAttachmentId } from '../lib/audioConvert';
 
 declare global {
   namespace Express {
@@ -760,7 +761,7 @@ router.get(
     const loaded = await loadAuthorizedConversation(req, res);
     if (!loaded) return;
     const attachment = await prisma.privateMessageAttachment.findUnique({
-      where: { id: req.params.attachmentId },
+      where: { id: await currentAttachmentId(req.params.attachmentId) },
       include: { message: { select: { id: true, conversationId: true, deletedAt: true } } },
     });
     if (

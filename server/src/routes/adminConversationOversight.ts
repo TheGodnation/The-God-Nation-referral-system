@@ -9,6 +9,7 @@ import { contextTargetExists } from '../lib/leadership';
 import { getOrCreateConversation } from '../lib/communityConversation';
 import { getOrCreateFollowUpConversation } from '../lib/followUpConversation';
 import { isStorageConfigured, createDownloadUrl } from '../lib/storage';
+import { currentAttachmentId } from '../lib/audioConvert';
 
 // ---------------------------------------------------------------------------
 // Phase 3M.8B — Central Authority Conversation Oversight.
@@ -182,7 +183,7 @@ router.get(
     const conversation = await getOrCreateConversation(communityId);
 
     const attachment = await prisma.messageAttachment.findUnique({
-      where: { id: attachmentId },
+      where: { id: await currentAttachmentId(attachmentId) },
       include: { message: true },
     });
     if (!attachment || attachment.message.conversationId !== conversation.id) {

@@ -6004,3 +6004,23 @@ model LiveCaption {
 
   @@index([eventId, id])
 }
+
+// A voice recording looked at for conversion into AAC (which every phone plays): see lib/audioConvert.ts. The original file is never
+// removed by the conversion; no relations, so the record outlives the message.
+model AudioConversion {
+  id           String   @id @default(uuid())
+  source       String
+  rowId        String
+  // A chat attachment gets a new id when converted (so phones fetch the new file): the earlier one, for lists a phone still holds.
+  oldRowId     String?
+  originalKey  String   @unique
+  currentKey   String
+  originalMime String
+  status       String
+  tries        Int      @default(1)
+  detail       String?
+  createdAt    DateTime @default(now())
+
+  @@index([currentKey])
+  @@index([oldRowId])
+}
