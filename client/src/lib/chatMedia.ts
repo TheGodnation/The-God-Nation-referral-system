@@ -332,9 +332,9 @@ export async function makeThumb(file: Blob): Promise<string | undefined> {
   }
 }
 
-/** Best recording format this phone/browser supports. For voice: WebM first, the one every Android recording opened and converted
- * well; the server turns it into AAC, which every phone plays, a couple of minutes later (lib/audioConvert.ts). Asking newer Android
- * phones for AAC in MP4 gave some files that could not be opened at all (28 December 2026). Apple's own phones record AAC well. */
+/** Best recording format this phone/browser supports. For voice: WebM first; the server turns it into AAC, which every phone plays,
+ * a couple of minutes later (lib/audioConvert.ts). Android's MP4 recorder sometimes saves a file that nothing can open (its opening
+ * part behind a piece of sound, seen December 2026), so it is not preferred there. Apple's own phones record AAC well. */
 export function pickRecorderMime(kind: 'audio' | 'video'): string | undefined {
   if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') return undefined;
   const apple = typeof navigator !== 'undefined' && /apple/i.test(navigator.vendor ?? '');

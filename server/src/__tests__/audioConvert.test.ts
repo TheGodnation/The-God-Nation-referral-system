@@ -18,7 +18,7 @@ vi.mock('../lib/storage', async (original) => ({
 }));
 
 import { prisma } from '../lib/prisma';
-import { convertNextAudio, currentAttachmentId, mp4Parts, originalsOf } from '../lib/audioConvert';
+import { convertNextAudio, currentAttachmentId, mp4Parts, openingFirst, originalsOf } from '../lib/audioConvert';
 
 // A real half-second recording, made the way a phone's browser makes it.
 function recording(codec: 'libopus' | 'aac', ext: 'mp4' | 'webm'): Buffer {
@@ -78,6 +78,31 @@ describe('voice messages made playable on every phone', () => {
     expect(parts).toContain('ftyp');
     expect(parts).toContain('tkhd:1');
     expect(mp4Parts(Buffer.from('not sound at all'))[0]).toContain('(cut)');
+  });
+
+  // The way some phones saved it: a piece of sound (moof + mdat) in front of the opening part.
+  function pieceFirst(): Buffer {
+    const out = path.join(os.tmpdir(), `frag-${process.pid}.mp4`);
+    execFileSync(ffmpegPath as unknown as string, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-c:a', 'aac', '-movflags', '+empty_moov+default_base_moof', '-frag_duration', '300000', out]);
+    const b = fs.readFileSync(out);
+    fs.rmSync(out);
+    const at = (type: string) => b.indexOf(type, 0, 'latin1') - 4;
+    const first = at('moof');
+    const end = first + b.readUInt32BE(first);
+    const whole = end + b.readUInt32BE(end); // the moof and its mdat
+    return Buffer.concat([b.subarray(first, whole), b.subarray(0, first), b.subarray(whole)]);
+  }
+
+  it('repairs a recording whose opening part was saved after a piece of sound', async () => {
+    const broken = pieceFirst();
+    expect(mp4Parts(broken)[0]).toBe('moof');
+    expect(openingFirst(aac)).toBeNull();
+    const before = await voiceMessage('chat/a/attachments/broken', broken, 'audio/mp4');
+    expect(await convertNextAudio(later())).toBe(true);
+    const after = await prisma.messageAttachment.findFirstOrThrow({ where: { messageId: before.messageId } });
+    expect(after.storageKey).not.toBe(before.storageKey);
+    expect(mp4Parts(files.get(after.storageKey)!)[0]).toBe('ftyp');
+    expect(await prisma.audioConversion.findFirst()).toMatchObject({ status: 'DONE' });
   });
 
   it('leaves a recording that has only just arrived', async () => {
