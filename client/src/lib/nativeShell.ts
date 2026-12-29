@@ -4,7 +4,7 @@
 
 type NativeWindow = Window & {
   ReactNativeWebView?: { postMessage: (message: string) => void };
-  __GN_NATIVE?: { push?: 'granted' | 'denied' | 'undetermined'; hasSession?: boolean; version?: string; platform?: string; diag?: string; chat?: boolean; chatPrivate?: boolean; chatList?: boolean };
+  __GN_NATIVE?: { push?: 'granted' | 'denied' | 'undetermined'; hasSession?: boolean; version?: string; platform?: string; diag?: string; chat?: boolean; chatPrivate?: boolean; chatList?: boolean; google?: boolean };
   __GN_GO?: (path: string) => void;
 };
 const w = (): NativeWindow | null => (typeof window === 'undefined' ? null : (window as NativeWindow));
@@ -56,6 +56,16 @@ export function requestNativeRegister(timeoutMs = 6000): Promise<void> {
     const timer = setTimeout(done, timeoutMs);
     postToNative({ type: 'gn-register' });
   });
+}
+
+/** True when the app can sign in with Google through the phone's browser (Google refuses to work inside the app itself). */
+export function nativeGoogleSupported(): boolean {
+  return w()?.__GN_NATIVE?.google === true;
+}
+
+/** Asks the app to open the browser on the sign-in page that hands the sign-in back to it (pages/MemberAppSignInPage). */
+export function askNativeGoogle(): void {
+  postToNative({ type: 'gn-google' });
 }
 
 /** True when the phone app can show the assembly chat on its own screen (it has a sign-in on this phone and its own saved store). */

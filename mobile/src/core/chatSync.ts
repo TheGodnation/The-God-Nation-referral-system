@@ -1,3 +1,5 @@
+import { previewOf, type LinkPreview } from './linkPreview';
+import { wallpaperOf, type Wallpaper } from './wallpaper';
 import { coordinatorMessageOf, peopleSummary, teachingNowOf, teachingTodayOf, type CoordinatorMessage, type PeopleSummary, type TeachingNow, type TeachingToday } from './chatTop';
 import type { ChatStore, ServerMessage } from './chatStore';
 import { applyChange, type RecentChange } from './chatView';
@@ -46,7 +48,7 @@ export interface RefreshResult {
 }
 export interface Pin { messageId: string; words: string; sender: string; unseen: boolean }
 /** An assembly's name, picture and pinned messages, kept on the phone for the next time. */
-export interface GroupInfo { name: string; photoUrl: string | null; canPin: boolean; pins: Pin[] }
+export interface GroupInfo { name: string; photoUrl: string | null; canPin: boolean; pins: Pin[]; /** May record teachings here (the website's tools). */ canPostTeaching?: boolean }
 export interface Found { id: string; sender: string; words: string; createdAt: string; own: boolean }
 export interface PrivateHeader {
   title: string;
@@ -203,6 +205,7 @@ export class ChatSync {
       name: r.json.name,
       photoUrl: typeof r.json.photoUrl === 'string' ? r.json.photoUrl : null,
       canPin: r.json.canPin === true,
+      canPostTeaching: r.json.canPostTeaching === true,
       pins: (Array.isArray(r.json.pins) ? r.json.pins : [])
         .filter((p: any) => typeof p?.messageId === 'string')
         .map((p: any) => ({
@@ -366,6 +369,31 @@ export class ChatSync {
     const e = r.json?.event;
     const event = e && typeof e.id === 'string' ? { id: e.id, title: String(e.title ?? ''), hostName: String(e.hostName ?? ''), doorOpen: e.doorOpen === true } : null;
     return { event, canStart: r.json?.canStart === true };
+  }
+
+  /** The card under a link; undefined when the server could not be asked (it is asked again later). */
+  async linkPreview(url: string): Promise<LinkPreview | null | undefined> {
+    const r = await this.call('GET', `/api/member/link-preview?url=${encodeURIComponent(url)}`);
+    return r.kind === 'answer' && r.ok ? previewOf(r.json) : undefined;
+  }
+
+  /** The member's own invite code, for the link of a shared gathering; null when it cannot be had. */
+  async referralCode(): Promise<string | null> {
+    const r = await this.call('GET', '/api/member/referrals/links');
+    return r.kind === 'answer' && r.ok && typeof r.json?.referralCode === 'string' ? r.json.referralCode : null;
+  }
+
+  /** The background of the chats, as the organisation chose it on the website. */
+  keptWallpaper(): Wallpaper {
+    return wallpaperOf(this.d.store.getMeta('wallpaper'));
+  }
+
+  async wallpaper(): Promise<Wallpaper | undefined> {
+    const r = await this.call('GET', '/api/settings/public');
+    if (r.kind !== 'answer' || !r.ok || !r.json?.chatWallpaper) return undefined;
+    const kept = JSON.stringify(r.json.chatWallpaper);
+    this.d.store.setMeta('wallpaper', kept);
+    return wallpaperOf(kept);
   }
 
   /** The faces at the top of a group chat, as last seen (kept on the phone). */

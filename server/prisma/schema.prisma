@@ -5855,6 +5855,9 @@ model MobileWebCode {
   id              String    @id @default(uuid())
   memberAccountId String
   codeHash        String    @unique
+  /// Set on a code that carries a sign-in from the phone's browser to the app: only the app that knows the secret behind it (its
+  /// SHA-256 is kept here) can use it, and the web view's /enter refuses it.
+  challenge       String?
   expiresAt       DateTime
   usedAt          DateTime?
   createdAt       DateTime  @default(now())

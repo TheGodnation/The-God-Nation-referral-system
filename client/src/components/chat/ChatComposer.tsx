@@ -81,6 +81,7 @@ export function ChatComposer({
   bilingual = false,
   onSchedule,
   onNewTeaching,
+  openTeaching,
   communityId,
   draftKey,
   voiceOnly = false,
@@ -99,6 +100,8 @@ export function ChatComposer({
   onPickMedia: (files: File[], caption?: string) => void;
   /** Only for the central admin in an assembly: opens the "new teaching" screen. */
   onNewTeaching?: () => void;
+  /** Open the two-language teaching recorder at once (the phone app's "Record a teaching"). */
+  openTeaching?: boolean;
   /** Tells the others "typing…" (sent at most every few seconds). */
   onTyping?: (typing: boolean) => void;
   /** Tells the others "recording a voice message…" while a recording is open (`live`: it is a live teaching). */
@@ -214,6 +217,13 @@ export function ChatComposer({
   const [partsOpen, setPartsOpen] = useState(false);
   const [keptNote, setKeptNote] = useState<{ title: string; n: number } | null>(null);
   const teacherParts = Boolean(communityId && bilingual && onSchedule);
+  // Once, and only when this person may teach here (known a moment after the page opens).
+  const teachingOpened = useRef(false);
+  useEffect(() => {
+    if (!openTeaching || !bilingual || teachingOpened.current) return;
+    teachingOpened.current = true;
+    setDual({ clips: {}, live: false, later: false, when: '', part: false, seriesId: null, topic: '' });
+  }, [openTeaching, bilingual]);
   useEffect(() => {
     if (!teacherParts) return;
     let cancelled = false;

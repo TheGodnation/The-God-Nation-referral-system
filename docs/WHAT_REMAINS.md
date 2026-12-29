@@ -57,6 +57,12 @@ Keep this list true: strike out what is done, with the date.
 - The live inside the Meditation and Prayer Room (on and off, in our app or by YouTube; the live teaching is kept in the room as "Part 1", "Part 2"): open in test groups and, on the founder's yes (27 December 2026), in the Headquarters (`ROOM_LIVE=headquarters`); still to be tried with real phones. Since 28 December: people ask to speak and are let in one at a time (no clock), somebody with a weak network records instead and the host plays it to everyone, and meditation and prayer are one programme ("Meditation and Prayer": Welcome, Share, Pray).
 - The Daily Scripture Teaching (pasted program, reminders at 6 am and 6 pm, recording in the group, card with four remarks and three questions; drawings in `docs/scripture-teachers`): to be tried in a test group, then opened with `SCRIPTURE_GROUPS=all`.
 
+## 3b. Added on 30 December 2026 (in the app file to be built on 1 January; to be seen on a real phone)
+- [x] Top of a group chat: faces, the message from the National Coordinator, who teaches now and today
+- [x] "Continue with Google" (through the phone's browser), saving the certificate and daily picture, sharing to other apps, full-screen videos
+- [x] Record a video in the chat; teaching tools from the chat's + menu (the website's screens, inside the app); link cards; chat background; Share on the prayer card
+- [ ] Still to be tried on a phone: the live, the microphone, the prayer room, and all of the above
+
 ## 4. Left as website pages inside the app, on purpose
 - Home, Updates, Learn and the book reader, People, Me, notifications: made fast on 27 December. Rebuild only if they still feel slow on the phones
 - Prayer Room and live events (the plan leaves them there unless there is a clear gain): their sound may stop when the phone is locked

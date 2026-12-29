@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
@@ -33,6 +34,39 @@ router.post('/auth/from-session', limiter(20), requireMember, requireCsrf, async
   const tokens = await startMobileSession(req.member!.memberAccountId, parsed.data);
   await recordAudit({ action: 'MOBILE_SESSION_STARTED', targetType: 'MemberAccount', targetId: req.member!.memberAccountId, metadata: { platform: parsed.data.platform ?? null } });
   res.setHeader('Cache-Control', 'no-store');
+  res.json(tokens);
+}));
+
+// Signing in through the phone's own browser. Google refuses "Continue with Google" inside an app's web view, so the app opens a
+// page of the website in the browser, with the SHA-256 of a secret only it knows. Once signed in there, the person taps to go back:
+// the page asks for a short code bound to that SHA-256 and hands it to the app by its own kind of address. The code is worth nothing
+// without the secret, so another app that caught the address could not use it, and a code made for somebody else's secret cannot be
+// pushed into this phone's app.
+const HANDOVER_TTL_MS = 2 * 60 * 1000;
+router.post('/auth/handover', limiter(10), requireMember, requireCsrf, asyncHandler(async (req, res) => {
+  const parsed = z.object({ challenge: z.string().regex(/^[a-f0-9]{64}$/) }).safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid request.' });
+  const code = newSecret();
+  await prisma.mobileWebCode.create({ data: { memberAccountId: req.member!.memberAccountId, codeHash: hashToken(code), challenge: parsed.data.challenge, expiresAt: new Date(Date.now() + HANDOVER_TTL_MS) } });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ code, expiresIn: Math.floor(HANDOVER_TTL_MS / 1000) });
+}));
+
+router.post('/auth/handover/claim', limiter(20), asyncHandler(async (req, res) => {
+  const parsed = z.object({ code: z.string().regex(/^[A-Za-z0-9_-]{20,200}$/), verifier: z.string().regex(/^[A-Za-z0-9_-]{32,200}$/), deviceName: startSchema.shape.deviceName, platform: startSchema.shape.platform }).safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid request.' });
+  const { code, verifier, deviceName, platform } = parsed.data;
+  const hash = hashToken(code);
+  const challenge = crypto.createHash('sha256').update(verifier).digest('hex');
+  // Only one request can use a code, and only with its own secret.
+  const claim = await prisma.mobileWebCode.updateMany({ where: { codeHash: hash, challenge, usedAt: null, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() } });
+  res.setHeader('Cache-Control', 'no-store');
+  const refused = () => res.status(401).json({ error: 'Please sign in again.' });
+  if (claim.count !== 1) return refused();
+  const row = await prisma.mobileWebCode.findUnique({ where: { codeHash: hash }, include: { memberAccount: { include: { person: { select: { erasedAt: true, deletionRequestedAt: true } } } } } });
+  if (!row || row.memberAccount.person.erasedAt || row.memberAccount.person.deletionRequestedAt) return refused();
+  const tokens = await startMobileSession(row.memberAccountId, { deviceName, platform });
+  await recordAudit({ action: 'MOBILE_SESSION_STARTED', targetType: 'MemberAccount', targetId: row.memberAccountId, metadata: { platform: platform ?? null, via: 'browser' } });
   res.json(tokens);
 }));
 
@@ -88,7 +122,7 @@ router.get('/enter', limiter(30), asyncHandler(async (req, res) => {
   if (!/^[A-Za-z0-9_-]{20,200}$/.test(code)) return res.redirect(302, '/member/login');
   const hash = hashToken(code);
   // Only one request can use a code: the claim names an unused, unexpired code.
-  const claim = await prisma.mobileWebCode.updateMany({ where: { codeHash: hash, usedAt: null, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() } });
+  const claim = await prisma.mobileWebCode.updateMany({ where: { codeHash: hash, challenge: null, usedAt: null, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() } });
   if (claim.count !== 1) return res.redirect(302, '/member/login');
   const row = await prisma.mobileWebCode.findUnique({ where: { codeHash: hash }, include: { memberAccount: { include: { person: { select: { erasedAt: true, deletionRequestedAt: true } } } } } });
   if (!row || row.memberAccount.person.erasedAt || row.memberAccount.person.deletionRequestedAt) return res.redirect(302, '/member/login');

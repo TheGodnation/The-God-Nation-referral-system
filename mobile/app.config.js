@@ -15,6 +15,8 @@ module.exports = ({ config }) => {
   return {
     ...config,
     name: test ? 'God Nation Test' : config.name,
+    // The app's own kind of address (the sign-in comes back from the browser with it): the two apps must not share one.
+    scheme: test ? 'godnationtest' : config.scheme,
     android: {
       ...config.android,
       // Links of the website open in the app, as in the first Play Store app (the website confirms it in /.well-known/assetlinks.json).

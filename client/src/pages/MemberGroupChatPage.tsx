@@ -1069,6 +1069,7 @@ function MemberGroupChatPageWeb() {
             onTyping={(typing) => void api.post(`/api/communities/${communityId}/conversation/typing`, { typing }).catch(() => {})}
             onRecording={(on, live) => void api.post(`/api/communities/${communityId}/conversation/typing`, on ? { recording: true, live } : { typing: false }).catch(() => {})}
             bilingual={canPostTeaching}
+            openTeaching={new URLSearchParams(window.location.search).get('teach') === 'record'}
             communityId={communityId}
             onSchedule={canPostTeaching ? schedule : undefined}
             onNewTeaching={canPostTeaching ? () => navigate(`/member/chats/group/${communityId}/teaching/new`) : undefined}

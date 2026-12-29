@@ -634,7 +634,6 @@ export const liveActionLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: livePerson as never,
-  validate: { keyGeneratorIpFallback: false } as never,
   message: { error: 'Too many requests. Please slow down.' },
 });
 export const liveStateLimiter = rateLimit({
@@ -643,6 +642,5 @@ export const liveStateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: livePerson as never,
-  validate: { keyGeneratorIpFallback: false } as never,
   message: { error: 'Too many requests. Please slow down.' },
 });
