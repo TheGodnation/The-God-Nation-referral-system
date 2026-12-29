@@ -290,6 +290,10 @@ describe('Reminders before an event (evening before, morning, an hour before, st
     expect(dueStage(base, at(18, 0))).toBe('HOUR'); // 19:00
     expect(dueStage(base, at(19, 0))).toBe('START'); // 20:00
     expect(dueStage(base, at(19, 25))).toBeNull(); // too late for "starting now"
+    // Made ten minutes before it starts: no "in about an hour", only "starting now" at its time.
+    const late = { ...base, createdAt: new Date(at(18, 50)) };
+    expect(dueStage(late, at(18, 51))).toBeNull();
+    expect(dueStage(late, at(19, 0))).toBe('START');
     // Each only once.
     expect(dueStage({ ...base, morningSentAt: new Date() }, at(9, 0))).toBeNull();
     // Events that repeat every day skip the evening-before reminder.
