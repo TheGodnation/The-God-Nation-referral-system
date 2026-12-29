@@ -550,7 +550,7 @@ export const accountDeletionLimiter = rateLimit({
 // A crashed screen reporting itself: a few a minute from one place is plenty.
 export const clientErrorLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
-  limit: 120,
+  limit: 20,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many reports.' },
