@@ -11,9 +11,19 @@ vi.mock('../lib/push', () => ({
   pushToPersons: vi.fn(async (ids: string[], payload: any) => { sent.push({ ids: [...ids].sort(), payload }); }),
 }));
 
+// The translator is replaced: it "translates" the program name, or cannot.
+let translator: ((text: string) => Promise<{ detectedLanguage: 'en' | 'fr'; translatedBody: string } | null>) | null = null;
+const asked: string[] = [];
+vi.mock('../lib/translation', async (original) => ({
+  ...(await original<typeof import('../lib/translation')>()),
+  isTranslationConfigured: () => translator !== null,
+  translateName: vi.fn(async (text: string) => { asked.push(text); return translator!(text); }),
+}));
+
 import { prisma } from '../lib/prisma';
 import { setLiveDriverForTests, type LiveDriver } from '../lib/liveKit';
-import { endEvent, joinPass, missedLiveText, startEvent } from '../lib/liveEvents';
+import { endEvent, joinPass, startEvent } from '../lib/liveEvents';
+import { missedLiveText } from '../lib/liveAlerts';
 
 const fakeDriver: LiveDriver = {
   configured: () => true,
@@ -33,12 +43,14 @@ const person = async (name: string, language: 'en' | 'fr' = 'en') => {
   return p;
 };
 const missed = () => sent.filter((s) => /missed|manqué/.test(s.payload.title));
-const liveNow = () => sent.filter((s) => s.payload.title.startsWith('🔴 Live now'));
+const liveNow = () => sent.filter((s) => /^🔴 (Live now|En direct) · /.test(s.payload.title));
 /** The alerts are sent without holding up the host: wait a moment for them. */
 const settle = () => new Promise((r) => setTimeout(r, 200));
 
 beforeEach(async () => {
   sent.length = 0;
+  asked.length = 0;
+  translator = null;
   setLiveDriverForTests(fakeDriver);
   groupId = (await prisma.community.create({ data: { name: `Missed Test Group ${Date.now()}${n}`, autoPlacementEligible: false } })).id;
   host = await person('Host');
@@ -101,5 +113,60 @@ describe('"You missed our live"', () => {
     expect(missedLiveText(false, 'Headquarters', 'Live event', at)).toEqual({ title: '🙏 You missed our live · Headquarters', body: 'Tuesday at 8:11 pm. Please join us next time.' });
     expect(missedLiveText(true, 'Headquarters', 'Direct', at)).toEqual({ title: '🙏 Vous avez manqué notre direct · Headquarters', body: 'Mardi à 20 h 11. Rejoignez-nous la prochaine fois.' });
     expect(missedLiveText(false, 'Headquarters', 'Prayer and Meditation', new Date('2026-12-29T23:05:00Z')).body).toBe('Prayer and Meditation, Wednesday at 12:05 am. Please join us next time.');
+  });
+
+  it('both alerts name the program in the reader\'s language, whichever language it was typed in', async () => {
+    const english = await person('Anglo');
+    const french = await person('Franco', 'fr');
+    for (const [typed, detectedLanguage, translatedBody] of [['Prayer and Meditation', 'en', 'Prière et méditation.'], ['Prière et méditation', 'fr', '"Prayer and Meditation"']] as const) {
+      sent.length = 0;
+      asked.length = 0;
+      translator = async () => ({ detectedLanguage, translatedBody });
+      const ev = await startEvent({ hostPersonId: host.id, communityId: groupId, title: typed });
+      await settle();
+      await endEvent(ev.id, host.id);
+      await settle();
+      const bodies = (ids: string) => sent.filter((s) => s.ids.join() === ids).map((s) => s.payload.body.replace(/, .*/, '').replace(/\. .*/, ''));
+      expect(bodies(english.id)).toEqual(['Prayer and Meditation', 'Prayer and Meditation']);
+      expect(bodies(french.id)).toEqual(['Prière et méditation', 'Prière et méditation']);
+      expect(liveNow().map((s) => s.payload.title.split(' · ')[0]).sort()).toEqual(['🔴 En direct', '🔴 Live now']);
+      expect(asked).toEqual([typed]); // translated once, at the start
+    }
+  });
+
+  it('a name that cannot be translated stays as typed, and a live with no name sends nothing to the translator', async () => {
+    const french = await person('Franco', 'fr');
+    translator = async () => null;
+    const ev = await startEvent({ hostPersonId: host.id, communityId: groupId, title: 'Evening prayer' });
+    await settle();
+    expect(liveNow()[0].payload).toMatchObject({ body: 'Evening prayer. Touchez pour rejoindre et écouter.' });
+    await endEvent(ev.id, host.id);
+    await settle();
+    expect(missed()[0].ids).toEqual([french.id]);
+    expect(missed()[0].payload.body).toMatch(/^Evening prayer, /);
+
+    sent.length = 0;
+    asked.length = 0;
+    const unnamed = await startEvent({ hostPersonId: host.id, communityId: groupId, title: 'Live event' });
+    await settle();
+    await endEvent(unnamed.id, host.id);
+    await settle();
+    expect(asked).toEqual([]);
+    expect(liveNow()[0].payload.body).toBe('Direct. Touchez pour rejoindre et écouter.');
+  });
+
+  it('a live ended before its name came back sends no late "Live now"', async () => {
+    await person('Away');
+    let answer: () => void = () => {};
+    translator = () => new Promise((r) => { answer = () => r({ detectedLanguage: 'en', translatedBody: 'Prière' }); });
+    const ev = await startEvent({ hostPersonId: host.id, communityId: groupId, title: 'Prayer' });
+    await settle();
+    translator = async () => null;
+    await endEvent(ev.id, host.id);
+    await settle();
+    answer();
+    await settle();
+    expect(liveNow()).toHaveLength(0);
+    expect(missed()).toHaveLength(1);
   });
 });

@@ -5908,6 +5908,9 @@ model LiveEvent {
   announced    Boolean   @default(false)
   /// Everyone who joined it, so they are not told they missed it.
   joinedIds    String[]  @default([])
+  /// The program name in each language, for the alerts (translated when the live starts). Null: the name as it was typed.
+  titleEn      String?
+  titleFr      String?
   startedAt    DateTime  @default(now())
   endedAt      DateTime?
 
