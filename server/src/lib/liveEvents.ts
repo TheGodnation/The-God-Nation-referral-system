@@ -6,8 +6,7 @@ import { hasConversationAccess } from './communityConversation';
 import { driverFor, isLiveProvider, providerChoices, type LiveProvider } from './liveKit';
 import { pokeLiveEvent } from './liveLine';
 import { profilePhotoPath } from './profilePhoto';
-import { pushToPersons } from './push';
-import { pushToPersonsLocalized } from './pushLocalized';
+import { tellLiveNow, tellWhoMissed } from './liveAlerts';
 import { forgetEvent, hereNow, markHere } from './livePresence';
 
 // The live event: the host speaks; with the door open members raise a hand and speak one at a time, in the order of the line, each for a
@@ -113,39 +112,6 @@ async function endCurrent(tx: Tx, ev: LiveEvent, now: Date, fx: Effects): Promis
   await tx.liveHand.updateMany({ where: { eventId: ev.id, status: 'CALLED' }, data: { status: 'SKIPPED', endedAt: now } });
 }
 
-// ---------- the alerts on members' phones ----------
-
-/** "Live now" and, later, "You missed our live" carry the same marks, so the second takes the place of the first: on the screen (tag) and,
- * for a phone that was off, while it is still waiting to be delivered (topic). */
-const alertMarks = (communityId: string) => ({ tag: `live-${communityId}`, topic: crypto.createHash('sha256').update(`live:${communityId}`).digest('base64url').slice(0, 32) });
-
-const DAYS = [['Sunday', 'dimanche'], ['Monday', 'lundi'], ['Tuesday', 'mardi'], ['Wednesday', 'mercredi'], ['Thursday', 'jeudi'], ['Friday', 'vendredi'], ['Saturday', 'samedi']] as const;
-
-/** The words of "You missed our live", in Cameroon time (UTC+1 all year). A live that was given no name of its own is not named. */
-export function missedLiveText(french: boolean, groupName: string, liveTitle: string, startedAt: Date): { title: string; body: string } {
-  const local = new Date(startedAt.getTime() + 60 * 60 * 1000);
-  const day = DAYS[local.getUTCDay()][french ? 1 : 0];
-  const h = local.getUTCHours();
-  const min = String(local.getUTCMinutes()).padStart(2, '0');
-  const when = french ? `${day} à ${h} h ${min}` : `${day} at ${((h + 11) % 12) + 1}:${min} ${h < 12 ? 'am' : 'pm'}`;
-  const named = !['live event', 'direct'].includes(liveTitle.trim().toLowerCase());
-  const what = named ? `${liveTitle.trim()}, ${when}` : when.charAt(0).toUpperCase() + when.slice(1);
-  return french
-    ? { title: `🙏 Vous avez manqué notre direct · ${groupName}`, body: `${what}. Rejoignez-nous la prochaine fois.` }
-    : { title: `🙏 You missed our live · ${groupName}`, body: `${what}. Please join us next time.` };
-}
-
-async function tellWhoMissed(eventId: string): Promise<void> {
-  const ev = await prisma.liveEvent.findUnique({ where: { id: eventId }, include: { community: { select: { name: true } } } });
-  if (!ev) return;
-  const members = await prisma.communityMembership.findMany({ where: { communityId: ev.communityId, status: 'ACTIVE', personId: { notIn: [ev.hostPersonId, ...ev.joinedIds] } }, select: { personId: true } });
-  await pushToPersonsLocalized(members.map((m) => m.personId), (french) => ({
-    ...missedLiveText(french, ev.community.name, ev.title, ev.startedAt),
-    ...alertMarks(ev.communityId),
-    url: `/member/chats/group/${ev.communityId}`,
-  }));
-}
-
 // ---------- starting and ending ----------
 
 /**
@@ -185,17 +151,7 @@ export async function startEvent(input: { hostPersonId: string; communityId: str
   });
   console.log(`[live] start ev=${short(ev.id)} where=${ev.gatheringId ? 'room' : 'group'} by=${short(ev.hostPersonId)} service=${ev.provider}`);
   pokeLiveEvent(ev.communityId);
-  if (announced) {
-    void (async () => {
-      const members = await prisma.communityMembership.findMany({ where: { communityId: ev.communityId, status: 'ACTIVE', personId: { not: ev.hostPersonId } }, select: { personId: true } });
-      await pushToPersons(members.map((m) => m.personId), {
-        title: `🔴 Live now · ${community.name}`,
-        body: `${title}. Tap to join and listen.`,
-        url: `/member/chats/group/${ev.communityId}`,
-        ...alertMarks(ev.communityId),
-      });
-    })().catch(() => {});
-  }
+  if (announced) void tellLiveNow(ev.id).catch(() => {});
   return ev;
 }
 

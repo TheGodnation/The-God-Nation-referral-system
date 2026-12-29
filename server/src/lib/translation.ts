@@ -318,6 +318,20 @@ export async function translateText(text: string, opts: GeminiCallOptions = {}):
   return { detectedLanguage: result.detectedLanguage, translatedBody: result.translated };
 }
 
+/** The name of a program (the title of a live), English to French or French to English. Only the name is sent, and to Google only. */
+export async function translateName(name: string, opts: GeminiCallOptions = {}): Promise<TextTranslationResult | null> {
+  if (!name.trim()) return null;
+  const prompt =
+    CONTEXT +
+    'Below is the name of a church program. Detect whether it is written in English or French, then translate the name into the other ' +
+    'of those two languages, as a short natural name. Reply with the name only.\n\nName:\n"""' +
+    name +
+    '"""';
+  const result = await callGemini([{ role: 'user', parts: [{ text: prompt }] }], textSchema, opts);
+  if (!result || !isLanguage(result.detectedLanguage) || typeof result.translated !== 'string') return null;
+  return { detectedLanguage: result.detectedLanguage, translatedBody: result.translated };
+}
+
 const teachingSchema = {
   type: 'object',
   properties: {
