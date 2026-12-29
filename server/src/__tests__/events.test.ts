@@ -316,6 +316,9 @@ describe('Reminders before an event (evening before, morning, an hour before, st
     const { eventStageText } = await import('../lib/notifications');
     expect(eventStageText('DAY_BEFORE', true, '20:00')).toBe('Demain à 20:00. Soyez présent(e) 🙏');
     expect(eventStageText('START', false, '20:00')).toBe('We are starting now. Join us 🙏');
+    // Made shortly before it starts: "soon", never "in about an hour".
+    expect(eventStageText('HOUR', false, '20:00')).toBe('Starts in about an hour (20:00).');
+    expect(eventStageText('HOUR', false, '20:00', true)).toBe('Starts soon (20:00).');
   });
 });
 

@@ -699,7 +699,9 @@ const cameroonClock = (d: Date) => {
   return `${String(c.getUTCHours()).padStart(2, '0')}:${String(c.getUTCMinutes()).padStart(2, '0')}`;
 };
 
-export function eventStageText(stage: EventStage, french: boolean, time: string): string {
+export function eventStageText(stage: EventStage, french: boolean, time: string, soon = false): string {
+  // An event made shortly before it starts: "in about an hour" would be wrong.
+  if (stage === 'HOUR' && soon) return french ? `Commence bientôt (${time}).` : `Starts soon (${time}).`;
   if (french) {
     return {
       DAY_BEFORE: `Demain à ${time}. Soyez présent(e) 🙏`,
@@ -733,10 +735,11 @@ export async function notifyEventStage(
     })),
   });
   const time = cameroonClock(event.startsAt);
+  const soon = event.startsAt.getTime() - Date.now() < 45 * 60 * 1000;
   // "Starting now" opens the assembly's chat (where the meeting is held), unless the event has its own online link.
   const url = stage === 'START' && !event.onlineUrl ? `/member/chats/group/${event.communityId}` : `/member/events/${event.id}`;
   const icon = stage === 'START' ? '🔴' : stage === 'HOUR' ? '⏰' : '📅';
-  await pushInLanguage(recipientPersonIds, (fr) => ({ title: `${icon} ${(fr && event.titleFr) || event.title}`, body: eventStageText(stage, fr, time), url }));
+  await pushInLanguage(recipientPersonIds, (fr) => ({ title: `${icon} ${(fr && event.titleFr) || event.title}`, body: eventStageText(stage, fr, time, soon), url }));
 }
 
 /** Tells the person who reported something what the reviewer found (and any note). */
