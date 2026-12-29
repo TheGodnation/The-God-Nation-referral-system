@@ -8590,6 +8590,13 @@
     "today": "joined today"
   },
   "live": {
+    "micIsOn": "Mic on",
+    "micIsOff": "Mic off",
+    "micMuted": "Muted",
+    "micsOnCount_one": "{{count}} mic on",
+    "micsOnCount_other": "{{count}} mics on",
+    "micsOffCount_one": "{{count}} off",
+    "micsOffCount_other": "{{count}} off",
     "askToSpeak": "I want to speak",
     "youAreNext": "You are next. Get ready.",
     "youAreNumber": "You are number {{n}}",

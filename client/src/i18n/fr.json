@@ -8590,6 +8590,13 @@
     "today": "inscrite aujourd’hui"
   },
   "live": {
+    "micIsOn": "Micro ouvert",
+    "micIsOff": "Micro fermé",
+    "micMuted": "Coupé",
+    "micsOnCount_one": "{{count}} micro ouvert",
+    "micsOnCount_other": "{{count}} micros ouverts",
+    "micsOffCount_one": "{{count}} fermé",
+    "micsOffCount_other": "{{count}} fermés",
     "askToSpeak": "Je veux parler",
     "youAreNext": "C’est bientôt à vous. Préparez-vous.",
     "youAreNumber": "Vous êtes numéro {{n}}",

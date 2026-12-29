@@ -301,13 +301,21 @@ describe('the live event: every microphone open', () => {
     state = open({ me: host, listeners: [{ ...P('a', 'Grace Nkwain'), canSpeak: true }, { ...P('b', 'Samuel Tabe'), canSpeak: false }] });
     await show();
     expect(screen.queryByTestId('live-person')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Grace Nkwain: can speak' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Grace Nkwain: Mic on' }));
     fireEvent.click(screen.getByRole('button', { name: /Mute Grace/ }));
     await waitFor(() => expect(api.mute).toHaveBeenCalledWith('e1', 'a'));
-    fireEvent.click(screen.getByRole('button', { name: 'Samuel Tabe: listening' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Samuel Tabe: Muted' }));
     fireEvent.click(screen.getByRole('button', { name: /Let Samuel speak/ }));
     await waitFor(() => expect(api.letSpeak).toHaveBeenCalledWith('e1', 'b'));
     expect(screen.queryByTestId('live-person')).toBeNull();
+  });
+
+  it('shows the host whose microphone is on, off or muted', async () => {
+    state = open({ me: host, listeners: [{ ...P('a', 'Grace Nkwain'), canSpeak: true, micOn: true }, { ...P('b', 'Samuel Tabe'), canSpeak: true, micOn: false }, { ...P('c', 'Ruth Ayuk'), canSpeak: false, micOn: false }] });
+    await show();
+    expect(screen.getByTestId('live-mic-count')).toHaveTextContent('1 mic on');
+    expect(screen.getByTestId('live-mic-count')).toHaveTextContent('2 off');
+    for (const name of ['Grace Nkwain: Mic on', 'Samuel Tabe: Mic off', 'Ruth Ayuk: Muted']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
   });
 
   it('given the word again, the microphone comes on by itself', async () => {

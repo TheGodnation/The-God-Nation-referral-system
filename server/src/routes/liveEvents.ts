@@ -4,6 +4,7 @@ import { requireMember } from '../lib/memberAuth';
 import { requireCsrf } from '../lib/csrf';
 import { asyncHandler } from '../lib/asyncHandler';
 import { liveActionLimiter, liveStateLimiter } from '../lib/rateLimit';
+import { soundLine } from '../lib/liveSoundLog';
 import { providerChoices } from '../lib/liveKit';
 import { addCaption, captionsAfter } from '../lib/liveCaptions';
 import { addPiece, finishRecording } from '../lib/liveRecording';
@@ -70,7 +71,9 @@ router.post('/:id/join', liveActionLimiter, requireCsrf, asyncHandler(async (req
 }));
 
 router.post('/:id/here', liveStateLimiter, requireCsrf, asyncHandler(async (req, res) => {
-  await heartbeat(idOf(req), who(req));
+  const live = await heartbeat(idOf(req), who(req));
+  const line = live ? soundLine((req.body as { sound?: unknown } | undefined)?.sound, { eventId: idOf(req), personId: who(req), host: live.hostPersonId === who(req), userAgent: String(req.headers['user-agent'] ?? '') }) : null;
+  if (line) console.log(line);
   res.json({ ok: true });
 }));
 
