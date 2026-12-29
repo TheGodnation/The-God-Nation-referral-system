@@ -99,6 +99,9 @@ describe('the pasted program', () => {
   it('only in a test group until it is opened', async () => {
     expect(scriptureAllowedIn('Headquarters', '')).toBe(false);
     expect(scriptureAllowedIn('Headquarters', 'all')).toBe(true);
+    // "headquarters" opens that one group, and no other.
+    expect(scriptureAllowedIn('Headquarters', 'headquarters', true)).toBe(true);
+    expect(scriptureAllowedIn('Bonaberi Assembly', 'headquarters')).toBe(false);
     const hq = await prisma.community.create({ data: { name: `Headquarters ${Date.now()}` } });
     await expect(previewProgram(input({ communityId: hq.id }), START)).rejects.toMatchObject({ code: 'TEST_GROUP_ONLY' });
   });

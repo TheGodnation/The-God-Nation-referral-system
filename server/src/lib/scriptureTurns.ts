@@ -7,6 +7,7 @@ import { cameroonParts } from './groupTeachers';
 import { isFrench, languagesOf, sendPrivateNotice } from './privateNotice';
 import { pushToPersonsLocalized } from './pushLocalized';
 import { liveAllowedIn } from './liveEvents';
+import { getHeadquartersCommunityId } from './tree';
 import { CLIENT_URL } from './env';
 import { isStorageKeyForCommunity } from './attachmentPolicy';
 import { deleteObject, getObjectStream, headObject } from './storage';
@@ -45,9 +46,10 @@ export class ScriptureError extends Error {
   }
 }
 
-/** Test groups only, until SCRIPTURE_GROUPS=all. */
-export function scriptureAllowedIn(groupName: string, setting = process.env.SCRIPTURE_GROUPS): boolean {
-  return String(setting ?? '').trim().toLowerCase() === 'all' || liveAllowedIn(groupName, '');
+/** Test groups only, until SCRIPTURE_GROUPS=headquarters (the Headquarters Assembly too) or SCRIPTURE_GROUPS=all (every group). */
+export function scriptureAllowedIn(groupName: string, setting = process.env.SCRIPTURE_GROUPS, isHeadquarters = false): boolean {
+  const where = String(setting ?? '').trim().toLowerCase();
+  return where === 'all' || (where === 'headquarters' && isHeadquarters) || liveAllowedIn(groupName, '');
 }
 
 const todayKey = (now: Date) => cameroonParts(now).dateKey;
@@ -75,13 +77,15 @@ async function membersOf(communityId: string): Promise<Member[]> {
 
 export async function groupsForScripture() {
   const rows = await prisma.community.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
-  return rows.filter((c) => scriptureAllowedIn(c.name));
+  const hq = await getHeadquartersCommunityId();
+  // The Headquarters first: it is the group the page starts on.
+  return rows.filter((c) => scriptureAllowedIn(c.name, undefined, c.id === hq)).sort((a, b) => Number(b.id === hq) - Number(a.id === hq));
 }
 
 async function plan(input: ProgramInput, now: Date) {
   const community = await prisma.community.findUnique({ where: { id: input.communityId }, select: { id: true, name: true } });
   if (!community) throw new ScriptureError('Choose a group.', 404);
-  if (!scriptureAllowedIn(community.name)) throw new ScriptureError('This is being tried out in the test group only for now.', 403, 'TEST_GROUP_ONLY');
+  if (!scriptureAllowedIn(community.name, undefined, input.communityId === (await getHeadquartersCommunityId()))) throw new ScriptureError('This is being tried out in the test group only for now.', 403, 'TEST_GROUP_ONLY');
   const today = todayKey(now);
   const lines = readProgram(input.text, today);
   if (lines.length === 0) throw new ScriptureError('Paste your list first: one person per line.', 400, 'EMPTY');

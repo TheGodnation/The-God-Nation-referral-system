@@ -40,9 +40,20 @@ beforeAll(() => {
   });
 });
 
+async function emptied(sql: string, tries = 0): Promise<void> {
+  try {
+    await prisma.$executeRawUnsafe(sql);
+  } catch (err) {
+    if (tries >= 3 || !String((err as Error)?.message ?? err).includes('40P01')) throw err;
+    await new Promise((r) => setTimeout(r, 200));
+    await emptied(sql, tries + 1);
+  }
+}
+
 beforeEach(async () => {
   // Truncate all app tables between tests for isolation, preserving schema.
-  await prisma.$executeRawUnsafe(`
+  // A write the last test did not wait for can collide with the emptying (Postgres picks one of the two as the victim): tried again.
+  await emptied(`
     TRUNCATE TABLE
       "AudioConversion",
       "AuditLog", "Event", "EventSeries", "ReferralRelationship", "Registration",
