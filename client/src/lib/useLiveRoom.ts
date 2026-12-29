@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { makeAdapter, type PassInfo, type RoomAdapter } from './liveRoomAdapters';
+import { reportClientError } from './reportError';
+import { useKeepScreenOn } from './useKeepScreenOn';
 
 // The sound of a live event: joins with the pass the server gave (through the adapter of the event's sound service), plays what others
 // say, and switches this person's microphone on only when the server has given them the turn.
@@ -27,6 +29,7 @@ export function useLiveRoom() {
   }, []);
 
   useEffect(() => leave, [leave]);
+  useKeepScreenOn(status === 'connected');
 
   /** Must run from a tap (the phone only lets a page play sound after one). `freshPass` asks the server for a new pass when one is needed. */
   const join = useCallback(async (pass: PassInfo, opts: { speak: boolean; freshPass?: () => Promise<PassInfo> }) => {
@@ -68,8 +71,13 @@ export function useLiveRoom() {
       a.setQuiet(quiet.current);
       await a.connect(pass);
       setStatus('connected');
-      if (opts.speak) await a.setMic(true).then(() => setMicOn(true)).catch(() => setError('mic'));
-    } catch {
+      if (opts.speak)
+        await a.setMic(true).then(() => setMicOn(true)).catch((e: unknown) => {
+          reportClientError('mic', `could not use the microphone: ${String((e as Error)?.name ?? '')} ${String((e as Error)?.message ?? e).slice(0, 100)}`);
+          setError('mic');
+        });
+    } catch (e) {
+      reportClientError('mic', `could not connect the sound: ${String((e as Error)?.message ?? e).slice(0, 120)}`);
       setStatus('error');
       setError('connect');
       adapter.current = null;
@@ -113,7 +121,9 @@ export function useLiveRoom() {
     return [...(mine ? [mine] : []), ...a.remoteTracks()];
   }, []);
 
+  const report = useCallback(async (hostId: string) => (await adapter.current?.report?.(hostId)) ?? null, []);
+
   const playSound = useCallback(() => void adapter.current?.playSound?.().then(() => setSoundBlocked(false)).catch(() => {}), []);
 
-  return { status, talking, micOn, error, soundBlocked, playSound, join, leave, setMic, setQuiet, localTrack, heard };
+  return { status, talking, micOn, error, soundBlocked, playSound, join, leave, setMic, setQuiet, localTrack, heard, report };
 }

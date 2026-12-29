@@ -48,4 +48,25 @@ describe('one sound at a time', () => {
     fireEvent.play(video);
     expect(pauseAudio).not.toHaveBeenCalled();
   });
+
+  it('never touches the voices of a live: they all play at once, and do not stop a voice note', () => {
+    const make = (live: boolean) => {
+      const el = document.createElement('audio');
+      if (live) el.dataset.live = '1';
+      el.pause = vi.fn();
+      setPaused(el, false);
+      document.body.appendChild(el);
+      return el;
+    };
+    const host = make(true);
+    const note = make(false);
+    const joiner = make(true);
+    fireEvent.play(joiner); // another person comes into the live
+    expect(host.pause).not.toHaveBeenCalled();
+    expect(note.pause).not.toHaveBeenCalled();
+    fireEvent.play(note); // a voice note is played during the live
+    expect(host.pause).not.toHaveBeenCalled();
+    expect(joiner.pause).not.toHaveBeenCalled();
+    [host, note, joiner].forEach((el) => el.remove());
+  });
 });

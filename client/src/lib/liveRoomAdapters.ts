@@ -3,6 +3,8 @@
 // microphone on or off. The server decides who may speak: LiveKit's room refuses a microphone it did not allow, and an Agora pass has the
 // right to send sound only until the end of the person's turn.
 
+import type { SoundReport } from './liveSoundReport';
+
 export interface PassInfo { url: string; token: string; provider?: string; room?: string; identity?: string }
 export interface RoomAdapter {
   connect(pass: PassInfo): Promise<void>;
@@ -17,6 +19,8 @@ export interface RoomAdapter {
   /** What the others say, as it arrives (for the recording of the live). */
   remoteTracks(): MediaStreamTrack[];
   disconnect(): Promise<void>;
+  /** How the sound is on this phone since the last report (null when the service cannot say). */
+  report?(hostId: string): Promise<SoundReport | null>;
   /** Lets the sound be heard after the phone held it back (from a tap). */
   playSound?(): Promise<void>;
 }

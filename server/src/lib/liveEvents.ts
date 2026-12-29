@@ -27,6 +27,8 @@ export const MAX_TURN_SECONDS = 900;
 export const DEFAULT_TURN_SECONDS = 180;
 
 type Tx = Prisma.TransactionClient;
+/** Ids in the log are cut short: enough to follow one phone through an evening. */
+export const short = (id: string) => id.slice(0, 8);
 const OPEN = ['WAITING', 'CALLED', 'SPEAKING'] as const;
 
 interface Effects {
@@ -144,6 +146,7 @@ export async function startEvent(input: { hostPersonId: string; communityId: str
   const ev = await prisma.liveEvent.create({
     data: { communityId: input.communityId, hostPersonId: input.hostPersonId, title, provider, roomName: `ge-${crypto.randomBytes(9).toString('hex')}`, turnSeconds: DEFAULT_TURN_SECONDS, gatheringId: input.gatheringId ?? null, openMics: true },
   });
+  console.log(`[live] start ev=${short(ev.id)} where=${ev.gatheringId ? 'room' : 'group'} by=${short(ev.hostPersonId)} service=${ev.provider}`);
   pokeLiveEvent(ev.communityId);
   if (input.notify !== false) {
     void (async () => {
@@ -166,6 +169,7 @@ export async function endEvent(eventId: string, hostPersonId: string | null): Pr
     await tx.liveHand.updateMany({ where: { eventId, status: 'SPEAKING' }, data: { status: 'DONE', endedAt: now } });
     await tx.liveHand.updateMany({ where: { eventId, status: { in: ['WAITING', 'CALLED'] } }, data: { status: 'REMOVED', endedAt: now } });
     await tx.liveEvent.update({ where: { id: eventId }, data: { status: 'ENDED', endedAt: now, doorOpen: false } });
+    console.log(`[live] end ev=${short(eventId)}`);
     fx.closeRoom = ev.roomName;
     fx.poke = ev.communityId;
     forgetEvent(eventId);
@@ -383,12 +387,15 @@ export async function joinPass(eventId: string, personId: string): Promise<{ url
   const open = ev.openMics && !ev.mutedIds.includes(personId);
   const pass = await driverFor(ev.provider).pass(ev.roomName, personId, person?.name ?? 'Member', role !== 'listener' || open, speaking?.turnEndsAt ?? undefined);
   if (!pass) throw new LiveError(503, 'Live audio is not set up on the server yet.', 'NOT_CONFIGURED');
+  console.log(`[live] join ev=${short(ev.id)} who=${short(personId)} role=${role} may=${role !== 'listener' || open ? 'speak' : 'listen'}`);
   return { ...pass, role, openMics: open, provider: ev.provider, room: ev.roomName, identity: personId };
 }
 
-const participantCache = new Map<string, { at: number; people: { identity: string; name: string }[] }>();
+const participantCache = new Map<string, { at: number; people: Listener[] }>();
 
-async function listeners(eventId: string, room: string, provider: string): Promise<{ identity: string; name: string }[]> {
+type Listener = { identity: string; name: string; micOn?: boolean };
+
+async function listeners(eventId: string, room: string, provider: string): Promise<Listener[]> {
   // Services that cannot tell us who is in the room (Agora, Daily): the pages' own heartbeat.
   if (provider !== 'livekit') return hereNow(eventId).map((identity) => ({ identity, name: '' }));
   const kept = participantCache.get(room);
@@ -449,7 +456,7 @@ export async function eventState(eventId: string, viewerPersonId: string) {
     listeners: isHost
       ? here
           .filter((p) => p.identity !== ev.hostPersonId)
-          .map((p) => ({ ...card(p.identity), canSpeak: ev.openMics ? !ev.mutedIds.includes(p.identity) : speakingHand?.personId === p.identity }))
+          .map((p) => ({ ...card(p.identity), canSpeak: ev.openMics ? !ev.mutedIds.includes(p.identity) : speakingHand?.personId === p.identity, micOn: p.micOn }))
       : undefined,
   };
 }
@@ -472,10 +479,11 @@ export async function enforceLiveEvents(): Promise<void> {
   for (const d of due) await act(d.eventId, async () => undefined).catch(() => {});
 }
 
-/** A page says "I am still here, listening" (every 20 seconds or so). */
-export async function heartbeat(eventId: string, personId: string): Promise<void> {
+/** A page says "I am still here, listening" (every 10 seconds or so). Returns who hosts it, or null when it is over. */
+export async function heartbeat(eventId: string, personId: string): Promise<{ hostPersonId: string } | null> {
   const ev = await prisma.liveEvent.findUnique({ where: { id: eventId }, select: { id: true, status: true, communityId: true, hostPersonId: true } });
-  if (!ev || ev.status !== 'LIVE') return;
+  if (!ev || ev.status !== 'LIVE') return null;
   await requireAccess(ev as LiveEvent, personId);
   markHere(eventId, personId);
+  return { hostPersonId: ev.hostPersonId };
 }

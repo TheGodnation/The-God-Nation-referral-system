@@ -1,4 +1,4 @@
-import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
+import { AccessToken, RoomServiceClient, TrackType } from 'livekit-server-sdk';
 import { agoraDriver } from './liveAgora';
 
 // The live events (LiveKit). The three settings come from Render's environment (never from the code or the chat):
@@ -64,12 +64,17 @@ export interface LiveDriver {
   configured(): boolean;
   /** Lets one person speak in the room (true) or only listen (false). */
   setCanSpeak(room: string, identity: string, canSpeak: boolean): Promise<void>;
-  /** Who is in the room right now (identity = person id). */
-  listParticipants(room: string): Promise<{ identity: string; name: string }[]>;
+  /** Who is in the room right now (identity = person id), and whether their microphone is on (undefined: the service cannot say). */
+  listParticipants(room: string): Promise<{ identity: string; name: string; micOn?: boolean }[]>;
   /** Closes the room and sends everyone out. */
   closeRoom(room: string): Promise<void>;
   /** A pass into the room, or null when the service is not set up. */
   pass(room: string, identity: string, name: string, canSpeak: boolean, speakUntil?: Date): Promise<{ url: string; token: string } | null>;
+}
+
+/** One person in the room as LiveKit reports them: their microphone is on when they send sound that is not muted. */
+export function listenerOf(p: { identity: string; name: string; tracks?: { type: TrackType; muted: boolean }[] }): { identity: string; name: string; micOn: boolean } {
+  return { identity: p.identity, name: p.name, micOn: (p.tracks ?? []).some((t) => t.type === TrackType.AUDIO && !t.muted) };
 }
 
 export const liveKitDriver: LiveDriver = {
@@ -83,7 +88,7 @@ export const liveKitDriver: LiveDriver = {
     const s = liveKitSettings();
     if (!s) return [];
     try {
-      return (await roomService(s).listParticipants(room)).map((p) => ({ identity: p.identity, name: p.name }));
+      return (await roomService(s).listParticipants(room)).map(listenerOf);
     } catch {
       return []; // the room does not exist yet (nobody has joined)
     }

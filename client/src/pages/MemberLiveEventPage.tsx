@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../lib/api';
 import { liveApi, useLiveEvent, type LiveState } from '../lib/liveEvent';
 import { useLiveRoom } from '../lib/useLiveRoom';
+import { useLiveBeat } from '../lib/useLiveBeat';
 import { useMicFollowsHost } from '../lib/useMicFollowsHost';
 import { useCaptionSender } from '../lib/useCaptionSender';
 import { useCaptionChoice, useLiveCaptions } from '../lib/useLiveCaptions';
@@ -50,13 +51,8 @@ export function MemberLiveEventPage() {
 
   useMicFollowsHost({ state, room, connected });
 
-  // Tells the server this person is here, listening (it shows the host who is in the room, whichever sound service is used).
-  useEffect(() => {
-    if (!connected) return undefined;
-    void liveApi.here(eventId).catch(() => {});
-    const timer = window.setInterval(() => void liveApi.here(eventId).catch(() => {}), 20_000);
-    return () => window.clearInterval(timer);
-  }, [connected, eventId]);
+  // Tells the server this person is here (it shows the host who is in the room), and how the sound is on this phone.
+  useLiveBeat(eventId, connected, state?.host.personId, room.report);
 
   if (error) {
     return (

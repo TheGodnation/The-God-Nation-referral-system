@@ -203,16 +203,28 @@ export function HostPanel({ state, eventId, run, busy, room, captions, inRoom = 
             </button>
           </div>
         )}
+        {people.some((p) => p.micOn !== undefined) && (
+          <p className="mb-2 text-[14px] font-extrabold" data-testid="live-mic-count">
+            🎙️ {t('live.micsOnCount', { count: people.filter((p) => p.canSpeak && p.micOn).length })} · 🔇 {t('live.micsOffCount', { count: people.filter((p) => !p.canSpeak || !p.micOn).length })}
+          </p>
+        )}
         <div className="flex flex-wrap gap-3">
-          {people.map((p) => (
-            <button type="button" key={p.personId} onClick={() => setChosen(p.personId)} aria-pressed={chosen === p.personId} aria-label={`${p.name}: ${t(p.canSpeak ? 'live.canSpeakNow' : 'live.listeningOnly')}`} className="flex w-16 flex-col items-center gap-1 text-center" data-testid="live-face">
-              <span className="relative">
-                <Face p={p} size={44} talking={room.talking.has(p.personId)} />
-                <span aria-hidden="true" className={`absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full text-[11px] ${p.canSpeak ? 'bg-emerald-600' : 'bg-rose-600'}`}>{p.canSpeak ? '🎙' : '🔇'}</span>
-              </span>
-              <span className="w-full truncate text-[11.5px] font-bold">{first(p.name)}</span>
-            </button>
-          ))}
+          {people.map((p) => {
+            // What is so on their phone: muted by the host, their own microphone off, or on.
+            const mic = !p.canSpeak ? 'muted' : p.micOn === false ? 'off' : 'on';
+            const word = t(mic === 'muted' ? 'live.micMuted' : mic === 'off' ? 'live.micIsOff' : 'live.micIsOn');
+            const tone = mic === 'on' ? 'bg-emerald-600' : mic === 'off' ? 'bg-amber-500 text-brand-950' : 'bg-rose-600';
+            return (
+              <button type="button" key={p.personId} onClick={() => setChosen(p.personId)} aria-pressed={chosen === p.personId} aria-label={`${p.name}: ${word}`} className="flex w-[4.75rem] flex-col items-center gap-1 text-center" data-testid="live-face">
+                <span className="relative">
+                  <Face p={p} size={44} talking={room.talking.has(p.personId)} />
+                  <span aria-hidden="true" className={`absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full text-[11px] ${tone}`}>{mic === 'on' ? '🎙' : '🔇'}</span>
+                </span>
+                <span className="w-full truncate text-[11.5px] font-bold">{first(p.name)}</span>
+                <span className={`w-full rounded-full px-1 py-0.5 text-[10.5px] font-black ${tone}`}>{word}</span>
+              </button>
+            );
+          })}
           {people.length === 0 && <p className="text-sm text-white/65">{t('live.nobodyYet', 'Nobody is listening yet.')}</p>}
         </div>
       </div>

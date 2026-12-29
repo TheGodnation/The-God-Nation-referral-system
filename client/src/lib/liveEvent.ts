@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import { readCookie } from './cookies';
 import { useLiveConnected, useLivePoke } from './liveLine';
+import type { SoundReport } from './liveSoundReport';
 
 // The live event as the website sees it (server: lib/liveEvents.ts). The state is asked every few seconds (and at once when the live
 // line says something changed); the countdown on screen is worked out here from the server's clock, so it stays right on a slow line.
@@ -17,7 +18,7 @@ export interface LiveState {
   line: (LivePerson & { handId: string; position: number; invited: boolean })[];
   me: { isHost: boolean; personId: string; handId: string | null; status: 'WAITING' | 'CALLED' | 'SPEAKING' | null; position: number | null; /** The host muted them while the other microphones are open. */ muted?: boolean };
   listening: number;
-  listeners?: (LivePerson & { canSpeak?: boolean })[];
+  listeners?: (LivePerson & { canSpeak?: boolean; /** Their microphone is on now (undefined: not known). */ micOn?: boolean })[];
 }
 
 export interface CurrentLive { id: string; title: string; hostName: string; doorOpen: boolean; startedAt: string }
@@ -113,7 +114,7 @@ export const liveApi = {
     }
   },
   recordingDone: async (id: string) => void (await api.post(`/api/live-events/${id}/recording/done`)),
-  here: (id: string) => api.post(`/api/live-events/${id}/here`),
+  here: (id: string, sound?: SoundReport) => api.post(`/api/live-events/${id}/here`, sound ? { sound } : undefined),
   raise: (id: string) => api.post(`/api/live-events/${id}/hand`),
   lower: (id: string) => api.delete(`/api/live-events/${id}/hand`),
   startTurn: (id: string) => api.post(`/api/live-events/${id}/start-turn`),

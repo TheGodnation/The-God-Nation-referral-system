@@ -5,6 +5,7 @@ import { liveApi, useLiveEvent, type SoundService } from '../../lib/liveEvent';
 import { useLiveQuiet } from '../../lib/liveQuiet';
 import { startLiveRecorder } from '../../lib/liveRecorder';
 import { useLiveRoom } from '../../lib/useLiveRoom';
+import { useLiveBeat } from '../../lib/useLiveBeat';
 import { useMicFollowsHost } from '../../lib/useMicFollowsHost';
 import { useCaptionSender } from '../../lib/useCaptionSender';
 import { useCaptionChoice, useLiveCaptions } from '../../lib/useLiveCaptions';
@@ -261,13 +262,7 @@ function AppLive({ liveId, recorded, communityId, wanted, voices }: { liveId: st
 
   // Muted and given the word by the host, as on the live event's own page.
   useMicFollowsHost({ state, room: sound, connected, hold: quiet });
-  useEffect(() => {
-    if (!connected) return undefined;
-    const here = () => void liveApi.here(liveId).catch(() => {});
-    here();
-    const timer = window.setInterval(here, 20_000);
-    return () => window.clearInterval(timer);
-  }, [connected, liveId]);
+  useLiveBeat(liveId, connected, state?.host.personId, sound.report);
 
   // While a recording is played to everyone, the host's microphone is off (their phone's speaker would go back into it), then on again.
   const playing = voices?.playing ?? null;
