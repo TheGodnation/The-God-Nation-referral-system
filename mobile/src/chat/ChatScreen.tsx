@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { newClientId, type ChatStore, type OutboxItem, type ServerMessage } from '../core/chatStore';
 import { editedMessage, type ChatSync, type GroupInfo, type GroupLive, type PrivateHeader, type RefreshResult } from '../core/chatSync';
+import { ChatPeople, ChatTeaching } from './ChatTop';
 import { idOf, kindOf, paths } from '../core/chatKey';
 import { applyChange, buildRows, groupActivity, presenceLabel, summaryOf, type Row } from '../core/chatView';
 import type { LiveLine } from '../core/liveLine';
@@ -55,10 +56,12 @@ interface Props {
   onOpenWeb: () => void;
   /** Leave this screen for a page of the website (the live event, the group's page, a link of ours). */
   onOpenPage: (path: string) => void;
+  /** Another chat of the app, on its own screen (a private message announced at the top of a group). */
+  onOpenChat: (chatKey: string) => void;
 }
 
 
-export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenPage, ...given }: Props) {
+export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenPage, onOpenChat, ...given }: Props) {
   // The app draws itself again when the keyboard moves: these two stay the same here, so that nothing is asked again for it.
   const latest = useRef(given);
   latest.current = given;
@@ -612,18 +615,7 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
       )}
       {journey && <JourneyLine journey={journey} />}
 
-      {firstPin ? (
-        <Pressable onPress={() => onOpenPage(`${paths(chatKey).web}/pinned`)} style={styles.pin} accessibilityRole="button">
-          <Text style={styles.pinIcon}>📌</Text>
-          <View style={styles.titleBox}>
-            <Text style={styles.pinTitle} numberOfLines={1}>{plural('pinned_one', 'pinned_other', pins.length)}</Text>
-            <Text style={styles.sub} numberOfLines={1}>{firstPin.words}</Text>
-          </View>
-        </Pressable>
-      ) : null}
-
-      {turn && <TurnStrip turn={turn} sync={sync} onChanged={() => void reloadTurn()} />}
-
+      {!isPrivate && <ChatPeople chatKey={chatKey} sync={sync} origin={origin} token={token} onOpenChat={onOpenChat} onEveryone={() => aboutPage && onOpenPage(aboutPage)} />}
       {liveNow?.event ? (
         <Pressable style={styles.live} onPress={() => onOpenPage(`/member/live/${liveNow.event!.id}`)} accessibilityRole="button" accessibilityLabel={`${t('live_join')}: ${liveNow.event.title}`}>
           <Text style={styles.liveTag}>● LIVE</Text>
@@ -636,6 +628,19 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
       ) : liveNow?.canStart ? (
         <Pressable style={styles.liveStart} onPress={() => onOpenPage(`/member/chats/group/${chatKey}?web=1&live=start`)} accessibilityRole="button">
           <Text style={styles.liveStartText}>🔴 {t('live_start')}</Text>
+        </Pressable>
+      ) : null}
+
+      {!isPrivate && <ChatTeaching chatKey={chatKey} sync={sync} origin={origin} token={token} latestId={kept[kept.length - 1]?.id ?? null} onListen={(id) => void showMessage(id)} />}
+      {turn && <TurnStrip turn={turn} sync={sync} onChanged={() => void reloadTurn()} />}
+
+      {firstPin ? (
+        <Pressable onPress={() => onOpenPage(`${paths(chatKey).web}/pinned`)} style={styles.pin} accessibilityRole="button">
+          <Text style={styles.pinIcon}>📌</Text>
+          <View style={styles.titleBox}>
+            <Text style={styles.pinTitle} numberOfLines={1}>{plural('pinned_one', 'pinned_other', pins.length)}</Text>
+            <Text style={styles.sub} numberOfLines={1}>{firstPin.words}</Text>
+          </View>
         </Pressable>
       ) : null}
 

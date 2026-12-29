@@ -460,7 +460,9 @@ function Shell() {
         >
           <SafeScreen>
           <ChatScreen
+            key={chatId}
             chatKey={chatId}
+            onOpenChat={setChatId}
             origin={ORIGIN}
             store={chatStore}
             sync={chatSync}

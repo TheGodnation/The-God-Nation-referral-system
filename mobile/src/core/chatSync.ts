@@ -1,3 +1,4 @@
+import { coordinatorMessageOf, peopleSummary, teachingNowOf, teachingTodayOf, type CoordinatorMessage, type PeopleSummary, type TeachingNow, type TeachingToday } from './chatTop';
 import type { ChatStore, ServerMessage } from './chatStore';
 import { applyChange, type RecentChange } from './chatView';
 import { idOf, kindOf, paths } from './chatKey';
@@ -365,6 +366,40 @@ export class ChatSync {
     const e = r.json?.event;
     const event = e && typeof e.id === 'string' ? { id: e.id, title: String(e.title ?? ''), hostName: String(e.hostName ?? ''), doorOpen: e.doorOpen === true } : null;
     return { event, canStart: r.json?.canStart === true };
+  }
+
+  /** The faces at the top of a group chat, as last seen (kept on the phone). */
+  keptPeople(communityId: string): PeopleSummary | null {
+    try {
+      return JSON.parse(this.d.store.getMeta(`people:${communityId}`) ?? 'null') as PeopleSummary | null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The assembly's people, cut down to the faces that are drawn; undefined when the server could not be asked. */
+  async people(communityId: string): Promise<PeopleSummary | null | undefined> {
+    const r = await this.call('GET', `/api/communities/${communityId}/conversation/members`);
+    if (r.kind !== 'answer' || !r.ok || !Array.isArray(r.json?.members)) return undefined;
+    const summary = peopleSummary(r.json.members);
+    this.d.store.setMeta(`people:${communityId}`, JSON.stringify(summary));
+    return summary;
+  }
+
+  async teachingNow(communityId: string): Promise<TeachingNow[] | undefined> {
+    const r = await this.call('GET', `/api/communities/${communityId}/conversation/teaching-now`);
+    return r.kind === 'answer' && r.ok ? teachingNowOf(r.json?.items, getLang() === 'fr') : undefined;
+  }
+
+  async teachingToday(communityId: string): Promise<TeachingToday[] | undefined> {
+    const r = await this.call('GET', `/api/communities/${communityId}/conversation/teaching-today`);
+    return r.kind === 'answer' && r.ok ? teachingTodayOf(r.json?.items) : undefined;
+  }
+
+  /** The unread private message from the National Coordinator, if any; undefined when the server could not be asked. */
+  async coordinatorMessage(): Promise<CoordinatorMessage | null | undefined> {
+    const r = await this.call('GET', '/api/private-messages/conversations?pageSize=100');
+    return r.kind === 'answer' && r.ok && Array.isArray(r.json?.items) ? coordinatorMessageOf(r.json.items) : undefined;
   }
 
   /** The chat's name for its title (kept on the phone for next time); null when unknown. */
