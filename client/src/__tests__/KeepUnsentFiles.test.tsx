@@ -45,7 +45,7 @@ describe('Files being sent are kept on the phone', () => {
     m.upload.mockResolvedValue(UP);
     const second = await freshHook();
     await waitFor(() => expect(second.post).toHaveBeenCalled());
-    expect(second.post).toHaveBeenCalledWith({ body: 'Please read', attachments: [UP], replyToMessageId: 'r1' });
+    expect(second.post).toHaveBeenCalledWith({ body: 'Please read', attachments: [UP], replyToMessageId: 'r1', clientId: expect.any(String) });
     await waitFor(() => expect(second.result.current.jobs).toHaveLength(0));
     await waitFor(async () => expect(await kept()).toHaveLength(0));
   });

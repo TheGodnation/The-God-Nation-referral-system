@@ -18,7 +18,7 @@ vi.mock('../lib/storage', async (original) => ({
 }));
 
 import { prisma } from '../lib/prisma';
-import { convertNextAudio, currentAttachmentId, originalsOf } from '../lib/audioConvert';
+import { convertNextAudio, currentAttachmentId, mp4Parts, originalsOf } from '../lib/audioConvert';
 
 // A real half-second recording, made the way a phone's browser makes it.
 function recording(codec: 'libopus' | 'aac', ext: 'mp4' | 'webm'): Buffer {
@@ -71,6 +71,13 @@ describe('voice messages made playable on every phone', () => {
     expect(await convertNextAudio(later())).toBe(true);
     expect(await prisma.messageAttachment.findUnique({ where: { id: before.id } })).toMatchObject({ storageKey: before.storageKey });
     expect(await convertNextAudio(later())).toBe(false);
+  });
+
+  it('can say what a recording is made of, for one that cannot be opened', () => {
+    const parts = mp4Parts(aac).join(' ');
+    expect(parts).toContain('ftyp');
+    expect(parts).toContain('tkhd:1');
+    expect(mp4Parts(Buffer.from('not sound at all'))[0]).toContain('(cut)');
   });
 
   it('leaves a recording that has only just arrived', async () => {

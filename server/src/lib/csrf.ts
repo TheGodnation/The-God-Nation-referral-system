@@ -22,6 +22,8 @@ export function ensureCsrfCookie(req: Request, res: Response, next: NextFunction
       secure: isProd,
       sameSite: 'lax',
       path: '/',
+      // Kept when the app is closed: a message waiting to go out must not be refused for want of it.
+      maxAge: 180 * 24 * 60 * 60 * 1000,
     });
   }
   next();

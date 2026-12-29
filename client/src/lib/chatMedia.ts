@@ -122,20 +122,47 @@ export class UploadCancelled extends Error {
 // Sends the file with XMLHttpRequest, the one browser tool that reports how
 // much has gone up so far (fetch can't), for the progress circle.
 /** How long to wait before sending a file again after the network dropped it. */
-const RETRY_WAITS_MS = [1500, 4000];
+const RETRY_WAITS_MS = [1500, 4000, 10_000];
+/** A file that is not moving for this long is stopped and sent again (a weak network can leave it hanging for ever at 99%). */
+export const STALL_MS = 45_000;
+/** After the last byte has left the page it may still be on its way: the answer is waited for longer the bigger the file
+ * (as if the network carried 8 KB a second). */
+export const answerWaitMs = (bytes: number) => STALL_MS + Math.round(bytes / 8);
+/** A request to the server that gets no answer in this long counts as lost. */
+const ASK_MS = 30_000;
 
 function putWithProgress(url: string, body: Blob, mimeType: string, onProgress: (fraction: number) => void, signal?: AbortSignal) {
   return new Promise<number>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    let timer = 0;
+    let stalled = false;
+    const wait = (ms: number) => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        stalled = true;
+        xhr.abort();
+      }, ms);
+    };
+    const end = (status: number) => {
+      window.clearTimeout(timer);
+      resolve(status);
+    };
     xhr.open('PUT', url);
     xhr.setRequestHeader('Content-Type', mimeType);
     xhr.upload.onprogress = (e) => {
+      wait(STALL_MS);
       if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
     };
-    xhr.onload = () => resolve(xhr.status);
-    xhr.onerror = () => resolve(0);
-    xhr.onabort = () => reject(new UploadCancelled());
+    xhr.upload.onload = () => wait(answerWaitMs(body.size));
+    xhr.onload = () => end(xhr.status);
+    xhr.onerror = () => end(0);
+    xhr.onabort = () => {
+      if (stalled) return end(0);
+      window.clearTimeout(timer);
+      reject(new UploadCancelled());
+    };
     signal?.addEventListener('abort', () => xhr.abort(), { once: true });
+    wait(STALL_MS);
     xhr.send(body);
   });
 }
@@ -154,35 +181,38 @@ export async function uploadChatFile(
   // Storage checks the exact type it signed, so send the plain type.
   const body = file.type === mimeType ? file : new Blob([file], { type: mimeType });
 
-  let auth: { storageKey: string; uploadUrl: string };
-  try {
-    auth = await api.post<{ storageKey: string; uploadUrl: string }>(authorizePath, {
-      originalFilename: filename,
-      mimeType,
-      byteSize: body.size,
-    });
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 503) throw new ChatUploadError('storage');
-    if (err instanceof ApiError && /too large/i.test(err.message)) throw new ChatUploadError('size');
-    if (err instanceof ApiError && /type/i.test(err.message)) throw new ChatUploadError('type');
-    reportClientError('upload', new Error(`upload failed asking for the link: status ${err instanceof ApiError ? err.status : 0}, ${body.size} bytes, ${mimeType}`));
-    throw new ChatUploadError('failed');
-  }
-
-  if (opts.signal?.aborted) throw new UploadCancelled();
-  // A weak network often drops the storage's answer after the last byte (the phone shows 99% and then "failed"): the file is sent
-  // again by itself, twice, before the person is asked to. What finally fails is reported, so it can be seen which step it was.
+  const ask = () =>
+    api.post<{ storageKey: string; uploadUrl: string }>(authorizePath, { originalFilename: filename, mimeType, byteSize: body.size }, { timeoutMs: ASK_MS });
+  let auth: { storageKey: string; uploadUrl: string } | null = null;
+  // A weak network drops requests: each step is tried again by itself before the person is asked to. What finally fails is reported,
+  // so it can be seen which step it was.
   const send = async (): Promise<number> => {
+    try {
+      // A new link for every try: an old one may have run out while the first try was crawling.
+      auth = await ask();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 503) throw new ChatUploadError('storage');
+      if (err instanceof ApiError && /too large/i.test(err.message)) throw new ChatUploadError('size');
+      if (err instanceof ApiError && /type/i.test(err.message)) throw new ChatUploadError('type');
+      auth = null;
+      return err instanceof ApiError ? err.status : 0;
+    }
+    if (opts.signal?.aborted) throw new UploadCancelled();
     if (opts.onProgress && typeof XMLHttpRequest !== 'undefined') return putWithProgress(auth.uploadUrl, body, mimeType, opts.onProgress, opts.signal);
-    const put = await fetch(auth.uploadUrl, { method: 'PUT', headers: { 'Content-Type': mimeType }, body, signal: opts.signal }).catch(() => {
+    const limit = new AbortController();
+    const timer = setTimeout(() => limit.abort(), STALL_MS + answerWaitMs(body.size));
+    opts.signal?.addEventListener('abort', () => limit.abort(), { once: true });
+    const put = await fetch(auth.uploadUrl, { method: 'PUT', headers: { 'Content-Type': mimeType }, body, signal: limit.signal }).catch(() => {
       if (opts.signal?.aborted) throw new UploadCancelled();
       return null;
     });
+    clearTimeout(timer);
     return !put ? 0 : put.ok ? 200 : (put.status ?? 400);
   };
+  if (opts.signal?.aborted) throw new UploadCancelled();
   let status = await send();
   for (const wait of RETRY_WAITS_MS) {
-    if (!(status === 0 || status === 408 || status >= 500)) break;
+    if (!(status === 0 || status === 408 || status === 429 || status >= 500)) break;
     await new Promise((r) => setTimeout(r, wait));
     if (opts.signal?.aborted) throw new UploadCancelled();
     status = await send();
@@ -194,7 +224,7 @@ export async function uploadChatFile(
   rememberJustSent(body, mimeType);
   // A voice note carries the length its recorder measured (see noteVoiceLength).
   const durationMs = voiceLengthOf(file);
-  return { storageKey: auth.storageKey, originalFilename: filename, mimeType, byteSize: body.size, ...(durationMs ? { durationMs } : {}) };
+  return { storageKey: auth!.storageKey, originalFilename: filename, mimeType, byteSize: body.size, ...(durationMs ? { durationMs } : {}) };
 }
 
 // Light for slow networks: photos are sent at most 1280px wide (usually
@@ -302,13 +332,15 @@ export async function makeThumb(file: Blob): Promise<string | undefined> {
   }
 }
 
-/** Best recording format this phone/browser supports. For voice: MP4 with AAC sound first, the one every phone can play (asking for
- * plain "audio/mp4" made newer Android phones put Opus sound inside it, which iPhones and some other phones cannot play); then WebM. */
+/** Best recording format this phone/browser supports. For voice: WebM first, the one every Android recording opened and converted
+ * well; the server turns it into AAC, which every phone plays, a couple of minutes later (lib/audioConvert.ts). Asking newer Android
+ * phones for AAC in MP4 gave some files that could not be opened at all (28 December 2026). Apple's own phones record AAC well. */
 export function pickRecorderMime(kind: 'audio' | 'video'): string | undefined {
   if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') return undefined;
+  const apple = typeof navigator !== 'undefined' && /apple/i.test(navigator.vendor ?? '');
   const options =
     kind === 'audio'
-      ? ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
+      ? [...(apple ? ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4'] : []), 'audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
       : ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'];
   return options.find((t) => MediaRecorder.isTypeSupported(t) && isAllowedAttachmentMime(baseMime(t)));
 }

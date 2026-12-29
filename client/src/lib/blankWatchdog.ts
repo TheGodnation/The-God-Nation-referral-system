@@ -9,6 +9,20 @@ import { reportClientError } from './reportError';
 const CHECK_EVERY_MS = 3000;
 const BLANK_CHECKS = 3; // about 9 seconds in a row
 const OVERLAY_ID = 'blank-page-help';
+/** Still on "Loading…" after this many checks (about 30 seconds): the page is loaded again by itself, at most once in 5 minutes. */
+const STUCK_CHECKS = 10;
+const AGAIN_KEY = 'godnation:reloaded-stuck';
+
+function reloadIfStuck(root: HTMLElement | null, runs: number): void {
+  if (runs !== STUCK_CHECKS || !root?.querySelector('[data-route-loading]') || navigator.onLine === false) return;
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(AGAIN_KEY) ?? 0) < 300_000) return;
+    sessionStorage.setItem(AGAIN_KEY, String(Date.now()));
+  } catch {
+    return; // nothing to remember it by: the Reload button is there
+  }
+  window.location.reload();
+}
 
 export function isBlank(root: HTMLElement | null): boolean {
   if (!root) return true;
@@ -63,6 +77,7 @@ export function startBlankWatchdog(): void {
       return;
     }
     blankRuns += 1;
+    reloadIfStuck(root, blankRuns);
     if (blankRuns < BLANK_CHECKS) return;
     showHelp();
     if (!reported) {

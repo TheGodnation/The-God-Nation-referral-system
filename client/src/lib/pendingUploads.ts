@@ -24,6 +24,8 @@ export interface PendingUpload {
   files: File[];
   caption?: string;
   replyToMessageId?: string;
+  /** The message's own id: the same for every try, so it is never posted twice. */
+  clientId?: string;
   /** Set once every file is up, so a new try only posts the message and never uploads again. */
   uploaded?: UploadedAttachment[];
 }
