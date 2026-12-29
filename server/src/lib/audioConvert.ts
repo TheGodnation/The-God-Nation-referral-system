@@ -33,6 +33,24 @@ export function mp4Parts(b: Buffer, start = 0, end = b.length, out: string[] = [
   return out;
 }
 
+/**
+ * Some Android phones' MP4 recorder saves a piece of sound in front of the file's opening part (ftyp, moov), and then nothing can open
+ * the file (seen on recordings of December 2026). Put back in order: the opening, that piece, then the rest. Null when the file is not so.
+ */
+export function openingFirst(b: Buffer): Buffer | null {
+  const boxes: { type: string; start: number; end: number }[] = [];
+  for (let i = 0; i + 8 <= b.length && boxes.length < 200; ) {
+    const size = b.readUInt32BE(i);
+    if (size < 8) break;
+    boxes.push({ type: b.toString('latin1', i + 4, i + 8), start: i, end: Math.min(b.length, i + size) });
+    i += size;
+  }
+  const opening = boxes.find((x) => x.type === 'ftyp');
+  const moov = boxes.find((x) => x.type === 'moov');
+  if (!opening || !moov || opening.start === 0 || moov.start < opening.start) return null;
+  return Buffer.concat([b.subarray(opening.start, moov.end), b.subarray(0, opening.start), b.subarray(moov.end)]);
+}
+
 export type AudioSource = 'GROUP' | 'PRIVATE' | 'SHARING_EN' | 'SHARING_FR' | 'WORD_EN' | 'WORD_FR';
 
 interface Candidate {
@@ -117,10 +135,13 @@ export async function convertNextAudio(now = new Date()): Promise<boolean> {
     const input = path.join(dir, 'in');
     await pipeline(file.body, fs.createWriteStream(input));
     made = input;
+    const inOrder = openingFirst(await fs.promises.readFile(input));
+    if (inOrder) await fs.promises.writeFile(input, inOrder);
     const probe = await runFfmpeg(['-hide_banner', '-nostdin', '-i', input, '-t', '0.1', '-f', 'null', '-']);
     const container = /Input #0, ([^ ]+),/.exec(probe.stderr)?.[1] ?? '';
     const codec = /Audio: (\w+)/.exec(probe.stderr)?.[1] ?? '';
-    if ((codec === 'aac' && container.includes('mp4')) || codec === 'mp3') {
+    // A file that had to be put in order is always written anew: the stored one still cannot be opened.
+    if (!inOrder && ((codec === 'aac' && container.includes('mp4')) || codec === 'mp3')) {
       await record(c, 'SKIPPED', { detail: `already plays everywhere (${codec})` });
       return true;
     }
