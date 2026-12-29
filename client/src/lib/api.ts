@@ -72,6 +72,8 @@ export const GET_TIMEOUT_MS = 25000;
 export const SAVED_WAIT_MS = 6000;
 export const SAVED_WAIT_DOWN_MS = 2500;
 
+const isEmptyObject = (v: unknown) => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0;
+
 const phoneOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
 type RequestOptions = {
@@ -109,7 +111,9 @@ async function request<T>(method: string, path: string, body?: unknown, options?
 
   // A reading kept from an earlier visit: the phone's copy, used when the network is absent or slow (see above).
   const useSaved = method === 'GET' && !options?.noSaved && readCacheOwner() !== null && isKeepable(path);
-  const saved = useSaved ? await savedRead<T>(path, appLanguage()) : null;
+  let saved = useSaved ? await savedRead<T>(path, appLanguage()) : null;
+  // An empty copy kept by an earlier version (an answer cut off on the way) is no copy: pages crashed reading it.
+  if (isEmptyObject(saved)) saved = null;
   if (saved !== null && phoneOffline()) {
     reportReachable(false);
     announceSaved(path);
@@ -148,8 +152,19 @@ async function request<T>(method: string, path: string, body?: unknown, options?
     lastRequestAt = Date.now();
 
     const contentType = res.headers.get('content-type') || '';
-    const data = contentType.includes('application/json') ? await res.json().catch(() => ({})) : undefined;
+    let cutOff = false;
+    const data = contentType.includes('application/json')
+      ? await res.json().catch(() => {
+          cutOff = true;
+          return {};
+        })
+      : undefined;
     if (timer) clearTimeout(timer);
+    // A reading whose answer was cut off on the way (weak network) is no answer at all: never handed on, or kept, as an empty one.
+    if (cutOff && res.ok && method === 'GET') {
+      if (options?.signal?.aborted) throw new RequestCancelled();
+      throw new NetworkError();
+    }
 
     // The security cookie had gone (the phone had closed the app): the refusal brought a new one, so the same request is sent once more.
     if (res.status === 403 && !options?.csrfRetried && /csrf/i.test(String((data as { error?: string } | undefined)?.error ?? ''))) {

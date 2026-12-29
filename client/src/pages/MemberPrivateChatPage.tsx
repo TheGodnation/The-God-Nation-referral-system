@@ -927,6 +927,6 @@ export function MemberPrivateChatPage() {
     return onNativeChatClosed(() => (window.history.length > 1 ? navigate(-1) : navigate('/member/chats', { replace: true })));
   }, [handed, conversationId, navigate, i18n]);
   if (inApp && !loaded) return <div className="min-h-screen bg-white" data-testid="native-chat-waiting" />;
-  if (handed) return <div className="min-h-screen bg-white" data-testid="native-chat-handed" />;
+  if (handed) return <div className="min-h-screen bg-white" data-testid="native-chat-handed" data-handed-to-app />;
   return <MemberPrivateChatPageWeb />;
 }
