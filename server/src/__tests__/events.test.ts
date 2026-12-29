@@ -290,10 +290,6 @@ describe('Reminders before an event (evening before, morning, an hour before, st
     expect(dueStage(base, at(18, 0))).toBe('HOUR'); // 19:00
     expect(dueStage(base, at(19, 0))).toBe('START'); // 20:00
     expect(dueStage(base, at(19, 25))).toBeNull(); // too late for "starting now"
-    // Made ten minutes before it starts: no "in about an hour", only "starting now" at its time.
-    const late = { ...base, createdAt: new Date(at(18, 50)) };
-    expect(dueStage(late, at(18, 51))).toBeNull();
-    expect(dueStage(late, at(19, 0))).toBe('START');
     // Each only once.
     expect(dueStage({ ...base, morningSentAt: new Date() }, at(9, 0))).toBeNull();
     // Events that repeat every day skip the evening-before reminder.
@@ -320,6 +316,9 @@ describe('Reminders before an event (evening before, morning, an hour before, st
     const { eventStageText } = await import('../lib/notifications');
     expect(eventStageText('DAY_BEFORE', true, '20:00')).toBe('Demain à 20:00. Soyez présent(e) 🙏');
     expect(eventStageText('START', false, '20:00')).toBe('We are starting now. Join us 🙏');
+    // Made shortly before it starts: "soon", never "in about an hour".
+    expect(eventStageText('HOUR', false, '20:00')).toBe('Starts in about an hour (20:00).');
+    expect(eventStageText('HOUR', false, '20:00', true)).toBe('Starts soon (20:00).');
   });
 });
 

@@ -48,8 +48,7 @@ export function dueStage(e: StageInput, now: number): EventStage | null {
   const s = e.startsAt.getTime();
   const created = e.createdAt.getTime();
   if (now >= s) return !e.startedSentAt && now < s + START_GRACE_MS && now < e.endsAt.getTime() ? 'START' : null;
-  // Made less than an hour before it starts: "starts in about an hour" would be wrong (the members have just been told of it).
-  if (now >= s - REMIND_BEFORE_MS) return e.reminderSentAt || created > s - REMIND_BEFORE_MS ? null : 'HOUR';
+  if (now >= s - REMIND_BEFORE_MS) return e.reminderSentAt ? null : 'HOUR';
   const morning = morningAt(s);
   if (now >= morning) return !e.morningSentAt && morning >= created ? 'MORNING' : null;
   const eve = dayBeforeAt(s);
