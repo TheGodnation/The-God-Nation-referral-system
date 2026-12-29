@@ -535,7 +535,8 @@ export function MessageBubble({ m, mediaBase, showSender: showSenderProp, highli
                   {[...playables]
                     .sort((a, b) => Number(b.language === myLanguage) - Number(a.language === myLanguage))
                     .map((a) => (
-                      <div key={a.id} className="mb-1">
+                      // Keyed by language, not by id: the server gives a converted recording a new id, and a player that is playing must stay.
+                      <div key={a.language ?? a.id} className="mb-1">
                         {a.language && (
                           <p className={a.language === myLanguage ? 'text-sm font-semibold text-slate-800' : 'text-xs text-slate-500'}>
                             🎧 {seriesPart ? (a.language === myLanguage ? t('teachingSeries.own') : t(`teachingSeries.other_${a.language}`)) : t(`bilingual.listen_${a.language}`)}
@@ -546,8 +547,9 @@ export function MessageBubble({ m, mediaBase, showSender: showSenderProp, highli
                     ))}
                 </PlayTogether>
               ) : (
-                playables.map((a) => (
-                  <div key={a.id} className="mb-1">
+                playables.map((a, i) => (
+                  // Keyed by its place in the message (a converted recording gets a new id; its player stays and goes on playing).
+                  <div key={`play-${i}`} className="mb-1">
                     <PlayableAttachment mediaBase={mediaBase} messageId={m.id} a={a} senderName={m.senderName} senderPhotoUrl={m.senderPhotoUrl} isOwn={m.isOwn} />
                   </div>
                 ))

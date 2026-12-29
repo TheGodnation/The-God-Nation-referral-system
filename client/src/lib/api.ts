@@ -79,6 +79,8 @@ type RequestOptions = {
   noSaved?: boolean;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** Set by request() itself: the second try after the security cookie was missing. */
+  csrfRetried?: boolean;
   /** Shows the phone's saved copy after this short time instead of SAVED_WAIT_MS (with `onFresh`, for pages people open all the time). */
   savedWaitMs?: number;
   /** Called with the network's answer when the saved copy had to be shown first. */
@@ -120,7 +122,9 @@ async function request<T>(method: string, path: string, body?: unknown, options?
       reportReachable(false);
       throw new NetworkError();
     }
-    const controller = method === 'GET' && typeof AbortController !== 'undefined' ? new AbortController() : null;
+    // Readings always have a time limit; a sending only when it asks for one (it must be safe to send twice).
+    const controller = (method === 'GET' || options?.timeoutMs) && typeof AbortController !== 'undefined' ? new AbortController() : null;
+    if (controller) options?.signal?.addEventListener('abort', () => controller.abort(), { once: true });
     const timer = controller ? setTimeout(() => controller.abort(), options?.timeoutMs ?? GET_TIMEOUT_MS) : null;
     let res: Response;
     try {
@@ -146,6 +150,11 @@ async function request<T>(method: string, path: string, body?: unknown, options?
     const contentType = res.headers.get('content-type') || '';
     const data = contentType.includes('application/json') ? await res.json().catch(() => ({})) : undefined;
     if (timer) clearTimeout(timer);
+
+    // The security cookie had gone (the phone had closed the app): the refusal brought a new one, so the same request is sent once more.
+    if (res.status === 403 && !options?.csrfRetried && /csrf/i.test(String((data as { error?: string } | undefined)?.error ?? ''))) {
+      return request<T>(method, path, body, { ...options, csrfRetried: true });
+    }
 
     if (!res.ok) {
       const message = (data && (data as any).error) || `Request failed (${res.status})`;
@@ -208,7 +217,7 @@ export const api = {
   get: <T>(path: string, options?: Pick<RequestOptions, 'timeoutMs' | 'savedWaitMs' | 'onFresh'>) => request<T>('GET', path, undefined, options),
   // A reading that must fail when there is no internet (the caller keeps and shows its own saved copy, with a note).
   getLive: <T>(path: string, options?: { timeoutMs?: number }) => request<T>('GET', path, undefined, { noSaved: true, ...options }),
-  post: <T>(path: string, body?: unknown, options?: { signal?: AbortSignal }) => request<T>('POST', path, body ?? {}, options),
+  post: <T>(path: string, body?: unknown, options?: { signal?: AbortSignal; timeoutMs?: number }) => request<T>('POST', path, body ?? {}, options),
   put: <T>(path: string, body?: unknown, options?: { keepalive?: boolean }) => request<T>('PUT', path, body ?? {}, options),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body ?? {}),
   delete: <T>(path: string, body?: unknown) => request<T>('DELETE', path, body),

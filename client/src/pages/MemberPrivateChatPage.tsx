@@ -27,6 +27,7 @@ import { ChatSearch, DeleteSelectedSheet, EditSheet, ForwardSheet, SelectionBar,
 import { draftKeyFor, saveDraft } from '../lib/drafts';
 import { QuickAsk, WalkingStrip } from '../components/chat/FounderChatExtras';
 import { bodyAsShown } from '../lib/shownBody';
+import { postReliably } from '../lib/reliablePost';
 
 interface PrivateRow {
   id: string;
@@ -472,7 +473,7 @@ function MemberPrivateChatPageWeb() {
   // already showing, so no extra "sending…" copy is added here.
   async function postMedia(out: OutgoingMessage): Promise<boolean> {
     try {
-      await api.post(`${base}/messages`, out);
+      await postReliably(`${base}/messages`, out);
       stickToBottom.current = true;
       await refreshAfterSend(() => fetchLatest(false), () => refreshFailed.current);
       poke();

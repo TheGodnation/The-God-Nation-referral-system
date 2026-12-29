@@ -12,6 +12,27 @@ import { ffmpegAvailable, runFfmpeg } from './prayerMixServer';
 // the server into AAC in MP4, which every phone plays (the founder, 28 December 2026). Newest first, one at a time, gently. The
 // original file is kept in storage and written down in AudioConversion; nothing is ever removed here.
 
+/** The parts an MP4 file is made of, in order, with each track number: what is logged for a file that cannot be opened (never its sound). */
+export function mp4Parts(b: Buffer, start = 0, end = b.length, out: string[] = []): string[] {
+  const inside = new Set(['moov', 'trak', 'moof', 'traf', 'mvex']);
+  for (let i = start; i + 8 <= end && out.length < 24; ) {
+    let size = b.readUInt32BE(i);
+    const type = b.toString('latin1', i + 4, i + 8).replace(/[^a-zA-Z0-9]/g, '?');
+    if (size === 0) size = end - i;
+    if (size < 8) {
+      out.push(`bad(${type},${size})`);
+      break;
+    }
+    const whole = i + size <= end;
+    if (type === 'tfhd' && i + 16 <= end) out.push(`tfhd:${b.readUInt32BE(i + 12)}`);
+    else if (type === 'tkhd' && i + 24 <= end) out.push(`tkhd:${b.readUInt32BE(i + (b[i + 8] === 1 ? 28 : 20))}`);
+    else out.push(whole ? type : `${type}(cut)`);
+    if (inside.has(type)) mp4Parts(b, i + 8, Math.min(end, i + size), out);
+    i += size;
+  }
+  return out;
+}
+
 export type AudioSource = 'GROUP' | 'PRIVATE' | 'SHARING_EN' | 'SHARING_FR' | 'WORD_EN' | 'WORD_FR';
 
 interface Candidate {
@@ -86,6 +107,7 @@ export async function convertNextAudio(now = new Date()): Promise<boolean> {
   const c = await nextCandidate(now);
   if (!c) return false;
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'audio-'));
+  let made = '';
   try {
     const file = await getObjectStream({ storageKey: c.key });
     if (!file) {
@@ -94,6 +116,7 @@ export async function convertNextAudio(now = new Date()): Promise<boolean> {
     }
     const input = path.join(dir, 'in');
     await pipeline(file.body, fs.createWriteStream(input));
+    made = input;
     const probe = await runFfmpeg(['-hide_banner', '-nostdin', '-i', input, '-t', '0.1', '-f', 'null', '-']);
     const container = /Input #0, ([^ ]+),/.exec(probe.stderr)?.[1] ?? '';
     const codec = /Audio: (\w+)/.exec(probe.stderr)?.[1] ?? '';
@@ -113,7 +136,8 @@ export async function convertNextAudio(now = new Date()): Promise<boolean> {
     return true;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error('[audio-convert] could not convert', { source: c.source, err: message.slice(0, 160) });
+    const bytes = made ? await fs.promises.readFile(made).catch(() => null) : null;
+    console.error(`[audio-convert] could not convert ${c.source} ${c.mime} ${bytes?.length ?? 0} bytes: ${bytes ? mp4Parts(bytes).join(' ') : '-'} | ${message.replace(/\s+/g, ' ').slice(-200)}`);
     await record(c, 'FAILED', { detail: message, now });
     return true;
   } finally {

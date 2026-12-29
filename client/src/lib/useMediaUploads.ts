@@ -15,6 +15,7 @@ import {
 import { isPdf, readPdf } from './pdfPreview';
 import type { OutgoingMessage } from '../components/chat/ChatComposer';
 import { forgetPending, markUploaded, pendingFor, savePending } from './pendingUploads';
+import { newClientId } from './chatSync';
 
 // Photos, videos and documents sent the WhatsApp way: once Send is tapped
 // on the preview screen they show in the chat as your own message with a progress circle,
@@ -52,6 +53,12 @@ interface JobWork {
   replyToMessageId?: string;
   controller: AbortController;
   uploaded?: UploadedAttachment[];
+  /** The message's own id, the same for every try. */
+  clientId: string;
+  /** Kept from long ago: only a tap on Retry sends it. */
+  old?: boolean;
+  /** How many times it was tried again by itself. */
+  autoTries?: number;
 }
 
 function kindOf(file: File): MediaPreview['kind'] {
@@ -105,6 +112,9 @@ const STALL_MS = 45000;
 const AUTO_RESUME_MS = 2 * 60 * 60 * 1000;
 /** After a failed try because of the network, the next automatic try waits at least this long. */
 const AUTO_RETRY_GAP_MS = 8000;
+/** While the chat stays open, what failed is looked at again this often, and tried by itself this many times in all. */
+const AUTO_EVERY_MS = 20_000;
+const MAX_AUTO_TRIES = 6;
 
 /**
  * `keep` (chats only): the files being sent are kept on the phone for this member until the message is posted, so a message cut off
@@ -200,7 +210,7 @@ export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage)
       }
       if (signal.aborted) return;
       update(id, { status: 'sending', progress: 1 });
-      const ok = await postRef.current({ body: w.caption, attachments: w.uploaded, replyToMessageId: w.replyToMessageId });
+      const ok = await postRef.current({ body: w.caption, attachments: w.uploaded, replyToMessageId: w.replyToMessageId, clientId: w.clientId });
       if (!workMap.has(id)) return;
       if (ok) finish(id);
       else {
@@ -222,9 +232,10 @@ export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage)
       const kind = kindOf(f);
       return { name: f.name, kind, byteSize: f.size, previewUrl: kind === 'photo' || kind === 'video' ? objectUrl(f) : null, durationMs: kind === 'voice' ? voiceLengthOf(f) : undefined };
     });
-    workMap.set(id, { files, caption, replyToMessageId, controller: new AbortController() });
+    const clientId = newClientId();
+    workMap.set(id, { files, caption, replyToMessageId, clientId, controller: new AbortController() });
     live.add(id);
-    if (keep) void savePending({ id, owner: keep.owner, scope: uploadPath, createdAt: Date.now(), files, caption, replyToMessageId });
+    if (keep) void savePending({ id, owner: keep.owner, scope: uploadPath, createdAt: Date.now(), files, caption, replyToMessageId, clientId });
     const job: MediaSendJob = { id, items, caption, progress: 0, status: 'uploading' };
     if (keep) shared.set(id, { scope: uploadPath, owner: keep.owner, job, lastProgressAt: Date.now() });
     setJobs((prev) => [...prev, job]);
@@ -266,9 +277,9 @@ export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage)
           const kind = kindOf(f);
           return { name: f.name, kind, byteSize: f.size, previewUrl: kind === 'photo' || kind === 'video' ? objectUrl(f) : null };
         });
-        workMap.set(row.id, { files: row.files, caption: row.caption, replyToMessageId: row.replyToMessageId, controller: new AbortController(), uploaded: row.uploaded });
         live.add(row.id);
         const fresh = Date.now() - row.createdAt <= AUTO_RESUME_MS && (typeof navigator === 'undefined' || navigator.onLine !== false);
+        workMap.set(row.id, { files: row.files, caption: row.caption, replyToMessageId: row.replyToMessageId, clientId: row.clientId ?? newClientId(), controller: new AbortController(), uploaded: row.uploaded, old: !fresh });
         const job: MediaSendJob = { id: row.id, items, caption: row.caption, progress: row.uploaded ? 1 : 0, status: fresh ? (row.uploaded ? 'sending' : 'uploading') : 'failed', ...(fresh ? {} : { problem: 'failed' as const }) };
         shared.set(row.id, { scope: uploadPath, owner: keepOwner, job, lastProgressAt: Date.now() });
         setJobs((prev) => [...prev, job]);
@@ -282,30 +293,37 @@ export function useMediaUploads(uploadPath: string, post: (out: OutgoingMessage)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keepOwner, uploadPath]);
 
-  // Back on screen, or the network is back: a message that stopped while its files were going up tries again by itself (one that
-  // already uploaded is posted only by a tap on Retry, so a message is never posted twice).
+  // Back on screen, the network back, or simply a little later: a message that stopped tries again by itself. It carries its own id,
+  // so however often it is sent there is one copy in the chat.
   const lastAuto = useRef(new Map<string, number>());
   useEffect(() => {
     if (!keepOwner) return;
-    const again = () => {
+    // `back`: the person has just come back (or the network has): only then is an upload that stopped moving taken as frozen. While
+    // the chat is simply open, the sending itself notices a stall (chatMedia.ts), and only what has failed is tried again.
+    const again = (back: boolean) => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       const now = Date.now();
       for (const job of jobsRef.current) {
         const w = workMap.get(job.id);
-        if (!w || w.uploaded) continue;
+        if (!w || w.old || (w.autoTries ?? 0) >= MAX_AUTO_TRIES) continue;
         if (now - (lastAuto.current.get(job.id) ?? 0) < AUTO_RETRY_GAP_MS) continue;
-        const stalled = job.status === 'uploading' && now - (shared.get(job.id)?.lastProgressAt ?? now) > STALL_MS;
+        const stalled = back && job.status === 'uploading' && now - (shared.get(job.id)?.lastProgressAt ?? now) > STALL_MS;
         if (stalled) w.controller.abort(); // the phone froze it: start it again
         else if (job.status !== 'failed' || job.problem !== 'failed') continue;
         lastAuto.current.set(job.id, now);
+        w.autoTries = (w.autoTries ?? 0) + 1;
         void run(job.id);
       }
     };
-    window.addEventListener('online', again);
-    document.addEventListener('visibilitychange', again);
+    const cameBack = () => again(true);
+    window.addEventListener('online', cameBack);
+    document.addEventListener('visibilitychange', cameBack);
+    const timer = window.setInterval(() => again(false), AUTO_EVERY_MS);
     return () => {
-      window.removeEventListener('online', again);
-      document.removeEventListener('visibilitychange', again);
+      window.removeEventListener('online', cameBack);
+      document.removeEventListener('visibilitychange', cameBack);
+      window.clearInterval(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keepOwner]);

@@ -35,6 +35,7 @@ import { TeachingFinishButton, TeachingRatingCard } from '../components/chat/Tea
 import { GatheringCard } from '../components/chat/GatheringCard';
 import { DailyReadingCard, DailyReadingPostButton } from '../components/chat/DailyReadingCard';
 import { bodyAsShown } from '../lib/shownBody';
+import { postReliably } from '../lib/reliablePost';
 
 interface MessagesResponse {
   items: ChatMessage[];
@@ -680,7 +681,7 @@ function MemberGroupChatPageWeb() {
 
   async function postMedia(out: OutgoingMessage): Promise<boolean> {
     try {
-      await api.post(`/api/communities/${communityId}/conversation/messages`, out);
+      await postReliably(`/api/communities/${communityId}/conversation/messages`, out);
       stickToBottom.current = true;
       await refreshAfterSend(() => fetchLatest(false), () => refreshFailed.current);
       poke();

@@ -43,7 +43,7 @@ function worker() {
       if (!state.online) throw new TypeError('offline');
       return new Response('network copy', { status: 200, headers: { 'Content-Type': 'text/javascript' } });
     },
-    Response, Request, Headers, URL, Promise, console, Symbol, setTimeout, clearTimeout,
+    Response, Request, Headers, URL, Promise, console, Symbol, setTimeout, clearTimeout, AbortController,
   };
   vm.runInNewContext(SW_SOURCE, sandbox);
   const get = async (pathname: string, headers: Record<string, string> = {}) => {

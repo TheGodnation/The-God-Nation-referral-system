@@ -32,6 +32,10 @@ export const leadLimiter = rateLimit({
  * Everything under /api. Someone signed in is counted as themself, not by address: a room full of people on one Wi-Fi (or one phone
  * company's shared address) would otherwise use up one allowance between them, and a live would start refusing their buttons.
  */
+/** Who is asking: the signed-in person, else their network address. Many phones on one mobile network share an address. */
+const perPerson = ((req: { member?: { personId: string }; conversationActorPersonId?: string; user?: { id: string }; ip?: string }) =>
+  req.member ? `m:${req.member.personId}` : req.conversationActorPersonId ? `m:${req.conversationActorPersonId}` : req.user ? `u:${req.user.id}` : `ip:${req.ip ?? 'unknown'}`) as never;
+
 export const generalApiLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 300,
@@ -221,6 +225,7 @@ export const communityMutationLimiter = rateLimit({
 export const messageSendLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 60,
+  keyGenerator: perPerson,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many messages sent. Please slow down.' },
@@ -363,6 +368,7 @@ export const messageHideLimiter = rateLimit({
 export const attachmentUploadAuthorizeLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 40,
+  keyGenerator: perPerson,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many requests. Please slow down.' },
@@ -375,6 +381,7 @@ export const attachmentUploadAuthorizeLimiter = rateLimit({
 export const attachmentDownloadLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 150,
+  keyGenerator: perPerson,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many requests. Please slow down.' },

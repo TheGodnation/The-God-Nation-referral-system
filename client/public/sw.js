@@ -190,7 +190,12 @@ self.addEventListener('fetch', (event) => {
         // The files are named by their content, so a copy is always the right one.
         const cached = await cache.match(request, { ignoreVary: true });
         if (cached) return cached;
-        const response = await fetch(request);
+        const response = await fetchPatiently(request);
+        // A file the page asks for no longer exists: the saved start page is an old one. It is dropped, so the next
+        // opening waits for the new one instead of showing the old page again and again (stuck on "Loading").
+        if (response.status === 404 && url.pathname.startsWith('/assets/')) {
+          await caches.open(SHELL_CACHE).then((c) => c.delete(SHELL_KEY)).catch(() => {});
+        }
         // A file of the app that answers with a web page (the app's start page, sent when the file no longer exists)
         // must never be kept as that file: it would break the page for good.
         const wasPage = (response.headers.get('content-type') || '').includes('text/html') && url.pathname.startsWith('/assets/');
@@ -212,6 +217,24 @@ self.addEventListener('fetch', (event) => {
     })(),
   );
 });
+
+// A file of the app that a weak network leaves hanging with no answer at all is asked for again, twice.
+const FILE_WAIT_MS = 15000;
+async function fetchPatiently(request) {
+  for (let tries = 0; tries < 2; tries += 1) {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), FILE_WAIT_MS);
+    try {
+      const response = await fetch(request, { signal: stop.signal });
+      clearTimeout(timer);
+      return response;
+    } catch (error) {
+      clearTimeout(timer);
+      if (!stop.signal.aborted) throw error;
+    }
+  }
+  return fetch(request);
+}
 
 // Page loads: the network's answer whenever there is one (and a clean copy
 // of a good start page is kept); this phone's copy when the network can't be
