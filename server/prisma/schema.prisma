@@ -5904,6 +5904,10 @@ model LiveEvent {
   provider     String    @default("livekit")
   // The Meditation and Prayer Room it is held in, when it was turned on there (each "live on" is its own event). Null: a live event of its own.
   gatheringId  String?
+  /// "Live now" went to the members' phones: when it ends, those who did not join are told they missed it.
+  announced    Boolean   @default(false)
+  /// Everyone who joined it, so they are not told they missed it.
+  joinedIds    String[]  @default([])
   startedAt    DateTime  @default(now())
   endedAt      DateTime?
 

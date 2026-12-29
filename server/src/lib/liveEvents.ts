@@ -7,6 +7,7 @@ import { driverFor, isLiveProvider, providerChoices, type LiveProvider } from '.
 import { pokeLiveEvent } from './liveLine';
 import { profilePhotoPath } from './profilePhoto';
 import { pushToPersons } from './push';
+import { pushToPersonsLocalized } from './pushLocalized';
 import { forgetEvent, hereNow, markHere } from './livePresence';
 
 // The live event: the host speaks; with the door open members raise a hand and speak one at a time, in the order of the line, each for a
@@ -112,6 +113,39 @@ async function endCurrent(tx: Tx, ev: LiveEvent, now: Date, fx: Effects): Promis
   await tx.liveHand.updateMany({ where: { eventId: ev.id, status: 'CALLED' }, data: { status: 'SKIPPED', endedAt: now } });
 }
 
+// ---------- the alerts on members' phones ----------
+
+/** "Live now" and, later, "You missed our live" carry the same marks, so the second takes the place of the first: on the screen (tag) and,
+ * for a phone that was off, while it is still waiting to be delivered (topic). */
+const alertMarks = (communityId: string) => ({ tag: `live-${communityId}`, topic: crypto.createHash('sha256').update(`live:${communityId}`).digest('base64url').slice(0, 32) });
+
+const DAYS = [['Sunday', 'dimanche'], ['Monday', 'lundi'], ['Tuesday', 'mardi'], ['Wednesday', 'mercredi'], ['Thursday', 'jeudi'], ['Friday', 'vendredi'], ['Saturday', 'samedi']] as const;
+
+/** The words of "You missed our live", in Cameroon time (UTC+1 all year). A live that was given no name of its own is not named. */
+export function missedLiveText(french: boolean, groupName: string, liveTitle: string, startedAt: Date): { title: string; body: string } {
+  const local = new Date(startedAt.getTime() + 60 * 60 * 1000);
+  const day = DAYS[local.getUTCDay()][french ? 1 : 0];
+  const h = local.getUTCHours();
+  const min = String(local.getUTCMinutes()).padStart(2, '0');
+  const when = french ? `${day} à ${h} h ${min}` : `${day} at ${((h + 11) % 12) + 1}:${min} ${h < 12 ? 'am' : 'pm'}`;
+  const named = !['live event', 'direct'].includes(liveTitle.trim().toLowerCase());
+  const what = named ? `${liveTitle.trim()}, ${when}` : when.charAt(0).toUpperCase() + when.slice(1);
+  return french
+    ? { title: `🙏 Vous avez manqué notre direct · ${groupName}`, body: `${what}. Rejoignez-nous la prochaine fois.` }
+    : { title: `🙏 You missed our live · ${groupName}`, body: `${what}. Please join us next time.` };
+}
+
+async function tellWhoMissed(eventId: string): Promise<void> {
+  const ev = await prisma.liveEvent.findUnique({ where: { id: eventId }, include: { community: { select: { name: true } } } });
+  if (!ev) return;
+  const members = await prisma.communityMembership.findMany({ where: { communityId: ev.communityId, status: 'ACTIVE', personId: { notIn: [ev.hostPersonId, ...ev.joinedIds] } }, select: { personId: true } });
+  await pushToPersonsLocalized(members.map((m) => m.personId), (french) => ({
+    ...missedLiveText(french, ev.community.name, ev.title, ev.startedAt),
+    ...alertMarks(ev.communityId),
+    url: `/member/chats/group/${ev.communityId}`,
+  }));
+}
+
 // ---------- starting and ending ----------
 
 /**
@@ -142,19 +176,23 @@ export async function startEvent(input: { hostPersonId: string; communityId: str
   // The Coordinator's own earlier live in this group never stands in the way of a new one: it is ended. (One left behind by a
   // deleted card could not be reached to be ended, and "a live is already going on" stopped the evening.)
   if (existing && existing.hostPersonId !== input.hostPersonId) throw new LiveError(409, 'A live event is already going on in this group.', 'ALREADY_LIVE');
-  if (existing) await endEvent(existing.id, null);
+  const announced = input.notify !== false;
+  // Started again (the network failed, say): the new "Live now" speaks for both, and whoever had joined is still counted as joined.
+  const restarted = Boolean(existing && announced);
+  if (existing) await endEvent(existing.id, null, { restarted });
   const ev = await prisma.liveEvent.create({
-    data: { communityId: input.communityId, hostPersonId: input.hostPersonId, title, provider, roomName: `ge-${crypto.randomBytes(9).toString('hex')}`, turnSeconds: DEFAULT_TURN_SECONDS, gatheringId: input.gatheringId ?? null, openMics: true },
+    data: { communityId: input.communityId, hostPersonId: input.hostPersonId, title, provider, roomName: `ge-${crypto.randomBytes(9).toString('hex')}`, turnSeconds: DEFAULT_TURN_SECONDS, gatheringId: input.gatheringId ?? null, openMics: true, announced, joinedIds: restarted ? existing!.joinedIds : [] },
   });
   console.log(`[live] start ev=${short(ev.id)} where=${ev.gatheringId ? 'room' : 'group'} by=${short(ev.hostPersonId)} service=${ev.provider}`);
   pokeLiveEvent(ev.communityId);
-  if (input.notify !== false) {
+  if (announced) {
     void (async () => {
       const members = await prisma.communityMembership.findMany({ where: { communityId: ev.communityId, status: 'ACTIVE', personId: { not: ev.hostPersonId } }, select: { personId: true } });
       await pushToPersons(members.map((m) => m.personId), {
         title: `🔴 Live now · ${community.name}`,
         body: `${title}. Tap to join and listen.`,
         url: `/member/chats/group/${ev.communityId}`,
+        ...alertMarks(ev.communityId),
       });
     })().catch(() => {});
   }
@@ -162,7 +200,8 @@ export async function startEvent(input: { hostPersonId: string; communityId: str
 }
 
 /** `hostPersonId` null: the room it was held in was closed (it ends by itself). */
-export async function endEvent(eventId: string, hostPersonId: string | null): Promise<void> {
+export async function endEvent(eventId: string, hostPersonId: string | null, opts: { restarted?: boolean } = {}): Promise<void> {
+  const toTell: string[] = [];
   await act(eventId, async (tx, ev, now, fx) => {
     if (hostPersonId !== null) requireHost(ev, hostPersonId);
     if (ev.status === 'ENDED') return;
@@ -173,7 +212,9 @@ export async function endEvent(eventId: string, hostPersonId: string | null): Pr
     fx.closeRoom = ev.roomName;
     fx.poke = ev.communityId;
     forgetEvent(eventId);
+    if (ev.announced && !opts.restarted) toTell.push(ev.id);
   });
+  for (const id of toTell) void tellWhoMissed(id).catch(() => {});
 }
 
 // ---------- the host's controls ----------
@@ -387,6 +428,9 @@ export async function joinPass(eventId: string, personId: string): Promise<{ url
   const open = ev.openMics && !ev.mutedIds.includes(personId);
   const pass = await driverFor(ev.provider).pass(ev.roomName, personId, person?.name ?? 'Member', role !== 'listener' || open, speaking?.turnEndsAt ?? undefined);
   if (!pass) throw new LiveError(503, 'Live audio is not set up on the server yet.', 'NOT_CONFIGURED');
+  if (role !== 'host') {
+    await prisma.liveEvent.updateMany({ where: { id: eventId, NOT: { joinedIds: { has: personId } } }, data: { joinedIds: { push: personId } } }).catch(() => {});
+  }
   console.log(`[live] join ev=${short(ev.id)} who=${short(personId)} role=${role} may=${role !== 'listener' || open ? 'speak' : 'listen'}`);
   return { ...pass, role, openMics: open, provider: ev.provider, room: ev.roomName, identity: personId };
 }

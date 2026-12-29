@@ -47,6 +47,8 @@ export interface PushPayload {
   tag?: string;
   /** Stays on screen until tapped (instructions, private messages). */
   urgent?: boolean;
+  /** A message still waiting for a phone that is off is replaced by a newer one with the same topic (at most 32 URL-safe characters). */
+  topic?: string;
 }
 
 type SubscriptionRow = { id: string; endpoint: string; p256dh: string; auth: string };
@@ -75,7 +77,7 @@ async function sendToSubscription(sub: SubscriptionRow, payload: PushPayload): P
 
 async function trySend(sub: SubscriptionRow, payload: PushPayload): Promise<{ result: SendResult; status?: number }> {
   try {
-    await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify(payload), SEND_OPTIONS);
+    await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify(payload), payload.topic ? { ...SEND_OPTIONS, topic: payload.topic } : SEND_OPTIONS);
     return { result: 'sent' };
   } catch (err: any) {
     // 404/410: the push service has permanently invalidated this
