@@ -24,6 +24,12 @@ describe('blank page watchdog', () => {
     expect(isBlank(root)).toBe(false);
   });
 
+  it('does not call the white page behind the app\'s own chat blank', () => {
+    const root = document.getElementById('root')!;
+    root.innerHTML = '<div data-handed-to-app></div>';
+    expect(isBlank(root)).toBe(false);
+  });
+
   it('offers Reload after about nine blank seconds (never a button that would cut notifications), and removes it when the page fills in', () => {
     startBlankWatchdog();
     vi.advanceTimersByTime(6000);

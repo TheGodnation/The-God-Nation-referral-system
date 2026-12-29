@@ -27,6 +27,8 @@ function reloadIfStuck(root: HTMLElement | null, runs: number): void {
 export function isBlank(root: HTMLElement | null): boolean {
   if (!root) return true;
   if (root.querySelector('[data-route-loading]')) return true;
+  // White on purpose: inside the phone app, this page has handed over to the app's own screen, which is in front of it.
+  if (root.querySelector('[data-handed-to-app]')) return false;
   return (root.innerText || '').trim().length === 0;
 }
 
