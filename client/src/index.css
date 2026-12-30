@@ -111,7 +111,7 @@ body {
 /* The daily teaching's reading page (agreed with the founder on 30 December 2026): large book letters, wine colour, warm paper.
    --rs is the size of the reading letters; everything else follows it. Phones first; a wide screen reads a little smaller. */
 .reading {
-  --rs: 36px;
+  --rs: 20px;
   --wine: #5e1a33;
   --wine-deep: #4a1228;
   --wine-soft: #fbeef0;
@@ -121,12 +121,12 @@ body {
   min-height: 100%;
   overflow-wrap: break-word;
 }
-.reading[data-size='max'] { --rs: 42px; }
-.reading[data-size='small'] { --rs: 26px; }
+.reading[data-size='max'] { --rs: 26px; }
+.reading[data-size='small'] { --rs: 17px; }
 @media (min-width: 640px) {
-  .reading { --rs: 27px; }
-  .reading[data-size='max'] { --rs: 33px; }
-  .reading[data-size='small'] { --rs: 21px; }
+  .reading { --rs: 21px; }
+  .reading[data-size='max'] { --rs: 27px; }
+  .reading[data-size='small'] { --rs: 18px; }
 }
 /* Sticks just under the site's own top bar. */
 .reading-bar { position: sticky; top: 57px; z-index: 9; display: flex; justify-content: space-between; align-items: center; padding: 10px 18px; background: #fbf8f1; border-bottom: 1px solid var(--edge); }
@@ -166,8 +166,8 @@ body {
 .reading-questions h2 { font-family: Georgia, 'Noto Serif', serif; font-size: var(--rs); line-height: 1.25; font-weight: 700; text-align: center; color: var(--wine-deep); margin: 14px 0; }
 .reading-q { background: #fff; border: 1px solid var(--edge); border-radius: 18px; padding: 16px; margin-bottom: 14px; box-shadow: 0 4px 14px rgba(94, 26, 51, 0.06); }
 .reading-q-number { font-size: 14px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: #8d6a08; }
-.reading-q-text { display: block; font-size: calc(var(--rs) - 5px); line-height: 1.4; font-weight: 700; color: var(--wine-deep); margin: 8px 0 12px; }
-.reading-option { display: flex; width: 100%; gap: 12px; align-items: center; text-align: left; border: 1.5px solid #e6e0d0; border-radius: 13px; background: #fff; padding: 11px 12px; margin-top: 8px; font-size: calc(var(--rs) - 8px); line-height: 1.4; cursor: pointer; }
+.reading-q-text { display: block; font-size: var(--rs); line-height: 1.4; font-weight: 700; color: var(--wine-deep); margin: 8px 0 12px; }
+.reading-option { display: flex; width: 100%; gap: 12px; align-items: center; text-align: left; border: 1.5px solid #e6e0d0; border-radius: 13px; background: #fff; padding: 11px 12px; margin-top: 8px; font-size: calc(var(--rs) - 2px); line-height: 1.4; cursor: pointer; }
 .reading-option > b { flex: none; width: 36px; height: 36px; border-radius: 50%; background: #f1ede1; font-size: 17px; line-height: 36px; text-align: center; }
 .reading-option:has(input:focus-visible) { outline: 2px solid var(--wine); outline-offset: 2px; }
 .reading-option.is-chosen { border-color: var(--wine); background: var(--wine-soft); }
@@ -177,5 +177,5 @@ body {
 .reading-option:disabled { cursor: default; }
 .reading-send { display: block; width: 100%; border-radius: 12px; background: var(--wine); color: #fff; font-size: 20px; font-weight: 800; padding: 15px; min-height: 52px; }
 .reading-send:disabled { opacity: 0.6; }
-.reading-how { font-family: Georgia, 'Noto Serif', serif; font-size: calc(var(--rs) - 8px); line-height: 1.5; list-style: decimal; padding: 8px 0 8px 1.3em; }
+.reading-how { font-family: Georgia, 'Noto Serif', serif; font-size: var(--rs); line-height: 1.5; list-style: decimal; padding: 8px 0 8px 1.3em; }
 .reading-how li { margin-bottom: 0.7em; }

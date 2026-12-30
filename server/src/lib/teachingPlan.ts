@@ -231,7 +231,7 @@ async function tellTeachers(byPersonId: string, programId: string, personIds: st
     const body = planMessage(french, {
       greeting: teacher ? greetingFor(french, teacher.name, teacher.sex) : undefined,
       group: group?.name ?? '',
-      turns: turns.map((t) => ({ startsAt: t.startsAt, scripture: (french && t.guide?.scriptureFr) || t.scripture, title: (french && t.guide?.titleFr) || t.guide?.title || '', guide: t.guide ? `${CLIENT_URL}/member/scripture-guide/${t.id}` : undefined })),
+      turns: turns.map((t) => ({ startsAt: t.startsAt, scripture: (french && t.guide?.scriptureFr) || t.scripture, title: (french && t.guide?.titleFr) || t.guide?.title || '', guide: t.guide ? `${CLIENT_URL}/member/scripture-guide/${t.id}?lang=${french ? 'fr' : 'en'}` : undefined })),
       link: `${CLIENT_URL}/member/chats/group/${turns[0].communityId}`,
     });
     await sendPrivateNotice(byPersonId, personId, body).catch(() => false);
@@ -310,12 +310,15 @@ export async function syncPlan(communityId: string, byPersonId: string, now = ne
 
 // ---------------------------------------------------------------- what the teacher reads
 
-export async function guideFor(turnId: string, personId: string, lang: 'en' | 'fr') {
-  const t = await prisma.scriptureTurn.findUnique({ where: { id: turnId }, include: { guide: { include: { book: true } }, person: { select: { name: true, sex: true } } } });
+/** `auto`: the guide opens in the teacher's own language (or French, when the teacher reads the app in French). */
+export async function guideFor(turnId: string, personId: string, want: 'en' | 'fr' | 'auto', readerFrench = false) {
+  const t = await prisma.scriptureTurn.findUnique({ where: { id: turnId }, include: { guide: { include: { book: true } }, person: { select: { name: true, sex: true, preferredLanguage: true } } } });
   if (!t?.guide || (t.personId !== personId && !(await isCentralAdminPerson(personId)))) throw new ScriptureError('There is no guide here for you.', 404, 'NO_GUIDE');
   const g = t.guide;
+  const lang: 'en' | 'fr' = want !== 'auto' ? want : isFrench(t.person.preferredLanguage) || (t.personId === personId && readerFrench) ? 'fr' : 'en';
   const fr = lang === 'fr' && Boolean(g.bodyFr && g.titleFr);
   return {
+    lang,
     greeting: greetingFor(lang === 'fr', t.person.name, t.person.sex),
     communityId: t.communityId,
     startsAt: t.startsAt.toISOString(),

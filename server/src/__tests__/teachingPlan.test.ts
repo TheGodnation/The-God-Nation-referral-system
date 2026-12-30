@@ -111,6 +111,11 @@ describe('the plan from the saved list', () => {
     expect(mine.body).toContain('Beloved Ambassador of the Kingdom, Teacher Number01,');
     const first = await prisma.scriptureTurn.findFirstOrThrow({ where: { programId: made.programId }, orderBy: { startsAt: 'asc' } });
     expect(await guideFor(first.id, people[0].id, 'en')).toMatchObject({ number: 1, title: 'Title 1', body: 'Body 1' });
+    // With no language asked, the guide opens in the teacher's own language.
+    expect(await guideFor(first.id, people[0].id, 'auto')).toMatchObject({ lang: 'en' });
+    await prisma.person.update({ where: { id: people[0].id }, data: { preferredLanguage: 'fr' } });
+    expect(await guideFor(first.id, people[0].id, 'auto')).toMatchObject({ lang: 'fr', greeting: expect.stringContaining('Royaume') });
+    await prisma.person.update({ where: { id: people[0].id }, data: { preferredLanguage: 'en' } });
     await expect(guideFor(first.id, people[1].id, 'en')).rejects.toMatchObject({ code: 'NO_GUIDE' });
     await expect(createPlan(input(), boss.id, NOW)).rejects.toMatchObject({ code: 'RUNNING' });
     expect(await nextNumber(group.id, bookId)).toBe(83);
