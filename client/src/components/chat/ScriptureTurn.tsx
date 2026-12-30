@@ -7,7 +7,7 @@ import { extensionFor, formatDuration, uploadChatFile } from '../../lib/chatMedi
 // A member's own next scripture teaching in this group (server: lib/scriptureTurns.ts). The strip at the top of the chat is on their own screen
 // only; they record with the chat's ordinary microphone, and then choose: keep it for their time, or (at their time) send it at once.
 
-export interface MyTurn { id: string; startsAt: string; scripture: string; guidance: string | null; kept: boolean; keptMs: number | null; guide?: boolean; live: boolean; maxMs: number }
+export interface MyTurn { id: string; startsAt: string; scripture: string; scriptureFr?: string | null; guidance: string | null; kept: boolean; keptMs: number | null; guide?: boolean; live: boolean; maxMs: number }
 export interface RecordedVoice { blob: Blob; mime: string; ms: number }
 
 /** A voice shorter than this is a word to the group, not the teaching: nothing is asked. */
@@ -42,7 +42,8 @@ const useWhen = () => {
 };
 
 export function MyTurnStrip({ turn, onChanged }: { turn: MyTurn; onChanged: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const scripture = (i18n.language.startsWith('fr') && turn.scriptureFr) || turn.scripture;
   const when = useWhen();
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -57,7 +58,7 @@ export function MyTurnStrip({ turn, onChanged }: { turn: MyTurn; onChanged: () =
   return (
     <div className="border-b-2 border-gold-400 bg-amber-50 px-4 py-2.5 text-sm text-slate-900" data-testid="my-turn">
       <p className="text-[11px] font-extrabold uppercase tracking-wide text-amber-700">{t('scripture.only_you_see')}</p>
-      <p className="text-[15px] font-extrabold text-brand-900">📖 {turn.scripture || t('scripture.to_be_given')}</p>
+      <p className="text-[15px] font-extrabold text-brand-900">📖 {scripture || t('scripture.to_be_given')}</p>
       <p>{t('scripture.you_teach', { day: when.day(turn.startsAt), time: when.time(turn.startsAt) })}</p>
       {turn.guidance && <p className="mt-1 whitespace-pre-line text-slate-700">{turn.guidance}</p>}
       {turn.guide && <Link to={`/member/scripture-guide/${turn.id}`} className="mt-1.5 inline-block rounded-full bg-brand-900 px-4 py-2 text-sm font-bold text-white no-underline" data-testid="my-turn-guide">📖 {t('scripture.read_guide')}</Link>}

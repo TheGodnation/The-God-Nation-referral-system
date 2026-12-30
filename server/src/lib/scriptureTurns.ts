@@ -262,9 +262,9 @@ export async function voiceKeyOf(id: string, personId: string): Promise<string> 
 
 /** Their next teaching in this group (the strip at the top of the chat, only on their own screen), or null. */
 export async function myTurn(personId: string, communityId: string, now = new Date()) {
-  const t = await prisma.scriptureTurn.findFirst({ where: { personId, communityId, status: { in: ['PLANNED', 'KEPT'] }, startsAt: { gt: new Date(now.getTime() - LATE_MS) } }, orderBy: { startsAt: 'asc' } });
+  const t = await prisma.scriptureTurn.findFirst({ where: { personId, communityId, status: { in: ['PLANNED', 'KEPT'] }, startsAt: { gt: new Date(now.getTime() - LATE_MS) } }, orderBy: { startsAt: 'asc' }, include: { guide: { select: { scriptureFr: true } } } });
   if (!t) return null;
-  return { id: t.id, startsAt: t.startsAt.toISOString(), scripture: t.scripture, guidance: t.guidance, kept: t.status === 'KEPT', keptMs: t.voiceMs, guide: Boolean(t.guideId), live: now.getTime() >= t.startsAt.getTime() - LIVE_BEFORE_MS, maxMs: MAX_VOICE_MS };
+  return { id: t.id, startsAt: t.startsAt.toISOString(), scripture: t.scripture, scriptureFr: t.guide?.scriptureFr ?? null, guidance: t.guidance, kept: t.status === 'KEPT', keptMs: t.voiceMs, guide: Boolean(t.guideId), live: now.getTime() >= t.startsAt.getTime() - LIVE_BEFORE_MS, maxMs: MAX_VOICE_MS };
 }
 
 export interface VoiceIn { storageKey: string; mimeType: string; byteSize: number; durationMs: number }
@@ -559,7 +559,7 @@ export async function remindTurns(now = new Date()): Promise<number> {
   let sent = 0;
   const { dateKey, minute } = cameroonParts(now);
   const morning = minute >= REMIND_MORNING * 60 && minute < REMIND_MORNING * 60 + 30;
-  const waiting = await prisma.scriptureTurn.findMany({ where: { status: 'PLANNED', startsAt: { gt: new Date(now.getTime() - HOUR) } }, orderBy: { startsAt: 'asc' } });
+  const waiting = await prisma.scriptureTurn.findMany({ where: { status: 'PLANNED', startsAt: { gt: new Date(now.getTime() - HOUR) } }, orderBy: { startsAt: 'asc' }, include: { guide: { select: { scriptureFr: true } } } });
   const next = new Map<string, (typeof waiting)[number]>();
   for (const t of waiting) if (!next.has(t.personId)) next.set(t.personId, t);
   for (const t of next.values()) {
@@ -569,18 +569,19 @@ export async function remindTurns(now = new Date()): Promise<number> {
       await pushToPersonsLocalized([t.personId], (french) => ({ title: title(french), body: body(french), url, tag: `scripture-turn-${t.personId}`, ...(urgent ? { urgent: true } : {}) })).catch(() => {});
       sent += 1;
     };
-    const what = t.scripture ? `${t.scripture}. ` : '';
+    const named = (french: boolean) => (french && t.guide?.scriptureFr) || t.scripture;
+    const what = (french: boolean) => (named(french) ? `${named(french)}. ` : '');
     if (left <= 0) {
-      if (await claim(`scr:now:${t.id}:${t.startsAt.getTime()}`)) await push((fr) => (fr ? '📖 C’est votre heure !' : '📖 It is your time!'), (fr) => `${what}${fr ? 'Ouvrez le groupe et enregistrez votre enseignement.' : 'Open the group and record your teaching.'}`, true);
+      if (await claim(`scr:now:${t.id}:${t.startsAt.getTime()}`)) await push((fr) => (fr ? '📖 C’est votre heure !' : '📖 It is your time!'), (fr) => `${what(fr)}${fr ? 'Ouvrez le groupe et enregistrez votre enseignement.' : 'Open the group and record your teaching.'}`, true);
     } else if (left <= REMIND_BEFORE_MS) {
-      if (await claim(`scr:soon:${t.id}:${t.startsAt.getTime()}`)) await push((fr) => (fr ? `📖 Vous enseignez à ${timeOf(t.startsAt, true)}` : `📖 You teach at ${timeOf(t.startsAt, false)}`), (fr) => `${what}${fr ? 'Préparez-vous : un endroit calme, le téléphone chargé, les données allumées.' : 'Get ready: a quiet place, your phone charged, your data on.'}`, true);
+      if (await claim(`scr:soon:${t.id}:${t.startsAt.getTime()}`)) await push((fr) => (fr ? `📖 Vous enseignez à ${timeOf(t.startsAt, true)}` : `📖 You teach at ${timeOf(t.startsAt, false)}`), (fr) => `${what(fr)}${fr ? 'Préparez-vous : un endroit calme, le téléphone chargé, les données allumées.' : 'Get ready: a quiet place, your phone charged, your data on.'}`, true);
     } else if (morning) {
       // Days between today and the teaching, by the Cameroon calendar.
       const days = Math.round((Date.parse(`${cameroonParts(t.startsAt).dateKey}T00:00:00Z`) - Date.parse(`${dateKey}T00:00:00Z`)) / (24 * HOUR));
       if (days !== 0 && days % 2 === 0) continue;
       if (!(await claim(`scr:rem:${t.id}:${dateKey}`))) continue;
       const when = (fr: boolean) => (days === 0 ? (fr ? `aujourd’hui à ${timeOf(t.startsAt, true)}` : `today at ${timeOf(t.startsAt, false)}`) : days === 1 ? (fr ? `demain à ${timeOf(t.startsAt, true)}` : `tomorrow at ${timeOf(t.startsAt, false)}`) : `${fr ? 'le' : 'on'} ${whenOf(t.startsAt, fr)}`);
-      await push((fr) => `📖 ${t.scripture || (fr ? 'Votre enseignement' : 'Your teaching')}`, (fr) => `${fr ? 'Vous enseignez' : 'You teach'} ${when(fr)}. ${fr ? 'Lisez votre guide et méditez.' : 'Read your guide and meditate.'}`);
+      await push((fr) => `📖 ${named(fr) || (fr ? 'Votre enseignement' : 'Your teaching')}`, (fr) => `${fr ? 'Vous enseignez' : 'You teach'} ${when(fr)}. ${fr ? 'Lisez votre guide et méditez.' : 'Read your guide and meditate.'}`);
     }
   }
   return sent;
