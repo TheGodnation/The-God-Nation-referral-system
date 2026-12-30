@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, 
 import { ActivityIndicator, Alert, AppState, BackHandler, Keyboard, Linking, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Sharing from 'expo-sharing';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { CryptoDigestAlgorithm, digestStringAsync, getRandomBytes } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { BrowserSignIn } from './src/core/signIn';
@@ -249,21 +250,32 @@ function Shell() {
     }
   }, [api]);
 
-  // The browser came back from "Continue with Google": the code is turned into the app's sign-in, and the website opens signed in.
-  const finishSignIn = useCallback(
-    async (url: unknown) => {
+  // The browser came back from "Continue with Google": the code is turned into the app's own sign-in. True when that happened.
+  const takeSignIn = useCallback(
+    async (url: unknown): Promise<boolean> => {
       const result = await signIn.finish(url);
-      if (result === null) return;
-      if (result === 'failed') return Alert.alert('', t('signin_failed'));
+      if (result === null) return false;
+      if (result === 'failed') {
+        Alert.alert('', t('signin_failed'));
+        return false;
+      }
       if ((await store.load()) === null) chatStore?.wipe(); // the person before may have been somebody else
       await store.save(result);
       setHasSession(true);
       void invite.finished();
+      return true;
+    },
+    [signIn, store, chatStore, invite],
+  );
+  // While the app is open: the website then opens signed in.
+  const finishSignIn = useCallback(
+    async (url: unknown) => {
+      if (!(await takeSignIn(url))) return;
       const code = await api.webCode();
       if (code) setSource({ uri: enterUrl(ORIGIN, code, '/member/chats') });
       void registerAddress();
     },
-    [signIn, store, chatStore, invite, api, registerAddress],
+    [takeSignIn, api, registerAddress],
   );
 
   const startGoogle = useCallback(async () => {
@@ -282,6 +294,8 @@ function Shell() {
     void push.ensureAndroidChannel();
     (async () => {
       setPermission(await push.pushPermission());
+      // The phone may have closed the app while the browser was in front: the sign-in then arrives with the app's opening.
+      await takeSignIn(await Linking.getInitialURL().catch(() => null));
       const kept = (await store.load()) !== null;
       setHasSession(kept);
       if (!kept) chatStore?.wipe(); // nobody is signed in: nothing may be left from before
@@ -339,7 +353,7 @@ function Shell() {
       links.remove();
       stopToken();
     };
-  }, [api, store, registerAddress, invite, chatStore, listOn, finishSignIn]);
+  }, [api, store, registerAddress, invite, chatStore, listOn, takeSignIn, finishSignIn]);
 
   const closeChatRef = useRef(closeChat);
   closeChatRef.current = closeChat;
@@ -413,6 +427,10 @@ function Shell() {
         await registerAddress();
       } else if (m.type === 'gn-request-push') {
         await askPush();
+      } else if (m.type === 'gn-awake') {
+        // While a live is on, the screen does not sleep: a sleeping screen stops the microphone and the sound.
+        if (m.on) await activateKeepAwakeAsync('live').catch(() => {});
+        else await deactivateKeepAwake('live').catch(() => {});
       } else if (m.type === 'gn-google') {
         await startGoogle();
       } else if (m.type === 'gn-share') {
