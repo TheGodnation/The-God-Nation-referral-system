@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { TokenText } from '../components/TokenText';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,9 @@ import type { ScoreLabel } from '../components/chat/types';
 import { ShareDay, type ShareImages } from '../components/daily/ShareDay';
 import { splitShareWords } from '../lib/dailyShareWords';
 import { clearDailyPicks, loadDailyPicks } from '../lib/dailyPicks';
+import { ReadingHeader, ReadingSheet, ReadingText } from '../components/daily/reading';
+
+export { ReadingText };
 
 type Choice = 'A' | 'B' | 'C';
 interface Question { text: string; options: Record<Choice, string> }
@@ -49,62 +52,6 @@ export interface DailyReading {
 const CHOICES: Choice[] = ['A', 'B', 'C'];
 /** The day's rewards as text ("2", "0.5"), 2 and 1 when the server did not say. */
 const dayRates = (r: DailyReading) => ({ early: tokenText(r.rates?.early ?? 2), normal: tokenText(r.rates?.normal ?? 1) });
-
-// ---------------------------------------------------------------- the teaching, as written in the book
-// The book is written in simple Markdown: "## " headings, numbered steps, "- " points, **bold** and *italic*. It is drawn as React
-// elements (never as HTML), word for word.
-
-function inline(text: string): ReactNode[] {
-  const out: ReactNode[] = [];
-  const re = /\*\*(.+?)\*\*|\*(.+?)\*/g;
-  let last = 0;
-  let k = 0;
-  for (let m = re.exec(text); m; m = re.exec(text)) {
-    if (m.index > last) out.push(text.slice(last, m.index));
-    out.push(m[1] !== undefined ? <strong key={k++}>{m[1]}</strong> : <em key={k++}>{m[2]}</em>);
-    last = m.index + m[0].length;
-  }
-  if (last < text.length) out.push(text.slice(last));
-  return out;
-}
-
-export function ReadingText({ body }: { body: string }) {
-  const blocks: ReactNode[] = [];
-  const lines = body.split('\n');
-  let i = 0;
-  let k = 0;
-  while (i < lines.length) {
-    const line = lines[i].trim();
-    if (!line) {
-      i++;
-      continue;
-    }
-    if (line.startsWith('## ')) {
-      blocks.push(<h2 key={k++} className="mt-6 text-lg font-bold text-brand-900">{inline(line.slice(3))}</h2>);
-      i++;
-    } else if (/^\d+\.\s/.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\d+\.\s/.test(lines[i].trim())) items.push(lines[i++].trim().replace(/^\d+\.\s+/, ''));
-      blocks.push(
-        <ol key={k++} className="list-decimal space-y-2 pl-5">
-          {items.map((it, j) => <li key={j}>{inline(it)}</li>)}
-        </ol>,
-      );
-    } else if (line.startsWith('- ')) {
-      const items: string[] = [];
-      while (i < lines.length && lines[i].trim().startsWith('- ')) items.push(lines[i++].trim().slice(2));
-      blocks.push(
-        <ul key={k++} className="list-disc space-y-1 pl-5">
-          {items.map((it, j) => <li key={j}>{inline(it)}</li>)}
-        </ul>,
-      );
-    } else {
-      blocks.push(<p key={k++}>{inline(line)}</p>);
-      i++;
-    }
-  }
-  return <div className="space-y-3 text-[17px] leading-relaxed text-slate-800" data-testid="daily-body">{blocks}</div>;
-}
 
 // ---------------------------------------------------------------- the page
 
@@ -184,68 +131,71 @@ export function MemberDailyReadingPage() {
 
   return (
     <PageShell minimal>
-      <article className="mx-auto max-w-2xl space-y-4 px-4 py-6">
-        <Link to="/member/daily" className="text-sm font-medium text-brand-700 underline">← {t('daily.all_days')}</Link>
-        {failed && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{failed}</p>}
-        {!reading && !failed && <p className="text-slate-500">{t('daily.loading')}</p>}
+      <ReadingSheet back={<Link to="/member/daily">← {t('daily.all_days')}</Link>}>
+      <article className="mx-auto max-w-2xl space-y-4 pb-8">
+        {failed && <p role="alert" className="mx-4 mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{failed}</p>}
+        {!reading && !failed && <p className="px-4 pt-4 text-slate-500">{t('daily.loading')}</p>}
         {reading && (
           <>
             {/* The day's picture first, then the heading (as on the shared pages). */}
-            {reading.images && <img src={`/${reading.images.full ?? reading.images.wide}`} alt="" className="h-auto w-full rounded-xl shadow-sm" data-testid="daily-picture" />}
-            <header className="space-y-1">
-              <p className="text-xs font-bold uppercase tracking-widest text-gold-600">{reading.bookTitle}</p>
-              <p className="text-sm font-semibold text-slate-600">{reading.dateLine}</p>
-              <h1 className="text-3xl font-extrabold leading-tight text-brand-900">{reading.hookTitle}</h1>
+            {reading.images && <img src={`/${reading.images.full ?? reading.images.wide}`} alt="" className="h-auto w-full sm:rounded-b-xl" data-testid="daily-picture" />}
+            <ReadingHeader bookTitle={reading.bookTitle} dayNumber={reading.dayNumber} dateLine={reading.dateLine} title={reading.hookTitle} body={reading.body}>
               {reading.images && (
-                <a href="#daily-share" className="inline-block pt-1 text-sm font-semibold text-brand-700 underline" data-testid="daily-share-jump">📤 {t('dailyShare.jump')}</a>
+                <a href="#daily-share" className="mt-3 inline-block text-base font-semibold text-[color:var(--wine)] underline" data-testid="daily-share-jump">📤 {t('dailyShare.jump')}</a>
               )}
-            </header>
-            {reading.taughtBy && <p className="text-sm font-semibold text-brand-700" data-testid="daily-taught-by">🎙 {t('daily.taught_by', { name: reading.taughtBy })}</p>}
-            {reading.teacherReward ? (
-              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900" data-testid="daily-teacher-reward">👑 <TokenText text={t('daily.teacher_reward', { n: tokenText(reading.teacherReward) })} /></p>
-            ) : null}
-            <ReadingText body={splitShareWords(reading.body).teaching} />
+            </ReadingHeader>
+            <div className="space-y-4 px-4">
+              {reading.taughtBy && <p className="text-base font-semibold text-[color:var(--wine)]" data-testid="daily-taught-by">🎙 {t('daily.taught_by', { name: reading.taughtBy })}</p>}
+              {reading.teacherReward ? (
+                <p className="rounded-lg bg-amber-50 px-3 py-2 text-base font-semibold text-amber-900" data-testid="daily-teacher-reward">👑 <TokenText text={t('daily.teacher_reward', { n: tokenText(reading.teacherReward) })} /></p>
+              ) : null}
+              <ReadingText body={splitShareWords(reading.body).teaching} />
 
-            <section id="daily-questions" className="card space-y-4" data-testid="daily-questions">
-              <h2 className="text-xl font-bold text-brand-900">{t('daily.questions_title')}</h2>
-              {fromLink && <p className="rounded-lg bg-green-50 px-3 py-2 text-sm font-semibold text-green-900" data-testid="daily-from-link">✅ {t('daily.from_link')}</p>}
-              {reading.result ? (
-                <ResultView reading={reading} />
-              ) : reading.canAnswer ? (
-                <>
-                  <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="daily-token-rule">
-                    {reading.doubleNow ? (
-                      <p className="font-semibold">⚡ <TokenText text={t('daily.rule_double', { ...dayRates(reading), when: whenText(reading.doubleUntil, i18n.language) })} /></p>
-                    ) : (
-                      <p className="font-semibold">👑 <TokenText text={t('daily.rule_single', dayRates(reading))} /></p>
-                    )}
-                    <p className="mt-0.5 text-xs"><TokenText text={t('daily.rule_explain', { ...dayRates(reading), until: whenText(reading.openUntil, i18n.language) })} /></p>
+              <section id="daily-questions" className="reading-questions scroll-mt-28" data-testid="daily-questions">
+                <h2>{t('daily.questions_title')}</h2>
+                {fromLink && <p className="mb-3 rounded-lg bg-green-50 px-3 py-2 text-base font-semibold text-green-900" data-testid="daily-from-link">✅ {t('daily.from_link')}</p>}
+                {reading.result ? (
+                  <ResultView reading={reading} />
+                ) : reading.canAnswer ? (
+                  <div className="space-y-4">
+                    <div className="rounded-lg bg-amber-50 px-3 py-2 text-base text-amber-900" data-testid="daily-token-rule">
+                      {reading.doubleNow ? (
+                        <p className="font-semibold">⚡ <TokenText text={t('daily.rule_double', { ...dayRates(reading), when: whenText(reading.doubleUntil, i18n.language) })} /></p>
+                      ) : (
+                        <p className="font-semibold">👑 <TokenText text={t('daily.rule_single', dayRates(reading))} /></p>
+                      )}
+                      <p className="mt-0.5 text-sm"><TokenText text={t('daily.rule_explain', { ...dayRates(reading), until: whenText(reading.openUntil, i18n.language) })} /></p>
+                    </div>
+                    {reading.questions.map((q, qi) => (
+                      <fieldset key={qi} className="reading-q" data-testid={`daily-q-${qi + 1}`}>
+                        <legend className="sr-only">{qi + 1}. {q.text}</legend>
+                        <p className="reading-q-number" aria-hidden="true">{t('daily.question_of', { n: qi + 1, total: reading.questions.length })}</p>
+                        <p className="reading-q-text" aria-hidden="true">{q.text}</p>
+                        {CHOICES.map((c) => (
+                          <label key={c} className={`reading-option ${choices[qi] === c ? 'is-chosen' : ''}`}>
+                            <input type="radio" name={`q${qi}`} className="sr-only" checked={choices[qi] === c} onChange={() => setChoices((cs) => cs.map((x, j) => (j === qi ? c : x)))} />
+                            <b>{c}<span className="sr-only">.</span></b>{' '}
+                            <span>{q.options[c]}</span>
+                          </label>
+                        ))}
+                      </fieldset>
+                    ))}
+                    {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-base text-red-700">{error}</p>}
+                    <p className="text-sm text-slate-600">{t('daily.one_try')}</p>
+                    <button type="button" className="reading-send" disabled={busy} onClick={() => void submit()} data-testid="daily-submit">
+                      {busy ? t('daily.sending') : t('daily.submit')}
+                    </button>
                   </div>
-                  {reading.questions.map((q, qi) => (
-                    <fieldset key={qi} className="space-y-2" data-testid={`daily-q-${qi + 1}`}>
-                      <legend className="font-semibold text-slate-900">{qi + 1}. {q.text}</legend>
-                      {CHOICES.map((c) => (
-                        <label key={c} className={`flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 ${choices[qi] === c ? 'border-brand-600 bg-brand-50' : 'border-slate-200'}`}>
-                          <input type="radio" name={`q${qi}`} className="mt-1" checked={choices[qi] === c} onChange={() => setChoices((cs) => cs.map((x, j) => (j === qi ? c : x)))} />
-                          <span><strong>{c}.</strong> {q.options[c]}</span>
-                        </label>
-                      ))}
-                    </fieldset>
-                  ))}
-                  {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-                  <p className="text-xs text-slate-500">{t('daily.one_try')}</p>
-                  <button type="button" className="btn-primary w-full" disabled={busy} onClick={() => void submit()} data-testid="daily-submit">
-                    {busy ? t('daily.sending') : t('daily.submit')}
-                  </button>
-                </>
-              ) : (
-                <p className="text-slate-700">{t('daily.closed_long')}</p>
-              )}
-            </section>
-            {reading.images && <ShareDay readingId={reading.id} dayNumber={reading.dayNumber} hookTitle={reading.hookTitle} images={reading.images} excerpt={reading.excerpt} words={splitShareWords(reading.body).words} />}
+                ) : (
+                  <p className="text-lg text-slate-700">{t('daily.closed_long')}</p>
+                )}
+              </section>
+              {reading.images && <ShareDay readingId={reading.id} dayNumber={reading.dayNumber} hookTitle={reading.hookTitle} images={reading.images} excerpt={reading.excerpt} words={splitShareWords(reading.body).words} />}
+            </div>
           </>
         )}
       </article>
+      </ReadingSheet>
       <MemberNav />
     </PageShell>
   );
@@ -268,17 +218,17 @@ function ResultView({ reading }: { reading: DailyReading }) {
           const rv = r.review[i];
           const right = rv.chosen === rv.correct;
           return (
-            <li key={i} className={`rounded-lg border p-3 ${right ? 'border-green-300 bg-green-50' : 'border-red-200 bg-red-50'}`} data-testid={`daily-review-${i + 1}`}>
-              <p className="font-semibold text-slate-900">{i + 1}. {q.text}</p>
-              <p className="mt-1 text-sm">
+            <li key={i} className={`rounded-2xl border p-4 text-lg leading-relaxed ${right ? 'border-green-300 bg-green-50' : 'border-red-200 bg-red-50'}`} data-testid={`daily-review-${i + 1}`}>
+              <p className="text-xl font-bold text-[color:var(--wine-deep)]">{i + 1}. {q.text}</p>
+              <p className="mt-2">
                 {right ? '✅' : '❌'} {t('daily.your_answer')}: <strong>{rv.chosen ? `${rv.chosen}. ${q.options[rv.chosen]}` : '—'}</strong>
               </p>
               {!right && (
-                <p className="text-sm">
+                <p>
                   ✔️ {t('daily.correct_answer')}: <strong>{rv.correct}. {q.options[rv.correct]}</strong>
                 </p>
               )}
-              <p className="mt-1 text-sm text-slate-700"><em>{t('daily.why')}</em> {rv.why}</p>
+              <p className="mt-1 text-slate-700"><em>{t('daily.why')}</em> {rv.why}</p>
             </li>
           );
         })}

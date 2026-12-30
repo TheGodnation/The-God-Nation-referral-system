@@ -6971,6 +6971,12 @@
     "earlier": "earlier today"
   },
   "daily": {
+    "bigger_letters": "Bigger letters",
+    "smaller_letters": "Smaller letters",
+    "day_word": "Day {{n}}",
+    "minute_read_one": "{{count}} minute read",
+    "minute_read_other": "{{count}} minute read",
+    "question_of": "Question {{n}} of {{total}}",
     "card_kicker": "Dominion Clinic · Day {{day}}",
     "card_ribbon": "Dominion Clinic",
     "card_day": "Day",
