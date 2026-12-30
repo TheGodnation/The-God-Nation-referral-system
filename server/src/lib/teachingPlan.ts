@@ -19,7 +19,7 @@ const HOUR = 3600_000;
 // ---------------------------------------------------------------- the books
 
 /** Books shipped with the app, sealed (this repository is public and a book is not): opened with the server's key, never published. */
-const SHIPPED = [{ slug: 'secrets-of-dominion', title: 'Secrets of Dominion', titleFr: 'Les secrets de la domination', file: 'teaching-books/secrets-of-dominion.enc', frFile: 'teaching-books/secrets-of-dominion-fr.enc' }];
+const SHIPPED = [{ slug: 'secrets-of-dominion', title: 'Teaching Program for Leaders', titleFr: 'Programme d’enseignement pour les responsables', file: 'teaching-books/secrets-of-dominion.enc', frFile: 'teaching-books/secrets-of-dominion-fr.enc' }];
 interface ShippedGuide { number: number; title: string; scripture: string; body: string }
 
 function openSealedFile(relative: string, key = process.env.CLINIC_ANSWERS_KEY): ShippedGuide[] | null {
