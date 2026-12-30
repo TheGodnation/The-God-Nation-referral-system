@@ -216,8 +216,8 @@ export function planMessage(french: boolean, d: { greeting?: string; group: stri
   const hello = d.greeting ? `${d.greeting}\n\n` : '';
   const how = (french ? HOW_FR : HOW_EN).map((step, i) => `${i + 1}. ${step}`).join('\n');
   return hello + (french
-    ? `Vous allez enseigner la parole de Dieu dans « ${d.group} ».\n\n${list}\n(heure du Cameroun)\n\n*Comment donner votre enseignement*\n${how}\n\nOuvrir le groupe : ${d.link}`
-    : `You are going to teach the word of God in “${d.group}”.\n\n${list}\n(Cameroon time)\n\n*How to give your teaching*\n${how}\n\nOpen the group: ${d.link}`);
+    ? `Vous allez enseigner la parole de Dieu dans « ${d.group} ».\n\n${list}\n(heure du Cameroun)\n\n*Mes consignes pour votre enseignement*\n${how}\n\nOuvrir le groupe : ${d.link}`
+    : `You are going to teach the word of God in “${d.group}”.\n\n${list}\n(Cameroon time)\n\n*My instructions for your teaching*\n${how}\n\nOpen the group: ${d.link}`);
 }
 async function tellTeachers(byPersonId: string, programId: string, personIds: string[], now = new Date()): Promise<void> {
   const languages = await languagesOf(personIds);
