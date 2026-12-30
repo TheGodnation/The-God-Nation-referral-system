@@ -1776,7 +1776,7 @@ Quand le peuple se rassembla, tout étonné, Pierre dit au verset 16 que c'est p
 
 ## Ce qu'est le Nom, et ce qu'il n'est pas
 
-Le nom de Jésus n'est pas une formule magique. En Actes 19.13-16, des hommes qui ne connaissaient pas Jésus essayèrent d'utiliser Son nom comme un fétiche pour chasser un démon. Le démon répondit : « Je connais Jésus, et je sais qui est Paul ; mais vous, qui êtes-vous ? » et il se jeta sur eux.
+Le nom de Jésus n'est pas une formule magique. En Actes 19.13-16, des hommes, les fils de Scéva, qui ne connaissaient pas Jésus, essayèrent d'utiliser Son nom comme un fétiche pour chasser un démon. Le démon répondit : « Je connais Jésus, et je sais qui est Paul ; mais vous, qui êtes-vous ? » et il se jeta sur eux.
 
 Le Nom agit pour ceux qui Lui appartiennent, comme l'uniforme sert à un vrai agent, et non à un homme qui l'a volé. Nous utilisons le Nom dans une relation avec Jésus, avec foi, et pour ce qui est en accord avec Sa volonté et Sa parole.
 
