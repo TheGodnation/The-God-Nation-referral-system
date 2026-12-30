@@ -1659,7 +1659,8 @@
     "show_password": "Show password",
     "hide_password": "Hide password",
     "opening_app": "Opening your community…",
-    "more_info": "More information"
+    "more_info": "More information",
+    "close": "Close"
   },
   "bilingual": {
     "open": "Voice message in two languages",
@@ -8774,7 +8775,7 @@
     "how_title": "My instructions for your teaching",
     "how_1": "Before your day, read this guide more than once and think on the key scripture.",
     "how_2": "You have 10 minutes. Find a quiet place, charge your phone and turn on your data.",
-    "how_3": "To record ahead and keep: open the group and tap the yellow button “Record and keep”. Teach, tap the arrow, then tap “Keep it for…”. It goes to the group by itself at your time.",
+    "how_3": "To record ahead and keep: open the group and tap the yellow button “Record and keep”. Teach: you can pause, listen and continue. Then tap the arrow and “Keep it for…”. A few minutes later, tap “Check your words”. It goes to the group by itself at your time.",
     "how_4": "To teach live: at your time, tap the normal microphone, teach, then tap the arrow. It goes to the group at once.",
     "how_5": "If you make a mistake while recording, tap the bin and start again. For a kept teaching, tap “Record again”.",
     "how_6": "After your teaching, members remark on it and answer 3 questions. You receive 400 King's Tokens.",
@@ -8818,7 +8819,6 @@
     "keep_for": "Keep it for {{time}}",
     "send_teaching": "Send my teaching now",
     "delete_again": "Delete and record again",
-    "ordinary": "This is not my teaching: send as a normal message",
     "send_failed": "It could not be sent. Check your network and tap again.",
     "given": "Your teaching is in the group. Thank you!",
     "kept_toast": "Kept. It goes by itself at your time.",
@@ -8837,7 +8837,17 @@
     "not_sent_yet": "It is not sent yet. Choose below.",
     "goes_at": "It goes to the group by itself on {{day}} at {{time}}.",
     "sending_teaching": "Sending your teaching…",
-    "too_short": "Too short. A teaching is at least 30 seconds. Please record again."
+    "record_late": "Record and send my teaching",
+    "words_writing": "The app is writing your words. Come back in a few minutes to check them.",
+    "words_failed": "Your words could not be written. The questions will come from your guide.",
+    "words_checked": "Words checked",
+    "words_check": "Check your words",
+    "words_again": "Correct the words again",
+    "words_help": "Correct the words that are wrong, then tap Save. The questions are made from these words. If you do nothing, your teaching still goes at your time.",
+    "words_save": "Save",
+    "rec_pause": "You can pause, listen and continue.",
+    "rec_time": "{{time}} of {{max}}",
+    "rec_paused": "Paused. Tap “Listen” to hear it, or the red microphone to continue."
   },
   "scriptureProgram": {
     "plan_tab_plan": "From a book of guides",

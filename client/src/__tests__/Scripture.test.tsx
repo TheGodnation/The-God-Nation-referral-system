@@ -4,12 +4,12 @@ import { MemoryRouter } from 'react-router-dom';
 import { ApiError } from '../lib/api';
 import { noteHeard } from '../lib/heardVoices';
 import { TeachingRatingCard } from '../components/chat/TeachingRatingCard';
-import { MyTurnStrip, ordinaryMicKind, TurnVoiceSheet, type MyTurn } from '../components/chat/ScriptureTurn';
+import { atTheTime, MyTurnStrip, TurnVoiceSheet, TurnWords, type MyTurn } from '../components/chat/ScriptureTurn';
 import { MemberScriptureProgramPage } from '../pages/MemberScriptureProgramPage';
 import type { RatingCardInfo } from '../components/chat/types';
 
 // The daily scripture teaching on the screens: the pasted program, the person's own strip and choice, and the card with its questions.
-const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() }));
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() }));
 vi.mock('../lib/api', async (orig) => ({ ...(await orig<typeof import('../lib/api')>()), api }));
 vi.mock('../lib/MemberAuthContext', () => ({ useMemberAuth: () => ({ member: { personId: 'me', name: 'Me Example', photoUrl: null } }) }));
 const upload = vi.hoisted(() => vi.fn());
@@ -129,20 +129,28 @@ describe('the person who teaches', () => {
     expect(screen.getByTestId('my-turn')).toHaveTextContent('tap the normal microphone below');
     fireEvent.click(screen.getByTestId('my-turn-record'));
     expect(record).toHaveBeenCalled();
-    rerender(<MemoryRouter><MyTurnStrip turn={turn({ live: true })} onChanged={() => {}} onRecord={record} /></MemoryRouter>);
+    rerender(<MemoryRouter><MyTurnStrip turn={turn({ live: true, startsAt: new Date().toISOString() })} onChanged={() => {}} onRecord={record} /></MemoryRouter>);
     expect(screen.queryByTestId('my-turn-record')).toBeNull();
     expect(screen.getByTestId('my-turn-now')).toHaveTextContent('It is your time');
   });
-  it('knows what a voice from the ordinary microphone is', () => {
+  it('takes the ordinary microphone as the teaching only at their time, however long', () => {
     const at = Date.parse('2027-02-01T05:00:00.000Z');
     const t = turn({ startsAt: '2027-02-01T05:00:00.000Z' });
-    const min = 60_000;
-    expect(ordinaryMicKind(t, 20_000, at)).toBeNull();
-    expect(ordinaryMicKind(t, 8 * min, at - 10 * min)).toBe('now');
-    expect(ordinaryMicKind(t, 70_000, at)).toBe('ask');
-    expect(ordinaryMicKind(t, 70_000, at - 3 * 24 * 60 * min)).toBeNull();
-    expect(ordinaryMicKind(t, 8 * min, at - 3 * 24 * 60 * min)).toBe('ask');
-    expect(ordinaryMicKind({ ...t, live: true }, 8 * min, at + 5 * 60 * min)).toBe('ask');
+    expect(atTheTime(t, at - 10 * 60_000)).toBe(true);
+    expect(atTheTime(t, at - 20 * 60_000)).toBe(false);
+    expect(atTheTime(t, at + 3 * 60 * 60_000)).toBe(false);
+  });
+  it('lets the teacher check and correct the written words, and save them', async () => {
+    const saved = vi.fn();
+    api.get.mockResolvedValue({ state: 'ready', words: 'The Sheperd gives rest.' });
+    api.put.mockResolvedValue({ ok: true });
+    render(<TurnWords turnId="t1" onClose={() => {}} onSaved={saved} />);
+    const box = await screen.findByTestId('words-text');
+    expect(box).toHaveValue('The Sheperd gives rest.');
+    fireEvent.change(box, { target: { value: 'The Shepherd gives rest.' } });
+    fireEvent.click(screen.getByTestId('words-save'));
+    await waitFor(() => expect(saved).toHaveBeenCalled());
+    expect(api.put).toHaveBeenCalledWith('/api/scripture-turns/t1/words', { words: 'The Shepherd gives rest.' });
   });
   it('taught live, it goes at once without a question', async () => {
     const done = vi.fn();
@@ -156,7 +164,7 @@ describe('the person who teaches', () => {
   it('keeps the recording for its time; after a cut it is sent again without a second upload', async () => {
     const done = vi.fn();
     api.post.mockRejectedValueOnce(new ApiError(500, '')).mockResolvedValue({ posted: false });
-    render(<TurnVoiceSheet turn={turn()} voice={voice} uploadPath="/up" onDone={done} onOrdinary={() => {}} onClose={() => {}} />);
+    render(<TurnVoiceSheet turn={turn()} voice={voice} uploadPath="/up" onDone={done} onClose={() => {}} />);
     expect(screen.getByTestId('turn-give')).toHaveTextContent('Keep it for 06:00');
     fireEvent.click(screen.getByTestId('turn-give'));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
@@ -165,12 +173,9 @@ describe('the person who teaches', () => {
     expect(upload).toHaveBeenCalledTimes(1);
     expect(api.post).toHaveBeenLastCalledWith('/api/scripture-turns/t1/voice', { storageKey: 'k', mimeType: 'audio/webm', byteSize: 9, durationMs: 372_000 });
   });
-  it('at their time it is sent at once; or as an ordinary voice message', () => {
-    const ordinary = vi.fn();
-    render(<TurnVoiceSheet turn={turn({ live: true })} voice={voice} uploadPath="/up" onDone={() => {}} onOrdinary={ordinary} onClose={() => {}} />);
+  it('recorded with the yellow button after their time, the button sends it now', () => {
+    render(<TurnVoiceSheet turn={turn({ live: true })} voice={voice} uploadPath="/up" onDone={() => {}} onClose={() => {}} />);
     expect(screen.getByTestId('turn-give')).toHaveTextContent('Send my teaching now');
-    fireEvent.click(screen.getByTestId('turn-ordinary'));
-    expect(ordinary).toHaveBeenCalled();
   });
 });
 

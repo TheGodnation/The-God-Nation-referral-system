@@ -1659,7 +1659,8 @@
     "show_password": "Afficher le mot de passe",
     "hide_password": "Masquer le mot de passe",
     "opening_app": "Ouverture de votre communauté…",
-    "more_info": "Plus d'informations"
+    "more_info": "Plus d'informations",
+    "close": "Fermer"
   },
   "bilingual": {
     "open": "Message vocal en deux langues",
@@ -8774,7 +8775,7 @@
     "how_title": "Mes consignes pour votre enseignement",
     "how_1": "Avant votre jour, lisez ce guide plus d’une fois et méditez le texte clé.",
     "how_2": "Vous avez 10 minutes. Trouvez un endroit calme, chargez votre téléphone et allumez vos données.",
-    "how_3": "Pour enregistrer à l’avance et garder : ouvrez le groupe et touchez le bouton jaune « Enregistrer et garder ». Enseignez, touchez la flèche, puis « Le garder pour… ». Il part tout seul dans le groupe à votre heure.",
+    "how_3": "Pour enregistrer à l’avance et garder : ouvrez le groupe et touchez le bouton jaune « Enregistrer et garder ». Enseignez : vous pouvez faire une pause, écouter et continuer. Puis touchez la flèche et « Le garder pour… ». Quelques minutes après, touchez « Vérifiez vos paroles ». Il part tout seul dans le groupe à votre heure.",
     "how_4": "Pour enseigner en direct : à votre heure, touchez le micro normal, enseignez, puis touchez la flèche. Il part tout de suite dans le groupe.",
     "how_5": "Si vous vous trompez pendant l’enregistrement, touchez la corbeille et recommencez. Pour un enseignement gardé, touchez « Enregistrer à nouveau ».",
     "how_6": "Après votre enseignement, les membres donnent un avis et répondent à 3 questions. Vous recevez 400 King's Tokens.",
@@ -8818,7 +8819,6 @@
     "keep_for": "Le garder pour {{time}}",
     "send_teaching": "Envoyer mon enseignement maintenant",
     "delete_again": "Supprimer et recommencer",
-    "ordinary": "Ce n’est pas mon enseignement : envoyer comme message normal",
     "send_failed": "L’envoi a échoué. Vérifiez votre réseau et touchez à nouveau.",
     "given": "Votre enseignement est dans le groupe. Merci !",
     "kept_toast": "Gardé. Il part tout seul à votre heure.",
@@ -8837,7 +8837,17 @@
     "not_sent_yet": "Rien n’est encore envoyé. Choisissez ci-dessous.",
     "goes_at": "Il part tout seul dans le groupe {{day}} à {{time}}.",
     "sending_teaching": "Envoi de votre enseignement…",
-    "too_short": "Trop court. Un enseignement dure au moins 30 secondes. Recommencez."
+    "record_late": "Enregistrer et envoyer mon enseignement",
+    "words_writing": "L’application écrit vos paroles. Revenez dans quelques minutes pour les vérifier.",
+    "words_failed": "Vos paroles n’ont pas pu être écrites. Les questions viendront de votre guide.",
+    "words_checked": "Paroles vérifiées",
+    "words_check": "Vérifiez vos paroles",
+    "words_again": "Corriger encore les paroles",
+    "words_help": "Corrigez les mots qui sont faux, puis touchez Enregistrer. Les questions sont faites à partir de ces paroles. Si vous ne faites rien, votre enseignement part quand même à votre heure.",
+    "words_save": "Enregistrer",
+    "rec_pause": "Vous pouvez faire une pause, écouter et continuer.",
+    "rec_time": "{{time}} sur {{max}}",
+    "rec_paused": "En pause. Touchez « Écouter » pour l’entendre, ou le micro rouge pour continuer."
   },
   "scriptureProgram": {
     "plan_tab_plan": "Avec un livre de guides",

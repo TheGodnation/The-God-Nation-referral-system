@@ -32,7 +32,11 @@ export const MAX_VOICE_MS = 10 * MIN;
 /** The recorder stops at 10 minutes; a few seconds more are accepted. */
 const VOICE_LIMIT_MS = MAX_VOICE_MS + 15_000;
 /** A shorter voice is a greeting, not the teaching. */
-export const MIN_VOICE_MS = 30_000;
+export const MIN_VOICE_MS = 1_000;
+/** For this long after their time, a voice simply sent in the group is still their teaching. */
+export const AT_THE_TIME_MS = 2 * 60 * 60_000;
+/** From this try on, with no written words, the questions are made from the teacher's guide. */
+const GUIDE_AFTER_TRIES = 3;
 /** At their time: from this long before, a teaching recorded is sent at once. */
 export const LIVE_BEFORE_MS = 15 * MIN;
 /** Whoever missed their time may still teach for this long. */
@@ -218,7 +222,7 @@ export async function changeTurn(id: string, change: TurnChange, byPersonId: str
   if (Number.isNaN(startsAt.getTime()) || (change.startsAt && startsAt.getTime() <= now.getTime())) throw new ScriptureError('Choose a time to come.', 400, 'PAST');
   const scripture = change.scripture !== undefined ? change.scripture.trim().slice(0, 200) : t.scripture;
   // Another person: the first one's recording is not theirs to use.
-  const fresh = personId !== t.personId ? { status: 'PLANNED', voiceKey: null, voiceMime: null, voiceBytes: null, voiceMs: null, keptAt: null, transcript: null, translated: null, spokenLang: null, questions: Prisma.DbNull, prepareTries: 0, held: false } : {};
+  const fresh = personId !== t.personId ? { status: 'PLANNED', voiceKey: null, voiceMime: null, voiceBytes: null, voiceMs: null, keptAt: null, transcript: null, translated: null, spokenLang: null, checkedAt: null, questions: Prisma.DbNull, prepareTries: 0, held: false } : {};
   const done = await prisma.scriptureTurn.updateMany({
     where: { id, status: { not: 'POSTED' } },
     data: { personId, startsAt, scripture, ...(change.guidance !== undefined ? { guidance: change.guidance?.trim().slice(0, 1000) || null } : {}), ...(change.held !== undefined ? { held: change.held } : {}), ...fresh },
@@ -264,7 +268,7 @@ export async function voiceKeyOf(id: string, personId: string): Promise<string> 
 export async function myTurn(personId: string, communityId: string, now = new Date()) {
   const t = await prisma.scriptureTurn.findFirst({ where: { personId, communityId, status: { in: ['PLANNED', 'KEPT'] }, startsAt: { gt: new Date(now.getTime() - LATE_MS) } }, orderBy: { startsAt: 'asc' }, include: { guide: { select: { scriptureFr: true } } } });
   if (!t) return null;
-  return { id: t.id, startsAt: t.startsAt.toISOString(), scripture: t.scripture, scriptureFr: t.guide?.scriptureFr ?? null, guidance: t.guidance, kept: t.status === 'KEPT', keptMs: t.voiceMs, guide: Boolean(t.guideId), live: now.getTime() >= t.startsAt.getTime() - LIVE_BEFORE_MS, maxMs: MAX_VOICE_MS };
+  return { id: t.id, startsAt: t.startsAt.toISOString(), scripture: t.scripture, scriptureFr: t.guide?.scriptureFr ?? null, guidance: t.guidance, kept: t.status === 'KEPT', keptMs: t.voiceMs, words: t.status === 'KEPT' ? wordsState(t) : null, guide: Boolean(t.guideId), live: now.getTime() >= t.startsAt.getTime() - LIVE_BEFORE_MS, maxMs: MAX_VOICE_MS };
 }
 
 export interface VoiceIn { storageKey: string; mimeType: string; byteSize: number; durationMs: number }
@@ -282,7 +286,7 @@ export async function giveVoice(turnId: string, personId: string, v: VoiceIn, no
   if (!head || head.contentLength !== v.byteSize) throw new ScriptureError('The recording could not be checked. Please send it again.', 400, 'NOT_UPLOADED');
   const kept = await prisma.scriptureTurn.updateMany({
     where: { id: turnId, status: { not: 'POSTED' } },
-    data: { status: 'KEPT', held: false, voiceKey: v.storageKey, voiceMime: v.mimeType, voiceBytes: v.byteSize, voiceMs: Math.round(v.durationMs), keptAt: now, transcript: null, translated: null, spokenLang: null, questions: Prisma.DbNull, prepareTries: 0, prepareAt: null },
+    data: { status: 'KEPT', held: false, voiceKey: v.storageKey, voiceMime: v.mimeType, voiceBytes: v.byteSize, voiceMs: Math.round(v.durationMs), keptAt: now, transcript: null, translated: null, spokenLang: null, checkedAt: null, questions: Prisma.DbNull, prepareTries: 0, prepareAt: null },
   });
   if (!kept.count) throw new ScriptureError('Your teaching has already been given.', 409, 'POSTED');
   if (t.voiceKey && t.voiceKey !== v.storageKey) await deleteObject({ storageKey: t.voiceKey }).catch(() => {});
@@ -294,8 +298,39 @@ export async function giveVoice(turnId: string, personId: string, v: VoiceIn, no
 export async function dropVoice(turnId: string, personId: string): Promise<void> {
   const t = await prisma.scriptureTurn.findUnique({ where: { id: turnId } });
   if (!t || t.personId !== personId) throw new ScriptureError('This teaching is not yours.', 404);
-  const done = await prisma.scriptureTurn.updateMany({ where: { id: turnId, status: 'KEPT' }, data: { status: 'PLANNED', held: false, voiceKey: null, voiceMime: null, voiceBytes: null, voiceMs: null, keptAt: null, transcript: null, translated: null, spokenLang: null, questions: Prisma.DbNull, prepareTries: 0 } });
+  const done = await prisma.scriptureTurn.updateMany({ where: { id: turnId, status: 'KEPT' }, data: { status: 'PLANNED', held: false, voiceKey: null, voiceMime: null, voiceBytes: null, voiceMs: null, keptAt: null, transcript: null, translated: null, spokenLang: null, checkedAt: null, questions: Prisma.DbNull, prepareTries: 0 } });
   if (done.count && t.voiceKey) await deleteObject({ storageKey: t.voiceKey }).catch(() => {});
+}
+
+// ---------------------------------------------------------------- the written words, checked by the teacher before their time
+
+const wordsState = (t: Pick<ScriptureTurn, 'transcript' | 'checkedAt' | 'prepareTries'>) => (t.checkedAt ? 'checked' : t.transcript ? 'ready' : t.prepareTries >= GUIDE_AFTER_TRIES ? 'failed' : 'writing');
+
+async function ownKept(turnId: string, personId: string): Promise<ScriptureTurn> {
+  const t = await prisma.scriptureTurn.findUnique({ where: { id: turnId } });
+  if (!t || t.personId !== personId) throw new ScriptureError('This teaching is not yours.', 404);
+  if (t.status !== 'KEPT') throw new ScriptureError('Your teaching has already been given.', 409, 'POSTED');
+  return t;
+}
+
+/** The words of the recording, in the language spoken, as far as they are written. */
+export async function readWords(turnId: string, personId: string) {
+  const t = await ownKept(turnId, personId);
+  return { state: wordsState(t), words: t.transcript ?? '' };
+}
+
+/** The teacher's corrected words: the other language and the three questions are made again from them. */
+export async function saveWords(turnId: string, personId: string, words: string, now = new Date()): Promise<void> {
+  const t = await ownKept(turnId, personId);
+  const clean = words.replace(/\r\n/g, '\n').trim().slice(0, 60_000);
+  if (!clean) throw new ScriptureError('There are no words to save.', 400, 'NO_TEXT');
+  const person = await prisma.person.findUnique({ where: { id: personId }, select: { preferredLanguage: true } });
+  const done = await prisma.scriptureTurn.updateMany({
+    where: { id: t.id, status: 'KEPT' },
+    data: { transcript: clean, checkedAt: now, translated: null, spokenLang: t.spokenLang ?? (isFrench(person?.preferredLanguage) ? 'fr' : 'en'), questions: Prisma.DbNull, prepareTries: 0, prepareAt: null },
+  });
+  if (!done.count) throw new ScriptureError('Your teaching has already been given.', 409, 'POSTED');
+  void prepareDue().catch(() => {});
 }
 
 /** The voice goes into the group under the person's name, the card right under it, the group is told, and the teacher gets their reward. */
@@ -326,7 +361,7 @@ export async function postTurn(turnId: string, now = new Date()): Promise<boolea
 /** At their time a person simply sent a voice message in the group (an older app does not ask): it is their teaching. */
 export async function voiceSentInGroup(personId: string, communityId: string, message: { id: string; createdAt: Date }, durationMs: number | null, now = new Date()): Promise<boolean> {
   if ((durationMs ?? 0) < 60_000) return false;
-  const t = await prisma.scriptureTurn.findFirst({ where: { personId, communityId, status: 'PLANNED', startsAt: { gt: new Date(now.getTime() - LATE_MS), lte: new Date(now.getTime() + LIVE_BEFORE_MS) } }, orderBy: { startsAt: 'asc' } });
+  const t = await prisma.scriptureTurn.findFirst({ where: { personId, communityId, status: 'PLANNED', startsAt: { gt: new Date(now.getTime() - AT_THE_TIME_MS), lte: new Date(now.getTime() + LIVE_BEFORE_MS) } }, orderBy: { startsAt: 'asc' } });
   if (!t) return false;
   const claimed = await prisma.scriptureTurn.updateMany({ where: { id: t.id, status: 'PLANNED' }, data: { status: 'POSTED', postedAt: now, voiceMessageId: message.id, voiceMs: durationMs } });
   if (!claimed.count) return false;
@@ -366,7 +401,7 @@ export function prepareDue(now = new Date()): Promise<void> {
 }
 
 async function prepare(id: string): Promise<void> {
-  const t = await prisma.scriptureTurn.update({ where: { id }, data: { prepareTries: { increment: 1 }, prepareAt: new Date() } });
+  const t = await prisma.scriptureTurn.update({ where: { id }, data: { prepareTries: { increment: 1 }, prepareAt: new Date() }, include: { guide: { select: { body: true } } } });
   let text = t.transcript;
   const message = t.voiceMessageId ? await prisma.message.findUnique({ where: { id: t.voiceMessageId }, select: { transcribedBody: true, attachments: { select: { storageKey: true, mimeType: true }, take: 1 } } }) : null;
   text ||= message?.transcribedBody ?? null;
@@ -377,21 +412,29 @@ async function prepare(id: string): Promise<void> {
     await prisma.scriptureTurn.update({ where: { id }, data: { prepareAt: new Date(Date.now() - 90_000) } });
     return;
   }
+  // The words are only written where the teacher has not already saved their own.
+  const untouched = { id, voiceKey: t.voiceKey, checkedAt: t.checkedAt };
   if (!text && key && mime) {
     const object = await getObjectStream({ storageKey: key });
-    if (!object) return;
     const chunks: Buffer[] = [];
-    for await (const chunk of object.body as AsyncIterable<Buffer>) chunks.push(Buffer.from(chunk));
-    const heard = await transcribeAudioOnly(Buffer.concat(chunks).toString('base64'), mime);
-    if (!heard?.transcript.trim()) return;
-    text = heard.transcript;
+    if (object) for await (const chunk of object.body as AsyncIterable<Buffer>) chunks.push(Buffer.from(chunk));
+    const heard = chunks.length ? await transcribeAudioOnly(Buffer.concat(chunks).toString('base64'), mime) : null;
+    if (heard?.transcript.trim()) {
+      text = heard.transcript;
+      const other = await translateText(text).catch(() => null);
+      const written = await prisma.scriptureTurn.updateMany({ where: untouched, data: { transcript: text, spokenLang: heard.detectedLanguage, translated: other?.translatedBody ?? null } });
+      if (written.count && t.status === 'KEPT') void pushToPersonsLocalized([t.personId], (french) => ({ title: french ? '📖 Vos paroles sont écrites' : '📖 Your words are written', body: french ? 'Ouvrez le groupe et vérifiez-les avant votre heure.' : 'Open the group and check them before your time.', url: `/member/chats/group/${t.communityId}`, tag: `scripture-words-${t.id}` })).catch(() => {});
+    }
+  } else if (text && !t.translated) {
     const other = await translateText(text).catch(() => null);
-    await prisma.scriptureTurn.updateMany({ where: { id, voiceKey: t.voiceKey }, data: { transcript: text, spokenLang: heard.detectedLanguage, translated: other?.translatedBody ?? null } });
+    if (other) await prisma.scriptureTurn.updateMany({ where: untouched, data: { translated: other.translatedBody } });
   }
-  if (!text) return;
-  const questions = await draftQuizQuestions({ text: `${t.scripture ? `Scripture: ${t.scripture}\n\n` : ''}${text}`, count: QUESTIONS });
+  // No written words after several tries: the questions come from the guide, so there are always questions.
+  const source = text || (t.prepareTries >= GUIDE_AFTER_TRIES ? t.guide?.body : null);
+  if (!source) return;
+  const questions = await draftQuizQuestions({ text: `${t.scripture ? `Scripture: ${t.scripture}\n\n` : ''}${source}`, count: QUESTIONS });
   if (!questions || questions.length < QUESTIONS) return;
-  await prisma.scriptureTurn.updateMany({ where: { id, voiceKey: t.voiceKey }, data: { questions: questions as unknown as Prisma.InputJsonValue } });
+  await prisma.scriptureTurn.updateMany({ where: untouched, data: { questions: questions as unknown as Prisma.InputJsonValue } });
 }
 
 type QuizState = 'PREPARING' | 'OPEN' | 'CLOSED' | 'NONE';
