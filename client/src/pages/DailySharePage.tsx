@@ -9,7 +9,7 @@ import { useDocumentMeta } from '../lib/useDocumentMeta';
 import { useMemberAuth } from '../lib/MemberAuthContext';
 import { rememberPostToReturnTo } from '../lib/sharedPreview';
 import { openInChromeLink } from './SharedPostPage';
-import { ReadingText } from './MemberDailyReadingPage';
+import { ReadingHeader, ReadingSheet, ReadingText } from '../components/daily/reading';
 import { ShareDay } from '../components/daily/ShareDay';
 import { splitShareWords } from '../lib/dailyShareWords';
 import { sendDailyEvent } from '../lib/dailyEvents';
@@ -142,8 +142,8 @@ export function DailySharePage() {
 
   return (
     <PageShell whatsapp>
-      <div className="bg-slate-50">
-        <article className="mx-auto max-w-2xl space-y-4 px-4 py-8">
+      <ReadingSheet>
+        <article className="mx-auto max-w-2xl space-y-4 px-4 pb-8 pt-4">
           {state === 'loading' && <p className="py-20 text-center text-slate-500">{t('common.loading')}</p>}
           {state === 'closed' && (
             <div className="py-16 text-center" data-testid="daily-public-closed">
@@ -156,14 +156,11 @@ export function DailySharePage() {
           {state === 'ready' && day && (
             <>
               <img src={`/${day.images.full ?? day.images.wide}`} alt="" className="h-auto w-full rounded-xl shadow-sm" data-testid="daily-public-picture" />
-              <header className="space-y-1">
-                <p className="text-xs font-bold uppercase tracking-widest text-gold-600">{day.bookTitle}</p>
-                <p className="text-sm font-semibold text-slate-600">{day.dateLine}</p>
-                <h1 className="text-3xl font-extrabold leading-tight text-brand-900" data-testid="daily-public-title">{day.hookTitle}</h1>
+              <ReadingHeader bookTitle={day.bookTitle} dayNumber={day.dayNumber} dateLine={day.dateLine} title={day.hookTitle} body={day.body} titleTestId="daily-public-title">
                 {!wantsShare && (
-                  <a href="#daily-share" className="inline-block pt-1 text-sm font-semibold text-brand-700 underline" data-testid="daily-share-jump">📤 {t('dailyShare.jump')}</a>
+                  <a href="#daily-share" className="mt-3 inline-block text-base font-semibold text-[color:var(--wine)] underline" data-testid="daily-share-jump">📤 {t('dailyShare.jump')}</a>
                 )}
-              </header>
+              </ReadingHeader>
               {wantsShare && <ShareDay readingId={day.id} dayNumber={day.dayNumber} hookTitle={day.hookTitle} images={day.images} excerpt={day.excerpt} words={words} onShared={onShared} visitor={!member} />}
               <ReadingText body={teaching} />
               {/* Reaching this line means the visitor read the whole teaching. */}
@@ -171,15 +168,17 @@ export function DailySharePage() {
 
               {/* The day's five questions: the visitor answers, sees the score and the right answers, and is then invited to join so the score is registered. */}
               {day.questions && day.questions.length > 0 && (
-                <section className="card space-y-4" data-testid="daily-public-questions">
-                  <h2 className="text-xl font-bold text-brand-900">{t('dailyShare.questions_title')}</h2>
-                  {!score && <p className="text-sm text-slate-600"><TokenText text={t('dailyShare.questions_hint')} /></p>}
+                <section className="reading-questions space-y-4" data-testid="daily-public-questions">
+                  <h2>{t('dailyShare.questions_title')}</h2>
+                  {!score && <p className="text-base text-slate-600"><TokenText text={t('dailyShare.questions_hint')} /></p>}
                   {day.questions.map((q, qi) => {
                     const rv = score?.review[qi];
                     const right = rv ? rv.chosen === rv.correct : false;
                     return (
-                      <fieldset key={qi} className="space-y-2" data-testid={`daily-public-q-${qi + 1}`}>
-                        <legend className="font-semibold text-slate-900">{qi + 1}. {q.text}</legend>
+                      <fieldset key={qi} className="reading-q" data-testid={`daily-public-q-${qi + 1}`}>
+                        <legend className="sr-only">{qi + 1}. {q.text}</legend>
+                        <p className="reading-q-number" aria-hidden="true">{t('daily.question_of', { n: qi + 1, total: day.questions!.length })}</p>
+                        <p className="reading-q-text" aria-hidden="true">{q.text}</p>
                         {(['A', 'B', 'C'] as const).map((c) => (
                           <button key={c} type="button" disabled={Boolean(score)}
                             onClick={() => {
@@ -189,15 +188,15 @@ export function DailySharePage() {
                                 if (counting) sendDailyEvent(day.id, 'QUESTION_TAP');
                               }
                             }}
-                            className={`block w-full rounded-lg border px-3 py-2 text-left ${
-                              rv && rv.correct === c ? 'border-green-500 bg-green-50' : rv && picked[qi] === c ? 'border-red-300 bg-red-50' : picked[qi] === c ? 'border-brand-600 bg-brand-50' : 'border-slate-200 bg-white'
-                            }`}
+                            aria-pressed={picked[qi] === c}
+                            className={`reading-option ${rv && rv.correct === c ? 'is-right' : rv && picked[qi] === c ? 'is-wrong' : picked[qi] === c ? 'is-chosen' : ''}`}
                             data-testid={`daily-public-q-${qi + 1}-${c}`}>
-                            <strong>{c}.</strong> {q.options[c]}
+                            <b>{c}<span className="sr-only">.</span></b>{' '}
+                            <span>{q.options[c]}</span>
                           </button>
                         ))}
                         {rv && (
-                          <p className={`rounded-lg px-3 py-2 text-sm ${right ? 'bg-green-50 text-green-900' : 'bg-red-50 text-red-900'}`} data-testid={`daily-public-review-${qi + 1}`}>
+                          <p className={`mt-3 rounded-lg px-3 py-2 text-lg ${right ? 'bg-green-50 text-green-900' : 'bg-red-50 text-red-900'}`} data-testid={`daily-public-review-${qi + 1}`}>
                             {right ? '✅' : '❌'} {!right && <>{t('daily.correct_answer')}: <strong>{rv.correct}.</strong> </>}<em>{t('daily.why')}</em> {rv.why}
                           </p>
                         )}
@@ -208,7 +207,7 @@ export function DailySharePage() {
                     <div className="space-y-2">
                       {checkError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{checkError}</p>}
                       {Object.keys(picked).length < 5 && tapped && <p className="text-xs text-slate-500" data-testid="daily-public-answer-all">{t('dailyShare.answer_all')}</p>}
-                      <button type="button" className="btn-primary w-full" disabled={checking || Object.keys(picked).length < 5}
+                      <button type="button" className="reading-send" disabled={checking || Object.keys(picked).length < 5}
                         onClick={() => void check(picksList(picked) as DailyPick[], false)} data-testid="daily-public-see-score">
                         {checking ? t('dailyShare.checking') : t('dailyShare.see_score')}
                       </button>
@@ -286,7 +285,7 @@ export function DailySharePage() {
             </>
           )}
         </article>
-      </div>
+      </ReadingSheet>
     </PageShell>
   );
 }

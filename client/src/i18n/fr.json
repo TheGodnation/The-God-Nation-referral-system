@@ -6971,6 +6971,12 @@
     "earlier": "plus tôt aujourd'hui"
   },
   "daily": {
+    "bigger_letters": "Grandes lettres",
+    "smaller_letters": "Petites lettres",
+    "day_word": "Jour {{n}}",
+    "minute_read_one": "{{count}} minute de lecture",
+    "minute_read_other": "{{count}} minutes de lecture",
+    "question_of": "Question {{n}} sur {{total}}",
     "card_kicker": "Clinique de la Domination · Jour {{day}}",
     "card_ribbon": "Clinique de la Domination",
     "card_day": "Jour",

@@ -107,3 +107,73 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .fm-pill, .fm-tip, .fm-nudge, .fm-drop { animation: none; }
 }
+
+/* The daily teaching's reading page (agreed with the founder on 30 December 2026): large book letters, wine colour, warm paper.
+   --rs is the size of the reading letters; everything else follows it. Phones first; a wide screen reads a little smaller. */
+.reading {
+  --rs: 36px;
+  --wine: #5e1a33;
+  --wine-deep: #4a1228;
+  --wine-soft: #fbeef0;
+  --edge: #ede6d4;
+  background: #fbf8f1;
+  color: #1f1a1c;
+  min-height: 100%;
+  overflow-wrap: break-word;
+}
+.reading[data-size='max'] { --rs: 42px; }
+.reading[data-size='small'] { --rs: 26px; }
+@media (min-width: 640px) {
+  .reading { --rs: 27px; }
+  .reading[data-size='max'] { --rs: 33px; }
+  .reading[data-size='small'] { --rs: 21px; }
+}
+/* Sticks just under the site's own top bar. */
+.reading-bar { position: sticky; top: 57px; z-index: 9; display: flex; justify-content: space-between; align-items: center; padding: 10px 18px; background: #fbf8f1; border-bottom: 1px solid var(--edge); }
+.reading-bar a { font-size: 15px; font-weight: 700; color: var(--wine-deep); }
+.reading-bar button { font-size: 14px; font-weight: 700; color: var(--wine-deep); border: 1px solid #d9cfb4; border-radius: 999px; padding: 7px 14px; min-height: 36px; }
+.reading-bar i { position: absolute; left: 0; bottom: -1px; height: 3px; background: #e0b027; }
+
+.reading-head { text-align: center; padding: 24px 16px 4px; }
+.reading-kicker { font-size: 13px; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; color: #8d6a08; }
+.reading-head h1 { font-family: Georgia, 'Noto Serif', serif; font-size: calc(var(--rs) + 5px); line-height: 1.2; font-weight: 700; color: var(--wine-deep); margin: 12px 0; text-wrap: balance; }
+.reading-meta { font-size: 16px; color: #6b6570; }
+.reading-head::after { content: ''; display: block; width: 54px; height: 2px; background: #e0b027; margin: 18px auto 0; }
+
+.reading-body { font-family: Georgia, 'Noto Serif', serif; font-size: var(--rs); line-height: 1.6; padding-top: 16px; }
+.reading-body p, .reading-body ul, .reading-body ol { margin: 0 0 0.8em; }
+.reading-body > p.first::first-letter, .reading-verse > p.first::first-letter { float: left; font-size: 2.9em; line-height: 0.95; font-weight: 700; color: #a97f0d; padding: 5px 9px 0 0; }
+.reading-body h2 { font-family: theme('fontFamily.sans'); font-size: calc(var(--rs) + 1px); line-height: 1.25; font-weight: 800; color: var(--wine-deep); margin: 34px 0 14px; }
+.reading-body h2::before { content: ''; display: block; width: 30px; height: 3px; border-radius: 2px; background: #e0b027; margin-bottom: 12px; }
+.reading-body blockquote { background: var(--wine); color: #fff; font-style: italic; line-height: 1.55; border-radius: 16px; padding: 20px 18px 18px; margin: 4px 0 0.9em; box-shadow: 0 8px 20px rgba(94, 26, 51, 0.2); }
+.reading-body cite { display: block; margin-top: 10px; font-family: theme('fontFamily.sans'); font-size: max(14px, 0.4em); font-style: normal; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #f2c94c; }
+.reading-body ol { list-style: none; padding: 0; }
+.reading-body ol > li { background: #fff; border: 1px solid var(--edge); border-radius: 14px; padding: 16px; margin-bottom: 12px; line-height: 1.55; }
+.reading-body ol > li > span { display: block; width: 40px; height: 40px; border-radius: 50%; background: var(--wine); color: #f2c94c; font-family: theme('fontFamily.sans'); font-size: 19px; font-weight: 800; line-height: 40px; text-align: center; margin-bottom: 10px; }
+.reading-body ul { list-style: none; padding: 0; }
+.reading-body ul > li { position: relative; padding: 0 0 0.5em 0.9em; }
+.reading-body ul > li::before { content: '✦'; position: absolute; left: 0; color: #e0b027; font-size: 0.6em; top: 0.35em; }
+.reading-box { border-radius: 16px; padding: 18px 16px 2px; margin: 0 0 18px; }
+.reading-label { font-family: theme('fontFamily.sans'); font-size: max(14px, 0.4em); font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; color: var(--wine); }
+.reading-today { background: #fdf0c6; }
+.reading-remember { background: #fff; border: 1px solid var(--edge); border-left: 4px solid #e0b027; }
+.reading-pray { background: var(--wine-soft); }
+.reading-pray > p:last-child { font-style: italic; }
+.reading-share { background: #fff; border: 1px solid var(--edge); }
+.reading-body .reading-source { font-family: theme('fontFamily.sans'); font-size: max(16px, 0.5em); line-height: 1.6; color: #6b6570; border-top: 1px solid var(--edge); padding-top: 14px; }
+
+/* The five questions. */
+.reading-questions h2 { font-family: Georgia, 'Noto Serif', serif; font-size: var(--rs); line-height: 1.25; font-weight: 700; text-align: center; color: var(--wine-deep); margin: 14px 0; }
+.reading-q { background: #fff; border: 1px solid var(--edge); border-radius: 18px; padding: 16px; margin-bottom: 14px; box-shadow: 0 4px 14px rgba(94, 26, 51, 0.06); }
+.reading-q-number { font-size: 14px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: #8d6a08; }
+.reading-q-text { display: block; font-size: calc(var(--rs) - 5px); line-height: 1.4; font-weight: 700; color: var(--wine-deep); margin: 8px 0 12px; }
+.reading-option { display: flex; width: 100%; gap: 12px; align-items: center; text-align: left; border: 1.5px solid #e6e0d0; border-radius: 13px; background: #fff; padding: 11px 12px; margin-top: 8px; font-size: calc(var(--rs) - 8px); line-height: 1.4; cursor: pointer; }
+.reading-option > b { flex: none; width: 36px; height: 36px; border-radius: 50%; background: #f1ede1; font-size: 17px; line-height: 36px; text-align: center; }
+.reading-option:has(input:focus-visible) { outline: 2px solid var(--wine); outline-offset: 2px; }
+.reading-option.is-chosen { border-color: var(--wine); background: var(--wine-soft); }
+.reading-option.is-chosen > b { background: var(--wine); color: #f2c94c; }
+.reading-option.is-right { border-color: #16a34a; background: #f0fdf4; }
+.reading-option.is-wrong { border-color: #f87171; background: #fef2f2; }
+.reading-option:disabled { cursor: default; }
+.reading-send { display: block; width: 100%; border-radius: 12px; background: var(--wine); color: #fff; font-size: 20px; font-weight: 800; padding: 15px; min-height: 52px; }
+.reading-send:disabled { opacity: 0.6; }
