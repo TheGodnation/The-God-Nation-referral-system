@@ -170,7 +170,17 @@ export function ReadingText({ body }: { body: string }) {
       i++;
       continue;
     }
-    if (line.startsWith('## ')) {
+    if (line.startsWith('> ')) {
+      // A verse set on its own line in a teaching guide: "> the words ~ Mark 11:23".
+      const [quoted, reference] = line.slice(2).split(' ~ ');
+      blocks.push(
+        <blockquote key={k++}>
+          {quoted}
+          {reference && <cite>{reference}</cite>}
+        </blockquote>,
+      );
+      i++;
+    } else if (line.startsWith('## ')) {
       blocks.push(<h2 key={k++}>{inline(line.slice(3))}</h2>);
       i++;
     } else if (/^\d+\.\s/.test(line)) {
@@ -203,8 +213,10 @@ export function ReadingText({ body }: { body: string }) {
       else if (SOURCE.test(line)) blocks.push(<p key={k++} className="reading-source">{inline(line)}</p>);
       else if (prayer) blocks.push(box(k++, 'pray', '🙏', '', <p>{prayer[1]}</p>));
       else {
-        blocks.push(paragraph(line, k++, first));
-        first = false;
+        // A bold instruction line ("**Read this scripture aloud:**") takes no large first letter.
+        const opens = first && !line.startsWith('**');
+        blocks.push(paragraph(line, k++, opens));
+        if (opens) first = false;
       }
       i++;
     }

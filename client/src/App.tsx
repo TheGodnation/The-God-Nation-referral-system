@@ -83,6 +83,7 @@ const MemberReaderPage = lazy(() => import('./pages/MemberReaderPage').then((m) 
 const MemberPinnedPage = lazy(() => import('./pages/MemberPinnedPage').then((m) => (m ? { default: m.MemberPinnedPage } : waitForReload())));
 const StartPage = lazy(() => import('./pages/StartPage').then((m) => (m ? { default: m.StartPage } : waitForReload())));
 const MemberRoomPage = lazy(() => import('./pages/MemberRoomPage').then((m) => (m ? { default: m.MemberRoomPage } : waitForReload())));
+const MemberScriptureGuidePage = lazy(() => import('./pages/MemberScriptureGuidePage').then((m) => (m ? { default: m.MemberScriptureGuidePage } : waitForReload())));
 const MemberScriptureProgramPage = lazy(() => import('./pages/MemberScriptureProgramPage').then((m) => (m ? { default: m.MemberScriptureProgramPage } : waitForReload())));
 const MemberScriptureQuizPage = lazy(() => import('./pages/MemberScriptureQuizPage').then((m) => (m ? { default: m.MemberScriptureQuizPage } : waitForReload())));
 const MemberTeachingPage = lazy(() => import('./pages/MemberTeachingPage').then((m) => (m ? { default: m.MemberTeachingPage } : waitForReload())));
@@ -256,6 +257,14 @@ export default function App() {
               element={
                 <RequireMember>
                   <MemberScriptureProgramPage />
+                </RequireMember>
+              }
+            />
+            <Route
+              path="/member/scripture-guide/:turnId"
+              element={
+                <RequireMember>
+                  <MemberScriptureGuidePage />
                 </RequireMember>
               }
             />

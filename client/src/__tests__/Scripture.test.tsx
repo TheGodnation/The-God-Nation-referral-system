@@ -54,7 +54,7 @@ describe('the card in the group', () => {
     api.post.mockResolvedValueOnce({ card: card({ myLevel: 'GOOD', raters: many }) }).mockRejectedValueOnce(new ApiError(500, 'No network'));
     show(card({ raters: many }));
     const box = screen.getByTestId('rating-card-c1');
-    expect(box).toHaveTextContent("Daily Scripture TeachingPsalm 23:1-3");
+    expect(box).toHaveTextContent("Teaching Program for LeadersPsalm 23:1-3");
     expect(box).toHaveTextContent('Marie Examplehas finished teaching');
     fireEvent.click(screen.getByText('Good', { selector: 'button' }));
     await waitFor(() => expect(screen.getByText('Good', { selector: 'button' })).toHaveAttribute('aria-pressed', 'true'));

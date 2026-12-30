@@ -1,0 +1,310 @@
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import type { Prisma } from '@prisma/client';
+import { prisma } from './prisma';
+import { CLIENT_URL } from './env';
+import { getHeadquartersCommunityId } from './tree';
+import { isCentralAdminPerson } from './centralAdmin';
+import { sendPrivateNotice, isFrench, languagesOf } from './privateNotice';
+import { fold } from './personSearch';
+import { findMember, greetingFor, monthsAfter, parseTeachings, planPlaces, roundSize, type PlanSettings } from './scriptureProgram';
+import { ScriptureError, removeTurn, scriptureAllowedIn, whenOf } from './scriptureTurns';
+
+// The teaching plan of the daily scripture teaching (the founder, 30 December 2026): a book of teaching guides and a saved list of
+// teachers; the system shares the dates and the guides out, tells each teacher, and new teachers are given the empty places.
+
+const HOUR = 3600_000;
+
+// ---------------------------------------------------------------- the books
+
+/** Books shipped with the app, sealed (this repository is public and a book is not): opened with the server's key, never published. */
+const SHIPPED = [{ slug: 'secrets-of-dominion', title: 'Teaching Program for Leaders', titleFr: 'Programme d’enseignement pour les responsables', file: 'teaching-books/secrets-of-dominion.enc', frFile: 'teaching-books/secrets-of-dominion-fr.enc' }];
+interface ShippedGuide { number: number; title: string; scripture: string; body: string }
+
+function openSealedFile(relative: string, key = process.env.CLINIC_ANSWERS_KEY): ShippedGuide[] | null {
+  const file = [path.resolve(process.cwd(), relative), path.resolve(process.cwd(), '..', relative), path.resolve(__dirname, '../../..', relative), path.resolve(__dirname, '../../../..', relative)].find((p) => fs.existsSync(p));
+  if (!file || !key) return null;
+  try {
+    const data = Buffer.from(fs.readFileSync(file, 'utf8').trim(), 'base64');
+    const open = crypto.createDecipheriv('aes-256-gcm', Buffer.from(key.trim(), 'base64'), data.subarray(0, 12));
+    open.setAuthTag(data.subarray(12, 28));
+    return JSON.parse(Buffer.concat([open.update(data.subarray(28)), open.final()]).toString('utf8')) as ShippedGuide[];
+  } catch {
+    return null;
+  }
+}
+
+export async function loadShippedTeachingBooks(): Promise<number> {
+  let done = 0;
+  for (const b of SHIPPED) {
+    const guides = openSealedFile(b.file);
+    if (!guides) {
+      console.warn('[teaching-books] a book could not be opened; it is not loaded', { book: b.slug });
+      continue;
+    }
+    const french = new Map((openSealedFile(b.frFile) ?? []).map((g) => [g.number, g]));
+    const book = await prisma.teachingBook.upsert({ where: { slug: b.slug }, create: { slug: b.slug, title: b.title, titleFr: b.titleFr }, update: { title: b.title, titleFr: b.titleFr } });
+    for (const g of guides) {
+      const fr = french.get(g.number);
+      const data = { title: g.title, scripture: g.scripture, body: g.body, titleFr: fr?.title ?? null, scriptureFr: fr?.scripture ?? null, bodyFr: fr?.body ?? null };
+      await prisma.teachingGuide.upsert({ where: { bookId_number: { bookId: book.id, number: g.number } }, create: { bookId: book.id, number: g.number, ...data }, update: data });
+    }
+    done += guides.length;
+    console.info('[teaching-books] loaded', { book: b.slug, teachings: guides.length, french: french.size });
+  }
+  return done;
+}
+
+/** New teachings put in by the central admin, as text. */
+export async function addBook(title: string, text: string): Promise<{ id: string; teachings: number }> {
+  const teachings = parseTeachings(text);
+  if (teachings.length === 0) throw new ScriptureError('No teaching found. Each one needs a title line, then a line that starts with "Key scripture:".', 400, 'NO_TEACHINGS');
+  if (teachings.length > 500) throw new ScriptureError('500 teachings at most in one book.', 400, 'TOO_MANY');
+  const slug = `own-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
+  const book = await prisma.teachingBook.create({ data: { slug, title: title.trim().slice(0, 120) || 'Teachings', guides: { create: teachings } } });
+  return { id: book.id, teachings: teachings.length };
+}
+
+export async function listBooks() {
+  const books = await prisma.teachingBook.findMany({ orderBy: { createdAt: 'asc' }, include: { _count: { select: { guides: true } } } });
+  return books.map((b) => ({ id: b.id, title: b.title, titleFr: b.titleFr, teachings: b._count.guides }));
+}
+
+// ---------------------------------------------------------------- the saved list of teachers
+
+export async function planGroup(communityId?: string) {
+  const id = communityId || (await getHeadquartersCommunityId());
+  const community = id ? await prisma.community.findUnique({ where: { id }, select: { id: true, name: true } }) : null;
+  if (!community) throw new ScriptureError('Choose a group.', 404);
+  if (!scriptureAllowedIn(community.name, undefined, community.id === (await getHeadquartersCommunityId()))) throw new ScriptureError('This is being tried out in the test group only for now.', 403, 'TEST_GROUP_ONLY');
+  return community;
+}
+
+const membersOf = async (communityId: string) =>
+  (await prisma.communityMembership.findMany({ where: { communityId, status: 'ACTIVE', person: { erasedAt: null } }, select: { person: { select: { id: true, name: true, whatsappNumber: true } } } })).map((r) => r.person);
+
+export interface RosterEntry { id: string; personId: string | null; name: string; candidates: { id: string; name: string }[] }
+
+export async function getRoster(communityId: string): Promise<RosterEntry[]> {
+  const rows = await prisma.teacherRoster.findMany({ where: { communityId }, orderBy: { position: 'asc' }, include: { person: { select: { name: true, erasedAt: true } } } });
+  const members = rows.some((r) => !r.personId) ? await membersOf(communityId) : [];
+  return rows
+    .filter((r) => !r.person?.erasedAt)
+    .map((r) => ({ id: r.id, personId: r.personId, name: r.person?.name ?? r.name, candidates: r.personId ? [] : findMember({ name: r.name, phone: null }, members).candidates.map((c) => ({ id: c.id, name: c.name })) }));
+}
+
+/** The whole list as the central admin left it, in its order. */
+export async function saveRoster(communityId: string, entries: { personId?: string | null; name?: string }[]): Promise<RosterEntry[]> {
+  const ids = entries.flatMap((e) => (e.personId ? [e.personId] : []));
+  if (new Set(ids).size !== ids.length) throw new ScriptureError('The same person is on the list twice.', 400, 'TWICE');
+  const members = new Map((await membersOf(communityId)).map((m) => [m.id, m.name]));
+  if (ids.some((id) => !members.has(id))) throw new ScriptureError('Somebody on the list is not a member of this group.', 400, 'NOT_MEMBER');
+  await prisma.$transaction([
+    prisma.teacherRoster.deleteMany({ where: { communityId } }),
+    prisma.teacherRoster.createMany({ data: entries.slice(0, 500).map((e, position) => ({ communityId, personId: e.personId ?? null, name: e.personId ? '' : String(e.name ?? '').trim().slice(0, 120), position })) }),
+  ]);
+  return getRoster(communityId);
+}
+
+/**
+ * The first list, given by the central admin in the server's SCRIPTURE_ROSTER setting (names separated by ";"; names are not kept
+ * in this public repository). Saved once, in Headquarters, only while its list is empty.
+ */
+export async function seedRoster(setting = process.env.SCRIPTURE_ROSTER): Promise<number> {
+  const names = String(setting ?? '').split(';').map((n) => n.trim()).filter(Boolean);
+  const hq = await getHeadquartersCommunityId();
+  if (!names.length || !hq || (await prisma.teacherRoster.count({ where: { communityId: hq } }))) return 0;
+  const members = await membersOf(hq);
+  const taken = new Set<string>();
+  // Also a member whose account has fewer names than were written ("Jean Exemple" for "Jean Paul Exemple"): only when one fits.
+  const shorter = (name: string) => {
+    const words = new Set(fold(name).split(/\s+/));
+    const fit = members.filter((m) => { const w = fold(m.name).split(/\s+/).filter(Boolean); return w.length >= 2 && w.every((x) => words.has(x)); });
+    return fit.length === 1 ? fit[0].id : null;
+  };
+  const data = names.map((name, position) => {
+    const found = findMember({ name, phone: null }, members).personId ?? shorter(name);
+    const personId = found && !taken.has(found) ? found : null;
+    if (personId) taken.add(personId);
+    return { communityId: hq, personId, name: personId ? '' : name, position };
+  });
+  await prisma.teacherRoster.createMany({ data });
+  console.info('[teaching-plan] first list of teachers saved', { teachers: data.length, notFound: data.filter((d) => !d.personId).length });
+  return data.length;
+}
+
+// ---------------------------------------------------------------- the plan
+
+export interface PlanInput { communityId?: string; bookId: string; firstNumber: number; startDate: string; months: number; perDay: number[]; times: number[]; everyDays: number }
+type StoredPlan = PlanSettings & { bookId: string; firstNumber: number; roundSize: number };
+
+const storedPlan = (v: Prisma.JsonValue | null): StoredPlan | null => (v && typeof v === 'object' && !Array.isArray(v) && 'roundSize' in v ? (v as unknown as StoredPlan) : null);
+
+/** The plan now running in a group: the last one with a teaching still to come. */
+export async function runningPlan(communityId: string, now = new Date()) {
+  const programs = await prisma.scriptureProgram.findMany({ where: { communityId, turns: { some: { status: { in: ['PLANNED', 'KEPT'] }, startsAt: { gt: now } } } }, orderBy: { createdAt: 'desc' }, include: { turns: { include: { guide: { select: { number: true } } }, orderBy: { startsAt: 'asc' } } } });
+  return programs.find((p) => storedPlan(p.plan)) ?? null;
+}
+
+/** The first teaching not yet given out from a book, so that the next plan carries on where the last one ended. */
+export async function nextNumber(communityId: string, bookId: string): Promise<number> {
+  const [last, size] = await Promise.all([
+    prisma.teachingGuide.findFirst({ where: { bookId, turns: { some: { communityId } } }, orderBy: { number: 'desc' }, select: { number: true } }),
+    prisma.teachingGuide.count({ where: { bookId } }),
+  ]);
+  return last && last.number < size ? last.number + 1 : 1;
+}
+
+async function build(input: PlanInput, now: Date) {
+  const community = await planGroup(input.communityId);
+  const roster = await getRoster(community.id);
+  if (roster.length === 0) throw new ScriptureError('The list of teachers is empty.', 400, 'NO_TEACHERS');
+  const times = [...new Set(input.times)].sort((a, b) => a - b);
+  if (!times.length || input.perDay.every((n) => n === 0)) throw new ScriptureError('Choose at least one time and one day.', 400, 'NO_TIMES');
+  const s: PlanSettings = { startDate: input.startDate, endDate: monthsAfter(input.startDate, input.months), perDay: input.perDay, times, everyDays: input.everyDays };
+  const size = roundSize(roster.length, s);
+  const guides = await prisma.teachingGuide.findMany({ where: { bookId: input.bookId, number: { gte: input.firstNumber } }, orderBy: { number: 'asc' } });
+  if (!guides.length) throw new ScriptureError('There is no teaching with that number in this book.', 400, 'NO_GUIDE');
+  const turns: { personId: string; startsAt: Date; guide: (typeof guides)[number] }[] = [];
+  for (const place of planPlaces(s, size)) {
+    const teacher = roster[place.slot];
+    if (!teacher?.personId || place.startsAt.getTime() <= now.getTime()) continue;
+    if (turns.length >= guides.length) break;
+    turns.push({ personId: teacher.personId, startsAt: place.startsAt, guide: guides[turns.length] });
+  }
+  return { community, roster, settings: s, size, turns, bookEnds: turns.length >= guides.length };
+}
+
+export async function previewPlan(input: PlanInput, now = new Date()) {
+  const p = await build(input, now);
+  const nameOf = new Map(p.roster.flatMap((r) => (r.personId ? [[r.personId, r.name] as const] : [])));
+  return {
+    group: p.community.name,
+    teachers: p.roster.length,
+    notFound: p.roster.filter((r) => !r.personId).map((r) => r.name),
+    teachings: p.turns.length,
+    endDate: p.settings.endDate,
+    bookEnds: p.bookEnds,
+    emptyPerRound: p.size - p.roster.filter((r) => r.personId).length,
+    turns: p.turns.map((t) => ({ personId: t.personId, name: nameOf.get(t.personId) ?? '', startsAt: t.startsAt.toISOString(), number: t.guide.number, title: t.guide.title, scripture: t.guide.scripture })),
+  };
+}
+
+export function planMessage(french: boolean, d: { greeting?: string; group: string; turns: { startsAt: Date; scripture: string; title: string }[]; link: string }): string {
+  const colon = french ? ' : ' : ': ';
+  const list = d.turns.map((t) => `📖 *${whenOf(t.startsAt, french)}*${colon}${t.scripture}, ${t.title}`).join('\n');
+  const hello = d.greeting ? `${d.greeting}\n\n` : '';
+  return hello + (french
+    ? `Vous allez enseigner la parole de Dieu dans « ${d.group} ».\n\n${list}\n(heure du Cameroun)\n\nVotre guide pour chaque jour s’ouvre depuis le cadre en haut du groupe, avec la façon de donner votre enseignement. Vous avez *10 minutes*. Vous pouvez l’enregistrer à l’avance, il partira tout seul à votre heure, ou venir l’enregistrer à votre heure.\n\n${d.link}`
+    : `You are going to teach the word of God in “${d.group}”.\n\n${list}\n(Cameroon time)\n\nYour guide for each day opens from the box at the top of the group, with how to give your teaching. You have *10 minutes*. You can record it ahead, and it goes by itself at your time, or come and record it at your time.\n\n${d.link}`);
+}
+
+/** Each teacher gets one private message with all their dates of this plan. */
+async function tellTeachers(byPersonId: string, programId: string, personIds: string[], now = new Date()): Promise<void> {
+  const languages = await languagesOf(personIds);
+  const teachers = new Map((await prisma.person.findMany({ where: { id: { in: personIds } }, select: { id: true, name: true, sex: true } })).map((p) => [p.id, p]));
+  for (const personId of personIds) {
+    const turns = await prisma.scriptureTurn.findMany({ where: { programId, personId, status: 'PLANNED', startsAt: { gt: now } }, orderBy: { startsAt: 'asc' }, include: { guide: true, program: { select: { communityId: true } } } });
+    if (!turns.length) continue;
+    const french = isFrench(languages.get(personId));
+    const group = await prisma.community.findUnique({ where: { id: turns[0].communityId }, select: { name: true } });
+    const teacher = teachers.get(personId);
+    const body = planMessage(french, {
+      greeting: teacher ? greetingFor(french, teacher.name, teacher.sex) : undefined,
+      group: group?.name ?? '',
+      turns: turns.map((t) => ({ startsAt: t.startsAt, scripture: (french && t.guide?.scriptureFr) || t.scripture, title: (french && t.guide?.titleFr) || t.guide?.title || '' })),
+      link: `${CLIENT_URL}/member/chats/group/${turns[0].communityId}`,
+    });
+    await sendPrivateNotice(byPersonId, personId, body).catch(() => false);
+  }
+}
+
+export async function createPlan(input: PlanInput, byPersonId: string, now = new Date()): Promise<{ programId: string; teachings: number; people: number }> {
+  const p = await build(input, now);
+  if (p.roster.some((r) => !r.personId)) throw new ScriptureError('Some names still need to be checked.', 409, 'TO_CHECK');
+  if (await runningPlan(p.community.id, now)) throw new ScriptureError('A teaching plan is already running. Stop it first, or add new teachers to it.', 409, 'RUNNING');
+  if (!p.turns.length) throw new ScriptureError('Nobody has a day in this plan.', 409, 'NO_TURNS');
+  const stored: StoredPlan = { ...p.settings, bookId: input.bookId, firstNumber: input.firstNumber, roundSize: p.size };
+  const program = await prisma.scriptureProgram.create({
+    data: {
+      communityId: p.community.id,
+      createdByPersonId: byPersonId,
+      plan: stored as unknown as Prisma.InputJsonValue,
+      turns: { create: p.turns.map((t) => ({ communityId: p.community.id, personId: t.personId, startsAt: t.startsAt, scripture: t.guide.scripture, guideId: t.guide.id })) },
+    },
+  });
+  const ids = [...new Set(p.turns.map((t) => t.personId))];
+  void tellTeachers(byPersonId, program.id, ids, now).catch(() => {});
+  return { programId: program.id, teachings: p.turns.length, people: ids.length };
+}
+
+/**
+ * After the list has changed: a new teacher takes an empty place (the next unused teachings, from two days ahead), and whoever was
+ * taken off loses their days to come. Nobody else's date or teaching changes.
+ */
+export async function syncPlan(communityId: string, byPersonId: string, now = new Date()): Promise<{ added: string[]; removed: number; waiting: string[] }> {
+  const program = await runningPlan(communityId, now);
+  const plan = storedPlan(program?.plan ?? null);
+  if (!program || !plan) throw new ScriptureError('No teaching plan is running.', 404, 'NOT_RUNNING');
+  const roster = (await getRoster(communityId)).filter((r) => r.personId);
+  const onList = new Set(roster.map((r) => r.personId!));
+  const gone = program.turns.filter((t) => t.status !== 'POSTED' && t.startsAt.getTime() > now.getTime() && !onList.has(t.personId));
+  for (const t of gone) await removeTurn(t.id);
+  const goneIds = new Set(gone.map((t) => t.id));
+  const turns = program.turns.filter((t) => !goneIds.has(t.id));
+
+  const places = planPlaces(plan, plan.roundSize);
+  const slotAt = new Map(places.map((p) => [p.startsAt.getTime(), p.slot]));
+  const usedSlots = new Set(turns.filter((t) => onList.has(t.personId)).flatMap((t) => (slotAt.has(t.startsAt.getTime()) ? [slotAt.get(t.startsAt.getTime())!] : [])));
+  const takenTimes = new Set(turns.map((t) => t.startsAt.getTime()));
+  const usedNumbers = new Set(turns.flatMap((t) => (t.guide ? [t.guide.number] : [])));
+  const unused = (await prisma.teachingGuide.findMany({ where: { bookId: plan.bookId, number: { gte: plan.firstNumber } }, orderBy: { number: 'asc' } })).filter((g) => !usedNumbers.has(g.number));
+
+  const withTurns = new Set(turns.map((t) => t.personId));
+  const added: string[] = [];
+  const waiting: string[] = [];
+  const create: { communityId: string; programId: string; personId: string; startsAt: Date; scripture: string; guideId: string }[] = [];
+  for (const teacher of roster.filter((r) => !withTurns.has(r.personId!))) {
+    const slot = Array.from({ length: plan.roundSize }, (_, i) => i).find((i) => !usedSlots.has(i));
+    const mine = slot === undefined ? [] : places.filter((p) => p.slot === slot && p.startsAt.getTime() > now.getTime() + 48 * HOUR && !takenTimes.has(p.startsAt.getTime())).slice(0, unused.length);
+    if (slot === undefined || mine.length === 0) {
+      waiting.push(teacher.name);
+      continue;
+    }
+    usedSlots.add(slot);
+    for (const p of mine) {
+      const guide = unused.shift()!;
+      create.push({ communityId, programId: program.id, personId: teacher.personId!, startsAt: p.startsAt, scripture: guide.scripture, guideId: guide.id });
+    }
+    added.push(teacher.name);
+  }
+  if (create.length) await prisma.scriptureTurn.createMany({ data: create });
+  void tellTeachers(byPersonId, program.id, [...new Set(create.map((c) => c.personId))], now).catch(() => {});
+  const goneNames = [...new Set(gone.map((t) => t.personId))];
+  const languages = await languagesOf(goneNames);
+  for (const personId of goneNames) {
+    const fr = isFrench(languages.get(personId));
+    void sendPrivateNotice(byPersonId, personId, fr ? 'Vos prochains jours d’enseignement ont été retirés du programme. Merci.' : 'Your teaching days to come have been taken off the program. Thank you.').catch(() => false);
+  }
+  return { added, removed: goneNames.length, waiting };
+}
+
+// ---------------------------------------------------------------- what the teacher reads
+
+export async function guideFor(turnId: string, personId: string, lang: 'en' | 'fr') {
+  const t = await prisma.scriptureTurn.findUnique({ where: { id: turnId }, include: { guide: { include: { book: true } }, person: { select: { name: true, sex: true } } } });
+  if (!t?.guide || (t.personId !== personId && !(await isCentralAdminPerson(personId)))) throw new ScriptureError('There is no guide here for you.', 404, 'NO_GUIDE');
+  const g = t.guide;
+  const fr = lang === 'fr' && Boolean(g.bodyFr && g.titleFr);
+  return {
+    greeting: greetingFor(lang === 'fr', t.person.name, t.person.sex),
+    communityId: t.communityId,
+    startsAt: t.startsAt.toISOString(),
+    book: (fr && g.book.titleFr) || g.book.title,
+    number: g.number,
+    title: fr ? g.titleFr! : g.title,
+    scripture: fr ? g.scriptureFr ?? g.scripture : g.scripture,
+    body: fr ? g.bodyFr! : g.body,
+  };
+}

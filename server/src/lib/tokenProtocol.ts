@@ -42,9 +42,11 @@ export const GATHERING_REWARD = 200;
 export const INVITE_REWARD = 200;
 /** A Leadership Academy student's reward for each book paid for and finished (200 since the correction of 6 December 2026). */
 export const BOOK_REWARD = 200;
-/** The daily scripture teaching (27 December 2026): each right answer, and more when all three are right (50 in all). Whoever teaches gets the teacher's reward. */
-export const SCRIPTURE_ANSWER_REWARD = 10;
-export const SCRIPTURE_ALL_RIGHT_REWARD = 20;
+/** The daily scripture teaching (amounts of 30 December 2026): each right answer, more when all three are right (100 in all), and the
+ * teacher's own amount. */
+export const SCRIPTURE_ANSWER_REWARD = 20;
+export const SCRIPTURE_ALL_RIGHT_REWARD = 40;
+export const SCRIPTURE_TEACHER_REWARD = 400;
 /** At most this many invited people bring their inviter a reward in one calendar month (Cameroon). */
 export const INVITES_PER_MONTH = 10;
 /** "Stayed": the invited person paid a first book, or answered this many daily teachings. */

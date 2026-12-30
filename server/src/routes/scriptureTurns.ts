@@ -10,6 +10,7 @@ import { recordAudit } from '../lib/audit';
 import { createDownloadUrl, isStorageConfigured } from '../lib/storage';
 import { hasConversationAccess } from '../lib/communityConversation';
 import { fold } from '../lib/personSearch';
+import { addBook, createPlan, getRoster, guideFor, listBooks, nextNumber, planGroup, previewPlan, runningPlan, saveRoster, syncPlan } from '../lib/teachingPlan';
 import { ScriptureError, answerQuiz, changeTurn, createProgram, dropVoice, giveVoice, groupsForScripture, listTurns, myTurn, previewProgram, quizFor, removeTurn, stopProgram, voiceKeyOf } from '../lib/scriptureTurns';
 
 // The daily scripture teaching (lib/scriptureTurns.ts). Two doors: the National Coordinator's program (/api/member/scripture-program), and the
@@ -46,6 +47,64 @@ export const scriptureProgramRoutes = (() => {
 
   router.get('/', asyncHandler(async (_req, res) => {
     res.json({ groups: await groupsForScripture(), turns: await listTurns() });
+  }));
+
+  // The teaching plan: the saved list of teachers, the books of guides, and the plan that shares them out.
+  const planState = async () => {
+    const group = await planGroup();
+    const [roster, books, running] = await Promise.all([getRoster(group.id), listBooks(), runningPlan(group.id)]);
+    return {
+      group,
+      roster,
+      books: await Promise.all(books.map(async (b) => ({ ...b, next: await nextNumber(group.id, b.id) }))),
+      running: running ? { programId: running.id, coming: running.turns.filter((t) => t.status !== 'POSTED' && t.startsAt.getTime() > Date.now()).length, waiting: roster.filter((r) => !running.turns.some((t) => t.personId === r.personId)).map((r) => r.name) } : null,
+    };
+  };
+  const planSchema = z.object({
+    bookId: z.string().min(1).max(64),
+    firstNumber: z.number().int().min(1).max(10000),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    months: z.number().int().min(1).max(6),
+    perDay: z.array(z.number().int().min(0).max(10)).length(7),
+    times: z.array(z.number().int().min(0).max(1439)).min(1).max(10),
+    everyDays: z.number().int().min(0).max(60),
+  });
+  const readPlan = (req: Request) => {
+    const p = planSchema.safeParse(req.body);
+    if (!p.success) throw new ScriptureError('Choose the book, the days, the times and the first day.', 400);
+    return p.data;
+  };
+  router.get('/plan', asyncHandler(async (_req, res) => {
+    res.json(await planState());
+  }));
+  router.put('/plan/roster', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+    const p = z.object({ teachers: z.array(z.object({ personId: z.string().min(1).max(64).nullable().optional(), name: z.string().max(120).optional() })).max(500) }).safeParse(req.body);
+    if (!p.success) return res.status(400).json({ error: 'Invalid list.' });
+    const group = await planGroup();
+    await saveRoster(group.id, p.data.teachers);
+    await audit(req, 'TEACHER_LIST_SAVED', group.id, { teachers: p.data.teachers.length });
+    res.json(await planState());
+  }));
+  router.post('/plan/books', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+    const p = z.object({ title: z.string().min(1).max(120), text: z.string().min(1).max(600_000) }).safeParse(req.body);
+    if (!p.success) return res.status(400).json({ error: 'Give the book a name and paste the teachings.' });
+    const made = await addBook(p.data.title, p.data.text);
+    await audit(req, 'TEACHING_BOOK_ADDED', made.id, { teachings: made.teachings });
+    res.status(201).json({ ...made, ...(await planState()) });
+  }));
+  router.post('/plan/preview', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+    res.json(await previewPlan(readPlan(req)));
+  }));
+  router.post('/plan', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+    const made = await createPlan(readPlan(req), who(req));
+    await audit(req, 'TEACHING_PLAN_SENT', made.programId, { teachings: made.teachings, people: made.people });
+    res.status(201).json({ ...made, turns: await listTurns(), ...(await planState()) });
+  }));
+  router.post('/plan/sync', leadershipMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+    const group = await planGroup();
+    const result = await syncPlan(group.id, who(req));
+    await audit(req, 'TEACHING_PLAN_UPDATED', group.id, { added: result.added.length, removed: result.removed });
+    res.json({ ...result, turns: await listTurns(), ...(await planState()) });
   }));
   router.get('/members', asyncHandler(async (req, res) => {
     const communityId = String(req.query.communityId ?? '');
@@ -106,6 +165,9 @@ export const scriptureTurnRoutes = (() => {
     const storageKey = await voiceKeyOf(req.params.id, who(req));
     if (!isStorageConfigured()) return res.status(503).json({ error: 'Recordings are not available right now.' });
     res.json(await createDownloadUrl({ storageKey }));
+  }));
+  router.get('/:id/guide', asyncHandler(async (req, res) => {
+    res.json(await guideFor(req.params.id, who(req), String(req.query.lang ?? req.headers['accept-language'] ?? '').startsWith('fr') ? 'fr' : 'en'));
   }));
   router.get('/:id/quiz', asyncHandler(async (req, res) => {
     res.json(await quizFor(req.params.id, who(req)));

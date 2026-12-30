@@ -82,7 +82,7 @@ describe('the pasted program', () => {
     await new Promise((r) => setTimeout(r, 300));
     const messages = await prisma.privateMessage.findMany({ where: { senderPersonId: boss.id } });
     expect(messages).toHaveLength(3);
-    expect(messages.some((m) => m.body!.includes('Psalm 23:1-3') && m.body!.includes('7 minutes at most'))).toBe(true);
+    expect(messages.some((m) => m.body!.includes('Psalm 23:1-3') && m.body!.includes('10 minutes at most'))).toBe(true);
     expect((await listTurns(group.id, START)).length).toBe(17);
   });
 
@@ -123,30 +123,30 @@ describe('the pasted program', () => {
   it('the message, in French', () => {
     const text = programMessage(true, { group: 'Test', turns: [{ startsAt: momentOf('2027-02-01', 360), scripture: '' }], guidance: 'Le repos.', link: 'x' });
     expect(text).toContain('*lundi 1 février, 06:00* : le passage vous sera donné');
-    expect(text).toContain('7 minutes au plus');
+    expect(text).toContain('10 minutes au plus');
   });
 });
 
 describe('the reminders', () => {
-  it('at 6 am and 6 pm until their day comes, once each time, only about their next teaching; not once it is recorded; then "it is your time"', async () => {
+  it('in the morning every second day, the day before and on the day, about their next teaching only; not once it is recorded; then "it is your time"', async () => {
     await createProgram(input({ settings: { ...settings, times: [780], perDay: [1, 1, 1, 1, 1, 1, 1] } }), boss.id, START);
     const mine = () => pushes.filter((p) => p.ids.includes(people[2].id));
-    // Ruth teaches on Wednesday at 1 pm.
+    // Ruth teaches on Wednesday at 1 pm: two days before there is nothing, the day before there is one.
     await remindTurns(momentOf('2027-02-01', 361));
-    await remindTurns(momentOf('2027-02-01', 370));
+    expect(mine()).toHaveLength(0);
+    await remindTurns(momentOf('2027-02-02', 361));
+    await remindTurns(momentOf('2027-02-02', 370));
     expect(mine()).toHaveLength(1);
     expect(mine()[0].title).toContain('Isaiah 40:31');
-    expect(mine()[0].body).toContain('Wednesday');
-    await remindTurns(momentOf('2027-02-01', 720)); // noon: nothing
+    expect(mine()[0].body).toContain('tomorrow at 13:00');
+    await remindTurns(momentOf('2027-02-02', 1081)); // no evening reminder
     expect(mine()).toHaveLength(1);
-    await remindTurns(momentOf('2027-02-01', 1081));
-    expect(mine()).toHaveLength(2);
     const [t] = await turnsOf(people[2].id);
-    await giveVoice(t.id, people[2].id, voice(), momentOf('2027-02-01', 1100));
+    await giveVoice(t.id, people[2].id, voice(), momentOf('2027-02-02', 1100));
     pushes.length = 0;
-    await remindTurns(momentOf('2027-02-02', 361));
-    // Recorded: no more about that one (the reminder is now about the teaching after it).
-    expect(mine().every((p) => !p.body.includes('Wednesday 3'))).toBe(true);
+    await remindTurns(momentOf('2027-02-03', 361));
+    // Recorded: no more about that one.
+    expect(mine().every((p) => !p.title.includes('Isaiah 40:31'))).toBe(true);
     const [marie] = await turnsOf(people[0].id);
     pushes.length = 0;
     await remindTurns(marie.startsAt);
@@ -159,12 +159,12 @@ describe('teaching in the group', () => {
   const program = () => createProgram(input(), boss.id, START);
   const chat = () => prisma.message.findMany({ where: { conversation: { communityId: group.id } }, orderBy: { createdAt: 'asc' }, include: { attachments: true } });
 
-  it('recorded ahead: kept (with its questions ready), posted by itself at its time with the card right under it, and the teacher gets 200', async () => {
+  it('recorded ahead: kept (with its questions ready), posted by itself at its time with the card right under it, and the teacher gets 400', async () => {
     await program();
     const [t] = await turnsOf(people[0].id);
-    expect(await myTurn(people[0].id, group.id, START)).toMatchObject({ id: t.id, scripture: 'Psalm 23:1-3', kept: false, live: false, maxMs: 420_000 });
+    expect(await myTurn(people[0].id, group.id, START)).toMatchObject({ id: t.id, scripture: 'Psalm 23:1-3', kept: false, live: false, maxMs: 600_000 });
     await expect(giveVoice(t.id, people[1].id, voice(), START)).rejects.toMatchObject({ status: 404 });
-    await expect(giveVoice(t.id, people[0].id, voice(500_000), START)).rejects.toMatchObject({ code: 'TOO_LONG' });
+    await expect(giveVoice(t.id, people[0].id, voice(700_000), START)).rejects.toMatchObject({ code: 'TOO_LONG' });
     await expect(giveVoice(t.id, people[0].id, voice(5_000), START)).rejects.toMatchObject({ code: 'TOO_SHORT' });
     expect(await giveVoice(t.id, people[0].id, voice(), START)).toEqual({ posted: false });
     expect(await myTurn(people[0].id, group.id, START)).toMatchObject({ kept: true, keptMs: 300_000 });
@@ -181,7 +181,7 @@ describe('teaching in the group', () => {
     expect(card.kind).toBe('TEACHING_RATING');
     expect(card.createdAt.getTime()).toBeGreaterThan(voiceMessage.createdAt.getTime());
     expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { scriptureTurnId: t.id } }))).toMatchObject({ personId: people[0].id, reason: 'TEACHER_REWARD' });
-    expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { scriptureTurnId: t.id } })).amount.toNumber()).toBe(200);
+    expect((await prisma.tokenEntry.findUniqueOrThrow({ where: { scriptureTurnId: t.id } })).amount.toNumber()).toBe(400);
     expect(pushes.some((p) => p.body.includes('is teaching now') && !p.ids.includes(people[0].id))).toBe(true);
   });
 
@@ -238,21 +238,21 @@ describe('the card: remarks and three questions', () => {
     await expect(rate(outsider.id, { messageId: t.cardMessageId!, level: 'GOOD' })).rejects.toMatchObject({ status: 404 });
   });
 
-  it('the answers never leave the server before; 10 for each right one, 50 for all three, once; everybody sees each score and its tokens', async () => {
+  it('the answers never leave the server before; 20 for each right one, 100 for all three, once; everybody sees each score and its tokens', async () => {
     const t = await posted();
     const at = new Date(t.startsAt.getTime() + HOUR);
     const before = await quizFor(t.id, people[1].id, at);
-    expect(before).toMatchObject({ state: 'OPEN', teacher: 'Marie Example', result: null, rewards: { each: 10, allRight: 20 } });
+    expect(before).toMatchObject({ state: 'OPEN', teacher: 'Marie Example', result: null, rewards: { each: 20, allRight: 40 } });
     expect(JSON.stringify(before)).not.toContain('correctIndex');
-    expect((await answerQuiz(t.id, people[1].id, [0, 1, 2], at)).result).toEqual({ correct: 3, tokens: 50 });
+    expect((await answerQuiz(t.id, people[1].id, [0, 1, 2], at)).result).toEqual({ correct: 3, tokens: 100 });
     // Again: the first answers count.
-    expect((await answerQuiz(t.id, people[1].id, [3, 3, 3], at)).result).toEqual({ correct: 3, tokens: 50 });
+    expect((await answerQuiz(t.id, people[1].id, [3, 3, 3], at)).result).toEqual({ correct: 3, tokens: 100 });
     const two = await answerQuiz(t.id, people[2].id, [0, 1, 0], at);
-    expect(two.result).toEqual({ correct: 2, tokens: 20 });
+    expect(two.result).toEqual({ correct: 2, tokens: 40 });
     expect(two.questions[2]).toMatchObject({ correctIndex: 2, chosen: 0 });
     const info = await card(t, people[0].id);
     expect(info.quiz).toMatchObject({ state: 'OPEN', answered: 2, mine: null, voiceId: before.voice!.attachmentId });
-    expect(info.quiz!.people.map((p) => [p.name, p.correct, p.tokens])).toEqual([['Paul Example', 3, 50], ['Ruth Example', 2, 20]]);
+    expect(info.quiz!.people.map((p) => [p.name, p.correct, p.tokens])).toEqual([['Paul Example', 3, 100], ['Ruth Example', 2, 40]]);
     await expect(answerQuiz(t.id, people[0].id, [0, 1, 2], at)).rejects.toMatchObject({ code: 'OWN' });
     await expect(answerQuiz(t.id, people[1].id, [0], at)).rejects.toMatchObject({ code: 'INCOMPLETE' });
     await expect(answerQuiz(t.id, boss.id, [0, 1, 2], new Date(at.getTime() + 8 * 24 * HOUR))).rejects.toMatchObject({ code: 'CLOSED' });

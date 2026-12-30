@@ -199,3 +199,78 @@ export function shareOut(people: Person[], s: ProgramSettings, now: Date): { tur
   turns.sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
   return { turns, without: people.filter((p) => taught.get(p.personId) === 0).map((p) => p.personId) };
 }
+
+// ---- A teaching plan: a saved list of teachers who take the places in turn ----
+
+/** The days, times and length of a teaching plan (the founder, 30 December 2026). */
+export interface PlanSettings {
+  /** The first day (YYYY-MM-DD) and the last one. */
+  startDate: string;
+  endDate: string;
+  /** How many teach on Monday, Tuesday ... Sunday, and the times of the day (minutes after midnight). */
+  perDay: number[];
+  times: number[];
+  /** Each person teaches about every so many days; 0: as soon as their turn comes back. */
+  everyDays: number;
+}
+
+/** The places of one round: everybody once, and enough empty places for each to teach about every `everyDays` days. */
+export function roundSize(teachers: number, s: Pick<PlanSettings, 'perDay' | 'times' | 'everyDays'>): number {
+  const weekly = s.perDay.reduce((n, d) => n + Math.min(d, s.times.length), 0);
+  return Math.max(teachers, Math.round((s.everyDays * weekly) / 7), 1);
+}
+
+/** Every place of the plan in order, with its number in the round: the teacher at that number in the list takes it (none: left empty). */
+export function planPlaces(s: PlanSettings, size: number): { date: string; minute: number; startsAt: Date; slot: number }[] {
+  const places: { date: string; minute: number; startsAt: Date; slot: number }[] = [];
+  for (let d = 0; d < 400; d += 1) {
+    const date = addDaysTo(s.startDate, d);
+    if (date > s.endDate) break;
+    for (const minute of timesFor(s.perDay[weekdayOf(date) - 1] ?? 0, s.times)) places.push({ date, minute, startsAt: momentOf(date, minute), slot: places.length % size });
+  }
+  return places;
+}
+
+/** The same day some months later, or the last day of that month when it has no such day. */
+export function monthsAfter(date: string, months: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + months, Math.min(d, last))).toISOString().slice(0, 10);
+}
+
+/**
+ * Teachings pasted as text: each one starts with its title line (with or without a number), followed closely by a "Key scripture: ..."
+ * line; everything until the next title is what the teacher reads.
+ */
+export function parseTeachings(text: string): { number: number; title: string; scripture: string; body: string }[] {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const key = /^[\s*_>#]*(?:key scripture|key verse|scripture|texte cl[ée]|verset cl[ée])\s*:\s*(.+?)[\s*_]*$/i;
+  const starts: { title: number; key: number; scripture: string }[] = [];
+  lines.forEach((line, i) => {
+    const m = key.exec(line);
+    if (!m) return;
+    let t = i - 1;
+    while (t >= 0 && !lines[t].trim()) t -= 1;
+    if (t < 0 || i - t > 3 || (starts.length && t <= starts[starts.length - 1].key)) return;
+    starts.push({ title: t, key: i, scripture: m[1].replace(/\s*[·|]\s*\d+\s*min.*$/i, '').trim().slice(0, 200) });
+  });
+  return starts.map((s, i) => ({
+    number: i + 1,
+    title: lines[s.title].replace(/^[\s#*_]+|[\s*_]+$/g, '').replace(/^\d{1,3}\s*[.)-]\s*/, '').slice(0, 200),
+    scripture: s.scripture,
+    body: lines.slice(s.key + 1, i + 1 < starts.length ? starts[i + 1].title : lines.length).join('\n').trim().slice(0, 30_000),
+  }));
+}
+
+// ---- How a teacher is greeted ----
+
+const TITLES = /^(?:(?:brother|sister|bro|sis|frère|frere|sœur|soeur|pastor|pasteur|evangelist|évangéliste|evangeliste|apostle|apôtre|apotre|prophet|prophète|prophete|elder|deacon|deaconess|ambassador|ambassadeur|ambassadrice|mr|mrs|mme|dr)\.?\s+)+/i;
+export const withoutTitle = (name: string) => name.trim().replace(TITLES, '') || name.trim();
+
+/** "Beloved Ambassador of the Kingdom" (the founder, 30 December 2026): one form in English; in French for a brother or a sister, both when not known. */
+export function greetingFor(french: boolean, name: string, sex: string | null | undefined): string {
+  const who = french
+    ? sex === 'FEMALE' ? 'Bien-aimée Ambassadrice du Royaume' : sex === 'MALE' ? 'Bien-aimé Ambassadeur du Royaume' : 'Bien-aimé(e) Ambassadeur / Ambassadrice du Royaume'
+    : 'Beloved Ambassador of the Kingdom';
+  return `${who}, ${withoutTitle(name)},`;
+}

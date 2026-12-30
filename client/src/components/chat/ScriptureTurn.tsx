@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { api, ApiError } from '../../lib/api';
 import { extensionFor, formatDuration, uploadChatFile } from '../../lib/chatMedia';
 
 // A member's own next scripture teaching in this group (server: lib/scriptureTurns.ts). The strip at the top of the chat is on their own screen
 // only; they record with the chat's ordinary microphone, and then choose: keep it for their time, or (at their time) send it at once.
 
-export interface MyTurn { id: string; startsAt: string; scripture: string; guidance: string | null; kept: boolean; keptMs: number | null; live: boolean; maxMs: number }
+export interface MyTurn { id: string; startsAt: string; scripture: string; guidance: string | null; kept: boolean; keptMs: number | null; guide?: boolean; live: boolean; maxMs: number }
 export interface RecordedVoice { blob: Blob; mime: string; ms: number }
 
 /** A voice shorter than this is a word to the group, not the teaching: nothing is asked. */
@@ -59,6 +60,7 @@ export function MyTurnStrip({ turn, onChanged }: { turn: MyTurn; onChanged: () =
       <p className="text-[15px] font-extrabold text-brand-900">📖 {turn.scripture || t('scripture.to_be_given')}</p>
       <p>{t('scripture.you_teach', { day: when.day(turn.startsAt), time: when.time(turn.startsAt) })}</p>
       {turn.guidance && <p className="mt-1 whitespace-pre-line text-slate-700">{turn.guidance}</p>}
+      {turn.guide && <Link to={`/member/scripture-guide/${turn.id}`} className="mt-1.5 inline-block rounded-full bg-brand-900 px-4 py-2 text-sm font-bold text-white no-underline" data-testid="my-turn-guide">📖 {t('scripture.read_guide')}</Link>}
       {turn.kept ? (
         <div className="mt-1.5">
           <p className="font-bold text-emerald-700" data-testid="my-turn-kept">✓ {t('scripture.kept', { length: formatDuration(turn.keptMs ?? 0), time: when.time(turn.startsAt) })}</p>
