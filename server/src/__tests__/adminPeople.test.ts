@@ -189,32 +189,32 @@ describe('Phase 3A — Admin People management', () => {
   });
   it('search finds a person whatever the order of the words, and by the email of their member account', async () => {
     const { agent } = await loginAsAdmin('admin-people-search@test.local');
-    const gertrude = await prisma.person.create({ data: { name: 'Gertrude Ayuk Etabu', whatsappNumber: '+237670009911' } });
+    const gertrude = await prisma.person.create({ data: { name: 'Gwendolyn Ayuk Testa', whatsappNumber: '+237670009911' } });
     await prisma.memberAccount.create({ data: { personId: gertrude.id, email: 'gertrude.leader@example.com' } });
-    await prisma.person.create({ data: { name: 'Etabu Samuel', whatsappNumber: '+237670009912' } });
+    await prisma.person.create({ data: { name: 'Testa Samuel', whatsappNumber: '+237670009912' } });
 
     const ids = async (q: string) => ((await agent.get(`/api/admin/people?search=${encodeURIComponent(q)}`)).body.items as { id: string }[]).map((p) => p.id);
     // The words typed in a different order from the stored name.
-    expect(await ids('Etabu Gertrude')).toEqual([gertrude.id]);
-    expect(await ids('gertrude etabu')).toEqual([gertrude.id]);
+    expect(await ids('Testa Gwendolyn')).toEqual([gertrude.id]);
+    expect(await ids('gertrude testa')).toEqual([gertrude.id]);
     expect(await ids('Ayuk')).toEqual([gertrude.id]);
     // One word still finds every match.
-    expect((await ids('Etabu')).length).toBe(2);
+    expect((await ids('Testa')).length).toBe(2);
     // The email of the member account (a member's email is not on the person row).
     expect(await ids('gertrude.leader@example.com')).toEqual([gertrude.id]);
     // A word that matches nobody finds nobody.
-    expect(await ids('Etabu Zzzz')).toEqual([]);
+    expect(await ids('Testa Zzzz')).toEqual([]);
   });
   it('finds a person through the name of their leader account, and names leader accounts that are not linked to anyone yet', async () => {
     const { agent } = await loginAsAdmin('admin-people-leaders@test.local');
     // A person whose name on the profile differs from the name on their leader account.
-    const linked = await prisma.person.create({ data: { name: 'G. A. Etabu', whatsappNumber: '+237670009921' } });
-    const { user: leader } = await createLeader('Gertrude Etabu Linked', 'etabu.linked@test.local', 'ETABULINK1');
+    const linked = await prisma.person.create({ data: { name: 'G. A. Testa', whatsappNumber: '+237670009921' } });
+    const { user: leader } = await createLeader('Gwendolyn Testa Linked', 'testa.linked@test.local', 'TESTALINK1');
     await prisma.user.update({ where: { id: leader.id }, data: { personId: linked.id } });
     // A leader account with no person profile at all.
     await createLeader('Mercy Unlinked', 'mercy.unlinked@test.local', 'MERCYUNL1');
 
-    const res = await agent.get('/api/admin/people?search=Gertrude%20Etabu');
+    const res = await agent.get('/api/admin/people?search=Gwendolyn%20Testa');
     expect(res.body.items.map((p: { id: string }) => p.id)).toEqual([linked.id]);
     expect(res.body.unlinkedLeaders).toEqual([]);
 

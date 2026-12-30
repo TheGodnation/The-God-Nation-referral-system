@@ -227,9 +227,9 @@ describe('A leader with no person profile at all', () => {
         body: {
           items: [
             {
-              id: 'lead8', name: 'Etabu Gertrude', email: 'etabu@example.com', active: true, isTestData: false, selfRegistered: false,
+              id: 'lead8', name: 'Testa Gwendolyn', email: 'testa@example.com', active: true, isTestData: false, selfRegistered: false,
               referralCode: 'ETA123', referredCount: 0, createdAt: '2026-01-01T00:00:00Z',
-              personId: made ? 'p20' : null, personName: made ? 'Etabu Gertrude' : null, suggestedPerson: null,
+              personId: made ? 'p20' : null, personName: made ? 'Testa Gwendolyn' : null, suggestedPerson: null,
             },
           ],
           pagination: { totalPages: 1 },
@@ -237,13 +237,13 @@ describe('A leader with no person profile at all', () => {
       }),
       'POST /api/admin/leaders/lead8/create-profile': () => {
         made = true;
-        return { status: 201, body: { id: 'lead8', personId: 'p20', personName: 'Etabu Gertrude' } };
+        return { status: 201, body: { id: 'lead8', personId: 'p20', personName: 'Testa Gwendolyn' } };
       },
     });
     render(<LeadersTab includeTestData={false} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Create profile' }));
     const panel = await screen.findByTestId('create-profile');
-    expect(panel).toHaveTextContent('Create a profile for Etabu Gertrude');
+    expect(panel).toHaveTextContent('Create a profile for Testa Gwendolyn');
     fireEvent.change(screen.getByLabelText(/WhatsApp number/), { target: { value: '+237 670 123 456' } });
     fireEvent.click(panel.querySelector('button.btn-primary')!);
     await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ whatsapp: '+237 670 123 456' }));

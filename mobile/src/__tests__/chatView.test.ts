@@ -267,15 +267,15 @@ describe('a private chat uses the private routes and keeps who it is with', () =
   }
   it('loads, sends and marks read on the private addresses, and keeps the header', async () => {
     const fetchFn = vi.fn()
-      .mockResolvedValueOnce(ok({ items: [msg(1, { isOwn: false })], otherPartyType: 'MEMBER', otherPartyName: 'Etabu G.', otherPartyPhotoUrl: '/api/people/p1/photo?v=1', otherPartyLanguage: 'en', otherPartyPresence: { online: true, lastSeenAt: null }, typing: true }))
+      .mockResolvedValueOnce(ok({ items: [msg(1, { isOwn: false })], otherPartyType: 'MEMBER', otherPartyName: 'Testa G.', otherPartyPhotoUrl: '/api/people/p1/photo?v=1', otherPartyLanguage: 'en', otherPartyPresence: { online: true, lastSeenAt: null }, typing: true }))
       .mockResolvedValueOnce(ok({ id: 'srv' }))
       .mockResolvedValueOnce(ok({}));
     const { sync: s, store } = sync(fetchFn);
     const r = await s.refresh('p:c1');
     expect(r.ok).toBe(true);
     expect(fetchFn.mock.calls[0][0]).toBe('https://x.example/api/private-messages/conversations/c1/messages?limit=50');
-    expect(s.header('p:c1')).toMatchObject({ title: 'Etabu G.', photoUrl: '/api/people/p1/photo?v=1', language: 'en', online: true, typing: true, badge: null });
-    expect(await s.title('p:c1')).toBe('Etabu G.');
+    expect(s.header('p:c1')).toMatchObject({ title: 'Testa G.', photoUrl: '/api/people/p1/photo?v=1', language: 'en', online: true, typing: true, badge: null });
+    expect(await s.title('p:c1')).toBe('Testa G.');
     store.enqueue('p:c1', 'hello', null, 'idAAAAAAA', 1);
     await s.flush();
     expect(fetchFn.mock.calls[1][0]).toBe('https://x.example/api/private-messages/conversations/c1/messages');
