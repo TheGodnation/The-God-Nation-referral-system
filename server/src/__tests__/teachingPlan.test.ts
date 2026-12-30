@@ -107,7 +107,7 @@ describe('the plan from the saved list', () => {
     expect(mine.body).toContain('Psalm 1:1, Title 1');
     expect(mine.body).toContain('*10 minutes*');
     expect(mine.body).toMatch(/Read your full guide: \S+\/member\/scripture-guide\/\S+/);
-    expect(mine.body).toContain('*How to give your teaching*');
+    expect(mine.body).toContain('*My instructions for your teaching*');
     expect(mine.body).toContain('Beloved Ambassador of the Kingdom, Teacher Number01,');
     const first = await prisma.scriptureTurn.findFirstOrThrow({ where: { programId: made.programId }, orderBy: { startsAt: 'asc' } });
     expect(await guideFor(first.id, people[0].id, 'en')).toMatchObject({ number: 1, title: 'Title 1', body: 'Body 1' });
