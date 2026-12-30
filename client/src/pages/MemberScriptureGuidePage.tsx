@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageShell } from '../components/PageShell';
 import { ReadingSheet, ReadingText } from '../components/daily/reading';
+import { ArrowDot, MicDot, YellowPill } from '../components/chat/ScriptureTurn';
+import { LineIcon } from '../components/chat/icons';
 import { api, ApiError } from '../lib/api';
 
 interface Guide { greeting?: string; communityId: string; startsAt: string; book: string; number: number; title: string; scripture: string; body: string }
@@ -46,7 +48,13 @@ export function MemberScriptureGuidePage() {
               <section className="reading-box reading-today" data-testid="guide-how">
                 <p className="reading-label">🎙 {t('scripture.how_title')}</p>
                 <ol className="reading-how">
-                  {[1, 2, 3, 4, 5, 6].map((n) => <li key={n}>{t(`scripture.how_${n}`)}</li>)}
+                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                    <li key={n}>
+                      {t(`scripture.how_${n}`)}
+                      {n === 3 && <span className="mt-1.5 flex flex-wrap items-center gap-2" data-testid="how-keep-buttons"><YellowPill><LineIcon name="mic" className="h-4 w-4" /> {t('scripture.record_keep_short')}</YellowPill> <ArrowDot /> <YellowPill>{t('scripture.keep_short')}</YellowPill></span>}
+                      {n === 4 && <span className="mt-1.5 flex flex-wrap items-center gap-2" data-testid="how-live-buttons"><MicDot /> <ArrowDot /></span>}
+                    </li>
+                  ))}
                 </ol>
               </section>
             </>

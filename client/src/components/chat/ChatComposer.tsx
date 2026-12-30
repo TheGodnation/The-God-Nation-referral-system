@@ -1,6 +1,6 @@
 import { LengthNote } from '../LengthNote';
 import { MAX_MESSAGE_CHARS, isTooLong } from '../../lib/textLimits';
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_ATTACHMENTS_PER_MESSAGE } from '../../lib/attachmentLimits';
 import {
@@ -16,7 +16,7 @@ import {
 } from '../../lib/chatMedia';
 import { chatBitrate, enhanceMic, explainMicProblem, micProblemKey, openMic, reportMicProblem, startRecorder, type EnhancedMic } from '../../lib/voiceCapture';
 import { VideoRecorder } from './VideoRecorder';
-import { TEACHING_FROM_MS, TurnVoiceSheet, type MyTurn, type RecordedVoice } from './ScriptureTurn';
+import { ArrowDot, atTheTime, ordinaryMicKind, TEACHING_FROM_MS, TurnVoiceSheet, type MyTurn, type RecordedVoice, type VoiceKind } from './ScriptureTurn';
 import { MediaPreview } from './MediaPreview';
 import { ReplyQuote } from './MessageBubble';
 import { ChatIcon, GlossyTile, LineIcon } from './icons';
@@ -88,6 +88,8 @@ export function ChatComposer({
   turn = null,
   turnOnly = false,
   onTurnGiven,
+  teachingRef,
+  onTeachingRecording,
 }: {
   /** Where to ask for an upload link (group or private chat). */
   uploadPath: string;
@@ -122,6 +124,10 @@ export function ChatComposer({
   /** The group is closed for writing: the microphone is there for the teaching alone. */
   turnOnly?: boolean;
   onTurnGiven?: (posted: boolean) => void;
+  /** Filled with "record my teaching and keep it", for the yellow button above the chat. */
+  teachingRef?: MutableRefObject<(() => void) | null>;
+  /** A teaching is being recorded (the box above the chat makes room). */
+  onTeachingRecording?: (on: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState(() => loadDraft(draftKey));
@@ -240,7 +246,14 @@ export function ChatComposer({
   }, [replyTo]);
 
   // A voice just recorded while this person has a teaching to give: they say what it is.
-  const [turnVoice, setTurnVoice] = useState<RecordedVoice | null>(null);
+  const [turnVoice, setTurnVoice] = useState<(RecordedVoice & { kind: VoiceKind }) | null>(null);
+  // The yellow button was used: this recording is the teaching, to be kept.
+  const keepRef = useRef(false);
+  const [teachingRec, setTeachingRec] = useState<'keep' | 'now' | null>(null);
+  useEffect(() => {
+    onTeachingRecording?.(teachingRec !== null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teachingRec]);
 
   const isRecording = recording !== null;
   const dualLive = Boolean(dual?.live);
@@ -457,6 +470,7 @@ export function ChatComposer({
     setLevels([]);
     setEmojiOpen(false);
     setRecording({ locked: false, paused: false });
+    setTeachingRec(keepRef.current ? 'keep' : turn && !turn.kept && !dualTargetRef.current && atTheTime(turn) ? 'now' : null);
     return true;
   }
 
@@ -524,6 +538,9 @@ export function ChatComposer({
     const rec = recorderRef.current;
     recorderRef.current = null;
     setRecording(null);
+    setTeachingRec(null);
+    const keep = keepRef.current;
+    keepRef.current = false;
     stopLevelMeter();
     stopListeningNow();
     const target = dualTargetRef.current;
@@ -543,8 +560,13 @@ export function ChatComposer({
       }
       const blob = new Blob(chunksRef.current, { type: mime });
       if (target) storeClip(target, blob, mime, duration);
-      else if (turn && !turn.kept && (duration >= TEACHING_FROM_MS || turnOnly)) setTurnVoice({ blob, mime, ms: duration });
-      else void sendVoice(blob, mime, duration);
+      else {
+        // The yellow button is always the teaching; the ordinary microphone only when it plainly is, or after asking.
+        const kind: VoiceKind | null = turn && !turn.kept ? (keep ? 'keep' : ordinaryMicKind(turn, duration) ?? (turnOnly ? 'ask' : null)) : null;
+        if (!kind) void sendVoice(blob, mime, duration);
+        else if (duration < TEACHING_FROM_MS) setError(t('scripture.too_short'));
+        else setTurnVoice({ blob, mime, ms: duration, kind });
+      }
     };
     if (rec.state !== 'inactive') rec.stop();
     else rec.onstop?.(new Event('stop'));
@@ -726,6 +748,15 @@ export function ChatComposer({
     if (ok) lockVoice();
   }
 
+  async function startTeaching() {
+    if (recording || busy) return;
+    keepRef.current = true;
+    const ok = await startVoice();
+    if (ok) lockVoice();
+    else keepRef.current = false;
+  }
+  if (teachingRef) teachingRef.current = () => void startTeaching();
+
   return (
     <div className="border-t border-slate-200 bg-[#f0f2f5] px-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] pt-2">
       {error && (
@@ -738,6 +769,7 @@ export function ChatComposer({
         <TurnVoiceSheet
           turn={turn}
           voice={turnVoice}
+          kind={turnVoice.kind}
           uploadPath={uploadPath}
           onClose={() => setTurnVoice(null)}
           onOrdinary={turnOnly ? undefined : () => void sendOrdinary(turnVoice)}
@@ -806,6 +838,14 @@ export function ChatComposer({
       <input ref={galleryRef} type="file" accept="image/*,video/*" multiple className="hidden" data-testid="chat-gallery-input" onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
       <input ref={docRef} type="file" accept="application/pdf" className="hidden" data-testid="chat-document-input" onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
+
+      {recording && teachingRec && (
+        <div className="mb-2 rounded-2xl border-[3px] border-gold-400 bg-amber-50 px-3 py-2.5 text-center" data-testid="teaching-recording">
+          <p className="text-[17px] font-black text-brand-900">🎙 {t(teachingRec === 'keep' ? 'scripture.rec_keep_title' : 'scripture.rec_now_title')}</p>
+          <p className="mt-1 flex items-center justify-center gap-2 text-[15px] font-bold text-slate-800">{t('scripture.rec_arrow')} <ArrowDot /></p>
+          <p className="mt-0.5 text-[13px] text-slate-600">{t(teachingRec === 'keep' ? 'scripture.rec_keep_body' : 'scripture.rec_now_body')}</p>
+        </div>
+      )}
 
       {recording ? (
         // Recording: one clean row: the bin, the live red wave with the time, pause / resume, and send.

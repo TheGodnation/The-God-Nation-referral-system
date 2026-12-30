@@ -146,6 +146,8 @@ function MemberGroupChatPageWeb() {
   const [notAllowed, setNotAllowed] = useState(false);
   // This person's own scripture teaching to come in this group, if they have one.
   const { turn: myTurn, reload: reloadTurn } = useMyTurn(communityId, !notAllowed);
+  const teachingRef = useRef<(() => void) | null>(null);
+  const [teachingRecording, setTeachingRecording] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   // Older pages open by themselves while scrolling up (see lib/autoOlder.ts).
@@ -875,7 +877,7 @@ function MemberGroupChatPageWeb() {
       />
 
       <TeachingTodayStrip communityId={communityId} />
-      {!notAllowed && myTurn && <MyTurnStrip turn={myTurn} onChanged={() => void reloadTurn()} />}
+      {!notAllowed && myTurn && !teachingRecording && <MyTurnStrip turn={myTurn} onChanged={() => void reloadTurn()} onRecord={!myTurn.kept && !mute && !mustAgree ? () => teachingRef.current?.() : undefined} />}
 
       <PinnedMessages pins={pins} onOpen={(id) => navigate(`/member/chats/group/${communityId}/pinned/${id}`)} />
 
@@ -1047,6 +1049,8 @@ function MemberGroupChatPageWeb() {
             voiceOnly={(postingPolicy === 'VOICE_ONLY' && !member?.isCentralAdmin) || !canPost}
             turn={myTurn}
             turnOnly={!canPost}
+            teachingRef={teachingRef}
+            onTeachingRecording={setTeachingRecording}
             onTurnGiven={(posted) => {
               showToast(t(posted ? 'scripture.given' : 'scripture.kept_toast'));
               void reloadTurn();
