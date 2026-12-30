@@ -14,7 +14,7 @@ import { tokenRanking } from '../lib/tokens';
 import { centralAdminPerson } from '../lib/trainingWelcome';
 import { backfillShares } from '../lib/tokenShares';
 import { addDailyTeacher, decideDayTeacher, nameDayTeacher, removeDailyTeacher } from '../lib/dailyTeachers';
-import { dailyCardInfos, answerReading, awardTeacherReward, backfillTeacherRewards, postReading, cameroonDay, dateLineFor, loadShippedBooks, withSealedAnswers, BOOKS, parseBook, postDueReadings, readingForMember, scoreLabel, optionOrder } from '../lib/dailyReadings';
+import { dailyCardInfos, answerReading, awardTeacherReward, backfillTeacherRewards, postReading, cameroonDay, dateLineFor, loadShippedBooks, withSealedAnswers, BOOKS, shippedPicture, parseBook, postDueReadings, readingForMember, scoreLabel, optionOrder } from '../lib/dailyReadings';
 
 // The Dominion Clinic daily teaching: the month's book read from its source file, the card posted in Headquarters (after the
 // oral teaching, at 7:20 when nobody taught, or 20 minutes after the last voice note), one try at the five questions within 7
@@ -757,5 +757,19 @@ describe("a month whose answers are kept sealed (the repository is public)", () 
     delete process.env.CLINIC_ANSWERS_KEY;
     expect(await loadShippedBooks()).toBe(31);
     expect(await prisma.dailyReading.count({ where: { bookTitle: 'Dominion Clinic, January 2027' } })).toBe(0);
+  });
+});
+
+describe('each month has its own day pictures', () => {
+  it('December stays where it is, January has its own folder, and all of January\'s are there', () => {
+    expect(shippedPicture(new Date('2026-12-01T00:00:00Z'), 1, 'wide')).toBe('daily-images/day-1-wide.jpg');
+    for (let day = 1; day <= 31; day++) {
+      const date = new Date(Date.UTC(2027, 0, day));
+      for (const kind of ['wide', 'square'] as const) {
+        const file = shippedPicture(date, day, kind);
+        expect(file).toBe(`daily-images/2027-01/day-${day}-${kind}.jpg`);
+        expect(fs.existsSync(path.resolve(__dirname, '../../../client/public', file))).toBe(true);
+      }
+    }
   });
 });
