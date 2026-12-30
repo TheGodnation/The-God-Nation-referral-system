@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import request from 'supertest';
@@ -13,7 +14,7 @@ import { tokenRanking } from '../lib/tokens';
 import { centralAdminPerson } from '../lib/trainingWelcome';
 import { backfillShares } from '../lib/tokenShares';
 import { addDailyTeacher, decideDayTeacher, nameDayTeacher, removeDailyTeacher } from '../lib/dailyTeachers';
-import { dailyCardInfos, answerReading, awardTeacherReward, backfillTeacherRewards, postReading, cameroonDay, dateLineFor, loadShippedBooks, parseBook, postDueReadings, readingForMember, scoreLabel, optionOrder } from '../lib/dailyReadings';
+import { dailyCardInfos, answerReading, awardTeacherReward, backfillTeacherRewards, postReading, cameroonDay, dateLineFor, loadShippedBooks, withSealedAnswers, BOOKS, parseBook, postDueReadings, readingForMember, scoreLabel, optionOrder } from '../lib/dailyReadings';
 
 // The Dominion Clinic daily teaching: the month's book read from its source file, the card posted in Headquarters (after the
 // oral teaching, at 7:20 when nobody taught, or 20 minutes after the last voice note), one try at the five questions within 7
@@ -723,5 +724,38 @@ describe('the reward teachers screen (central admin)', () => {
     // Changing the named teacher after "Taught" is refused until "Did not teach".
     expect((await admin.put(`/api/member/central-daily-records/${day1.id}/teacher`, { personId: practising.person.id })).status).toBe(409);
     expect((await admin.del(`/api/member/central-daily-records/teachers/${anyone.person.id}`)).status).toBe(200);
+  });
+});
+
+describe("a month whose answers are kept sealed (the repository is public)", () => {
+  const seal = (key: Buffer, value: object) => {
+    const iv = crypto.randomBytes(12);
+    const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const body = Buffer.concat([c.update(JSON.stringify(value)), c.final()]);
+    return Buffer.concat([iv, c.getAuthTag(), body]).toString('base64');
+  };
+  const january = path.resolve(__dirname, '../../../dominion-clinic-month-2');
+  const teaching = () => fs.readFileSync(path.join(january, 'dominion_clinic_month2_days_source.md'), 'utf8');
+  const stand = Object.fromEntries(Array.from({ length: 31 }, (_, i) => [i + 1, '*Answers: 1 A, 2 B, 3 C, 4 A, 5 B.*\n\n*Why: 1. One. 2. Two. 3. Three. 4. Four. 5. Five.*']));
+
+  it('the January teachings are whole: 31 days from 1 January, five questions each, and no answer written in them', () => {
+    const key = crypto.randomBytes(32);
+    expect(teaching()).not.toMatch(/Answers:|Why:/);
+    const days = parseBook(withSealedAnswers(teaching(), seal(key, stand), key.toString('base64'))!);
+    expect(days.map((d) => d.dayNumber)).toEqual(Array.from({ length: 31 }, (_, i) => i + 1));
+    expect(days[0].date.toISOString()).toBe('2027-01-01T00:00:00.000Z');
+    expect(days[30].date.toISOString()).toBe('2027-01-31T00:00:00.000Z');
+    expect(days[0].hookTitle).toBe('You Made the Same Promise Last January. What Happened?');
+    expect(days[0].answers[2]).toEqual({ correct: 'C', why: 'Three.' });
+    expect(BOOKS[1].answersFile).toBe('dominion-clinic-month-2/answers.enc');
+  });
+
+  it('is not loaded without the key, or with a wrong one', async () => {
+    const sealed = fs.readFileSync(path.join(january, 'answers.enc'), 'utf8');
+    expect(withSealedAnswers(teaching(), sealed, undefined)).toBeNull();
+    expect(withSealedAnswers(teaching(), sealed, crypto.randomBytes(32).toString('base64'))).toBeNull();
+    delete process.env.CLINIC_ANSWERS_KEY;
+    expect(await loadShippedBooks()).toBe(31);
+    expect(await prisma.dailyReading.count({ where: { bookTitle: 'Dominion Clinic, January 2027' } })).toBe(0);
   });
 });

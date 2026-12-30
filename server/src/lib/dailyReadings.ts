@@ -135,8 +135,17 @@ const cap = (w: string) => w.charAt(0) + w.slice(1).toLowerCase();
 
 // ---------------------------------------------------------------- loading the book
 
+interface Book {
+  file: string;
+  bookTitle: string;
+  frFile?: string;
+  bookTitleFr: string;
+  /** The answers and reasons kept apart, sealed (this repository is public and a month is posted day by day): see withSealedAnswers. */
+  answersFile?: string;
+}
+
 /** The months' books shipped with the app: the file, and the name of the book. */
-export const BOOKS = [
+export const BOOKS: Book[] = [
   {
     file: 'dominion-clinic-month-1/dominion_clinic_month1_days_source.md',
     bookTitle: 'Dominion Clinic, December 2026',
@@ -145,7 +154,39 @@ export const BOOKS = [
     frFile: 'dominion-clinic-month-1/dominion_clinic_month1_days_source_fr.md',
     bookTitleFr: 'Clinique de la Domination, décembre 2026',
   },
+  {
+    file: 'dominion-clinic-month-2/dominion_clinic_month2_days_source.md',
+    bookTitle: 'Dominion Clinic, January 2027',
+    bookTitleFr: 'Clinique de la Domination, janvier 2027',
+    answersFile: 'dominion-clinic-month-2/answers.enc',
+  },
 ];
+
+/**
+ * Puts each day's "*Answers: ...*" and "*Why: ...*" lines back into a book whose answers are sealed (AES-256-GCM; the key is the
+ * server's CLINIC_ANSWERS_KEY setting, never in the repository). The sealed text is {"1": the lines of day 1, ...}. Null when there is
+ * no key or it does not open the file: that month is then not loaded at all, rather than loaded without its answers.
+ */
+export function withSealedAnswers(source: string, sealed: string, key = process.env.CLINIC_ANSWERS_KEY): string | null {
+  if (!key) return null;
+  let answers: Record<string, string>;
+  try {
+    const data = Buffer.from(sealed.trim(), 'base64');
+    const open = crypto.createDecipheriv('aes-256-gcm', Buffer.from(key.trim(), 'base64'), data.subarray(0, 12));
+    open.setAuthTag(data.subarray(12, 28));
+    answers = JSON.parse(Buffer.concat([open.update(data.subarray(28)), open.final()]).toString('utf8'));
+  } catch {
+    return null;
+  }
+  // The file may begin straight at Day 1 or with a heading before it; only the parts that are days get answers.
+  const parts = source.replace(/\r\n/g, '\n').split(/(?=^\*\*DAY \d+ \|)/m);
+  return parts
+    .map((part) => {
+      const day = /^\*\*DAY (\d+) \|/.exec(part);
+      return day ? `${part}\n${answers[day[1]] ?? ''}\n\n` : part;
+    })
+    .join('');
+}
 
 const FR_DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 const FR_MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
@@ -187,7 +228,17 @@ export async function loadShippedBooks(): Promise<number> {
       console.warn('[daily-readings] book file not found', { file: book.file });
       continue;
     }
-    const english = parseBook(fs.readFileSync(file, 'utf8'));
+    let source = fs.readFileSync(file, 'utf8');
+    if (book.answersFile) {
+      const answersFile = findFile(book.answersFile);
+      const opened = answersFile ? withSealedAnswers(source, fs.readFileSync(answersFile, 'utf8')) : null;
+      if (!opened) {
+        console.warn('[daily-readings] the answers of this book could not be opened; it is not loaded', { book: book.bookTitle });
+        continue;
+      }
+      source = opened;
+    }
+    const english = parseBook(source);
     for (const day of english) {
       const data = {
         dayNumber: day.dayNumber,
