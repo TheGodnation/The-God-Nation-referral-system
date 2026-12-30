@@ -1776,7 +1776,7 @@ When the people gathered in amazement, Peter said in verse 16, "And His name, th
 
 ## What the Name is, and what it is not
 
-The name of Jesus is not a magic word. In Acts 19:13-16, some men who did not know Jesus tried to use His name like a charm to cast out a demon. The demon said, "Jesus I know, and Paul I know; but who are you?" and attacked them.
+The name of Jesus is not a magic word. In Acts 19:13-16, some men, the sons of Sceva, who did not know Jesus, tried to use His name like a charm to cast out a demon. The demon said, "Jesus I know, and Paul I know; but who are you?" and attacked them.
 
 The Name works for those who belong to Him, the way the uniform works for a real policeman, not for a man who stole the uniform. We use the Name in relationship with Jesus, with faith, and for what agrees with His will and His word.
 
