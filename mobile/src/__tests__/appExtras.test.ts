@@ -33,6 +33,15 @@ describe('signing in with Google through the browser', () => {
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
+  it('takes an address that arrives twice at the same moment only once, with no false failure', async () => {
+    const fetchFn = answer(true, tokens);
+    const { signIn } = make(fetchFn);
+    await signIn.start();
+    const url = `godnationtest://signin?code=${code}`;
+    expect(await Promise.all([signIn.finish(url), signIn.finish(url)])).toEqual([tokens, null]);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
   it('does nothing for a code nobody here asked for, and fails one that comes too late or is refused', async () => {
     const fetchFn = answer(true, tokens);
     expect(await make(fetchFn).signIn.finish(`godnationtest://signin?code=${code}`)).toBeNull();
@@ -58,6 +67,7 @@ describe('signing in with Google through the browser', () => {
 describe('what the page may ask of the app', () => {
   it('shares words, hands over files with a safe name, and refuses everything else', () => {
     expect(parseFromWeb('{"type":"gn-google"}')).toEqual({ type: 'gn-google' });
+    expect(parseFromWeb('{"type":"gn-awake","on":true}')).toEqual({ type: 'gn-awake', on: true });
     expect(parseFromWeb({ type: 'gn-share', title: 'T', text: 'Come', url: 'https://x.example' })).toEqual({ type: 'gn-share', title: 'T', text: 'Come', url: 'https://x.example' });
     expect(parseFromWeb({ type: 'gn-share' })).toBeNull();
     const data = 'A'.repeat(5000);

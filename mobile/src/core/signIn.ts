@@ -32,6 +32,9 @@ export function signInCodeOf(url: unknown, scheme: string): string | null {
 }
 
 export class BrowserSignIn {
+  /** The code already taken: on Android the same address can arrive twice (from the browser's answer and as a link). */
+  private taken = '';
+
   constructor(private readonly d: BrowserSignInDeps) {}
 
   private now = () => (this.d.now ?? Date.now)();
@@ -47,7 +50,8 @@ export class BrowserSignIn {
   /** The address the browser came back with. Null: not ours, nothing was asked (or already used). "failed": the server refused. */
   async finish(url: unknown): Promise<SignInTokens | 'failed' | null> {
     const code = signInCodeOf(url, this.d.scheme);
-    if (!code) return null;
+    if (!code || code === this.taken) return null;
+    this.taken = code; // before anything is awaited: the second arrival must not count as a failure
     const kept = await this.d.storage.get(KEY);
     if (!kept) return null;
     await this.d.storage.remove(KEY); // one try for each secret

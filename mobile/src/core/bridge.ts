@@ -17,6 +17,8 @@ export type FromWeb =
   | { type: 'gn-bell'; count: number }
   /** "Continue with Google": the app opens the phone's browser for it (core/signIn.ts). */
   | { type: 'gn-google' }
+  /** A live is on (or over): keep the screen awake. */
+  | { type: 'gn-awake'; on: boolean }
   /** The page's "share to other apps". */
   | { type: 'gn-share'; title: string; text: string; url: string }
   /** A picture or file the page made, to be kept on the phone or sent on; `data` is base64. */
@@ -59,6 +61,8 @@ export function parseFromWeb(raw: unknown): FromWeb | null {
       return { type: 'gn-request-push' };
     case 'gn-google':
       return { type: 'gn-google' };
+    case 'gn-awake':
+      return { type: 'gn-awake', on: m.on === true };
     case 'gn-share': {
       const words = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
       const share = { type: 'gn-share' as const, title: words(m.title, 200), text: words(m.text, 4000), url: words(m.url, 1000) };
