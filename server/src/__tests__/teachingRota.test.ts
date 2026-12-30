@@ -307,10 +307,10 @@ describe('the doors', () => {
 
   it('still finds a member who is marked as test data, and shows near matches when no one has every word', async () => {
     const admin = await member('The Coordinator Two', { admin: true });
-    const odd = await member('Xyzzyq Etabu Wombat', {});
+    const odd = await member('Xyzzyq Testa Wombat', {});
     await prisma.person.update({ where: { id: odd.person.id }, data: { isTestData: true } });
     const url = (q: string) => `/api/member/central-teaching-rota/members?search=${encodeURIComponent(q)}`;
-    const exact = (await admin.get(url('Etabu Wombat'))).body;
+    const exact = (await admin.get(url('Testa Wombat'))).body;
     expect(exact.items.map((i: any) => i.id)).toEqual([odd.person.id]);
     expect(exact.note).toBeNull();
     // a spelling that differs a little: nobody has every word, but the one word that matches still brings her up

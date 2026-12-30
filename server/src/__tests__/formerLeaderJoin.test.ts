@@ -143,7 +143,7 @@ describe('Member emails carry only a code', () => {
 describe('The admin creates the profile of a leader who has none', () => {
   it('gives an old leader account a person profile from a WhatsApp number, keeps the referral code, and refuses a second time', async () => {
     const adminA = await admin('admin-create-profile@test.local');
-    const { user, oldCode } = await formerLeader('etabu.old@example.com');
+    const { user, oldCode } = await formerLeader('testa.old@example.com');
     const url = `/api/admin/leaders/${user.id}/create-profile`;
     const post = (body: object) => adminA.agent.post(url).set('X-CSRF-Token', adminA.csrf).send(body);
 
@@ -157,7 +157,7 @@ describe('The admin creates the profile of a leader who has none', () => {
     expect(after.personId).toBe(made.body.personId);
     const person = await prisma.person.findUniqueOrThrow({ where: { id: made.body.personId }, include: { memberAccount: true } });
     expect(person.whatsappNumber).toBe(phoneNumber);
-    expect(person.memberAccount?.email).toBe('etabu.old@example.com');
+    expect(person.memberAccount?.email).toBe('testa.old@example.com');
     // The old referral code now belongs to the person too.
     expect((await prisma.referralCode.findUniqueOrThrow({ where: { id: oldCode.id } })).personId).toBe(person.id);
     // Now the person can be found and given an assembly role.

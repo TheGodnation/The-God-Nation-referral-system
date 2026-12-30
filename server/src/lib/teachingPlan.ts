@@ -191,16 +191,34 @@ export async function previewPlan(input: PlanInput, now = new Date()) {
   };
 }
 
-export function planMessage(french: boolean, d: { greeting?: string; group: string; turns: { startsAt: Date; scripture: string; title: string }[]; link: string }): string {
-  const colon = french ? ' : ' : ': ';
-  const list = d.turns.map((t) => `📖 *${whenOf(t.startsAt, french)}*${colon}${t.scripture}, ${t.title}`).join('\n');
-  const hello = d.greeting ? `${d.greeting}\n\n` : '';
-  return hello + (french
-    ? `Vous allez enseigner la parole de Dieu dans « ${d.group} ».\n\n${list}\n(heure du Cameroun)\n\nVotre guide pour chaque jour s’ouvre depuis le cadre en haut du groupe, avec la façon de donner votre enseignement. Vous avez *10 minutes*. Vous pouvez l’enregistrer à l’avance, il partira tout seul à votre heure, ou venir l’enregistrer à votre heure.\n\n${d.link}`
-    : `You are going to teach the word of God in “${d.group}”.\n\n${list}\n(Cameroon time)\n\nYour guide for each day opens from the box at the top of the group, with how to give your teaching. You have *10 minutes*. You can record it ahead, and it goes by itself at your time, or come and record it at your time.\n\n${d.link}`);
-}
+// The same steps as on the guide page (client i18n scripture.how_1..6), sent with the dates so no teacher misses them.
+const HOW_EN = [
+  'Before your day, read your guide more than once and think on the key scripture.',
+  'You have *10 minutes*. Find a quiet place, charge your phone and turn on your data.',
+  'To record ahead: open the group, tap the microphone and teach. When you finish, tap send, then choose “Keep it for…”. It goes to the group by itself.',
+  'To teach live: come at your time, tap the microphone, teach, tap send, then choose “Send my teaching now”.',
+  'If you make a mistake, choose “Delete and record again”.',
+  'After your teaching, members remark on it and answer 3 questions. You receive 400 King\'s Tokens.',
+];
+const HOW_FR = [
+  'Avant votre jour, lisez votre guide plus d’une fois et méditez le texte clé.',
+  'Vous avez *10 minutes*. Trouvez un endroit calme, chargez votre téléphone et allumez vos données.',
+  'Pour enregistrer à l’avance : ouvrez le groupe, touchez le micro et enseignez. Quand vous avez fini, touchez envoyer, puis choisissez « Le garder pour… ». Il part tout seul dans le groupe.',
+  'Pour enseigner en direct : venez à votre heure, touchez le micro, enseignez, touchez envoyer, puis choisissez « Envoyer mon enseignement maintenant ».',
+  'Si vous vous trompez, choisissez « Supprimer et enregistrer à nouveau ».',
+  'Après votre enseignement, les membres donnent un avis et répondent à 3 questions. Vous recevez 400 King’s Tokens.',
+];
 
-/** Each teacher gets one private message with all their dates of this plan. */
+export function planMessage(french: boolean, d: { greeting?: string; group: string; turns: { startsAt: Date; scripture: string; title: string; guide?: string }[]; link: string }): string {
+  const colon = french ? ' : ' : ': ';
+  const read = french ? 'Lisez votre guide complet' : 'Read your full guide';
+  const list = d.turns.map((t) => `📖 *${whenOf(t.startsAt, french)}*${colon}${t.scripture}, ${t.title}${t.guide ? `\n${read}${colon}${t.guide}` : ''}`).join('\n\n');
+  const hello = d.greeting ? `${d.greeting}\n\n` : '';
+  const how = (french ? HOW_FR : HOW_EN).map((step, i) => `${i + 1}. ${step}`).join('\n');
+  return hello + (french
+    ? `Vous allez enseigner la parole de Dieu dans « ${d.group} ».\n\n${list}\n(heure du Cameroun)\n\n*Comment donner votre enseignement*\n${how}\n\nOuvrir le groupe : ${d.link}`
+    : `You are going to teach the word of God in “${d.group}”.\n\n${list}\n(Cameroon time)\n\n*How to give your teaching*\n${how}\n\nOpen the group: ${d.link}`);
+}
 async function tellTeachers(byPersonId: string, programId: string, personIds: string[], now = new Date()): Promise<void> {
   const languages = await languagesOf(personIds);
   const teachers = new Map((await prisma.person.findMany({ where: { id: { in: personIds } }, select: { id: true, name: true, sex: true } })).map((p) => [p.id, p]));
@@ -213,7 +231,7 @@ async function tellTeachers(byPersonId: string, programId: string, personIds: st
     const body = planMessage(french, {
       greeting: teacher ? greetingFor(french, teacher.name, teacher.sex) : undefined,
       group: group?.name ?? '',
-      turns: turns.map((t) => ({ startsAt: t.startsAt, scripture: (french && t.guide?.scriptureFr) || t.scripture, title: (french && t.guide?.titleFr) || t.guide?.title || '' })),
+      turns: turns.map((t) => ({ startsAt: t.startsAt, scripture: (french && t.guide?.scriptureFr) || t.scripture, title: (french && t.guide?.titleFr) || t.guide?.title || '', guide: t.guide ? `${CLIENT_URL}/member/scripture-guide/${t.id}` : undefined })),
       link: `${CLIENT_URL}/member/chats/group/${turns[0].communityId}`,
     });
     await sendPrivateNotice(byPersonId, personId, body).catch(() => false);

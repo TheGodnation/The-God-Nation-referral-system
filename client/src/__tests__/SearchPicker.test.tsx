@@ -11,11 +11,11 @@ const picker = () => <SearchPicker placeholder="Search person" searchPath="/api/
 
 describe('SearchPicker', () => {
   it('lists what it finds, and says so when nobody is found', async () => {
-    mock(200, { items: [{ id: 'p1', name: 'Gertrude Etabu' }] });
+    mock(200, { items: [{ id: 'p1', name: 'Gwendolyn Testa' }] });
     const { unmount } = render(picker());
-    fireEvent.change(screen.getByPlaceholderText('Search person'), { target: { value: 'Etabu Gertrude' } });
+    fireEvent.change(screen.getByPlaceholderText('Search person'), { target: { value: 'Testa Gwendolyn' } });
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-    expect(await screen.findByRole('option', { name: 'Gertrude Etabu' })).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'Gwendolyn Testa' })).toBeInTheDocument();
     unmount();
 
     mock(200, { items: [] });

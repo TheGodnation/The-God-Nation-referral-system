@@ -37,7 +37,7 @@ function routes(state: { start: boolean; pay: boolean; grace: boolean; retake: b
     'GET /api/admin/library/payments': () => ({ body: { items: state.pay ? [{ id: 'pay1', person: { name: 'Paul Payer' }, bookNumber: 2, amount: 1200, reference: 'MP123', createdAt: '2026-12-02T10:00:00Z' }] : [] } }),
     'GET /api/admin/library/grace': () => ({ body: { items: state.grace ? [{ id: 'g1', person: { name: 'Grace Reader' }, books: 2, requestedAt: '2026-12-03T10:00:00Z' }] : [] } }),
     'GET /api/admin/library/retakes': () => ({ body: { items: state.retake ? [{ id: 'r1', requestedAt: '2026-12-04T10:00:00Z', person: { name: 'Rita Retake' }, bookNumber: 3, bookTitleEn: 'Servant heart', unusedSets: 1 }] : [] } }),
-    'GET /api/admin/certificates': () => ({ body: { open: 1, items: state.cert ? [{ id: 'c1', accountName: 'Michel Wangba', nameOnCertificate: 'Michel W.', status: 'REQUESTED', delivery: 'POST', address: 'Yaoundé, rue 1', requestedAt: '2026-12-05T10:00:00Z', progress: { eligible: true, passed: 10, total: 10 } }, { id: 'c2', accountName: 'Done Person', nameOnCertificate: 'Done', status: 'ISSUED', requestedAt: '2026-11-05T10:00:00Z' }] : [] } }),
+    'GET /api/admin/certificates': () => ({ body: { open: 1, items: state.cert ? [{ id: 'c1', accountName: 'Michel Testa', nameOnCertificate: 'Michel W.', status: 'REQUESTED', delivery: 'POST', address: 'Yaoundé, rue 1', requestedAt: '2026-12-05T10:00:00Z', progress: { eligible: true, passed: 10, total: 10 } }, { id: 'c2', accountName: 'Done Person', nameOnCertificate: 'Done', status: 'ISSUED', requestedAt: '2026-11-05T10:00:00Z' }] : [] } }),
     'POST /api/admin/library/trainees': () => { state.start = false; return { body: { status: 'ACTIVE' } }; },
     'POST /api/admin/library/payments/pay1': () => { state.pay = false; return { body: { status: 'CONFIRMED' } }; },
     'POST /api/admin/library/grace/g1': () => { state.grace = false; return { body: {} }; },
@@ -55,7 +55,7 @@ describe('Approvals inbox (admin)', () => {
     expect(screen.getByText('Paul Payer')).toBeInTheDocument();
     expect(screen.getByText('Grace Reader')).toBeInTheDocument();
     expect(screen.getByText('Rita Retake')).toBeInTheDocument();
-    expect(screen.getByText('Michel Wangba')).toBeInTheDocument();
+    expect(screen.getByText('Michel Testa')).toBeInTheDocument();
     expect(screen.queryByText('Done Person')).toBeNull();
     expect(screen.getByTestId('approvals-count')).toHaveTextContent('5');
     expect(screen.getByText(/Says they paid for Book 2 · 1.200 FCFA/)).toBeInTheDocument();

@@ -13,7 +13,7 @@ function mockFetch(people: { total: number; needingAttention: number; items?: un
     vi.fn((url: string, init?: RequestInit) => {
       calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined });
       const json = (body: unknown, status = 200) => Promise.resolve({ ok: status < 300, status, headers: { get: () => 'application/json' }, json: async () => body });
-      if (url.startsWith('/api/auth/me')) return json({ user: { id: 'u1', name: 'Grace Etabu', email: 'g@x.org', role: 'LEADER', mustChangePassword: false, personId: 'p1' } });
+      if (url.startsWith('/api/auth/me')) return json({ user: { id: 'u1', name: 'Grace Testa', email: 'g@x.org', role: 'LEADER', mustChangePassword: false, personId: 'p1' } });
       if (url.startsWith('/api/leader/my-people/') && url.endsWith('/chat')) return json({ conversationId: 'conv-new' });
       if (url.startsWith('/api/private-messages/conversations/')) return json({ id: 'm1' }, 201);
       if (url.startsWith('/api/leader/my-people')) return json({ away: null, contactTarget: 2, items: [], ...people });
@@ -67,7 +67,7 @@ describe('The leader home', () => {
     const card = await screen.findByTestId('runner-card');
     expect(card).toHaveAttribute('data-kind', 'welcome');
     expect(card).toHaveTextContent('Welcome Grace');
-    expect(screen.getByTestId('runner-message')).toHaveTextContent('Welcome to the family, Grace! 🙏 I am Grace Etabu, your leader');
+    expect(screen.getByTestId('runner-message')).toHaveTextContent('Welcome to the family, Grace! 🙏 I am Grace Testa, your leader');
     expect(screen.getByTestId('runner-whatsapp').getAttribute('href')).toMatch(/^https:\/\/wa\.me\/237650000000\?text=/);
     fireEvent.click(screen.getByTestId('runner-send'));
     // A chat is opened with Grace (none yet), then the message goes in it.

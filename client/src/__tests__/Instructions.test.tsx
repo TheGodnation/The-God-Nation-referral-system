@@ -150,7 +150,7 @@ describe('A leader\'s instructions', () => {
 
   it('shows a banner on the leader home when the leaders\' rooms have unread messages, and opens the rooms', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
-      if (url.startsWith('/api/auth/me')) return json({ user: { id: 'u1', name: 'Grace Etabu', email: 'g@x.org', role: 'LEADER', mustChangePassword: false, personId: 'p1' } });
+      if (url.startsWith('/api/auth/me')) return json({ user: { id: 'u1', name: 'Grace Testa', email: 'g@x.org', role: 'LEADER', mustChangePassword: false, personId: 'p1' } });
       if (url.startsWith('/api/leader/leadership-collaboration')) return json({ items: [{ generation: -1, unreadCount: 1 }, { generation: 1, unreadCount: 2 }] });
       if (url.startsWith('/api/member/instructions')) return json({ items: [] });
       if (url.startsWith('/api/leader/my-people')) return json({ away: null, contactTarget: 2, items: [], total: 1, needingAttention: 0 });
@@ -174,7 +174,7 @@ describe('A leader\'s instructions', () => {
 
   it('instructions waiting come as the first card of Start, and open from there', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
-      if (url.startsWith('/api/auth/me')) return json({ user: { id: 'u1', name: 'Grace Etabu', email: 'g@x.org', role: 'LEADER', mustChangePassword: false, personId: 'p1' } });
+      if (url.startsWith('/api/auth/me')) return json({ user: { id: 'u1', name: 'Grace Testa', email: 'g@x.org', role: 'LEADER', mustChangePassword: false, personId: 'p1' } });
       if (url.startsWith('/api/member/instructions')) return json({ items: [item(), item({ id: 'i2', status: 'DONE' })] });
       if (url.startsWith('/api/leader/my-people')) return json({ away: null, contactTarget: 2, items: [], total: 1, needingAttention: 0 });
       if (url.startsWith('/api/leader/role-assignments')) return json({ items: [] });
