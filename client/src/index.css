@@ -177,3 +177,5 @@ body {
 .reading-option:disabled { cursor: default; }
 .reading-send { display: block; width: 100%; border-radius: 12px; background: var(--wine); color: #fff; font-size: 20px; font-weight: 800; padding: 15px; min-height: 52px; }
 .reading-send:disabled { opacity: 0.6; }
+.reading-how { font-family: Georgia, 'Noto Serif', serif; font-size: calc(var(--rs) - 8px); line-height: 1.5; list-style: decimal; padding: 8px 0 8px 1.3em; }
+.reading-how li { margin-bottom: 0.7em; }

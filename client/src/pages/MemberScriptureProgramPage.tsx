@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../lib/api';
 import { formatDuration } from '../lib/chatMedia';
 import { PageShell } from '../components/PageShell';
+import { TeachingPlanPanel, type PlanState } from '../components/scripture/TeachingPlanPanel';
 
 // The daily scripture teaching, for the National Coordinator (server: lib/scriptureTurns.ts; drawings: docs/scripture-teachers): the list is
 // pasted, the system shares the days out equally, it is looked at, then sent to everybody. Below: every teaching to come, changed with a tap.
@@ -16,7 +17,7 @@ interface Preview {
 }
 interface Turn {
   id: string; programId: string; communityId: string; group: string; personId: string; name: string; startsAt: string; scripture: string; guidance: string | null;
-  status: 'PLANNED' | 'KEPT' | 'HELD' | 'POSTED' | 'MISSED'; voiceMs: number | null; preparing: boolean; remarks: number; answers: number;
+  hasGuide?: boolean; status: 'PLANNED' | 'KEPT' | 'HELD' | 'POSTED' | 'MISSED'; voiceMs: number | null; preparing: boolean; remarks: number; answers: number;
   questions: { textEn: string; textFr: string; options: { textEn: string; textFr: string }[]; correctIndex: number }[];
 }
 const BASE = '/api/member/scripture-program';
@@ -48,6 +49,13 @@ export function MemberScriptureProgramPage() {
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  // The teaching plan from a book of guides; shown first once a book is there. Pasting a list stays as the other way.
+  const [plan, setPlan] = useState<PlanState | null>(null);
+  const [tab, setTab] = useState<'plan' | 'list' | null>(null);
+  useEffect(() => {
+    api.get<PlanState>(`${BASE}/plan`).then((r) => r?.books && setPlan(r)).catch(() => {});
+  }, []);
+  const fromBook = (tab ?? (plan && plan.books.length > 0 ? 'plan' : 'list')) === 'plan' && Boolean(plan);
 
   const load = useCallback(() => {
     api.get<{ groups: Group[]; turns: Turn[] }>(BASE).then((r) => {
@@ -114,13 +122,24 @@ export function MemberScriptureProgramPage() {
         <div className="flex items-center gap-2">
           <Link to="/member/me" aria-label={t('events.back') ?? ''} className="text-2xl text-brand-700 no-underline">‹</Link>
           <h1 className="flex-1 text-2xl font-bold text-brand-900">📖 {t('scriptureProgram.title')}</h1>
-          {!making && turns && <button type="button" className="btn-primary" onClick={() => { setMaking(true); setDone(''); }} data-testid="program-new">{t('scriptureProgram.new')}</button>}
+          {!fromBook && !making && turns && <button type="button" className="btn-primary" onClick={() => { setMaking(true); setDone(''); }} data-testid="program-new">{t('scriptureProgram.new')}</button>}
         </div>
         {done && <p role="status" className="rounded-xl bg-emerald-50 px-3 py-2.5 font-semibold text-emerald-800">✓ {done}</p>}
         {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2.5 text-red-800">{error}</p>}
         {!turns && !error && <p className="text-slate-500">{t('common.loading')}</p>}
 
-        {making && !look && turns && (
+        {plan && plan.books.length > 0 && !look && (
+          <div className="grid grid-cols-2 gap-2" role="tablist">
+            {(['plan', 'list'] as const).map((k) => (
+              <button key={k} type="button" role="tab" aria-selected={fromBook === (k === 'plan')} onClick={() => setTab(k)} className={`rounded-xl py-2.5 text-sm font-bold ${fromBook === (k === 'plan') ? 'bg-brand-900 text-white' : 'bg-slate-100 text-slate-600'}`} data-testid={`tab-${k}`}>
+                {t(`scriptureProgram.plan_tab_${k}`)}
+              </button>
+            ))}
+          </div>
+        )}
+        {fromBook && plan && <TeachingPlanPanel state={plan} onState={setPlan} onSent={load} />}
+
+        {!fromBook && making && !look && turns && (
           <form className="card space-y-4" onSubmit={(e) => { e.preventDefault(); void preview(); }} data-testid="program-form">
             {groups.length > 1 && (
               <label className="block text-sm font-bold text-slate-700">{t('scriptureProgram.group')}
@@ -220,7 +239,7 @@ export function MemberScriptureProgramPage() {
   );
 }
 
-function PersonSearch({ communityId, onPick }: { communityId: string; onPick: (p: Group) => void }) {
+export function PersonSearch({ communityId, onPick }: { communityId: string; onPick: (p: Group) => void }) {
   const { t } = useTranslation();
   const [q, setQ] = useState('');
   const [found, setFound] = useState<Group[]>([]);
@@ -293,6 +312,7 @@ function TurnRow({ turn, time, open, onOpen, onTurns, fr }: { turn: Turn; time: 
               <button type="button" disabled={busy} className={`mt-2 block w-full rounded-xl py-2 font-bold ${turn.status === 'HELD' ? 'bg-emerald-600 text-white' : 'bg-white text-red-700 ring-1 ring-red-200'}`} onClick={() => void patch({ held: turn.status !== 'HELD' })} data-testid="turn-hold">{t(turn.status === 'HELD' ? 'scriptureProgram.let_go' : 'scriptureProgram.hold')}</button>
             </div>
           )}
+          {turn.hasGuide && <Link to={`/member/scripture-guide/${turn.id}`} className="inline-block text-sm font-semibold text-brand-700 underline">📖 {t('scriptureProgram.plan_guide')}</Link>}
           {turn.preparing && <p className="text-sm text-slate-500">{t('scripture.preparing')}</p>}
           {turn.questions.length > 0 && (
             <details className="text-sm"><summary className="font-semibold text-brand-800">{t('scriptureProgram.see_questions')}</summary>

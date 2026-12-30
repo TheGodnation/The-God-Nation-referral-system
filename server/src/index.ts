@@ -32,6 +32,7 @@ import { startScheduledTeachingLoop } from './lib/scheduledTeachings';
 import { startAudioConvertLoop } from './lib/audioConvert';
 import { attachLiveLine } from './lib/liveLine';
 import { startScriptureLoop } from './lib/scriptureTurns';
+import { loadShippedTeachingBooks, seedRoster } from './lib/teachingPlan';
 import { enforceLiveEvents } from './lib/liveEvents';
 
 // Last-resort safety net. Every route handler is wrapped in asyncHandler
@@ -115,3 +116,6 @@ void repairCardOrder().then(() => logRecentCards()).catch((err) => console.error
 void ensureCentralAdminRepresentative().catch((err) => console.error('[support] could not set up the central admin as representative', err));
 startScheduledTeachingLoop();
 startScriptureLoop();
+void loadShippedTeachingBooks()
+  .then(() => seedRoster())
+  .catch((err) => console.error('[teaching-plan] could not be prepared', { error: err instanceof Error ? err.message : String(err) }));

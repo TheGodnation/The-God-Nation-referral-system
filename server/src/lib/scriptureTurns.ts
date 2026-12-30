@@ -15,20 +15,21 @@ import { isTranslationConfigured, transcribeAudioOnly, transcribeAndStoreMessage
 import { draftQuizQuestions, type DraftQuestion } from './teachingQuiz';
 import { findMember, readProgram, shareOut, type Member, type ProgramSettings } from './scriptureProgram';
 import { LEVELS, emptyCounts, type Level } from './teachingRota';
-import { SCRIPTURE_ALL_RIGHT_REWARD, SCRIPTURE_ANSWER_REWARD, TEACHER_REWARD, blockAt, capToBlock, fixedRewardAt, round6 } from './tokenProtocol';
+import { SCRIPTURE_ALL_RIGHT_REWARD, SCRIPTURE_ANSWER_REWARD, SCRIPTURE_TEACHER_REWARD, blockAt, capToBlock, fixedRewardAt, round6 } from './tokenProtocol';
 import { createShares } from './tokenShares';
 import { tokensStartAt } from './tokens';
 
 // The daily scripture teaching (the founder, 27 December 2026; the drawings are in docs/scripture-teachers): a pasted program shared out
-// among the members, a message and reminders (6 am and 6 pm) to each one, a recording of up to 7 minutes made in the group with the ordinary
+// among the members, a message and reminders to each one, a recording of up to 10 minutes made in the group with the ordinary
 // microphone and kept for its time (or sent at the time), and under it the card of the leaders' teaching: four remarks and three questions made from
-// what was really said. The remarks give nothing; the answers do (10 each, 50 when all three are right), and whoever teaches gets 200.
+// what was really said. The remarks give nothing; the answers do (20 each, 100 when all three are right), and whoever teaches gets 400.
+// Amounts, the 10 minutes and the reminders as decided by the founder on 30 December 2026.
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 export const QUESTIONS = 3;
-export const MAX_VOICE_MS = 7 * MIN;
-/** The recorder stops at 7 minutes; a few seconds more are accepted. */
+export const MAX_VOICE_MS = 10 * MIN;
+/** The recorder stops at 10 minutes; a few seconds more are accepted. */
 const VOICE_LIMIT_MS = MAX_VOICE_MS + 15_000;
 /** A shorter voice is a greeting, not the teaching. */
 export const MIN_VOICE_MS = 30_000;
@@ -37,7 +38,9 @@ export const LIVE_BEFORE_MS = 15 * MIN;
 /** Whoever missed their time may still teach for this long. */
 export const LATE_MS = 24 * HOUR;
 export const ANSWERS_OPEN_MS = 7 * 24 * HOUR;
-const REMIND_HOURS = [6, 18];
+/** The morning reminder (Cameroon time), and the one shortly before the teaching. */
+const REMIND_MORNING = 6;
+const REMIND_BEFORE_MS = 2 * 60 * 60_000;
 const PREPARE_TRIES = 6;
 
 export class ScriptureError extends Error {
@@ -54,7 +57,7 @@ export function scriptureAllowedIn(groupName: string, setting = process.env.SCRI
 
 const todayKey = (now: Date) => cameroonParts(now).dateKey;
 const timeOf = (at: Date, french: boolean) => new Intl.DateTimeFormat(french ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Douala' }).format(at);
-const whenOf = (at: Date, french: boolean) => `${new Intl.DateTimeFormat(french ? 'fr-FR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Douala' }).format(at)}, ${timeOf(at, french)}`;
+export const whenOf = (at: Date, french: boolean) => `${new Intl.DateTimeFormat(french ? 'fr-FR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Douala' }).format(at)}, ${timeOf(at, french)}`;
 
 async function claim(key: string): Promise<boolean> {
   return (await prisma.teachingReminderLog.createMany({ data: [{ key }], skipDuplicates: true })).count === 1;
@@ -158,8 +161,8 @@ export function programMessage(french: boolean, d: { group: string; turns: { sta
   const colon = french ? ' : ' : ': ';
   const list = d.turns.map((t) => `📖 *${whenOf(t.startsAt, french)}*${colon}${t.scripture || (french ? 'le passage vous sera donné' : 'the scripture will be given to you')}`).join('\n');
   return french
-    ? `Vous allez enseigner la parole de Dieu dans « ${d.group} ».\n\n${list}\n(heure du Cameroun)${d.guidance ? `\n\n${d.guidance}` : ''}\n\nMéditez le passage, puis enregistrez votre enseignement *dans le groupe, avec le micro habituel* : 7 minutes au plus. Vous pouvez l’enregistrer à l’avance, il partira tout seul à votre heure, ou venir l’enregistrer à votre heure.\n\n${d.link}`
-    : `You are going to teach the word of God in “${d.group}”.\n\n${list}\n(Cameroon time)${d.guidance ? `\n\n${d.guidance}` : ''}\n\nMeditate on the scripture, then record your teaching *in the group, with the ordinary microphone*: 7 minutes at most. You can record it ahead, and it goes by itself at your time, or come and record it at your time.\n\n${d.link}`;
+    ? `Vous allez enseigner la parole de Dieu dans « ${d.group} ».\n\n${list}\n(heure du Cameroun)${d.guidance ? `\n\n${d.guidance}` : ''}\n\nMéditez le passage, puis enregistrez votre enseignement *dans le groupe, avec le micro habituel* : 10 minutes au plus. Vous pouvez l’enregistrer à l’avance, il partira tout seul à votre heure, ou venir l’enregistrer à votre heure.\n\n${d.link}`
+    : `You are going to teach the word of God in “${d.group}”.\n\n${list}\n(Cameroon time)${d.guidance ? `\n\n${d.guidance}` : ''}\n\nMeditate on the scripture, then record your teaching *in the group, with the ordinary microphone*: 10 minutes at most. You can record it ahead, and it goes by itself at your time, or come and record it at your time.\n\n${d.link}`;
 }
 
 async function tellPerson(fromPersonId: string, personId: string, programId: string): Promise<boolean> {
@@ -190,6 +193,7 @@ export async function listTurns(communityId?: string, now = new Date()) {
     startsAt: t.startsAt.toISOString(),
     scripture: t.scripture,
     guidance: t.guidance,
+    hasGuide: Boolean(t.guideId),
     status: statusOf(t, now),
     voiceMs: t.voiceMs,
     questions: asQuestions(t.questions),
@@ -258,7 +262,7 @@ export async function voiceKeyOf(id: string, personId: string): Promise<string> 
 export async function myTurn(personId: string, communityId: string, now = new Date()) {
   const t = await prisma.scriptureTurn.findFirst({ where: { personId, communityId, status: { in: ['PLANNED', 'KEPT'] }, startsAt: { gt: new Date(now.getTime() - LATE_MS) } }, orderBy: { startsAt: 'asc' } });
   if (!t) return null;
-  return { id: t.id, startsAt: t.startsAt.toISOString(), scripture: t.scripture, guidance: t.guidance, kept: t.status === 'KEPT', keptMs: t.voiceMs, live: now.getTime() >= t.startsAt.getTime() - LIVE_BEFORE_MS, maxMs: MAX_VOICE_MS };
+  return { id: t.id, startsAt: t.startsAt.toISOString(), scripture: t.scripture, guidance: t.guidance, kept: t.status === 'KEPT', keptMs: t.voiceMs, guide: Boolean(t.guideId), live: now.getTime() >= t.startsAt.getTime() - LIVE_BEFORE_MS, maxMs: MAX_VOICE_MS };
 }
 
 export interface VoiceIn { storageKey: string; mimeType: string; byteSize: number; durationMs: number }
@@ -270,7 +274,7 @@ export async function giveVoice(turnId: string, personId: string, v: VoiceIn, no
   if (t.status === 'POSTED') throw new ScriptureError('Your teaching has already been given.', 409, 'POSTED');
   if (now.getTime() > t.startsAt.getTime() + LATE_MS) throw new ScriptureError('The time of this teaching is over.', 409, 'OVER');
   if (!isStorageKeyForCommunity(v.storageKey, t.communityId) || !v.mimeType.startsWith('audio/')) throw new ScriptureError('Invalid recording.', 400);
-  if (v.durationMs > VOICE_LIMIT_MS) throw new ScriptureError('7 minutes at most.', 400, 'TOO_LONG');
+  if (v.durationMs > VOICE_LIMIT_MS) throw new ScriptureError('10 minutes at most.', 400, 'TOO_LONG');
   if (v.durationMs < MIN_VOICE_MS) throw new ScriptureError('This is too short for a teaching.', 400, 'TOO_SHORT');
   const head = await headObject({ storageKey: v.storageKey });
   if (!head || head.contentLength !== v.byteSize) throw new ScriptureError('The recording could not be checked. Please send it again.', 400, 'NOT_UPLOADED');
@@ -458,7 +462,7 @@ async function rewardTeacher(t: Pick<ScriptureTurn, 'id' | 'personId' | 'communi
   const block = blockAt(now);
   const given = await prisma.$transaction(async (tx) => {
     if (await tx.tokenEntry.findUnique({ where: { scriptureTurnId: t.id }, select: { id: true } })) return 0;
-    const tokens = await capToBlock(tx, block, fixedRewardAt(TEACHER_REWARD, block));
+    const tokens = await capToBlock(tx, block, fixedRewardAt(SCRIPTURE_TEACHER_REWARD, block));
     if (tokens <= 0) return 0;
     const entry = await tx.tokenEntry.create({ data: { personId: t.personId, kind: 'EARNED', reason: 'TEACHER_REWARD', amount: new Prisma.Decimal(tokens), scriptureTurnId: t.id, blockNumber: block, createdAt: now } });
     await createShares(tx, { id: entry.id, amount: tokens, createdAt: now, blockNumber: block });
@@ -546,29 +550,35 @@ export async function postDueTurns(now = new Date()): Promise<number> {
 }
 
 /**
- * At 6 in the morning and 6 in the evening, whoever has not yet recorded their next teaching is reminded, until their day comes; and at the very
- * time, "it is your time". Only about their next teaching, on their phone (never a message in their private chat).
+ * The reminders of each person's next teaching, on their phone (never a message in their private chat): at 6 in the morning every
+ * second day before it, the day before and on the day; two hours before; and at the very time, "it is your time".
  */
 export async function remindTurns(now = new Date()): Promise<number> {
   let sent = 0;
   const { dateKey, minute } = cameroonParts(now);
-  const hour = REMIND_HOURS.find((h) => minute >= h * 60 && minute < h * 60 + 30);
+  const morning = minute >= REMIND_MORNING * 60 && minute < REMIND_MORNING * 60 + 30;
   const waiting = await prisma.scriptureTurn.findMany({ where: { status: 'PLANNED', startsAt: { gt: new Date(now.getTime() - HOUR) } }, orderBy: { startsAt: 'asc' } });
   const next = new Map<string, (typeof waiting)[number]>();
   for (const t of waiting) if (!next.has(t.personId)) next.set(t.personId, t);
   for (const t of next.values()) {
     const url = `/member/chats/group/${t.communityId}`;
-    const now_ = t.startsAt.getTime() <= now.getTime();
-    // At 6 for a teaching at 6: only "it is your time".
-    const soon = !now_ && t.startsAt.getTime() - now.getTime() <= 30 * MIN;
-    if (now_) {
-      if (!(await claim(`scr:now:${t.id}:${t.startsAt.getTime()}`))) continue;
-      await pushToPersonsLocalized([t.personId], (french) => ({ title: french ? '📖 C’est votre heure !' : '📖 It is your time!', body: `${t.scripture ? `${t.scripture}. ` : ''}${french ? 'Ouvrez le groupe et enregistrez votre enseignement.' : 'Open the group and record your teaching.'}`, url, tag: `scripture-turn-${t.personId}`, urgent: true })).catch(() => {});
+    const left = t.startsAt.getTime() - now.getTime();
+    const push = async (title: (french: boolean) => string, body: (french: boolean) => string, urgent = false) => {
+      await pushToPersonsLocalized([t.personId], (french) => ({ title: title(french), body: body(french), url, tag: `scripture-turn-${t.personId}`, ...(urgent ? { urgent: true } : {}) })).catch(() => {});
       sent += 1;
-    } else if (hour !== undefined && !soon) {
-      if (!(await claim(`scr:rem:${t.id}:${dateKey}:${hour}`))) continue;
-      await pushToPersonsLocalized([t.personId], (french) => ({ title: `📖 ${t.scripture || (french ? 'Votre enseignement' : 'Your teaching')}`, body: `${french ? 'Vous enseignez' : 'You teach on'} ${whenOf(t.startsAt, french)}. ${french ? 'Méditez, puis enregistrez dans le groupe.' : 'Meditate, then record in the group.'}`, url, tag: `scripture-turn-${t.personId}` })).catch(() => {});
-      sent += 1;
+    };
+    const what = t.scripture ? `${t.scripture}. ` : '';
+    if (left <= 0) {
+      if (await claim(`scr:now:${t.id}:${t.startsAt.getTime()}`)) await push((fr) => (fr ? '📖 C’est votre heure !' : '📖 It is your time!'), (fr) => `${what}${fr ? 'Ouvrez le groupe et enregistrez votre enseignement.' : 'Open the group and record your teaching.'}`, true);
+    } else if (left <= REMIND_BEFORE_MS) {
+      if (await claim(`scr:soon:${t.id}:${t.startsAt.getTime()}`)) await push((fr) => (fr ? `📖 Vous enseignez à ${timeOf(t.startsAt, true)}` : `📖 You teach at ${timeOf(t.startsAt, false)}`), (fr) => `${what}${fr ? 'Préparez-vous : un endroit calme, le téléphone chargé, les données allumées.' : 'Get ready: a quiet place, your phone charged, your data on.'}`, true);
+    } else if (morning) {
+      // Days between today and the teaching, by the Cameroon calendar.
+      const days = Math.round((Date.parse(`${cameroonParts(t.startsAt).dateKey}T00:00:00Z`) - Date.parse(`${dateKey}T00:00:00Z`)) / (24 * HOUR));
+      if (days !== 0 && days % 2 === 0) continue;
+      if (!(await claim(`scr:rem:${t.id}:${dateKey}`))) continue;
+      const when = (fr: boolean) => (days === 0 ? (fr ? `aujourd’hui à ${timeOf(t.startsAt, true)}` : `today at ${timeOf(t.startsAt, false)}`) : days === 1 ? (fr ? `demain à ${timeOf(t.startsAt, true)}` : `tomorrow at ${timeOf(t.startsAt, false)}`) : `${fr ? 'le' : 'on'} ${whenOf(t.startsAt, fr)}`);
+      await push((fr) => `📖 ${t.scripture || (fr ? 'Votre enseignement' : 'Your teaching')}`, (fr) => `${fr ? 'Vous enseignez' : 'You teach'} ${when(fr)}. ${fr ? 'Lisez votre guide et méditez.' : 'Read your guide and meditate.'}`);
     }
   }
   return sent;
