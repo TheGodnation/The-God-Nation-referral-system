@@ -232,7 +232,7 @@ describe('the rest of what the website chat does', () => {
 
   it('keeps an assembly\'s name, picture and pins for the next time', async () => {
     const { sync: s } = sync(vi.fn().mockResolvedValue(ok({ name: 'Headquarters', photoUrl: '/api/group-photos/c1?v=1', canPin: false, pins: [{ messageId: 'm1', body: '*Read* this', senderName: 'Ada', unseen: true }] })));
-    const info = { name: 'Headquarters', photoUrl: '/api/group-photos/c1?v=1', canPin: false, pins: [{ messageId: 'm1', words: 'Read this', sender: 'Ada', unseen: true }] };
+    const info = { name: 'Headquarters', photoUrl: '/api/group-photos/c1?v=1', canPin: false, canPostTeaching: false, pins: [{ messageId: 'm1', words: 'Read this', sender: 'Ada', unseen: true }] };
     expect(s.keptInfo('c1')).toBeNull();
     expect(await s.info('c1')).toEqual(info);
     expect(s.keptInfo('c1')).toEqual(info);

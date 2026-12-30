@@ -30,6 +30,18 @@
     "success": "Thank you — your message has been sent.",
     "error_generic": "Something went wrong. Please check your details and try again."
   },
+  "appSignIn": {
+    "google": "Continue with Google",
+    "title": "Open the God Nation app",
+    "signed": "You are signed in as {{name}}.",
+    "open": "Continue in the app",
+    "opening": "Opening the app…",
+    "again": "Open the app",
+    "help": "This signs the God Nation app on this phone into your account.",
+    "other": "Use another account",
+    "failed": "It did not work. Please try again.",
+    "bad": "Please start again from the God Nation app."
+  },
   "memberLogin": {
     "continue_banner": "You are already registered. Enter the email you used and we will send you a code. You will then continue where you stopped.",
     "title": "Member Sign In",

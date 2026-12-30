@@ -292,3 +292,48 @@ describe('real push for the phone app (Firebase)', () => {
     delete process.env.APP_LATEST_VERSION;
   });
 });
+
+describe("signing in through the phone's browser (for Google)", () => {
+  const sha = (v: string) => crypto.createHash('sha256').update(v).digest('hex');
+  const verifier = 'v'.repeat(43);
+  const make = (c: Awaited<ReturnType<typeof webLogin>>, challenge = sha(verifier)) => c.c.post('/api/mobile/auth/handover').set('X-CSRF-Token', c.csrf).send({ challenge });
+  const claim = (body: object) => client().post('/api/mobile/auth/handover/claim').send(body);
+
+  it('needs a signed-in website session and its CSRF token', async () => {
+    const { email } = await makeMember('hand-a');
+    const anon = client();
+    const { csrf } = await bootstrap(anon as any);
+    expect((await anon.post('/api/mobile/auth/handover').set('X-CSRF-Token', csrf).send({ challenge: sha(verifier) })).status).toBe(401);
+    const web = await webLogin(email);
+    expect((await web.c.post('/api/mobile/auth/handover').send({ challenge: sha(verifier) })).status).toBe(403);
+    expect((await make(web, 'not-a-hash')).status).toBe(400);
+  });
+
+  it('gives the app its own tokens, once, only with the secret behind the code; the web view refuses such a code', async () => {
+    const { email, account } = await makeMember('hand-b');
+    const web = await webLogin(email);
+    const made = await make(web);
+    expect(made.status).toBe(200);
+    const code = made.body.code as string;
+    expect((await claim({ code, verifier: 'w'.repeat(43) })).status).toBe(401);
+    const entered = await client().get(`/api/mobile/enter?code=${code}&to=/member/chats`);
+    expect(entered.headers.location).toBe('/member/login');
+    const got = await claim({ code, verifier, platform: 'android' });
+    expect(got.status).toBe(200);
+    const me = await request(app).get('/api/mobile/me').set(bearer(got.body.accessToken));
+    expect(me.body.email).toBe(email);
+    expect((await claim({ code, verifier })).status).toBe(401);
+    expect(await prisma.mobileSession.count({ where: { memberAccountId: account.id } })).toBe(1);
+  });
+
+  it('refuses a code that is too old, and one for an account that asked to be deleted', async () => {
+    const { email, person } = await makeMember('hand-c');
+    const web = await webLogin(email);
+    const old = (await make(web)).body.code as string;
+    await prisma.mobileWebCode.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
+    expect((await claim({ code: old, verifier })).status).toBe(401);
+    const code = (await make(web)).body.code as string;
+    await prisma.person.update({ where: { id: person.id }, data: { deletionRequestedAt: new Date() } });
+    expect((await claim({ code, verifier })).status).toBe(401);
+  });
+});

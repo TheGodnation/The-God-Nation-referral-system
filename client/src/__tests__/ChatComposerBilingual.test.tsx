@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react';
 
 let uploads = 0;
 vi.mock('../lib/chatMedia', async () => {
@@ -130,6 +130,14 @@ describe('Voice message in two languages (central admin only)', () => {
     spy.mockRestore();
     await screen.findByTestId('dual-panel');
   }
+
+  it('opens the recorder at once for the phone app\'s "Record a teaching", and only for someone who may teach', () => {
+    renderComposer({ openTeaching: true, bilingual: false });
+    expect(screen.queryByTestId('dual-panel')).toBeNull();
+    cleanup();
+    renderComposer({ openTeaching: true, bilingual: true });
+    expect(screen.getByTestId('dual-panel')).toBeInTheDocument();
+  });
 
   it('records English and French, marks it live, and sends both clips labelled in one message', async () => {
     const onSend = renderComposer({ bilingual: true });

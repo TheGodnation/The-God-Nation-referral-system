@@ -60,6 +60,7 @@ const MemberLoginConfirmPage = lazy(() =>
 );
 import { ShortLinkRedirect } from './components/ShortLinkRedirect';
 const MemberAppWelcomePage = lazy(() => import('./pages/MemberAppWelcomePage').then((m) => (m ? { default: m.MemberAppWelcomePage } : waitForReload())));
+const MemberAppSignInPage = lazy(() => import('./pages/MemberAppSignInPage').then((m) => (m ? { default: m.MemberAppSignInPage } : waitForReload())));
 const MemberSignupPage = lazy(() => import('./pages/MemberSignupPage').then((m) => (m ? { default: m.MemberSignupPage } : waitForReload())));
 const MemberCompleteProfilePage = lazy(() =>
   import('./pages/MemberCompleteProfilePage').then((m) => (m ? { default: m.MemberCompleteProfilePage } : waitForReload())),
@@ -173,6 +174,7 @@ export default function App() {
             <Route path="/daily/:id" element={<DailySharePage />} />
             <Route path="/delete-account" element={<DeleteAccountPage />} />
             <Route path="/member/login" element={<MemberLoginPage />} />
+            <Route path="/member/app-sign-in" element={<MemberAppSignInPage />} />
             <Route path="/member/login/confirm" element={<MemberLoginConfirmPage />} />
             <Route path="/member/password-help" element={<MemberPasswordHelpPage />} />
             <Route path="/member/join" element={<MemberSignupPage />} />

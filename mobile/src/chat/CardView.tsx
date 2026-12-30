@@ -13,6 +13,8 @@ export interface CardActs {
   onOpenPage: (path: string) => void;
   gathering: (eventId: string) => Promise<unknown | null>;
   rate: (messageId: string, level: Level | null) => Promise<unknown | null>;
+  /** "Share" on a meditation or prayer card: the phone's own list (WhatsApp, Facebook…). */
+  shareGathering: (eventId: string, title: string, when: string) => void;
 }
 interface Props { message: ServerMessage; card: Card; origin: string; token: string | null; acts: CardActs; onHold: () => void }
 
@@ -99,6 +101,11 @@ function GatheringView({ eventId, origin, token, acts, onHold }: { eventId: stri
       {g.scripture ? <Text style={styles.scripture} numberOfLines={3}>{g.scripture}</Text> : null}
       <View style={styles.body}>
         {g.button ? <GoldButton label={`▶ ${g.button}`} /> : null}
+        {g.button ? (
+          <Pressable onPress={() => acts.shareGathering(eventId, g.title, g.when)} style={styles.shareBtn} accessibilityRole="button">
+            <Text style={styles.shareText}>📤 {t('g_share')}</Text>
+          </Pressable>
+        ) : null}
         <View style={styles.people}>
           {g.faces.map((f, i) => <View key={f.personId} style={{ marginLeft: i ? -8 : 0 }}><Avatar name={f.name} url={f.photoUrl} origin={origin} token={token} size={28} bare /></View>)}
           <Text style={[styles.small, { flex: 1, marginLeft: g.faces.length ? 8 : 0 }]}>{[g.present, g.reactions].filter(Boolean).join(' · ')}</Text>
@@ -229,6 +236,8 @@ function ScriptureView({ now, quiz, levels, origin, token, acts, onHold }: Omit<
 export const CardFrame = ({ lit, children }: { lit: boolean; children: ReactNode }) => <View style={[styles.frame, lit && styles.lit]}>{children}</View>;
 
 const styles = StyleSheet.create({
+  shareBtn: { marginTop: 8, borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, paddingVertical: 9, alignItems: 'center' },
+  shareText: { fontSize: 13.5, fontWeight: '800', color: '#16349a' },
   frame: { marginVertical: 6, alignItems: 'center', borderRadius: 18 },
   lit: { backgroundColor: 'rgba(242,201,76,0.45)' },
   card: { width: '94%', maxWidth: 440, backgroundColor: '#ffffff', borderRadius: 18, overflow: 'hidden', elevation: 2 },

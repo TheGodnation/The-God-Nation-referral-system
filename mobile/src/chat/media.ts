@@ -37,12 +37,13 @@ export const MAX_MB = { video: 60, file: 15 } as const;
 const VIDEO_TYPES: Record<string, string> = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
 
 export interface PickedFile { kind: 'video' | 'file'; uri: string; mimeType: string; name: string; size: number; durationMs: number | null }
-export type FileResult = { file: PickedFile } | { cancelled: true } | { denied: 'photos' } | { tooLarge: number };
+export type FileResult = { file: PickedFile } | { cancelled: true } | { denied: 'photos' | 'camera' } | { tooLarge: number };
 
-export async function pickVideo(): Promise<FileResult> {
-  const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!permission.granted) return { denied: 'photos' };
-  const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], allowsEditing: false });
+export async function pickVideo(source: 'camera' | 'library' = 'library'): Promise<FileResult> {
+  const permission = source === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!permission.granted) return { denied: source === 'camera' ? 'camera' : 'photos' };
+  // Recorded here: two minutes at most, so that it stays within what can be sent.
+  const res = source === 'camera' ? await ImagePicker.launchCameraAsync({ mediaTypes: ['videos'], allowsEditing: false, videoMaxDuration: 120 }) : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], allowsEditing: false });
   const asset = res.canceled ? null : res.assets?.[0];
   if (!asset) return { cancelled: true };
   const mimeType = asset.mimeType && VIDEO_TYPES[asset.mimeType] ? asset.mimeType : 'video/mp4';

@@ -10,6 +10,8 @@ import { FileBubble, PhotoBubble, VideoBubble, VoiceBubble } from './MediaBubble
 import { RichText } from './RichText';
 import { CardFrame, CardView, type CardActs } from './CardView';
 import { cardOf } from '../core/cards';
+import { firstUrl, type LinkPreview } from '../core/linkPreview';
+import { LinkCard } from './LinkCard';
 import { SwipeRow } from './SwipeRow';
 
 // One line of the chat: a day, the "new messages" line, a message waiting to be sent, or a message.
@@ -25,6 +27,7 @@ export interface RowActs extends CardActs {
   onRetry: (o: OutboxItem) => void;
   onDiscard: (o: OutboxItem) => void;
   onLink: (href: string) => void;
+  linkPreview: (url: string) => Promise<LinkPreview | null | undefined>;
   /** The message a reply answers was tapped. */
   onGoTo: (id: string) => void;
   urlFor: (messageId: string, attachmentId: string) => Promise<string | null>;
@@ -132,6 +135,7 @@ function Message({ message, isPrivate, origin, token, canReply, lit, reader, act
               {shown.kind === 'media' && shown.label ? <Text style={styles.label}>🎓 {shown.label}</Text> : null}
               {shown.kind === 'media' ? shown.items.map((a) => <Attachment key={a.id} a={a} own={own} who={own ? '' : String(m.senderName ?? '')} urlFor={urlFor} />) : null}
               {words ? <RichText text={words} onLink={acts.onLink} onHold={hold} /> : null}
+              {firstUrl(shown.text) ? <LinkCard url={firstUrl(shown.text)!} load={acts.linkPreview} onOpen={acts.onLink} onHold={hold} /> : null}
               {translated ? <TranslationNote from={translated.from} original={original} onToggle={() => setOriginal(!original)} /> : null}
               {said ? (
                 <View style={styles.said}>

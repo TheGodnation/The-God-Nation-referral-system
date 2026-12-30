@@ -30,6 +30,18 @@
     "success": "Merci — votre message a été envoyé.",
     "error_generic": "Une erreur est survenue. Veuillez vérifier vos informations et réessayer."
   },
+  "appSignIn": {
+    "google": "Continuer avec Google",
+    "title": "Ouvrir l’application God Nation",
+    "signed": "Vous êtes connecté : {{name}}.",
+    "open": "Continuer dans l’application",
+    "opening": "Ouverture de l’application…",
+    "again": "Ouvrir l’application",
+    "help": "Ceci connecte l’application God Nation de ce téléphone à votre compte.",
+    "other": "Utiliser un autre compte",
+    "failed": "Cela n’a pas marché. Veuillez réessayer.",
+    "bad": "Veuillez recommencer depuis l’application God Nation."
+  },
   "memberLogin": {
     "continue_banner": "Vous êtes déjà inscrit(e). Entrez l’adresse e-mail que vous avez utilisée et nous vous enverrons un code. Vous continuerez ensuite là où vous vous êtes arrêté(e).",
     "title": "Connexion Membre",

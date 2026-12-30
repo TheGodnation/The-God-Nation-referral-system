@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type Ref } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Keyboard, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, BackHandler, Keyboard, Linking, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
+import * as Sharing from 'expo-sharing';
+import { CryptoDigestAlgorithm, digestStringAsync, getRandomBytes } from 'expo-crypto';
+import { Directory, File, Paths } from 'expo-file-system';
+import { BrowserSignIn } from './src/core/signIn';
+import { webShimScript } from './src/core/webShim';
 import { StatusBar } from 'expo-status-bar';
 import { ChatScreen } from './src/chat/ChatScreen';
 import { ChatListScreen } from './src/chat/ChatListScreen';
@@ -39,6 +45,19 @@ const Web = RNWebView as unknown as ComponentType<WebViewProps & { ref?: Ref<Web
 const GUARD = { allowedHosts: ALLOWED_HOSTS };
 const VERSION = Constants.expoConfig?.version ?? '2.0.0';
 const PLATFORM: 'android' | 'ios' = Platform.OS === 'ios' ? 'ios' : 'android';
+const rawScheme = Constants.expoConfig?.scheme;
+const SCHEME = (Array.isArray(rawScheme) ? rawScheme[0] : rawScheme) ?? 'godnation';
+
+/** A file the website made (a certificate, the daily picture): written to the app's cache, then the phone's own list to keep or send it. */
+async function handOverFile(name: string, mime: string, data: string): Promise<void> {
+  const folder = new Directory(Paths.cache, 'ChatDocuments', 'made');
+  folder.create({ intermediates: true, idempotent: true });
+  const file = new File(folder, name);
+  if (file.exists) file.delete();
+  file.create();
+  await file.write(data, { encoding: 'base64' });
+  await Sharing.shareAsync(file.uri, { mimeType: mime, dialogTitle: name });
+}
 
 function keptMe(store: ChatStore | null): Me | null {
   try {
@@ -58,6 +77,10 @@ function Shell() {
   const invite = useMemo(() => new InstallInvite(secureStorage, () => (Platform.OS === 'android' ? Application.getInstallReferrerAsync() : Promise.reject(new Error('no Play Store')))), []);
   const [source, setSource] = useState<{ uri: string } | null>(null);
   const [permission, setPermission] = useState<PushPermission>('undetermined');
+  const signIn = useMemo(
+    () => new BrowserSignIn({ storage: secureStorage, origin: ORIGIN, scheme: SCHEME, platform: PLATFORM, secret: () => Array.from(getRandomBytes(32), (b) => b.toString(16).padStart(2, '0')).join(''), sha256: (v) => digestStringAsync(CryptoDigestAlgorithm.SHA256, v), fetchFn: (u, i) => fetch(u, i) as never }),
+    [],
+  );
   const [hasSession, setHasSession] = useState(false);
   const [offline, setOffline] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -197,7 +220,7 @@ function Shell() {
   openPageRef.current = openPage;
 
   const nativeState: NativeState = useMemo(
-    () => ({ push: permission, hasSession, version: VERSION, platform: PLATFORM, diag, chat: hasSession && chatSync !== null, chatPrivate: hasSession && chatSync !== null, chatList: hasSession && listSync !== null }),
+    () => ({ push: permission, hasSession, version: VERSION, platform: PLATFORM, diag, chat: hasSession && chatSync !== null, chatPrivate: hasSession && chatSync !== null, chatList: hasSession && listSync !== null, google: true }),
     [permission, hasSession, diag, chatSync, listSync],
   );
 
@@ -225,6 +248,32 @@ function Shell() {
       setDiag('the server did not accept the phone (no app sign-in yet, or the server refused)');
     }
   }, [api]);
+
+  // The browser came back from "Continue with Google": the code is turned into the app's sign-in, and the website opens signed in.
+  const finishSignIn = useCallback(
+    async (url: unknown) => {
+      const result = await signIn.finish(url);
+      if (result === null) return;
+      if (result === 'failed') return Alert.alert('', t('signin_failed'));
+      if ((await store.load()) === null) chatStore?.wipe(); // the person before may have been somebody else
+      await store.save(result);
+      setHasSession(true);
+      void invite.finished();
+      const code = await api.webCode();
+      if (code) setSource({ uri: enterUrl(ORIGIN, code, '/member/chats') });
+      void registerAddress();
+    },
+    [signIn, store, chatStore, invite, api, registerAddress],
+  );
+
+  const startGoogle = useCallback(async () => {
+    try {
+      const result = await WebBrowser.openAuthSessionAsync(await signIn.start(), `${SCHEME}://signin`);
+      if (result.type === 'success') await finishSignIn(result.url);
+    } catch {
+      Alert.alert('', t('signin_failed'));
+    }
+  }, [signIn, finishSignIn]);
 
   // Start: notification settings, then open the website signed in (one-time code) when there is a sign-in on this phone.
   useEffect(() => {
@@ -270,6 +319,7 @@ function Shell() {
     });
     // A link of our website tapped while the app is already open: its page comes in front, over the phone's own chat too.
     const links = Linking.addEventListener('url', (e) => {
+      void finishSignIn(e.url); // only an address of the app's own kind does anything there
       const page = linkedPage(e.url, GUARD);
       if (!page) return;
       const chat = listOn() ? chatOfPath(page) : null;
@@ -289,7 +339,7 @@ function Shell() {
       links.remove();
       stopToken();
     };
-  }, [api, store, registerAddress, invite, chatStore, listOn]);
+  }, [api, store, registerAddress, invite, chatStore, listOn, finishSignIn]);
 
   const closeChatRef = useRef(closeChat);
   closeChatRef.current = closeChat;
@@ -363,9 +413,15 @@ function Shell() {
         await registerAddress();
       } else if (m.type === 'gn-request-push') {
         await askPush();
+      } else if (m.type === 'gn-google') {
+        await startGoogle();
+      } else if (m.type === 'gn-share') {
+        await Share.share({ title: m.title, message: [m.text, m.text.includes(m.url) ? '' : m.url].filter(Boolean).join('\n') }).catch(() => {});
+      } else if (m.type === 'gn-file') {
+        await handOverFile(m.name, m.mime, m.data).catch(() => Alert.alert('', t('save_failed')));
       }
     },
-    [api, store, registerAddress, chatStore, chatSync, listSync, invite, forgetMember],
+    [api, store, registerAddress, chatStore, chatSync, listSync, invite, forgetMember, startGoogle],
   );
 
   if (!source && !listOpen) return <View style={styles.center}><ActivityIndicator size="large" color="#16349a" /></View>;
@@ -386,7 +442,10 @@ function Shell() {
         style={styles.fill}
         originWhitelist={['https://*']}
         applicationNameForUserAgent={USER_AGENT_APP_NAME}
-        injectedJavaScriptBeforeContentLoaded={stateScript(nativeState)}
+        injectedJavaScriptBeforeContentLoaded={stateScript(nativeState) + webShimScript}
+        injectedJavaScript={webShimScript}
+        // A video (YouTube too) can fill the whole screen.
+        allowsFullscreenVideo
         onMessage={onMessage}
         onNavigationStateChange={(s: { canGoBack: boolean }) => {
           canGoBack.current = s.canGoBack;

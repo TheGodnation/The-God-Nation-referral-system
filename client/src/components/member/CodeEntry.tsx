@@ -21,10 +21,13 @@ export function CodeEntry({
   email,
   onChangeEmail,
   requirePassword,
+  to = '/member/chats',
 }: {
   email: string;
   onChangeEmail?: () => void;
   requirePassword?: boolean;
+  /** Where to go once signed in. */
+  to?: string;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -53,7 +56,7 @@ export function CodeEntry({
     try {
       noteSignIn(await api.post('/api/member/auth/verify-code', { email, code: clean, ...(requirePassword ? { newPassword } : {}) }));
       await refresh();
-      navigate('/member/chats', { replace: true });
+      navigate(to, { replace: true });
     } catch (err) {
       setError(err instanceof ApiError && err.code === 'BAD_CODE' ? t('memberCode.bad_code') : t('memberCode.failed'));
     } finally {

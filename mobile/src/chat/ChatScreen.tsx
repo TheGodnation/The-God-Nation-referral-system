@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ActivityIndicator, Alert, AppState, FlatList, ImageBackground, Linking, Pressable, Share, StyleSheet, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { newClientId, type ChatStore, type OutboxItem, type ServerMessage } from '../core/chatStore';
 import { editedMessage, type ChatSync, type GroupInfo, type GroupLive, type PrivateHeader, type RefreshResult } from '../core/chatSync';
 import { ChatPeople, ChatTeaching } from './ChatTop';
+import { ChatBackground } from './ChatBackground';
+import { gatheringLink } from '../core/shareLinks';
+import type { Wallpaper } from '../core/wallpaper';
 import { idOf, kindOf, paths } from '../core/chatKey';
 import { applyChange, buildRows, groupActivity, presenceLabel, summaryOf, type Row } from '../core/chatView';
 import type { LiveLine } from '../core/liveLine';
@@ -10,7 +13,7 @@ import { actionsFor, reactionsOf } from '../core/messageActions';
 import { mergeThread, readSoFar, unreadIds } from '../core/thread';
 import { linkedPage } from '../core/urlGuard';
 import { ALLOWED_HOSTS } from '../config';
-import { plural, t } from '../core/texts';
+import { getLang, plural, t } from '../core/texts';
 import { Avatar } from './Avatar';
 import { ForwardSheet } from './ForwardSheet';
 import * as Clipboard from 'expo-clipboard';
@@ -92,6 +95,14 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
   const [journey, setJourney] = useState<Journey | null>(null);
   const [agreement, setAgreement] = useState(false);
   const [liveNow, setLiveNow] = useState<GroupLive | null>(null);
+  const [wallpaper, setWallpaper] = useState<Wallpaper>(() => sync.keptWallpaper());
+  useEffect(() => {
+    let alive = true;
+    void sync.wallpaper().then((w) => alive && w && setWallpaper(w));
+    return () => {
+      alive = false;
+    };
+  }, [sync]);
   /** The first unread message when the chat was opened, with how many there were. */
   const [fresh, setFresh] = useState<{ id: string; count: number } | null>(null);
   const [waiting, setWaiting] = useState(0);
@@ -482,7 +493,7 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
         store.enqueueMedia(chatKey, text.trim(), r.file, reply?.id ?? null, newClientId());
         cleared();
         queued();
-      } else if ('denied' in r) Alert.alert(t('photos'), t('allow_photos'));
+      } else if ('denied' in r) Alert.alert(t(r.denied === 'camera' ? 'camera' : 'photos'), t(r.denied === 'camera' ? 'allow_camera' : 'allow_photos'));
       else if ('tooLarge' in r) Alert.alert('', t('file_too_large', { max: String(r.tooLarge) }));
     } catch {
       Alert.alert('', t('file_failed'));
@@ -559,6 +570,10 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
     onOpenWeb, onHold: openMenu, onReact: (m, e) => void react(m, e), onReply: (m) => { setEditing(null); setReply(m); },
     onRetry: retry, onDiscard: discard, onLink: openLink, onGoTo: (id) => void showMessage(id), urlFor,
     onOpenPage, onToggle: toggle, gathering: (id) => sync.gathering(id),
+    linkPreview: (url) => sync.linkPreview(url),
+    shareGathering: (id, title, when) => {
+      void sync.referralCode().then((code) => Share.share({ message: t('g_share_text', { title, when, link: gatheringLink(origin, id, code, getLang()) }) })).catch(() => {});
+    },
     rate: async (id, level) => {
       const card = await sync.rate(id, level);
       if (card) change(id, (x) => ({ ...x, ratingCard: card }));
@@ -570,6 +585,7 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
     onReply: (m) => latestActs.current.onReply(m), onRetry: (o) => latestActs.current.onRetry(o), onDiscard: (o) => latestActs.current.onDiscard(o),
     onLink: (h) => latestActs.current.onLink(h), onGoTo: (id) => latestActs.current.onGoTo(id), urlFor: (m, a) => latestActs.current.urlFor(m, a),
     onOpenPage: (p) => latestActs.current.onOpenPage(p), onToggle: (m) => latestActs.current.onToggle(m), gathering: (id) => latestActs.current.gathering(id), rate: (id, l) => latestActs.current.rate(id, l),
+    linkPreview: (url) => latestActs.current.linkPreview(url), shareGathering: (id, title, when) => latestActs.current.shareGathering(id, title, when),
   }).current;
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -648,6 +664,7 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
         <View style={styles.centre}><ActivityIndicator size="large" color={BLUE} /></View>
       ) : (
         <View style={styles.list}>
+          <ChatBackground wallpaper={wallpaper} origin={origin} />
           <FlatList
             ref={list}
             style={styles.list}
@@ -756,8 +773,16 @@ export function ChatScreen({ chatKey, origin, store, sync, live, onBack, onOpenP
           choices={[
             { icon: '📷', label: t('take_photo'), onPress: () => void choosePhoto('camera') },
             { icon: '🖼️', label: t('send_photo'), onPress: () => void choosePhoto('library') },
-            { icon: '🎬', label: t('choose_video'), onPress: () => void chooseFile(pickVideo) },
+            { icon: '🎥', label: t('record_video'), onPress: () => void chooseFile(() => pickVideo('camera')) },
+            { icon: '🎬', label: t('choose_video'), onPress: () => void chooseFile(() => pickVideo('library')) },
             { icon: '📄', label: t('choose_document'), onPress: () => void chooseFile(pickDocument) },
+            // The teaching tools are the website's own screens, opened inside the app.
+            ...(!isPrivate && info?.canPostTeaching
+              ? [
+                  { icon: '🎓', label: t('teach_record'), onPress: () => onOpenPage(`${paths(chatKey).web}?web=1&teach=record`) },
+                  { icon: '📚', label: t('teach_new'), onPress: () => onOpenPage(`${paths(chatKey).web}/teaching/new`) },
+                ]
+              : []),
           ]}
         />
       )}

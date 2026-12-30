@@ -14,15 +14,25 @@ export type FromWeb =
   | { type: 'gn-open-chat'; communityId: string; lang?: Lang }
   /** The website's Chats page is in front (`show`), or was left. `off`: the server wants the website's own page (the app's list stays away). */
   | { type: 'gn-chats'; show: boolean; off: boolean; lang?: Lang; me?: Me }
-  | { type: 'gn-bell'; count: number };
+  | { type: 'gn-bell'; count: number }
+  /** "Continue with Google": the app opens the phone's browser for it (core/signIn.ts). */
+  | { type: 'gn-google' }
+  /** The page's "share to other apps". */
+  | { type: 'gn-share'; title: string; text: string; url: string }
+  /** A picture or file the page made, to be kept on the phone or sent on; `data` is base64. */
+  | { type: 'gn-file'; name: string; mime: string; data: string };
 
 const TOKEN = /^[A-Za-z0-9_-]{20,200}$/;
+/** The kinds of file a page may hand over. */
+const FILE_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'application/pdf': 'pdf', 'text/csv': 'csv', 'text/plain': 'txt' };
 
 /** Reads a message the web view sent; null when it is not one of ours. */
 export function parseFromWeb(raw: unknown): FromWeb | null {
   let data: unknown = raw;
   if (typeof raw === 'string') {
-    if (raw.length > 2000) return null;
+    // Only the two messages that carry words to share, or a file, may be long.
+    const most = raw.startsWith('{"type":"gn-file"') ? 14_000_000 : raw.startsWith('{"type":"gn-share"') ? 12_000 : 2000;
+    if (raw.length > most) return null;
     try {
       data = JSON.parse(raw);
     } catch {
@@ -47,6 +57,21 @@ export function parseFromWeb(raw: unknown): FromWeb | null {
     }
     case 'gn-request-push':
       return { type: 'gn-request-push' };
+    case 'gn-google':
+      return { type: 'gn-google' };
+    case 'gn-share': {
+      const words = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
+      const share = { type: 'gn-share' as const, title: words(m.title, 200), text: words(m.text, 4000), url: words(m.url, 1000) };
+      return share.text || share.url ? share : null;
+    }
+    case 'gn-file': {
+      const { name, mime, data } = m;
+      const ext = typeof mime === 'string' ? FILE_TYPES[mime] : undefined;
+      if (!ext || typeof data !== 'string' || !data || !/^[A-Za-z0-9+/=]+$/.test(data)) return null;
+      // Nothing that could point to another folder; the ending always matches what the file is.
+      const base = (typeof name === 'string' ? name : '').replace(/[^\p{L}\p{N} ._-]/gu, '_').replace(/^\.+/, '').replace(/\.[A-Za-z0-9]{1,5}$/, '').slice(0, 80);
+      return { type: 'gn-file', name: `${base || 'the-god-nation'}.${ext}`, mime: mime as string, data };
+    }
     case 'gn-register':
       return { type: 'gn-register' };
     case 'gn-open-chat': {
@@ -91,6 +116,8 @@ export interface NativeState {
   chatPrivate?: boolean;
   /** The app has its own Chats page. */
   chatList?: boolean;
+  /** The app can sign in with Google through the phone's browser. */
+  google?: boolean;
 }
 
 /** The script that gives the website the app's state (it also tells the page to look again). */
