@@ -195,17 +195,17 @@ export async function previewPlan(input: PlanInput, now = new Date()) {
 const HOW_EN = [
   'Before your day, read your guide more than once and think on the key scripture.',
   'You have *10 minutes*. Find a quiet place, charge your phone and turn on your data.',
-  'To record ahead: open the group, tap the microphone and teach. When you finish, tap send, then choose “Keep it for…”. It goes to the group by itself.',
-  'To teach live: come at your time, tap the microphone, teach, tap send, then choose “Send my teaching now”.',
-  'If you make a mistake, choose “Delete and record again”.',
+  'To record ahead and keep: open the group and tap the yellow button “Record and keep”. Teach, tap the arrow ↑, then tap “Keep it for…”. It goes to the group by itself at your time.',
+  'To teach live: at your time, tap the normal microphone 🎙, teach, then tap the arrow ↑. It goes to the group at once.',
+  'If you make a mistake while recording, tap the bin 🗑 and start again. For a kept teaching, tap “Record again”.',
   'After your teaching, members remark on it and answer 3 questions. You receive 400 King\'s Tokens.',
 ];
 const HOW_FR = [
   'Avant votre jour, lisez votre guide plus d’une fois et méditez le texte clé.',
   'Vous avez *10 minutes*. Trouvez un endroit calme, chargez votre téléphone et allumez vos données.',
-  'Pour enregistrer à l’avance : ouvrez le groupe, touchez le micro et enseignez. Quand vous avez fini, touchez envoyer, puis choisissez « Le garder pour… ». Il part tout seul dans le groupe.',
-  'Pour enseigner en direct : venez à votre heure, touchez le micro, enseignez, touchez envoyer, puis choisissez « Envoyer mon enseignement maintenant ».',
-  'Si vous vous trompez, choisissez « Supprimer et enregistrer à nouveau ».',
+  'Pour enregistrer à l’avance et garder : ouvrez le groupe et touchez le bouton jaune « Enregistrer et garder ». Enseignez, touchez la flèche ↑, puis « Le garder pour… ». Il part tout seul dans le groupe à votre heure.',
+  'Pour enseigner en direct : à votre heure, touchez le micro normal 🎙, enseignez, puis touchez la flèche ↑. Il part tout de suite dans le groupe.',
+  'Si vous vous trompez pendant l’enregistrement, touchez la corbeille 🗑 et recommencez. Pour un enseignement gardé, touchez « Enregistrer à nouveau ».',
   'Après votre enseignement, les membres donnent un avis et répondent à 3 questions. Vous recevez 400 King’s Tokens.',
 ];
 

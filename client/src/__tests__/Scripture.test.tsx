@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { ApiError } from '../lib/api';
 import { noteHeard } from '../lib/heardVoices';
 import { TeachingRatingCard } from '../components/chat/TeachingRatingCard';
-import { MyTurnStrip, TurnVoiceSheet, type MyTurn } from '../components/chat/ScriptureTurn';
+import { MyTurnStrip, ordinaryMicKind, TurnVoiceSheet, type MyTurn } from '../components/chat/ScriptureTurn';
 import { MemberScriptureProgramPage } from '../pages/MemberScriptureProgramPage';
 import type { RatingCardInfo } from '../components/chat/types';
 
@@ -121,6 +121,37 @@ describe('the person who teaches', () => {
     fireEvent.click(screen.getByTestId('my-turn-delete'));
     await waitFor(() => expect(changed).toHaveBeenCalled());
     expect(api.delete).toHaveBeenCalledWith('/api/scripture-turns/t1/voice');
+  });
+  it('has two buttons kept apart: the yellow one to record and keep ahead, the ordinary microphone to teach live', () => {
+    const record = vi.fn();
+    const { rerender } = render(<MemoryRouter><MyTurnStrip turn={turn()} onChanged={() => {}} onRecord={record} /></MemoryRouter>);
+    expect(screen.getByTestId('my-turn-record')).toHaveTextContent('Record and keep for 06:00');
+    expect(screen.getByTestId('my-turn')).toHaveTextContent('tap the normal microphone below');
+    fireEvent.click(screen.getByTestId('my-turn-record'));
+    expect(record).toHaveBeenCalled();
+    rerender(<MemoryRouter><MyTurnStrip turn={turn({ live: true })} onChanged={() => {}} onRecord={record} /></MemoryRouter>);
+    expect(screen.queryByTestId('my-turn-record')).toBeNull();
+    expect(screen.getByTestId('my-turn-now')).toHaveTextContent('It is your time');
+  });
+  it('knows what a voice from the ordinary microphone is', () => {
+    const at = Date.parse('2027-02-01T05:00:00.000Z');
+    const t = turn({ startsAt: '2027-02-01T05:00:00.000Z' });
+    const min = 60_000;
+    expect(ordinaryMicKind(t, 20_000, at)).toBeNull();
+    expect(ordinaryMicKind(t, 8 * min, at - 10 * min)).toBe('now');
+    expect(ordinaryMicKind(t, 70_000, at)).toBe('ask');
+    expect(ordinaryMicKind(t, 70_000, at - 3 * 24 * 60 * min)).toBeNull();
+    expect(ordinaryMicKind(t, 8 * min, at - 3 * 24 * 60 * min)).toBe('ask');
+    expect(ordinaryMicKind({ ...t, live: true }, 8 * min, at + 5 * 60 * min)).toBe('ask');
+  });
+  it('taught live, it goes at once without a question', async () => {
+    const done = vi.fn();
+    api.post.mockResolvedValue({ posted: true });
+    render(<TurnVoiceSheet turn={turn({ live: true })} voice={voice} kind="now" uploadPath="/up" onDone={done} onClose={() => {}} />);
+    expect(screen.getByTestId('turn-sending')).toBeInTheDocument();
+    expect(screen.queryByTestId('turn-give')).toBeNull();
+    await waitFor(() => expect(done).toHaveBeenCalledWith(true));
+    expect(api.post).toHaveBeenCalledTimes(1);
   });
   it('keeps the recording for its time; after a cut it is sent again without a second upload', async () => {
     const done = vi.fn();
