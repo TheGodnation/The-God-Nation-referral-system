@@ -174,7 +174,9 @@ export const scriptureTurnRoutes = (() => {
     res.json({ ok: true });
   }));
   router.get('/:id/guide', asyncHandler(async (req, res) => {
-    res.json(await guideFor(req.params.id, who(req), String(req.query.lang ?? req.headers['accept-language'] ?? '').startsWith('fr') ? 'fr' : 'en'));
+    const asked = String(req.query.lang ?? '');
+    const want = asked.startsWith('fr') ? 'fr' : asked.startsWith('en') ? 'en' : 'auto';
+    res.json(await guideFor(req.params.id, who(req), want, String(req.query.ui ?? req.headers['accept-language'] ?? '').startsWith('fr')));
   }));
   router.get('/:id/quiz', asyncHandler(async (req, res) => {
     res.json(await quizFor(req.params.id, who(req)));

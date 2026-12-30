@@ -22,8 +22,9 @@ function savedSize(): LetterSize {
 }
 
 /** The paper page with its top bar: the way back, the letter-size button and a thin line showing how far the reader is. */
-export function ReadingSheet({ back, children }: { back?: ReactNode; children: ReactNode }) {
-  const { t } = useTranslation();
+export function ReadingSheet({ back, children, lang }: { back?: ReactNode; children: ReactNode; /** The page is written in this language, whatever the app's. */ lang?: string }) {
+  const { t: appT, i18n } = useTranslation();
+  const t = lang ? i18n.getFixedT(lang) : appT;
   const [size, setSize] = useState<LetterSize>(savedSize);
   const [progress, setProgress] = useState(0);
   useEffect(() => {
