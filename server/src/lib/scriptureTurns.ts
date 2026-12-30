@@ -525,7 +525,7 @@ export interface ScriptureQuizInfo {
   /** The attachment of the teaching's voice message (a phone that played it to the end opens the questions at once). */
   voiceId: string | null;
   /** For their photo on the card. */
-  teacher: { personId: string; photoUrl: string | null };
+  teacher: { personId: string; photoUrl: string | null; sex: 'MALE' | 'FEMALE' | null };
   state: QuizState;
   answered: number;
   mine: { correct: number; tokens: number } | null;
@@ -536,7 +536,7 @@ export interface ScriptureQuizInfo {
 export async function scriptureCards(viewerId: string, messageIds: string[], lang: 'en' | 'fr' = 'en', now = new Date()) {
   const out = new Map<string, { teacherName: string; topic: string; total: number; counts: Record<Level, number>; raters: { personId: string; name: string; photoUrl: string | null; level: Level; isCoordinator?: boolean }[]; myLevel: Level | null; coordinator: { name: string; level: Level } | null; isOwnTeaching: boolean; canRate: boolean; quiz: ScriptureQuizInfo }>();
   if (messageIds.length === 0) return out;
-  const who = { select: { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true } } as const;
+  const who = { select: { id: true, name: true, photoStorageKey: true, photoUpdatedAt: true, sex: true } } as const;
   const turns = await prisma.scriptureTurn.findMany({ where: { cardMessageId: { in: messageIds } }, include: { person: who, remarks: { include: { person: who }, orderBy: { updatedAt: 'desc' } }, answers: { include: { person: who }, orderBy: [{ correct: 'desc' }, { createdAt: 'asc' }] } } });
   if (turns.length === 0) return out;
   const admins = new Set((await prisma.user.findMany({ where: { role: 'ADMIN', active: true, personId: { not: null } }, select: { personId: true } })).map((u) => u.personId!));
@@ -563,7 +563,7 @@ export async function scriptureCards(viewerId: string, messageIds: string[], lan
       coordinator: chief ? { name: chief.name, level: chief.level } : null,
       isOwnTeaching: own,
       canRate: !own,
-      quiz: { turnId: t.id, voiceId: voices.get(t.voiceMessageId ?? '') ?? null, teacher: { personId: t.personId, photoUrl: profilePhotoPath(t.person) }, state: quizState(t, now), answered: people.length, mine: mine ? { correct: mine.correct, tokens: mine.tokens } : null, people },
+      quiz: { turnId: t.id, voiceId: voices.get(t.voiceMessageId ?? '') ?? null, teacher: { personId: t.personId, photoUrl: profilePhotoPath(t.person), sex: t.person.sex }, state: quizState(t, now), answered: people.length, mine: mine ? { correct: mine.correct, tokens: mine.tokens } : null, people },
     });
   }
   return out;

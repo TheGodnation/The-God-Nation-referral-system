@@ -103,7 +103,7 @@ export interface RatingCardInfo {
   /** A daily scripture teaching: its three questions, and everyone who answered with their score and King's Tokens. */
   quiz?: {
     turnId: string;
-    teacher?: { personId: string; photoUrl: string | null };
+    teacher?: { personId: string; photoUrl: string | null; sex?: 'MALE' | 'FEMALE' | null };
     state: 'PREPARING' | 'OPEN' | 'CLOSED' | 'NONE';
     answered: number;
     mine: { correct: number; tokens: number } | null;

@@ -27,8 +27,8 @@ const FULL: Record<Level, string> = {
 };
 
 const QUESTIONS = 3;
-/** The teacher's name as it is said in a sentence: without "Brother", "Sister", "Ambassador" and the like, its first word. */
-const calledBy = (name: string) => (name.trim().replace(/^(?:(?:brother|sister|bro|sis|frère|frere|sœur|soeur|pastor|pasteur|evangelist|évangéliste|apostle|apôtre|prophet|prophète|elder|deacon|deaconess|ambassador|ambassadeur|ambassadrice|mr|mrs|mme|dr)\.?\s+)+/i, '') || name).split(' ')[0];
+/** The teacher's name without "Brother", "Sister", "Ambassador" and the like: the sentence says "our Ambassador" itself. */
+const calledBy = (name: string) => name.trim().replace(/^(?:(?:brother|sister|bro|sis|frère|frere|sœur|soeur|pastor|pasteur|evangelist|évangéliste|apostle|apôtre|prophet|prophète|elder|deacon|deaconess|ambassador|ambassadeur|ambassadrice|mr|mrs|mme|dr)\.?\s+)+/i, '') || name;
 /** People listed before "Show all" (a group can have many). */
 const SHOWN = 8;
 
@@ -98,7 +98,7 @@ export function ScriptureCard({ messageId, initial, onRemove }: { messageId: str
           <button type="button" onClick={() => setAsking(true)} className={`${SCRIPTURE_GOLD} mt-3 flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left shadow-md`} data-testid="quiz-open">
             <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-brand-900 text-[22px] font-black text-[#f6d774]">?</span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[16px] font-extrabold leading-tight">{t('scripture.questions_3')} <span className="text-[14px] font-semibold">{t('scripture.on_teaching', { name: calledBy(info.teacherName) })}</span></span>
+              <span className="block text-[16px] font-extrabold leading-tight">{t('scripture.questions_3')} <span className="text-[14px] font-semibold">{t(quiz.teacher?.sex === 'FEMALE' ? 'scripture.on_teaching_sister' : quiz.teacher?.sex === 'MALE' ? 'scripture.on_teaching_brother' : 'scripture.on_teaching', { name: calledBy(info.teacherName) })}</span></span>
               <span className="mt-0.5 block text-[13px] text-[#3d3208]">{t(info.isOwnTeaching ? 'scripture.see_questions' : quiz.state === 'OPEN' ? 'scripture.listen_first' : 'scripture.preparing')}</span>
             </span>
             <span aria-hidden className="text-2xl font-bold">›</span>

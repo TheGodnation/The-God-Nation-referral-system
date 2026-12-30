@@ -10,7 +10,7 @@ vi.mock('../lib/tree', async () => ({ ...(await vi.importActual<typeof import('.
 
 import { prisma } from '../lib/prisma';
 import { greetingFor, momentOf, monthsAfter, parseTeachings, planPlaces, roundSize, type PlanSettings } from '../lib/scriptureProgram';
-import { addBook, createPlan, getRoster, guideFor, loadShippedTeachingBooks, nextNumber, previewPlan, saveRoster, seedRoster, syncPlan } from '../lib/teachingPlan';
+import { addBook, createPlan, getRoster, guideFor, withoutReadAloud, loadShippedTeachingBooks, nextNumber, previewPlan, saveRoster, seedRoster, syncPlan } from '../lib/teachingPlan';
 import { remindTurns } from '../lib/scriptureTurns';
 
 // The teaching plan: the founder's decisions of 30 December 2026 (two a day, not Monday or Saturday, everybody about every 10 days).
@@ -106,6 +106,7 @@ describe('the plan from the saved list', () => {
     const [mine] = await messages(people[0].id);
     expect(mine.body).toContain('Psalm 1:1, Title 1');
     expect(mine.body).toContain('*10 minutes*');
+    expect(mine.body).not.toContain('/member/chats/group/');
     expect(mine.body).toMatch(/Read your full guide: \S+\/member\/scripture-guide\/\S+/);
     expect(mine.body).toContain('*My instructions for your teaching*');
     expect(mine.body).toContain('Beloved Ambassador of the Kingdom, Teacher Number01,');
@@ -169,5 +170,12 @@ describe('how a teacher is greeted', () => {
     expect(greetingFor(true, 'Ruth Exemple', 'FEMALE')).toBe('Bien-aimée Ambassadrice du Royaume, Ruth Exemple,');
     expect(greetingFor(true, 'Ambassador Paul Exemple', 'MALE')).toBe('Bien-aimé Ambassadeur du Royaume, Paul Exemple,');
     expect(greetingFor(true, 'Dominique Exemple', null)).toBe('Bien-aimé(e) Ambassadeur / Ambassadrice du Royaume, Dominique Exemple,');
+  });
+});
+
+describe('the guide as a teacher reads it', () => {
+  it('shows each verse by itself, without "read this aloud" above it', () => {
+    const body = '**Read this key scripture aloud:**\n\n> A verse ~ Mark 1:1\n\n## One\n\n**Lisez à haute voix ce verset :**\n\n> Un verset ~ Marc 1:1';
+    expect(withoutReadAloud(body)).toBe('> A verse ~ Mark 1:1\n\n## One\n\n> Un verset ~ Marc 1:1');
   });
 });

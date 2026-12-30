@@ -8784,7 +8784,7 @@
     "show_everyone": "Voir tout le monde ({{count}})",
     "before": "Question précédente",
     "questions_3": "3 questions",
-    "on_teaching": "sur ce que {{name}} a enseigné",
+    "on_teaching": "sur ce que notre Ambassadeur/Ambassadrice {{name}} a enseigné",
     "listen_first": "Écoutez d’abord, puis touchez ici",
     "see_questions": "Voir les questions faites à partir de votre enseignement",
     "preparing": "Les questions se préparent…",
@@ -8847,7 +8847,9 @@
     "words_save": "Enregistrer",
     "rec_pause": "Vous pouvez faire une pause, écouter et continuer.",
     "rec_time": "{{time}} sur {{max}}",
-    "rec_paused": "En pause. Touchez « Écouter » pour l’entendre, ou le micro rouge pour continuer."
+    "rec_paused": "En pause. Touchez « Écouter » pour l’entendre, ou le micro rouge pour continuer.",
+    "on_teaching_brother": "sur ce que notre Ambassadeur {{name}} a enseigné",
+    "on_teaching_sister": "sur ce que notre Ambassadrice {{name}} a enseigné"
   },
   "scriptureProgram": {
     "plan_tab_plan": "Avec un livre de guides",

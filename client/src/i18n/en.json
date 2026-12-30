@@ -8784,7 +8784,7 @@
     "show_everyone": "Show everyone ({{count}})",
     "before": "Question before",
     "questions_3": "3 questions",
-    "on_teaching": "on what {{name}} taught",
+    "on_teaching": "on what our Ambassador {{name}} taught",
     "listen_first": "Listen first, then tap here",
     "see_questions": "See the questions made from your teaching",
     "preparing": "The questions are being prepared…",
@@ -8847,7 +8847,9 @@
     "words_save": "Save",
     "rec_pause": "You can pause, listen and continue.",
     "rec_time": "{{time}} of {{max}}",
-    "rec_paused": "Paused. Tap “Listen” to hear it, or the red microphone to continue."
+    "rec_paused": "Paused. Tap “Listen” to hear it, or the red microphone to continue.",
+    "on_teaching_brother": "on what our Ambassador {{name}} taught",
+    "on_teaching_sister": "on what our Ambassador {{name}} taught"
   },
   "scriptureProgram": {
     "plan_tab_plan": "From a book of guides",
