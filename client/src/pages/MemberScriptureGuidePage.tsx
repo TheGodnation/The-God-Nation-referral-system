@@ -5,7 +5,7 @@ import { PageShell } from '../components/PageShell';
 import { ReadingSheet, ReadingText } from '../components/daily/reading';
 import { api, ApiError } from '../lib/api';
 
-interface Guide { communityId: string; startsAt: string; book: string; number: number; title: string; scripture: string; body: string }
+interface Guide { greeting?: string; communityId: string; startsAt: string; book: string; number: number; title: string; scripture: string; body: string }
 
 // The teaching guide a teacher reads for their day (server: lib/teachingPlan.ts), with how to give the teaching at the end. Only the
 // day's teacher and the National Coordinator can open it. Same large book letters as the daily teaching.
@@ -41,6 +41,7 @@ export function MemberScriptureGuidePage() {
                 <p className="reading-meta">{guide.scripture}</p>
                 <p className="reading-meta">{t('scripture.you_teach_on', { when })}</p>
               </header>
+              {guide.greeting && <p className="mt-4 text-lg font-bold text-[color:var(--wine-deep)]" data-testid="guide-greeting">{guide.greeting}</p>}
               <ReadingText body={guide.body} />
               <section className="reading-box reading-today" data-testid="guide-how">
                 <p className="reading-label">🎙 {t('scripture.how_title')}</p>

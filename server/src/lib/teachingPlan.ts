@@ -8,7 +8,7 @@ import { getHeadquartersCommunityId } from './tree';
 import { isCentralAdminPerson } from './centralAdmin';
 import { sendPrivateNotice, isFrench, languagesOf } from './privateNotice';
 import { fold } from './personSearch';
-import { findMember, monthsAfter, parseTeachings, planPlaces, roundSize, type PlanSettings } from './scriptureProgram';
+import { findMember, greetingFor, monthsAfter, parseTeachings, planPlaces, roundSize, type PlanSettings } from './scriptureProgram';
 import { ScriptureError, removeTurn, scriptureAllowedIn, whenOf } from './scriptureTurns';
 
 // The teaching plan of the daily scripture teaching (the founder, 30 December 2026): a book of teaching guides and a saved list of
@@ -191,23 +191,27 @@ export async function previewPlan(input: PlanInput, now = new Date()) {
   };
 }
 
-export function planMessage(french: boolean, d: { group: string; turns: { startsAt: Date; scripture: string; title: string }[]; link: string }): string {
+export function planMessage(french: boolean, d: { greeting?: string; group: string; turns: { startsAt: Date; scripture: string; title: string }[]; link: string }): string {
   const colon = french ? ' : ' : ': ';
   const list = d.turns.map((t) => `📖 *${whenOf(t.startsAt, french)}*${colon}${t.scripture}, ${t.title}`).join('\n');
-  return french
+  const hello = d.greeting ? `${d.greeting}\n\n` : '';
+  return hello + (french
     ? `Vous allez enseigner la parole de Dieu dans « ${d.group} ».\n\n${list}\n(heure du Cameroun)\n\nVotre guide pour chaque jour s’ouvre depuis le cadre en haut du groupe, avec la façon de donner votre enseignement. Vous avez *10 minutes*. Vous pouvez l’enregistrer à l’avance, il partira tout seul à votre heure, ou venir l’enregistrer à votre heure.\n\n${d.link}`
-    : `You are going to teach the word of God in “${d.group}”.\n\n${list}\n(Cameroon time)\n\nYour guide for each day opens from the box at the top of the group, with how to give your teaching. You have *10 minutes*. You can record it ahead, and it goes by itself at your time, or come and record it at your time.\n\n${d.link}`;
+    : `You are going to teach the word of God in “${d.group}”.\n\n${list}\n(Cameroon time)\n\nYour guide for each day opens from the box at the top of the group, with how to give your teaching. You have *10 minutes*. You can record it ahead, and it goes by itself at your time, or come and record it at your time.\n\n${d.link}`);
 }
 
 /** Each teacher gets one private message with all their dates of this plan. */
 async function tellTeachers(byPersonId: string, programId: string, personIds: string[], now = new Date()): Promise<void> {
   const languages = await languagesOf(personIds);
+  const teachers = new Map((await prisma.person.findMany({ where: { id: { in: personIds } }, select: { id: true, name: true, sex: true } })).map((p) => [p.id, p]));
   for (const personId of personIds) {
     const turns = await prisma.scriptureTurn.findMany({ where: { programId, personId, status: 'PLANNED', startsAt: { gt: now } }, orderBy: { startsAt: 'asc' }, include: { guide: true, program: { select: { communityId: true } } } });
     if (!turns.length) continue;
     const french = isFrench(languages.get(personId));
     const group = await prisma.community.findUnique({ where: { id: turns[0].communityId }, select: { name: true } });
+    const teacher = teachers.get(personId);
     const body = planMessage(french, {
+      greeting: teacher ? greetingFor(french, teacher.name, teacher.sex) : undefined,
       group: group?.name ?? '',
       turns: turns.map((t) => ({ startsAt: t.startsAt, scripture: (french && t.guide?.scriptureFr) || t.scripture, title: (french && t.guide?.titleFr) || t.guide?.title || '' })),
       link: `${CLIENT_URL}/member/chats/group/${turns[0].communityId}`,
@@ -289,11 +293,12 @@ export async function syncPlan(communityId: string, byPersonId: string, now = ne
 // ---------------------------------------------------------------- what the teacher reads
 
 export async function guideFor(turnId: string, personId: string, lang: 'en' | 'fr') {
-  const t = await prisma.scriptureTurn.findUnique({ where: { id: turnId }, include: { guide: { include: { book: true } } } });
+  const t = await prisma.scriptureTurn.findUnique({ where: { id: turnId }, include: { guide: { include: { book: true } }, person: { select: { name: true, sex: true } } } });
   if (!t?.guide || (t.personId !== personId && !(await isCentralAdminPerson(personId)))) throw new ScriptureError('There is no guide here for you.', 404, 'NO_GUIDE');
   const g = t.guide;
   const fr = lang === 'fr' && Boolean(g.bodyFr && g.titleFr);
   return {
+    greeting: greetingFor(lang === 'fr', t.person.name, t.person.sex),
     communityId: t.communityId,
     startsAt: t.startsAt.toISOString(),
     book: (fr && g.book.titleFr) || g.book.title,

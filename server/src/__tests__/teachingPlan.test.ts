@@ -9,7 +9,7 @@ let hqId: string | null = null;
 vi.mock('../lib/tree', async () => ({ ...(await vi.importActual<typeof import('../lib/tree')>('../lib/tree')), getHeadquartersCommunityId: vi.fn(async () => hqId) }));
 
 import { prisma } from '../lib/prisma';
-import { momentOf, monthsAfter, parseTeachings, planPlaces, roundSize, type PlanSettings } from '../lib/scriptureProgram';
+import { greetingFor, momentOf, monthsAfter, parseTeachings, planPlaces, roundSize, type PlanSettings } from '../lib/scriptureProgram';
 import { addBook, createPlan, getRoster, guideFor, loadShippedTeachingBooks, nextNumber, previewPlan, saveRoster, seedRoster, syncPlan } from '../lib/teachingPlan';
 import { remindTurns } from '../lib/scriptureTurns';
 
@@ -106,6 +106,7 @@ describe('the plan from the saved list', () => {
     const [mine] = await messages(people[0].id);
     expect(mine.body).toContain('Psalm 1:1, Title 1');
     expect(mine.body).toContain('*10 minutes*');
+    expect(mine.body).toContain('Beloved Ambassador of the Kingdom, Teacher Number01,');
     const first = await prisma.scriptureTurn.findFirstOrThrow({ where: { programId: made.programId }, orderBy: { startsAt: 'asc' } });
     expect(await guideFor(first.id, people[0].id, 'en')).toMatchObject({ number: 1, title: 'Title 1', body: 'Body 1' });
     await expect(guideFor(first.id, people[1].id, 'en')).rejects.toMatchObject({ code: 'NO_GUIDE' });
@@ -152,5 +153,14 @@ describe('the plan from the saved list', () => {
     expect(sent[2]).toContain('You teach today at 16:00');
     expect(sent[3]).toContain('You teach at 16:00');
     expect(sent[4]).toContain('It is your time');
+  });
+});
+
+describe('how a teacher is greeted', () => {
+  it('"Beloved Ambassador of the Kingdom" for everyone in English, the brother\'s or the sister\'s form in French', () => {
+    expect(greetingFor(false, 'Sister Ruth Example', 'FEMALE')).toBe('Beloved Ambassador of the Kingdom, Ruth Example,');
+    expect(greetingFor(true, 'Ruth Exemple', 'FEMALE')).toBe('Bien-aimée Ambassadrice du Royaume, Ruth Exemple,');
+    expect(greetingFor(true, 'Ambassador Paul Exemple', 'MALE')).toBe('Bien-aimé Ambassadeur du Royaume, Paul Exemple,');
+    expect(greetingFor(true, 'Dominique Exemple', null)).toBe('Bien-aimé(e) Ambassadeur / Ambassadrice du Royaume, Dominique Exemple,');
   });
 });

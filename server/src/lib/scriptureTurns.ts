@@ -13,7 +13,7 @@ import { isStorageKeyForCommunity } from './attachmentPolicy';
 import { deleteObject, getObjectStream, headObject } from './storage';
 import { isTranslationConfigured, transcribeAudioOnly, transcribeAndStoreMessageAudio, translateText } from './translation';
 import { draftQuizQuestions, type DraftQuestion } from './teachingQuiz';
-import { findMember, readProgram, shareOut, type Member, type ProgramSettings } from './scriptureProgram';
+import { findMember, greetingFor, readProgram, shareOut, type Member, type ProgramSettings } from './scriptureProgram';
 import { LEVELS, emptyCounts, type Level } from './teachingRota';
 import { SCRIPTURE_ALL_RIGHT_REWARD, SCRIPTURE_ANSWER_REWARD, SCRIPTURE_TEACHER_REWARD, blockAt, capToBlock, fixedRewardAt, round6 } from './tokenProtocol';
 import { createShares } from './tokenShares';
@@ -157,19 +157,21 @@ export async function createProgram(input: ProgramInput, byPersonId: string, now
   return { programId: program.id, teachings: p.turns.length, people: ids.length };
 }
 
-export function programMessage(french: boolean, d: { group: string; turns: { startsAt: Date; scripture: string }[]; guidance: string | null; link: string }): string {
+export function programMessage(french: boolean, d: { greeting?: string; group: string; turns: { startsAt: Date; scripture: string }[]; guidance: string | null; link: string }): string {
   const colon = french ? ' : ' : ': ';
   const list = d.turns.map((t) => `📖 *${whenOf(t.startsAt, french)}*${colon}${t.scripture || (french ? 'le passage vous sera donné' : 'the scripture will be given to you')}`).join('\n');
-  return french
+  const hello = d.greeting ? `${d.greeting}\n\n` : '';
+  return hello + (french
     ? `Vous allez enseigner la parole de Dieu dans « ${d.group} ».\n\n${list}\n(heure du Cameroun)${d.guidance ? `\n\n${d.guidance}` : ''}\n\nMéditez le passage, puis enregistrez votre enseignement *dans le groupe, avec le micro habituel* : 10 minutes au plus. Vous pouvez l’enregistrer à l’avance, il partira tout seul à votre heure, ou venir l’enregistrer à votre heure.\n\n${d.link}`
-    : `You are going to teach the word of God in “${d.group}”.\n\n${list}\n(Cameroon time)${d.guidance ? `\n\n${d.guidance}` : ''}\n\nMeditate on the scripture, then record your teaching *in the group, with the ordinary microphone*: 10 minutes at most. You can record it ahead, and it goes by itself at your time, or come and record it at your time.\n\n${d.link}`;
+    : `You are going to teach the word of God in “${d.group}”.\n\n${list}\n(Cameroon time)${d.guidance ? `\n\n${d.guidance}` : ''}\n\nMeditate on the scripture, then record your teaching *in the group, with the ordinary microphone*: 10 minutes at most. You can record it ahead, and it goes by itself at your time, or come and record it at your time.\n\n${d.link}`);
 }
 
 async function tellPerson(fromPersonId: string, personId: string, programId: string): Promise<boolean> {
   const turns = await prisma.scriptureTurn.findMany({ where: { programId, personId, status: 'PLANNED' }, orderBy: { startsAt: 'asc' } });
   if (turns.length === 0) return false;
-  const [group, language] = await Promise.all([prisma.community.findUnique({ where: { id: turns[0].communityId }, select: { name: true } }), languagesOf([personId])]);
-  const body = programMessage(isFrench(language.get(personId)), { group: group?.name ?? '', turns, guidance: turns[0].guidance, link: `${CLIENT_URL}/member/chats/group/${turns[0].communityId}` });
+  const [group, language, teacher] = await Promise.all([prisma.community.findUnique({ where: { id: turns[0].communityId }, select: { name: true } }), languagesOf([personId]), prisma.person.findUnique({ where: { id: personId }, select: { name: true, sex: true } })]);
+  const french = isFrench(language.get(personId));
+  const body = programMessage(french, { greeting: teacher ? greetingFor(french, teacher.name, teacher.sex) : undefined, group: group?.name ?? '', turns, guidance: turns[0].guidance, link: `${CLIENT_URL}/member/chats/group/${turns[0].communityId}` });
   return sendPrivateNotice(fromPersonId, personId, body);
 }
 

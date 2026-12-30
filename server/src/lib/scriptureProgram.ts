@@ -261,3 +261,16 @@ export function parseTeachings(text: string): { number: number; title: string; s
     body: lines.slice(s.key + 1, i + 1 < starts.length ? starts[i + 1].title : lines.length).join('\n').trim().slice(0, 30_000),
   }));
 }
+
+// ---- How a teacher is greeted ----
+
+const TITLES = /^(?:(?:brother|sister|bro|sis|frère|frere|sœur|soeur|pastor|pasteur|evangelist|évangéliste|evangeliste|apostle|apôtre|apotre|prophet|prophète|prophete|elder|deacon|deaconess|ambassador|ambassadeur|ambassadrice|mr|mrs|mme|dr)\.?\s+)+/i;
+export const withoutTitle = (name: string) => name.trim().replace(TITLES, '') || name.trim();
+
+/** "Beloved Ambassador of the Kingdom" (the founder, 30 December 2026): one form in English; in French for a brother or a sister, both when not known. */
+export function greetingFor(french: boolean, name: string, sex: string | null | undefined): string {
+  const who = french
+    ? sex === 'FEMALE' ? 'Bien-aimée Ambassadrice du Royaume' : sex === 'MALE' ? 'Bien-aimé Ambassadeur du Royaume' : 'Bien-aimé(e) Ambassadeur / Ambassadrice du Royaume'
+    : 'Beloved Ambassador of the Kingdom';
+  return `${who}, ${withoutTitle(name)},`;
+}
