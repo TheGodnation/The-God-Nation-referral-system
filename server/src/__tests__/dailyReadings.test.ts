@@ -763,13 +763,35 @@ describe("a month whose answers are kept sealed (the repository is public)", () 
 describe('each month has its own day pictures', () => {
   it('December stays where it is, January has its own folder, and all of January\'s are there', () => {
     expect(shippedPicture(new Date('2026-12-01T00:00:00Z'), 1, 'wide')).toBe('daily-images/day-1-wide.jpg');
+    expect(shippedPicture(new Date('2026-12-01T00:00:00Z'), 1, 'wide', 'fr')).toBe('daily-images/day-1-wide.jpg');
     for (let day = 1; day <= 31; day++) {
       const date = new Date(Date.UTC(2027, 0, day));
       for (const kind of ['wide', 'square'] as const) {
         const file = shippedPicture(date, day, kind);
         expect(file).toBe(`daily-images/2027-01/day-${day}-${kind}.jpg`);
         expect(fs.existsSync(path.resolve(__dirname, '../../../client/public', file))).toBe(true);
+        const french = shippedPicture(date, day, kind, 'fr');
+        expect(french).toBe(`daily-images/2027-01/day-${day}-${kind}-fr.jpg`);
+        expect(fs.existsSync(path.resolve(__dirname, '../../../client/public', french))).toBe(true);
       }
     }
+  });
+});
+
+describe('January is in French too', () => {
+  const january = path.resolve(__dirname, '../../../dominion-clinic-month-2');
+  it('has 31 French days with the same dates and questions, no answer written in them, and both files named', () => {
+    const text = fs.readFileSync(path.join(january, 'dominion_clinic_month2_days_source_fr.md'), 'utf8');
+    expect(text).not.toMatch(/Answers:|Why:/);
+    const stand = Object.fromEntries(Array.from({ length: 31 }, (_, i) => [i + 1, '*Answers: 1 A, 2 B, 3 C, 4 A, 5 B.*\n\n*Why: 1. Un. 2. Deux. 3. Trois. 4. Quatre. 5. Cinq.*']));
+    const key = crypto.randomBytes(32);
+    const iv = crypto.randomBytes(12);
+    const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const body = Buffer.concat([c.update(JSON.stringify(stand)), c.final()]);
+    const days = parseBook(withSealedAnswers(text, Buffer.concat([iv, c.getAuthTag(), body]).toString('base64'), key.toString('base64'))!);
+    expect(days.map((d) => d.date.toISOString().slice(0, 10))).toEqual(Array.from({ length: 31 }, (_, i) => `2027-01-${String(i + 1).padStart(2, '0')}`));
+    expect(days.every((d) => d.hookTitle && d.body && d.questions.length === 5)).toBe(true);
+    expect(BOOKS[1].frFile).toBe('dominion-clinic-month-2/dominion_clinic_month2_days_source_fr.md');
+    expect(BOOKS[1].frAnswersFile).toBe('dominion-clinic-month-2/answers_fr.enc');
   });
 });
