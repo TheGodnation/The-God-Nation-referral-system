@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler';
 import { z } from 'zod';
-import { checkPublicReading, DailyReadingError, publicReading, shareImage } from '../lib/dailyReadings';
+import { checkPublicReading, DailyReadingError, publicReading, shareImage, shippedPicture } from '../lib/dailyReadings';
 import { recordShareEvent } from '../lib/dailyShareStats';
 import { referralVisitLimiter } from '../lib/rateLimit';
 import { requireCsrf } from '../lib/csrf';
@@ -57,7 +57,7 @@ router.get('/:id/:kind(square|wide|card|full).jpg', asyncHandler(async (req, res
     res.set('Cache-Control', 'public, max-age=31536000, immutable');
     return res.type('image/jpeg').send(img.bytes);
   }
-  res.redirect(302, `/daily-images/day-${img.dayNumber}-${kind === 'card' || kind === 'full' ? 'wide' : kind}.jpg`);
+  res.redirect(302, `/${shippedPicture(img.date, img.dayNumber, kind === 'square' ? 'square' : 'wide')}`);
 }));
 
 export default router;

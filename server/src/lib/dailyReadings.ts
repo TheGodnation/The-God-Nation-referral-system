@@ -935,16 +935,23 @@ export async function dailyRecordsByMember() {
 
 export type ShareKind = 'square' | 'wide' | 'card' | 'full';
 
+/** Where a day's ready-made picture is: December 2026 (the first month) at the top of daily-images, every later month in its own
+ *  folder, so that a day never shows another month's picture and title. */
+export function shippedPicture(date: Date, dayNumber: number, kind: 'square' | 'wide'): string {
+  const month = date.toISOString().slice(0, 7);
+  return `daily-images/${month === '2026-12' ? '' : `${month}/`}day-${dayNumber}-${kind}.jpg`;
+}
+
 /** The day's share pictures (paths under the site): the central admin's own upload when there is one, else the ready-made picture of that day. */
-export function shareImagePaths(reading: { id: string; dayNumber: number; image?: { updatedAt: Date; hasFull?: boolean } | null }): { square: string; wide: string; full: string; custom: boolean } {
+export function shareImagePaths(reading: { id: string; date: Date; dayNumber: number; image?: { updatedAt: Date; hasFull?: boolean } | null }): { square: string; wide: string; full: string; custom: boolean } {
   if (reading.image) {
     const v = reading.image.updatedAt.getTime().toString(36);
     const wide = `api/daily-share/${reading.id}/wide.jpg?v=${v}`;
     // "full": the picture as uploaded, nothing cut (for the app); older uploads have only the wide strip.
     return { square: `api/daily-share/${reading.id}/square.jpg?v=${v}`, wide, full: reading.image.hasFull ? `api/daily-share/${reading.id}/full.jpg?v=${v}` : wide, custom: true };
   }
-  const wide = `daily-images/day-${reading.dayNumber}-wide.jpg`;
-  return { square: `daily-images/day-${reading.dayNumber}-square.jpg`, wide, full: wide, custom: false };
+  const wide = shippedPicture(reading.date, reading.dayNumber, 'wide');
+  return { square: shippedPicture(reading.date, reading.dayNumber, 'square'), wide, full: wide, custom: false };
 }
 
 /**
@@ -1039,18 +1046,18 @@ export async function clearDailyImage(readingId: string) {
 }
 
 /** The bytes of a day's own uploaded picture, or the day number for the ready-made one. */
-export async function shareImage(readingId: string, kind: ShareKind): Promise<{ bytes: Buffer } | { dayNumber: number } | null> {
-  const r = await prisma.dailyReading.findUnique({ where: readingWhere(readingId), select: { dayNumber: true, postedAt: true, image: true } });
+export async function shareImage(readingId: string, kind: ShareKind): Promise<{ bytes: Buffer } | { date: Date; dayNumber: number } | null> {
+  const r = await prisma.dailyReading.findUnique({ where: readingWhere(readingId), select: { date: true, dayNumber: true, postedAt: true, image: true } });
   if (!r) return null;
   if (r.image) return { bytes: Buffer.from(kind === 'square' ? r.image.square : kind === 'card' && r.image.card ? r.image.card : kind === 'full' && r.image.full ? r.image.full : r.image.wide) };
-  return { dayNumber: r.dayNumber };
+  return { date: r.date, dayNumber: r.dayNumber };
 }
 
 /** Every day of the books (posted or still to come) with the picture it is shared with, for the central admin to change any of them in advance. */
 export async function dailyImagesList() {
   const rows = await prisma.dailyReading.findMany({
     orderBy: { date: 'asc' },
-    select: { id: true, dayNumber: true, dateLine: true, hookTitle: true, postedAt: true, image: { select: { updatedAt: true, hasFull: true } } },
+    select: { id: true, date: true, dayNumber: true, dateLine: true, hookTitle: true, postedAt: true, image: { select: { updatedAt: true, hasFull: true } } },
   });
   return {
     days: rows.map((r) => ({ id: r.id, dayNumber: r.dayNumber, dateLine: r.dateLine, hookTitle: r.hookTitle, posted: Boolean(r.postedAt), images: shareImagePaths(r) })),
