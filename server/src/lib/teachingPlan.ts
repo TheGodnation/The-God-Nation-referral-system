@@ -209,15 +209,15 @@ const HOW_FR = [
   'Après votre enseignement, les membres donnent un avis et répondent à 3 questions. Vous recevez 400 King’s Tokens.',
 ];
 
-export function planMessage(french: boolean, d: { greeting?: string; group: string; turns: { startsAt: Date; scripture: string; title: string; guide?: string }[]; link: string }): string {
+export function planMessage(french: boolean, d: { greeting?: string; group: string; turns: { startsAt: Date; scripture: string; title: string; guide?: string }[] }): string {
   const colon = french ? ' : ' : ': ';
   const read = french ? 'Lisez votre guide complet' : 'Read your full guide';
   const list = d.turns.map((t) => `📖 *${whenOf(t.startsAt, french)}*${colon}${t.scripture}, ${t.title}${t.guide ? `\n${read}${colon}${t.guide}` : ''}`).join('\n\n');
   const hello = d.greeting ? `${d.greeting}\n\n` : '';
   const how = (french ? HOW_FR : HOW_EN).map((step, i) => `${i + 1}. ${step}`).join('\n');
   return hello + (french
-    ? `Vous allez enseigner la parole de Dieu dans « ${d.group} ».\n\n${list}\n(heure du Cameroun)\n\n*Mes consignes pour votre enseignement*\n${how}\n\nOuvrir le groupe : ${d.link}`
-    : `You are going to teach the word of God in “${d.group}”.\n\n${list}\n(Cameroon time)\n\n*My instructions for your teaching*\n${how}\n\nOpen the group: ${d.link}`);
+    ? `Vous allez enseigner la parole de Dieu dans « ${d.group} ».\n\n${list}\n(heure du Cameroun)\n\n*Mes consignes pour votre enseignement*\n${how}`
+    : `You are going to teach the word of God in “${d.group}”.\n\n${list}\n(Cameroon time)\n\n*My instructions for your teaching*\n${how}`);
 }
 async function tellTeachers(byPersonId: string, programId: string, personIds: string[], now = new Date()): Promise<void> {
   const languages = await languagesOf(personIds);
@@ -232,7 +232,6 @@ async function tellTeachers(byPersonId: string, programId: string, personIds: st
       greeting: teacher ? greetingFor(french, teacher.name, teacher.sex) : undefined,
       group: group?.name ?? '',
       turns: turns.map((t) => ({ startsAt: t.startsAt, scripture: (french && t.guide?.scriptureFr) || t.scripture, title: (french && t.guide?.titleFr) || t.guide?.title || '', guide: t.guide ? `${CLIENT_URL}/member/scripture-guide/${t.id}?lang=${french ? 'fr' : 'en'}` : undefined })),
-      link: `${CLIENT_URL}/member/chats/group/${turns[0].communityId}`,
     });
     await sendPrivateNotice(byPersonId, personId, body).catch(() => false);
   }
@@ -310,6 +309,10 @@ export async function syncPlan(communityId: string, byPersonId: string, now = ne
 
 // ---------------------------------------------------------------- what the teacher reads
 
+// The books say "Read this scripture aloud:" above each verse; on the guide the verse stands by itself (the founder, 31 December 2026).
+const READ_ALOUD = /^\*\*(?:Read this (?:key )?scripture aloud|Lisez à haute voix ce verset(?: clé)?)\s*:\*\*[ \t]*\n+/gm;
+export const withoutReadAloud = (body: string) => body.replace(READ_ALOUD, '');
+
 /** `auto`: the guide opens in the teacher's own language (or French, when the teacher reads the app in French). */
 export async function guideFor(turnId: string, personId: string, want: 'en' | 'fr' | 'auto', readerFrench = false) {
   const t = await prisma.scriptureTurn.findUnique({ where: { id: turnId }, include: { guide: { include: { book: true } }, person: { select: { name: true, sex: true, preferredLanguage: true } } } });
@@ -326,6 +329,6 @@ export async function guideFor(turnId: string, personId: string, want: 'en' | 'f
     number: g.number,
     title: fr ? g.titleFr! : g.title,
     scripture: fr ? g.scriptureFr ?? g.scripture : g.scripture,
-    body: fr ? g.bodyFr! : g.body,
+    body: withoutReadAloud(fr ? g.bodyFr! : g.body),
   };
 }
