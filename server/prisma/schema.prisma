@@ -5528,6 +5528,7 @@ model ScriptureTurn {
   transcript     String?
   translated     String?
   spokenLang     Language?
+  checkedAt      DateTime?
   // [{ textEn, textFr, options: [{ textEn, textFr }], correctIndex }] x3, made from what was said. The answers never leave the server before the reader has answered.
   questions      Json?
   prepareTries   Int       @default(0)

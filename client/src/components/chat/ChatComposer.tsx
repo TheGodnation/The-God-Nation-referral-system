@@ -16,7 +16,7 @@ import {
 } from '../../lib/chatMedia';
 import { chatBitrate, enhanceMic, explainMicProblem, micProblemKey, openMic, reportMicProblem, startRecorder, type EnhancedMic } from '../../lib/voiceCapture';
 import { VideoRecorder } from './VideoRecorder';
-import { ArrowDot, atTheTime, ordinaryMicKind, TEACHING_FROM_MS, TurnVoiceSheet, type MyTurn, type RecordedVoice, type VoiceKind } from './ScriptureTurn';
+import { ArrowDot, atTheTime, TurnVoiceSheet, type MyTurn, type RecordedVoice, type VoiceKind } from './ScriptureTurn';
 import { MediaPreview } from './MediaPreview';
 import { ReplyQuote } from './MessageBubble';
 import { ChatIcon, GlossyTile, LineIcon } from './icons';
@@ -561,10 +561,10 @@ export function ChatComposer({
       const blob = new Blob(chunksRef.current, { type: mime });
       if (target) storeClip(target, blob, mime, duration);
       else {
-        // The yellow button is always the teaching; the ordinary microphone only when it plainly is, or after asking.
-        const kind: VoiceKind | null = turn && !turn.kept ? (keep ? 'keep' : ordinaryMicKind(turn, duration) ?? (turnOnly ? 'ask' : null)) : null;
+        // The yellow button is the teaching to keep; the ordinary microphone is the teaching only at their time. No length rules.
+        // (In a group closed to writing, the microphone is there for the teaching alone.)
+        const kind: VoiceKind | null = turn && !turn.kept ? (keep ? 'keep' : atTheTime(turn) ? 'now' : turnOnly ? 'keep' : null) : null;
         if (!kind) void sendVoice(blob, mime, duration);
-        else if (duration < TEACHING_FROM_MS) setError(t('scripture.too_short'));
         else setTurnVoice({ blob, mime, ms: duration, kind });
       }
     };
@@ -703,22 +703,6 @@ export function ChatComposer({
     }
   }
 
-  // At one's time to teach, an ordinary voice message says that it is not the teaching.
-  async function sendOrdinary(v: RecordedVoice) {
-    setTurnVoice(null);
-    if (!turn?.live) return void sendVoice(v.blob, v.mime, v.ms);
-    setBusy(true);
-    try {
-      noteVoiceLength(v.blob, v.ms);
-      const uploaded = await uploadChatFile(uploadPath, v.blob, `voice-note-${Date.now()}.${extensionFor(v.mime)}`);
-      await onSend({ attachments: [uploaded], replyToMessageId: replyTo?.id, ordinary: true });
-    } catch (err) {
-      setError(problemText(err instanceof ChatUploadError ? err.reason : 'failed'));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function sendVoice(blob: Blob, mime: string, ms: number) {
     // The WhatsApp way: the voice note shows in the chat at once with a turning ring, uploads in the background and is
     // posted when it is up (a failed one can be tried again without recording it again). Its recorded length goes with it.
@@ -772,7 +756,6 @@ export function ChatComposer({
           kind={turnVoice.kind}
           uploadPath={uploadPath}
           onClose={() => setTurnVoice(null)}
-          onOrdinary={turnOnly ? undefined : () => void sendOrdinary(turnVoice)}
           onDone={(posted) => {
             setTurnVoice(null);
             onTurnGiven?.(posted);
@@ -843,7 +826,8 @@ export function ChatComposer({
         <div className="mb-2 rounded-2xl border-[3px] border-gold-400 bg-amber-50 px-3 py-2.5 text-center" data-testid="teaching-recording">
           <p className="text-[17px] font-black text-brand-900">🎙 {t(teachingRec === 'keep' ? 'scripture.rec_keep_title' : 'scripture.rec_now_title')}</p>
           <p className="mt-1 flex items-center justify-center gap-2 text-[15px] font-bold text-slate-800">{t('scripture.rec_arrow')} <ArrowDot /></p>
-          <p className="mt-0.5 text-[13px] text-slate-600">{t(teachingRec === 'keep' ? 'scripture.rec_keep_body' : 'scripture.rec_now_body')}</p>
+          <p className="mt-0.5 text-[13px] text-slate-600">{recording.paused ? t('scripture.rec_paused') : `${t(teachingRec === 'keep' ? 'scripture.rec_keep_body' : 'scripture.rec_now_body')} ${t('scripture.rec_pause')}`}</p>
+          {turn && <p className="mt-1 text-[18px] font-black tabular-nums text-brand-900" data-testid="teaching-time">⏱ {t('scripture.rec_time', { time: formatDuration(elapsed), max: formatDuration(turn.maxMs) })}</p>}
         </div>
       )}
 

@@ -11,7 +11,7 @@ import { createDownloadUrl, isStorageConfigured } from '../lib/storage';
 import { hasConversationAccess } from '../lib/communityConversation';
 import { fold } from '../lib/personSearch';
 import { addBook, createPlan, getRoster, guideFor, listBooks, nextNumber, planGroup, previewPlan, runningPlan, saveRoster, syncPlan } from '../lib/teachingPlan';
-import { ScriptureError, answerQuiz, changeTurn, createProgram, dropVoice, giveVoice, groupsForScripture, listTurns, myTurn, previewProgram, quizFor, removeTurn, stopProgram, voiceKeyOf } from '../lib/scriptureTurns';
+import { ScriptureError, answerQuiz, changeTurn, createProgram, dropVoice, giveVoice, groupsForScripture, listTurns, myTurn, previewProgram, quizFor, removeTurn, stopProgram, voiceKeyOf, readWords, saveWords } from '../lib/scriptureTurns';
 
 // The daily scripture teaching (lib/scriptureTurns.ts). Two doors: the National Coordinator's program (/api/member/scripture-program), and the
 // members' side (/api/scripture-turns): one's own next teaching, its recording, and the three questions of a teaching.
@@ -165,6 +165,13 @@ export const scriptureTurnRoutes = (() => {
     const storageKey = await voiceKeyOf(req.params.id, who(req));
     if (!isStorageConfigured()) return res.status(503).json({ error: 'Recordings are not available right now.' });
     res.json(await createDownloadUrl({ storageKey }));
+  }));
+  router.get('/:id/words', asyncHandler(async (req, res) => {
+    res.json(await readWords(req.params.id, req.member!.personId));
+  }));
+  router.put('/:id/words', socialMutationLimiter, requireCsrf, asyncHandler(async (req, res) => {
+    await saveWords(req.params.id, req.member!.personId, z.object({ words: z.string().max(60_000) }).parse(req.body).words);
+    res.json({ ok: true });
   }));
   router.get('/:id/guide', asyncHandler(async (req, res) => {
     res.json(await guideFor(req.params.id, who(req), String(req.query.lang ?? req.headers['accept-language'] ?? '').startsWith('fr') ? 'fr' : 'en'));

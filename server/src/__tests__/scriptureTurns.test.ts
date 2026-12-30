@@ -23,11 +23,12 @@ const pushes: { ids: string[]; title: string; body: string }[] = [];
 vi.mock('../lib/pushLocalized', () => ({ pushToPersonsLocalized: vi.fn(async (ids: string[], build: (fr: boolean) => { title: string; body: string }) => void pushes.push({ ids, ...build(false) })) }));
 
 import { prisma } from '../lib/prisma';
+import { draftQuizQuestions } from '../lib/teachingQuiz';
 import { generateStorageKey } from '../lib/attachmentPolicy';
 import { ratingCardInfos, rate } from '../lib/teachingCards';
 import { momentOf } from '../lib/scriptureProgram';
 import {
-  answerQuiz, changeTurn, createProgram, dropVoice, giveVoice, listTurns, myTurn, postDueTurns, prepareDue, previewProgram, programMessage, quizFor, remindTurns, removeTurn, scriptureAllowedIn, stopProgram, voiceKeyOf, voiceSentInGroup,
+  answerQuiz, changeTurn, createProgram, dropVoice, giveVoice, listTurns, myTurn, postDueTurns, prepareDue, previewProgram, programMessage, quizFor, remindTurns, removeTurn, scriptureAllowedIn, stopProgram, readWords, saveWords, voiceKeyOf, voiceSentInGroup,
 } from '../lib/scriptureTurns';
 
 // The daily scripture teaching from the pasted list to the King's Tokens.
@@ -165,7 +166,7 @@ describe('teaching in the group', () => {
     expect(await myTurn(people[0].id, group.id, START)).toMatchObject({ id: t.id, scripture: 'Psalm 23:1-3', kept: false, live: false, maxMs: 600_000 });
     await expect(giveVoice(t.id, people[1].id, voice(), START)).rejects.toMatchObject({ status: 404 });
     await expect(giveVoice(t.id, people[0].id, voice(700_000), START)).rejects.toMatchObject({ code: 'TOO_LONG' });
-    await expect(giveVoice(t.id, people[0].id, voice(5_000), START)).rejects.toMatchObject({ code: 'TOO_SHORT' });
+    await expect(giveVoice(t.id, people[0].id, voice(500), START)).rejects.toMatchObject({ code: 'TOO_SHORT' });
     expect(await giveVoice(t.id, people[0].id, voice(), START)).toEqual({ posted: false });
     expect(await myTurn(people[0].id, group.id, START)).toMatchObject({ kept: true, keptMs: 300_000 });
     expect(await voiceKeyOf(t.id, boss.id)).toBeTruthy();
@@ -195,6 +196,38 @@ describe('teaching in the group', () => {
     expect(await postDueTurns(p.startsAt)).toBe(0);
     await dropVoice(p.id, people[1].id);
     expect(await myTurn(people[1].id, group.id, START)).toMatchObject({ kept: false });
+  });
+
+  it('the teacher reads the written words, corrects them, and the questions are made again from their own words', async () => {
+    await program();
+    const [t] = await turnsOf(people[0].id);
+    await giveVoice(t.id, people[0].id, voice(), START);
+    await prepareDue();
+    expect(await readWords(t.id, people[0].id)).toEqual({ state: 'ready', words: 'The Shepherd gives us rest before He leads us.' });
+    await expect(readWords(t.id, people[1].id)).rejects.toMatchObject({ status: 404 });
+    vi.mocked(draftQuizQuestions).mockClear();
+    await saveWords(t.id, people[0].id, 'The Good Shepherd gives us rest.', START);
+    await prepareDue();
+    expect(draftQuizQuestions).toHaveBeenLastCalledWith(expect.objectContaining({ text: expect.stringContaining('The Good Shepherd gives us rest.') }));
+    expect(await myTurn(people[0].id, group.id, START)).toMatchObject({ kept: true, words: 'checked' });
+    await postDueTurns(t.startsAt);
+    const [voiceMessage] = await chat();
+    expect(voiceMessage.transcribedBody).toBe('The Good Shepherd gives us rest.');
+    await expect(saveWords(t.id, people[0].id, 'Too late', t.startsAt)).rejects.toMatchObject({ code: 'POSTED' });
+  });
+
+  it('when the sound cannot be written down, the questions are made from the teacher\'s guide, so there are always questions', async () => {
+    await program();
+    const [t] = await turnsOf(people[0].id);
+    const book = await prisma.teachingBook.create({ data: { slug: `fallback-${Date.now()}`, title: 'Book', titleFr: 'Livre', guides: { create: [{ number: 1, title: 'Rest', scripture: 'Psalm 23:2', body: 'He makes me lie down in green pastures.' }] } }, include: { guides: true } });
+    await prisma.scriptureTurn.update({ where: { id: t.id }, data: { guideId: book.guides[0].id } });
+    for (let i = 0; i < 3; i += 1) heard.mockResolvedValueOnce(null);
+    await giveVoice(t.id, people[0].id, voice(), START);
+    vi.mocked(draftQuizQuestions).mockClear();
+    for (let i = 1; i <= 3; i += 1) await prepareDue(new Date(Date.now() + i * 10 * MIN));
+    expect(draftQuizQuestions).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining('green pastures') }));
+    expect((await readWords(t.id, people[0].id)).state).toBe('failed');
+    expect((await listTurns(group.id, START))[0]).toMatchObject({ questions: drafted });
   });
 
   it('an older app that just sends a voice message at the time: it is the teaching; a short word before it is not', async () => {

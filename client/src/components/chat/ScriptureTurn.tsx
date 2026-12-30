@@ -9,32 +9,19 @@ import { extensionFor, formatDuration, uploadChatFile } from '../../lib/chatMedi
 // only. Two buttons, kept apart: the yellow "Record and keep" records ahead (nothing is sent until their time), and the chat's ordinary
 // microphone is for teaching live at their time (it goes to the group as soon as they tap the arrow).
 
-export interface MyTurn { id: string; startsAt: string; scripture: string; scriptureFr?: string | null; guidance: string | null; kept: boolean; keptMs: number | null; guide?: boolean; live: boolean; maxMs: number }
+export interface MyTurn { id: string; startsAt: string; scripture: string; scriptureFr?: string | null; guidance: string | null; kept: boolean; keptMs: number | null; guide?: boolean; live: boolean; maxMs: number; words?: 'writing' | 'ready' | 'checked' | 'failed' | null }
 export interface RecordedVoice { blob: Blob; mime: string; ms: number }
 
-/** The shortest teaching the server takes. */
-export const TEACHING_FROM_MS = 30_000;
-/** With the ordinary microphone, from this long a voice is surely the teaching. */
-export const TEACHING_SURE_MS = 2 * 60_000;
 const EARLY_MS = 15 * 60_000;
 const AT_THE_TIME_MS = 2 * 60 * 60_000;
 
-/** keep: from the yellow button. now: taught live, sent at once. ask: it could be an ordinary message, so they say which. */
-export type VoiceKind = 'keep' | 'now' | 'ask';
+/** keep: from the yellow button. now: taught live with the ordinary microphone, sent at once. */
+export type VoiceKind = 'keep' | 'now';
 
-/** From 15 minutes before their time until 2 hours after: the ordinary microphone is their teaching. */
+/** From 15 minutes before their time until 2 hours after: the ordinary microphone is their teaching, however long. */
 export function atTheTime(turn: MyTurn, now = Date.now()): boolean {
   const start = Date.parse(turn.startsAt);
   return now >= start - EARLY_MS && now <= start + AT_THE_TIME_MS;
-}
-
-/** What a voice recorded with the ordinary microphone is, while a teaching is waiting; null: an ordinary message. */
-export function ordinaryMicKind(turn: MyTurn, ms: number, now = Date.now()): VoiceKind | null {
-  if (ms < TEACHING_FROM_MS) return null;
-  if (atTheTime(turn, now)) return ms >= TEACHING_SURE_MS ? 'now' : 'ask';
-  // Later than their time they may still teach (a day); ahead of it, only a long voice is asked about.
-  if (turn.live) return 'ask';
-  return ms >= TEACHING_SURE_MS ? 'ask' : null;
 }
 
 export function useMyTurn(communityId: string, on: boolean) {
@@ -84,7 +71,11 @@ export function MyTurnStrip({ turn, onChanged, onRecord }: { turn: MyTurn; onCha
       setError(e instanceof ApiError && e.message ? e.message : t('live.network'));
     }
   };
+  // The yellow button: ahead of their time, or well after it when they missed it. At their time it is the ordinary microphone.
+  const now = atTheTime(turn);
   const ahead = !turn.kept && !turn.live;
+  const late = !turn.kept && turn.live && !now;
+  const [checking, setChecking] = useState(false);
   const guide = turn.guide && <Link to={`/member/scripture-guide/${turn.id}`} className="mt-2 block rounded-2xl border-2 border-brand-900 py-2 text-center text-sm font-extrabold text-brand-900 no-underline" data-testid="my-turn-guide">📖 {t('scripture.read_guide')}</Link>;
   return (
     <div className="max-h-[60vh] overflow-y-auto border-b-2 border-gold-400 bg-amber-50 px-4 py-2.5 text-sm text-slate-900" data-testid="my-turn">
@@ -92,9 +83,9 @@ export function MyTurnStrip({ turn, onChanged, onRecord }: { turn: MyTurn; onCha
       <p className="text-[15px] font-extrabold text-brand-900">📖 {scripture || t('scripture.to_be_given')}</p>
       <p>{t('scripture.you_teach', { day: when.day(turn.startsAt), time: when.time(turn.startsAt) })}</p>
       {turn.guidance && <p className="mt-1 whitespace-pre-line text-slate-700">{turn.guidance}</p>}
-      {ahead && onRecord && (
+      {(ahead || late) && onRecord && (
         <button type="button" onClick={onRecord} className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-gold-400 px-3 py-3 text-[16px] font-black text-brand-900" data-testid="my-turn-record">
-          <LineIcon name="mic" className="h-5 w-5" /> {t('scripture.record_keep', { time: when.time(turn.startsAt) })}
+          <LineIcon name="mic" className="h-5 w-5" /> {late ? t('scripture.record_late') : t('scripture.record_keep', { time: when.time(turn.startsAt) })}
         </button>
       )}
       {guide}
@@ -111,6 +102,15 @@ export function MyTurnStrip({ turn, onChanged, onRecord }: { turn: MyTurn; onCha
       {turn.kept ? (
         <div className="mt-1.5">
           <p className="font-bold text-emerald-700" data-testid="my-turn-kept">✓ {t('scripture.kept', { length: formatDuration(turn.keptMs ?? 0), time: when.time(turn.startsAt) })}</p>
+          {turn.words === 'writing' && <p className="mt-1 text-[13px] text-slate-700" data-testid="words-writing">⏳ {t('scripture.words_writing')}</p>}
+          {turn.words === 'failed' && <p className="mt-1 text-[13px] text-slate-700" data-testid="words-failed">{t('scripture.words_failed')}</p>}
+          {turn.words === 'checked' && <p className="mt-1 font-bold text-emerald-700" data-testid="words-checked">✓ {t('scripture.words_checked')}</p>}
+          {(turn.words === 'ready' || turn.words === 'checked') && (
+            <button type="button" onClick={() => setChecking(true)} className={turn.words === 'ready' ? 'mt-2 w-full rounded-2xl bg-gold-400 py-3 text-[16px] font-black text-brand-900' : 'mt-1 text-[13px] font-semibold text-brand-800 underline'} data-testid="words-open">
+              ✏️ {t(turn.words === 'ready' ? 'scripture.words_check' : 'scripture.words_again')}
+            </button>
+          )}
+          {checking && <TurnWords turnId={turn.id} onClose={() => setChecking(false)} onSaved={() => { setChecking(false); onChanged(); }} />}
           {url ? (
             // eslint-disable-next-line jsx-a11y/media-has-caption
             <audio controls autoPlay src={url} className="mt-1 w-full" />
@@ -122,15 +122,65 @@ export function MyTurnStrip({ turn, onChanged, onRecord }: { turn: MyTurn; onCha
           )}
         </div>
       ) : (
-        turn.live && <p className="mt-2 flex items-center gap-2 font-semibold text-brand-800" data-testid="my-turn-now"><MicDot /><span>{t('scripture.record_now')}</span></p>
+        turn.live && now && <p className="mt-2 flex items-center gap-2 font-semibold text-brand-800" data-testid="my-turn-now"><MicDot /><span>{t('scripture.record_now')}</span></p>
       )}
       {error && <p role="alert" className="mt-1 text-xs text-red-700">{error}</p>}
     </div>
   );
 }
 
+/** The written words of a kept recording: the teacher reads them, corrects the wrong ones and saves. The questions are made from them. */
+export function TurnWords({ turnId, onClose, onSaved }: { turnId: string; onClose: () => void; onSaved: () => void }) {
+  const { t } = useTranslation();
+  const [words, setWords] = useState<string | null>(null);
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let alive = true;
+    api.get<{ words: string }>(`/api/scripture-turns/${turnId}/words`).then((r) => alive && setWords(r.words)).catch((e) => alive && setError(e instanceof ApiError && e.message ? e.message : t('live.network')));
+    return () => { alive = false; };
+  }, [turnId, t]);
+  const listen = async () => {
+    try {
+      setUrl((await api.get<{ url: string }>(`/api/scripture-turns/${turnId}/voice-url`)).url);
+    } catch {
+      setError(t('live.network'));
+    }
+  };
+  const save = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await api.put(`/api/scripture-turns/${turnId}/words`, { words });
+      onSaved();
+    } catch (e) {
+      setError(e instanceof ApiError && e.message ? e.message : t('live.network'));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="fixed inset-0 z-[60] flex flex-col bg-white px-4 py-4" role="dialog" aria-label={t('scripture.words_check')} data-testid="turn-words">
+      <p className="text-[20px] font-black text-brand-900">✏️ {t('scripture.words_check')}</p>
+      <p className="text-[14px] text-slate-700">{t('scripture.words_help')}</p>
+      {url
+        // eslint-disable-next-line jsx-a11y/media-has-caption
+        ? <audio controls autoPlay src={url} className="mt-2 w-full shrink-0" />
+        : <button type="button" onClick={() => void listen()} className="mt-2 rounded-2xl border-2 border-brand-900 py-2 text-[15px] font-extrabold text-brand-900">▶ {t('gathering.listen')}</button>}
+      {words === null ? (
+        <p className="mt-3 flex-1 text-slate-500">{t('common.loading')}</p>
+      ) : (
+        <textarea value={words} onChange={(e) => setWords(e.target.value)} className="mt-2 min-h-0 w-full flex-1 resize-none rounded-xl border-2 border-slate-200 p-3 text-[17px] leading-relaxed text-slate-900" aria-label={t('scripture.words_check')} data-testid="words-text" />
+      )}
+      {error && <p role="alert" className="mt-2 text-[14px] text-red-700">{error}</p>}
+      <button type="button" disabled={busy || !words?.trim()} onClick={() => void save()} className="mt-2 shrink-0 rounded-2xl bg-gold-400 py-3.5 text-[18px] font-black text-brand-900 disabled:opacity-60" data-testid="words-save">{busy ? t('groupChat.sending') : t('scripture.words_save')}</button>
+      <button type="button" disabled={busy} onClick={onClose} className="mt-1.5 shrink-0 py-2 text-[14px] font-bold text-slate-600">{t('common.close')}</button>
+    </div>
+  );
+}
+
 /** What happens to a voice just recorded for a teaching. It covers the screen, so the button cannot be missed or hidden. */
-export function TurnVoiceSheet({ turn, voice, kind = 'ask', uploadPath, onDone, onOrdinary, onClose }: { turn: MyTurn; voice: RecordedVoice; kind?: VoiceKind; uploadPath: string; onDone: (posted: boolean) => void; onOrdinary?: () => void; onClose: () => void }) {
+export function TurnVoiceSheet({ turn, voice, kind = 'keep', uploadPath, onDone, onClose }: { turn: MyTurn; voice: RecordedVoice; kind?: VoiceKind; uploadPath: string; onDone: (posted: boolean) => void; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const scripture = (i18n.language.startsWith('fr') && turn.scriptureFr) || turn.scripture;
   const when = useWhen();
@@ -180,7 +230,6 @@ export function TurnVoiceSheet({ turn, voice, kind = 'ask', uploadPath, onDone, 
           {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
           {url && <audio controls src={url} className="mt-4 w-full shrink-0" />}
           <button type="button" disabled={busy} onClick={onClose} className="mt-3 w-full shrink-0 rounded-2xl border-2 border-slate-200 py-3 text-[15px] font-bold text-slate-700" data-testid="turn-again">↺ {t('scripture.delete_again')}</button>
-          {kind === 'ask' && onOrdinary && <button type="button" disabled={busy} onClick={onOrdinary} className="mt-auto shrink-0 pt-5 text-[13px] font-semibold text-slate-500 underline" data-testid="turn-ordinary">{t('scripture.ordinary')}</button>}
         </>
       )}
     </div>
