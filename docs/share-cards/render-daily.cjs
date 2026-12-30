@@ -1,12 +1,17 @@
 // Makes the ready-made picture of each day of a month's Dominion Clinic (wide 1200x630 and square 1080x1080), in the same design
 // as December 2026, from the church's own photos in client/public/site.
-//   node docs/share-cards/render-daily.cjs <month's days source .md> <out folder, e.g. client/public/daily-images/2027-01>
+//   node docs/share-cards/render-daily.cjs <month's days source .md> <out folder, e.g. client/public/daily-images/2027-01> [fr]
+// With "fr" the words on the pictures are French and the files end in -fr.jpg (give the French source).
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
 const root = path.resolve(__dirname, '../..');
-const [source, out] = process.argv.slice(2);
+const [source, out, lang = 'en'] = process.argv.slice(2);
+const WORDS = lang === 'fr'
+  ? { book: 'CLINIQUE DE LA DOMINATION', day: 'JOUR', line: "L'enseignement du jour de The God Nation. Lisez, puis rejoignez-nous.", read: "Lire l'enseignement →" }
+  : { book: 'DOMINION CLINIC', day: 'DAY', line: "Today's teaching from The God Nation. Read it, then join us.", read: "Read today's teaching →" };
+const suffix = lang === 'fr' ? '-fr' : '';
 const data = (file, type) => `data:${type};base64,${fs.readFileSync(path.join(root, file)).toString('base64')}`;
 const logo = data('client/public/leader-guide/img/logo.png', 'image/png');
 // Photos used in turn, and where each is best cropped from (so faces stay in view above the words).
@@ -43,9 +48,9 @@ const page = (day, w, h) => {
   </style>
   <img class="photo" src="${data(`client/public/site/${name}.jpg`, 'image/jpeg')}"><div class="shade"></div>
   <div class="brand"><img src="${logo}"><b>THE GOD NATION</b></div>
-  <div class="words"><span class="pill">DOMINION CLINIC · DAY ${day.n}</span><h1></h1>
-    <p>Today's teaching from The God Nation. Read it, then join us.</p>
-    <div class="foot"><span>thegodnationacademy.org</span><span>Read today's teaching →</span></div></div>`;
+  <div class="words"><span class="pill">${WORDS.book} · ${WORDS.day} ${day.n}</span><h1></h1>
+    <p>${WORDS.line}</p>
+    <div class="foot"><span>thegodnationacademy.org</span><span>${WORDS.read}</span></div></div>`;
 };
 
 (async () => {
@@ -63,7 +68,7 @@ const page = (day, w, h) => {
         h1.style.fontSize = size + 'px';
         while (size > 34 && h1.getBoundingClientRect().height > lines * size * 1.1 + 4) h1.style.fontSize = (size -= 2) + 'px';
       }, { title: day.title, big: kind === 'square' ? 72 : 52, lines: kind === 'square' ? 3 : 2 });
-      await tab.screenshot({ path: path.join(root, out, `day-${day.n}-${kind}.jpg`), type: 'jpeg', quality: 80 });
+      await tab.screenshot({ path: path.join(root, out, `day-${day.n}-${kind}${suffix}.jpg`), type: 'jpeg', quality: 80 });
     }
     await tab.close();
   }

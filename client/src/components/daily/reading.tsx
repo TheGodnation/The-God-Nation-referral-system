@@ -103,28 +103,35 @@ export function inline(text: string): ReactNode[] {
 }
 
 /** A Bible reference ("John 10:10", "1 Corinthians 15:57", "Genèse 1.26-28") shortly followed by the quoted verse. */
-const VERSE = /((?:[1-3] )?\p{Lu}\p{L}+ \d+[:.]\d+(?:-\d+)?)([^"«“]{0,40}?)(?:"([^"]{30,})"|“([^”]{30,})”|«\s*([^»]{30,}?)\s*»)/u;
+const VERSE = /((?:[1-3] )?\p{Lu}\p{L}+ \d+[:.]\d+(?:-\d+)?)([^"«“]{0,40}?)(?:"([^"]{30,})"|“([^”]{30,})”|«\s*([^»]{30,}?)\s*»)/gu;
 
-/** One ordinary paragraph; a quoted verse is taken out into its own box, with the reference under it. */
+/** One ordinary paragraph. A quoted verse that ends its sentence is set in its own box, with the reference under it; a verse the
+ *  sentence carries on from ("…," which means…) stays in the line, so no paragraph starts in the middle of a sentence. */
 function paragraph(text: string, key: number, first: boolean): ReactNode {
   const parts: ReactNode[] = [];
-  let rest = text;
+  let from = 0;
   let n = 0;
-  for (let m = VERSE.exec(rest); m; m = VERSE.exec(rest)) {
+  for (const m of text.matchAll(VERSE)) {
     const [whole, reference, between, plain, curly, french] = m;
-    const lead = rest.slice(0, m.index) + reference + between.trimEnd();
+    if (m.index < from) continue;
+    const quoted = french ?? plain ?? curly;
+    const after = text.slice(m.index + whole.length);
+    const rest = after.replace(/^[\s.]+/, '');
+    const ends = /[.!?…]['’]?$/.test(quoted) || /^\s*(\.|$)/.test(after);
+    if (!ends || (rest && !/^[\p{Lu}\d«"“(]/u.test(rest))) continue;
+    const lead = text.slice(from, m.index) + reference + between.trimEnd();
     parts.push(<p key={`p${n}`} className={first && n === 0 ? 'first' : undefined}>{inline(lead)}</p>);
     parts.push(
       <blockquote key={`q${n}`}>
-        {french ? `« ${french} »` : `“${plain ?? curly}”`}
+        {french ? `« ${french} »` : `“${quoted}”`}
         <cite>{reference}</cite>
       </blockquote>,
     );
-    rest = rest.slice(m.index + whole.length).replace(/^[\s.]+/, '');
+    from = text.length - rest.length;
     n++;
   }
   if (n === 0) return <p key={key} className={first ? 'first' : undefined}>{inline(text)}</p>;
-  if (rest) parts.push(<p key="rest">{inline(rest)}</p>);
+  if (from < text.length) parts.push(<p key="rest">{inline(text.slice(from))}</p>);
   return <div key={key} className="reading-verse">{parts}</div>;
 }
 

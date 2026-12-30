@@ -1310,7 +1310,7 @@ One morning, the prison officer opened the door and said, "Tabe, come out." Tabe
 
 Tabe walked out of the gate into the sunlight. He had not paid anything. But the debt was finished, because someone else had paid it all.
 
-"It is finished"
+## "It is finished"
 
 John 19:30 says, "So when Jesus had received the sour wine, He said, 'It is finished!' And bowing His head, He gave up His spirit."
 
@@ -1856,7 +1856,7 @@ Before Isaiah had even left the palace, God sent him back with a new message in 
 
 ## When the Body Sends a Warning
 
-While you are waiting for test results. The days of waiting can be worse than the sickness itself. Your right as a child of God is peace that guards your heart. Philippians 4:6-7 says to bring everything to God with prayer and thanks, "and the peace of God... will guard your hearts and minds." The Key of meditation helps here. Choose one verse, such as Psalm 112:7, "He will not be afraid of evil tidings; his heart is steadfast, trusting in the Lord." Chew it every time the fear comes. Do not spend the waiting days searching the internet for every frightening possibility. Pray, rest, and go back for your results on the day you were told.
+**While you are waiting for test results.** The days of waiting can be worse than the sickness itself. Your right as a child of God is peace that guards your heart. Philippians 4:6-7 says to bring everything to God with prayer and thanks, "and the peace of God... will guard your hearts and minds." The Key of meditation helps here. Choose one verse, such as Psalm 112:7, "He will not be afraid of evil tidings; his heart is steadfast, trusting in the Lord." Chew it every time the fear comes. Do not spend the waiting days searching the internet for every frightening possibility. Pray, rest, and go back for your results on the day you were told.
 
 **When you live with a long-term sickness.** Some people live with high blood pressure, diabetes, ulcers or another condition that does not leave quickly. Isaiah 53:5 says, "By His stripes we are healed," and healing is your right in Christ. Keep standing on that promise every day. At the same time, take your medicine as you were told, and do not stop it on your own because you are trusting God. Healing often comes step by step, and your doctor can confirm when the body has changed. Faith and wisdom walk together.
 

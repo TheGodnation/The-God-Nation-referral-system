@@ -142,6 +142,7 @@ interface Book {
   bookTitleFr: string;
   /** The answers and reasons kept apart, sealed (this repository is public and a month is posted day by day): see withSealedAnswers. */
   answersFile?: string;
+  frAnswersFile?: string;
 }
 
 /** The months' books shipped with the app: the file, and the name of the book. */
@@ -159,6 +160,8 @@ export const BOOKS: Book[] = [
     bookTitle: 'Dominion Clinic, January 2027',
     bookTitleFr: 'Clinique de la Domination, janvier 2027',
     answersFile: 'dominion-clinic-month-2/answers.enc',
+    frFile: 'dominion-clinic-month-2/dominion_clinic_month2_days_source_fr.md',
+    frAnswersFile: 'dominion-clinic-month-2/answers_fr.enc',
   },
 ];
 
@@ -216,6 +219,12 @@ function findFile(relative: string): string | null {
   return candidates.find((p) => fs.existsSync(p)) ?? null;
 }
 
+/** The book with its sealed answers put back, or null when they cannot be opened. */
+function openAnswers(source: string, sealedFile: string): string | null {
+  const file = findFile(sealedFile);
+  return file ? withSealedAnswers(source, fs.readFileSync(file, 'utf8')) : null;
+}
+
 /**
  * Puts every day of the shipped books in the database. A day that already exists keeps its posting record; its text is refreshed
  * from the book only while it has not been posted yet (so a correction before the day reaches everyone, never after).
@@ -230,8 +239,7 @@ export async function loadShippedBooks(): Promise<number> {
     }
     let source = fs.readFileSync(file, 'utf8');
     if (book.answersFile) {
-      const answersFile = findFile(book.answersFile);
-      const opened = answersFile ? withSealedAnswers(source, fs.readFileSync(answersFile, 'utf8')) : null;
+      const opened = openAnswers(source, book.answersFile);
       if (!opened) {
         console.warn('[daily-readings] the answers of this book could not be opened; it is not loaded', { book: book.bookTitle });
         continue;
@@ -259,7 +267,7 @@ export async function loadShippedBooks(): Promise<number> {
         await prisma.dailyReading.update({ where: { id: existing.id }, data });
       }
     }
-    if (book.frFile) await loadFrench(book.frFile, english);
+    if (book.frFile) await loadFrench(book.frFile, english, book.frAnswersFile);
   }
   return loaded;
 }
@@ -268,12 +276,18 @@ export async function loadShippedBooks(): Promise<number> {
  * Puts the French edition next to the English one (also on days already posted: the English stays as it is). A French day is
  * used only when its correct letters are the same as the English day's, since the score is counted on the English answers.
  */
-async function loadFrench(relative: string, english: ParsedDay[]): Promise<number> {
+async function loadFrench(relative: string, english: ParsedDay[], sealedAnswers?: string): Promise<number> {
   const file = findFile(relative);
   if (!file) return 0;
   let days: ParsedDay[];
   try {
-    days = parseBook(fs.readFileSync(file, 'utf8'));
+    const source = fs.readFileSync(file, 'utf8');
+    const whole = sealedAnswers ? openAnswers(source, sealedAnswers) : source;
+    if (!whole) {
+      console.warn('[daily-readings] the answers of the French edition could not be opened; it is not loaded', { file: relative });
+      return 0;
+    }
+    days = parseBook(whole);
   } catch (err) {
     console.error('[daily-readings] the French edition could not be read', { error: err instanceof Error ? err.message : String(err) });
     return 0;
@@ -531,7 +545,7 @@ export async function readingForMember(personId: string, readingId: string, lang
     rates: dayRates(reading.date),
     result: attempt ? resultOf(attempt, text, (qi, c) => toShown(personId, reading.id, qi, c)) : null,
     excerpt: excerptOf(text.body),
-    images: shareImagePaths(reading),
+    images: shareImagePaths(reading, lang),
   };
 }
 
@@ -773,7 +787,7 @@ export async function dailyCardInfos(viewerPersonId: string, messageIds: string[
       readingId: r.id,
       dayNumber: r.dayNumber,
       // The day's picture, shown first on the card.
-      image: shareImagePaths(r).full,
+      image: shareImagePaths(r, lang).full,
       dateLine: dateLineFor(r, lang),
       hookTitle: lang === 'fr' && r.hookTitleFr ? r.hookTitleFr : r.hookTitle,
       excerpt: excerptOf(lang === 'fr' && r.bodyFr && r.hookTitleFr ? r.bodyFr : r.body),
@@ -937,21 +951,23 @@ export type ShareKind = 'square' | 'wide' | 'card' | 'full';
 
 /** Where a day's ready-made picture is: December 2026 (the first month) at the top of daily-images, every later month in its own
  *  folder, so that a day never shows another month's picture and title. */
-export function shippedPicture(date: Date, dayNumber: number, kind: 'square' | 'wide'): string {
+export function shippedPicture(date: Date, dayNumber: number, kind: 'square' | 'wide', lang: 'en' | 'fr' = 'en'): string {
   const month = date.toISOString().slice(0, 7);
-  return `daily-images/${month === '2026-12' ? '' : `${month}/`}day-${dayNumber}-${kind}.jpg`;
+  // December 2026 has one picture per day, in English; from January 2027 there is a French one too.
+  if (month === '2026-12') return `daily-images/day-${dayNumber}-${kind}.jpg`;
+  return `daily-images/${month}/day-${dayNumber}-${kind}${lang === 'fr' ? '-fr' : ''}.jpg`;
 }
 
 /** The day's share pictures (paths under the site): the central admin's own upload when there is one, else the ready-made picture of that day. */
-export function shareImagePaths(reading: { id: string; date: Date; dayNumber: number; image?: { updatedAt: Date; hasFull?: boolean } | null }): { square: string; wide: string; full: string; custom: boolean } {
+export function shareImagePaths(reading: { id: string; date: Date; dayNumber: number; image?: { updatedAt: Date; hasFull?: boolean } | null }, lang: 'en' | 'fr' = 'en'): { square: string; wide: string; full: string; custom: boolean } {
   if (reading.image) {
     const v = reading.image.updatedAt.getTime().toString(36);
     const wide = `api/daily-share/${reading.id}/wide.jpg?v=${v}`;
     // "full": the picture as uploaded, nothing cut (for the app); older uploads have only the wide strip.
     return { square: `api/daily-share/${reading.id}/square.jpg?v=${v}`, wide, full: reading.image.hasFull ? `api/daily-share/${reading.id}/full.jpg?v=${v}` : wide, custom: true };
   }
-  const wide = shippedPicture(reading.date, reading.dayNumber, 'wide');
-  return { square: shippedPicture(reading.date, reading.dayNumber, 'square'), wide, full: wide, custom: false };
+  const wide = shippedPicture(reading.date, reading.dayNumber, 'wide', lang);
+  return { square: shippedPicture(reading.date, reading.dayNumber, 'square', lang), wide, full: wide, custom: false };
 }
 
 /**
@@ -978,7 +994,7 @@ export async function publicReading(readingId: string, lang: 'en' | 'fr') {
     hookTitle: fr ? r.hookTitleFr! : r.hookTitle,
     body,
     excerpt: excerptOf(body),
-    images: shareImagePaths(r),
+    images: shareImagePaths(r, lang),
     // In the book's order (not shuffled): a visitor only reads them; the right answers stay hidden until a member answers.
     questions: (lang === 'fr' && r.questionsFr ? asQuestions(r.questionsFr) : asQuestions(r.questions)).map((q) => ({ text: q.text, options: { A: q.options.A, B: q.options.B, C: q.options.C } })),
     // Not yet posted in the HQ Assembly (opened from the book by its date): members read and share it here, not in the app's day.
