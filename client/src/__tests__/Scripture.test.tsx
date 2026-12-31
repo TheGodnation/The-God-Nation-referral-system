@@ -4,11 +4,12 @@ import { MemoryRouter } from 'react-router-dom';
 import { ApiError } from '../lib/api';
 import { noteHeard } from '../lib/heardVoices';
 import { TeachingRatingCard } from '../components/chat/TeachingRatingCard';
-import { atTheTime, MyTurnStrip, TurnVoiceSheet, TurnWords, type MyTurn } from '../components/chat/ScriptureTurn';
+import { atTheTime, KeptTeachingSheet, TurnVoiceSheet, TurnWords, type MyTurn } from '../components/chat/ScriptureTurn';
+import { ChatComposer } from '../components/chat/ChatComposer';
 import { MemberScriptureProgramPage } from '../pages/MemberScriptureProgramPage';
 import type { RatingCardInfo } from '../components/chat/types';
 
-// The daily scripture teaching on the screens: the pasted program, the person's own strip and choice, and the card with its questions.
+// The daily scripture teaching on the screens: the pasted program, the person's own button and choice, and the card with its questions.
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() }));
 vi.mock('../lib/api', async (orig) => ({ ...(await orig<typeof import('../lib/api')>()), api }));
 vi.mock('../lib/MemberAuthContext', () => ({ useMemberAuth: () => ({ member: { personId: 'me', name: 'Me Example', photoUrl: null } }) }));
@@ -111,33 +112,27 @@ describe('the card in the group', () => {
 describe('the person who teaches', () => {
   const turn = (over: Partial<MyTurn> = {}): MyTurn => ({ id: 't1', startsAt: '2027-02-01T05:00:00.000Z', scripture: 'Psalm 23:1-3', guidance: 'Rest.', kept: false, keptMs: null, live: false, maxMs: 420_000, ...over });
   const voice = { blob: new Blob(['x'], { type: 'audio/webm' }), mime: 'audio/webm', ms: 372_000 };
-  it('sees their scripture and time at the top of the chat; a kept recording can be made again', async () => {
+  it('has a yellow microphone beside the ordinary one, to record ahead; nothing else is in the way', () => {
+    render(<MemoryRouter><ChatComposer uploadPath="/u" replyTo={null} onCancelReply={() => {}} onSend={async () => true} onPickMedia={() => {}} turn={turn()} /></MemoryRouter>);
+    expect(screen.getByTestId('teaching-mic')).toHaveAccessibleName('Record my teaching and keep it');
+    expect(screen.getByRole('button', { name: 'Tap to record a voice note' })).toBeInTheDocument();
+    expect(screen.queryByTestId('kept-teaching')).toBeNull();
+  });
+  it('a kept teaching opens from the yellow microphone: it can be made again, and the box closes', async () => {
     const changed = vi.fn();
-    const { rerender } = render(<MyTurnStrip turn={turn()} onChanged={changed} />);
-    // One small line, so the group stays readable; the box opens on a tap and closes again.
-    expect(screen.getByTestId('my-turn')).toHaveTextContent('Your teaching');
-    expect(screen.getByTestId('my-turn')).not.toHaveTextContent('Psalm 23:1-3');
-    fireEvent.click(screen.getByTestId('my-turn'));
-    expect(screen.getByTestId('my-turn-close')).toBeInTheDocument();
-    expect(screen.getByTestId('my-turn')).toHaveTextContent('Psalm 23:1-3');
-    expect(screen.getByTestId('my-turn')).toHaveTextContent('Monday 1 February at 06:00');
-    rerender(<MyTurnStrip turn={turn({ kept: true, keptMs: 372_000 })} onChanged={changed} />);
+    render(<MemoryRouter><ChatComposer uploadPath="/u" replyTo={null} onCancelReply={() => {}} onSend={async () => true} onPickMedia={() => {}} turn={turn({ kept: true, keptMs: 372_000 })} onTurnChanged={changed} /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId('teaching-mic'));
     expect(screen.getByTestId('my-turn-kept')).toHaveTextContent('6:12');
+    fireEvent.click(screen.getByTestId('kept-close'));
+    expect(screen.queryByTestId('kept-teaching')).toBeNull();
+    fireEvent.click(screen.getByTestId('teaching-mic'));
     fireEvent.click(screen.getByTestId('my-turn-delete'));
     await waitFor(() => expect(changed).toHaveBeenCalled());
     expect(api.delete).toHaveBeenCalledWith('/api/scripture-turns/t1/voice');
   });
-  it('has two buttons kept apart: the yellow one to record and keep ahead, the ordinary microphone to teach live', () => {
-    const record = vi.fn();
-    const { rerender } = render(<MemoryRouter><MyTurnStrip turn={turn()} onChanged={() => {}} onRecord={record} /></MemoryRouter>);
-    fireEvent.click(screen.getByTestId('my-turn'));
-    expect(screen.getByTestId('my-turn-record')).toHaveTextContent('Record and keep for 06:00');
-    expect(screen.getByTestId('my-turn')).toHaveTextContent('tap the normal microphone below');
-    fireEvent.click(screen.getByTestId('my-turn-record'));
-    expect(record).toHaveBeenCalled();
-    rerender(<MemoryRouter><MyTurnStrip turn={turn({ live: true, startsAt: new Date().toISOString() })} onChanged={() => {}} onRecord={record} /></MemoryRouter>);
-    expect(screen.queryByTestId('my-turn-record')).toBeNull();
-    expect(screen.getByTestId('my-turn-now')).toHaveTextContent('It is your time');
+  it('the kept box offers the written words to check when they are ready', () => {
+    render(<KeptTeachingSheet turn={turn({ kept: true, keptMs: 372_000, words: 'ready' })} onChanged={() => {}} onClose={() => {}} />);
+    expect(screen.getByTestId('words-open')).toHaveTextContent('Check your words');
   });
   it('takes the ordinary microphone as the teaching only at their time, however long', () => {
     const at = Date.parse('2027-02-01T05:00:00.000Z');

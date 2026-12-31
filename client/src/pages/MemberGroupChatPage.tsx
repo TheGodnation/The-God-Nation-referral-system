@@ -22,7 +22,7 @@ import { UploadingBubble } from '../components/chat/UploadingBubble';
 import { useMediaUploads } from '../lib/useMediaUploads';
 import { REACTIONS, canEditMessage, canUnsendMessage, type ChatMessage, type ChatReaction } from '../components/chat/types';
 import { PinnedMessages, type ChatPin } from '../components/chat/PinnedMessages';
-import { MyTurnStrip, useMyTurn } from '../components/chat/ScriptureTurn';
+import { useMyTurn } from '../components/chat/ScriptureTurn';
 import { TeachingTodayStrip } from '../components/chat/TeachingTodayStrip';
 import { TeachingLiveBanner } from '../components/chat/TeachingLiveBanner';
 import { ChatSearch, DeleteSelectedSheet, EditSheet, ForwardSheet, SelectionBar, copyableText, findAndJump } from '../components/chat/ChatActions';
@@ -146,8 +146,6 @@ function MemberGroupChatPageWeb() {
   const [notAllowed, setNotAllowed] = useState(false);
   // This person's own scripture teaching to come in this group, if they have one.
   const { turn: myTurn, reload: reloadTurn } = useMyTurn(communityId, !notAllowed);
-  const teachingRef = useRef<(() => void) | null>(null);
-  const [teachingRecording, setTeachingRecording] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   // Older pages open by themselves while scrolling up (see lib/autoOlder.ts).
@@ -877,7 +875,6 @@ function MemberGroupChatPageWeb() {
       />
 
       <TeachingTodayStrip communityId={communityId} />
-      {!notAllowed && myTurn && !teachingRecording && <MyTurnStrip turn={myTurn} onChanged={() => void reloadTurn()} onRecord={!myTurn.kept && !mute && !mustAgree ? () => teachingRef.current?.() : undefined} />}
 
       <PinnedMessages pins={pins} onOpen={(id) => navigate(`/member/chats/group/${communityId}/pinned/${id}`)} />
 
@@ -1044,13 +1041,12 @@ function MemberGroupChatPageWeb() {
       )}
 
       {!notAllowed &&
-        (canPost || (myTurn && !myTurn.kept && !mute && !mustAgree) ? (
+        (canPost || (myTurn && !mute && !mustAgree) ? (
           <ChatComposer
             voiceOnly={(postingPolicy === 'VOICE_ONLY' && !member?.isCentralAdmin) || !canPost}
             turn={myTurn}
             turnOnly={!canPost}
-            teachingRef={teachingRef}
-            onTeachingRecording={setTeachingRecording}
+            onTurnChanged={() => void reloadTurn()}
             onTurnGiven={(posted) => {
               showToast(t(posted ? 'scripture.given' : 'scripture.kept_toast'));
               void reloadTurn();

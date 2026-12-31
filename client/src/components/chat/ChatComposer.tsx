@@ -1,6 +1,6 @@
 import { LengthNote } from '../LengthNote';
 import { MAX_MESSAGE_CHARS, isTooLong } from '../../lib/textLimits';
-import { Suspense, lazy, useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_ATTACHMENTS_PER_MESSAGE } from '../../lib/attachmentLimits';
 import {
@@ -16,7 +16,7 @@ import {
 } from '../../lib/chatMedia';
 import { chatBitrate, enhanceMic, explainMicProblem, micProblemKey, openMic, reportMicProblem, startRecorder, type EnhancedMic } from '../../lib/voiceCapture';
 import { VideoRecorder } from './VideoRecorder';
-import { ArrowDot, atTheTime, TurnVoiceSheet, type MyTurn, type RecordedVoice, type VoiceKind } from './ScriptureTurn';
+import { ArrowDot, atTheTime, KeptTeachingSheet, TurnVoiceSheet, type MyTurn, type RecordedVoice, type VoiceKind } from './ScriptureTurn';
 import { MediaPreview } from './MediaPreview';
 import { ReplyQuote } from './MessageBubble';
 import { ChatIcon, GlossyTile, LineIcon } from './icons';
@@ -88,8 +88,7 @@ export function ChatComposer({
   turn = null,
   turnOnly = false,
   onTurnGiven,
-  teachingRef,
-  onTeachingRecording,
+  onTurnChanged,
 }: {
   /** Where to ask for an upload link (group or private chat). */
   uploadPath: string;
@@ -124,10 +123,8 @@ export function ChatComposer({
   /** The group is closed for writing: the microphone is there for the teaching alone. */
   turnOnly?: boolean;
   onTurnGiven?: (posted: boolean) => void;
-  /** Filled with "record my teaching and keep it", for the yellow button above the chat. */
-  teachingRef?: MutableRefObject<(() => void) | null>;
-  /** A teaching is being recorded (the box above the chat makes room). */
-  onTeachingRecording?: (on: boolean) => void;
+  /** A kept teaching was deleted or its words saved: ask for the teaching again. */
+  onTurnChanged?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState(() => loadDraft(draftKey));
@@ -250,10 +247,8 @@ export function ChatComposer({
   // The yellow button was used: this recording is the teaching, to be kept.
   const keepRef = useRef(false);
   const [teachingRec, setTeachingRec] = useState<'keep' | 'now' | null>(null);
-  useEffect(() => {
-    onTeachingRecording?.(teachingRec !== null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [teachingRec]);
+  // The yellow microphone of a kept teaching opens what can be done with it.
+  const [keptOpen, setKeptOpen] = useState(false);
 
   const isRecording = recording !== null;
   const dualLive = Boolean(dual?.live);
@@ -739,7 +734,6 @@ export function ChatComposer({
     if (ok) lockVoice();
     else keepRef.current = false;
   }
-  if (teachingRef) teachingRef.current = () => void startTeaching();
 
   return (
     <div className="border-t border-slate-200 bg-[#f0f2f5] px-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] pt-2">
@@ -761,6 +755,10 @@ export function ChatComposer({
             onTurnGiven?.(posted);
           }}
         />
+      )}
+
+      {turn?.kept && keptOpen && (
+        <KeptTeachingSheet turn={turn} onClose={() => setKeptOpen(false)} onChanged={() => { setKeptOpen(false); onTurnChanged?.(); }} />
       )}
 
       {replyTo && (
@@ -1159,6 +1157,25 @@ export function ChatComposer({
                 🌐
               </button>
             )}
+            {/* The teacher's own yellow microphone: record ahead and keep it for their time. */}
+            {turn && (
+              <button
+                type="button"
+                onClick={() => (turn.kept ? setKeptOpen(true) : void startTeaching())}
+                disabled={busy}
+                aria-label={t(turn.kept ? 'scripture.my_kept' : 'scripture.yellow_button') ?? ''}
+                title={t(turn.kept ? 'scripture.my_kept' : 'scripture.yellow_button') ?? ''}
+                className={`relative flex ${bilingual ? 'h-11 w-11' : 'h-12 w-12'} shrink-0 select-none items-center justify-center rounded-full bg-gold-400 text-brand-900 shadow-[0_6px_14px_rgba(180,130,10,0.3)] disabled:opacity-60`}
+                data-testid="teaching-mic"
+              >
+                <LineIcon name="mic" strokeWidth={2.1} />
+                {turn.kept && (
+                  <span aria-hidden="true" className={`absolute -right-0.5 -top-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white text-[11px] font-black text-white ${turn.words === 'ready' ? 'bg-red-600' : 'bg-emerald-600'}`} data-testid="teaching-mic-badge">{turn.words === 'ready' ? '!' : '✓'}</span>
+                )}
+              </button>
+            )}
+            {/* In a group closed to writing the ordinary microphone is only there to teach: not once the teaching is kept. */}
+            {!(turnOnly && turn?.kept) && (
             <button
               type="button"
               onClick={() => void startRecording()}
@@ -1169,6 +1186,7 @@ export function ChatComposer({
             >
               <LineIcon name="mic" strokeWidth={2.1} />
             </button>
+            )}
             </>
           )}
         </div>

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { LineIcon } from './icons';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
 import { api, ApiError } from '../../lib/api';
 import { extensionFor, formatDuration, uploadChatFile } from '../../lib/chatMedia';
 
-// A member's own next scripture teaching in this group (server: lib/scriptureTurns.ts). The strip at the top of the chat is on their own screen
-// only. Two buttons, kept apart: the yellow "Record and keep" records ahead (nothing is sent until their time), and the chat's ordinary
-// microphone is for teaching live at their time (it goes to the group as soon as they tap the arrow).
+// A member's own next scripture teaching in this group (server: lib/scriptureTurns.ts). The group chat shows nothing of it but one yellow
+// microphone beside the ordinary one, on the teacher's own screen (teachers' complaint, 31 December 2026: a box at the top blocked the
+// reading; the explanations are in their private message). Yellow records ahead (nothing is sent until their time); the ordinary
+// microphone teaches live at their time. Once a teaching is kept, the yellow microphone opens the small box below.
 
 export interface MyTurn { id: string; startsAt: string; scripture: string; scriptureFr?: string | null; guidance: string | null; kept: boolean; keptMs: number | null; guide?: boolean; live: boolean; maxMs: number; words?: 'writing' | 'ready' | 'checked' | 'failed' | null }
 export interface RecordedVoice { blob: Blob; mime: string; ms: number }
@@ -54,15 +54,17 @@ const useWhen = () => {
 
 // The buttons as they look, for the steps.
 export const MicDot = () => <span aria-hidden="true" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-800 text-white"><LineIcon name="mic" className="h-4 w-4" /></span>;
+export const YellowMicDot = () => <span aria-hidden="true" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gold-400 text-brand-900"><LineIcon name="mic" className="h-4 w-4" /></span>;
 export const ArrowDot = () => <span aria-hidden="true" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-800 text-lg font-black text-white">↑</span>;
 export const YellowPill = ({ children }: { children: ReactNode }) => <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gold-400 px-2.5 py-1.5 text-xs font-black text-brand-900">{children}</span>;
 
-export function MyTurnStrip({ turn, onChanged, onRecord }: { turn: MyTurn; onChanged: () => void; onRecord?: () => void }) {
-  const { t, i18n } = useTranslation();
-  const scripture = (i18n.language.startsWith('fr') && turn.scriptureFr) || turn.scripture;
+/** A kept teaching, opened from the yellow microphone: listen, record again, check the written words. */
+export function KeptTeachingSheet({ turn, onChanged, onClose }: { turn: MyTurn; onChanged: () => void; onClose: () => void }) {
+  const { t } = useTranslation();
   const when = useWhen();
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [checking, setChecking] = useState(false);
   const run = async (fn: () => Promise<void>) => {
     setError('');
     try {
@@ -71,56 +73,11 @@ export function MyTurnStrip({ turn, onChanged, onRecord }: { turn: MyTurn; onCha
       setError(e instanceof ApiError && e.message ? e.message : t('live.network'));
     }
   };
-  // The yellow button: ahead of their time, or well after it when they missed it. At their time it is the ordinary microphone.
-  const now = atTheTime(turn);
-  const ahead = !turn.kept && !turn.live;
-  const late = !turn.kept && turn.live && !now;
-  const [checking, setChecking] = useState(false);
-  // One small line until it is tapped: the group's own teaching must stay readable (a teacher's complaint, 31 December 2026).
-  const [open, setOpen] = useState(false);
-  const guide = turn.guide && <Link to={`/member/scripture-guide/${turn.id}`} className="mt-2 block rounded-2xl border-2 border-brand-900 py-2 text-center text-sm font-extrabold text-brand-900 no-underline" data-testid="my-turn-guide">📖 {t('scripture.read_guide')}</Link>;
-  if (!open) {
-    const day = new Intl.DateTimeFormat(i18n.language.startsWith('fr') ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Africa/Douala' }).format(new Date(turn.startsAt));
-    const time = when.time(turn.startsAt);
-    const line = turn.kept
-      ? turn.words === 'ready' ? t('scripture.words_check') : t('scripture.bar_kept', { time })
-      : turn.live && now ? t('scripture.bar_now') : t('scripture.bar_teach', { day, time });
-    return (
-      <button type="button" onClick={() => setOpen(true)} aria-expanded={false} className="flex w-full items-center gap-2 border-b-2 border-gold-400 bg-amber-50 px-3 py-1.5 text-left" data-testid="my-turn">
-        <span aria-hidden="true">{turn.kept ? '✅' : '🎙'}</span>
-        <span className="min-w-0 flex-1 text-[13px] font-extrabold leading-tight text-brand-900">{line}</span>
-        <span className="shrink-0 rounded-full bg-gold-400 px-3 py-1 text-xs font-black text-brand-900">{t('scripture.bar_open')} ▾</span>
-      </button>
-    );
-  }
   return (
-    <div className="max-h-[60vh] overflow-y-auto border-b-2 border-gold-400 bg-amber-50 px-4 py-2.5 text-sm text-slate-900" data-testid="my-turn">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-extrabold uppercase tracking-wide text-amber-700">{t('scripture.only_you_see')}</p>
-        <button type="button" onClick={() => setOpen(false)} aria-expanded className="shrink-0 rounded-full border border-amber-300 bg-white px-3 py-1 text-xs font-black text-brand-900" data-testid="my-turn-close">{t('common.close')} ▴</button>
-      </div>
-      <p className="text-[15px] font-extrabold text-brand-900">📖 {scripture || t('scripture.to_be_given')}</p>
-      <p>{t('scripture.you_teach', { day: when.day(turn.startsAt), time: when.time(turn.startsAt) })}</p>
-      {turn.guidance && <p className="mt-1 whitespace-pre-line text-slate-700">{turn.guidance}</p>}
-      {(ahead || late) && onRecord && (
-        <button type="button" onClick={onRecord} className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-gold-400 px-3 py-3 text-[16px] font-black text-brand-900" data-testid="my-turn-record">
-          <LineIcon name="mic" className="h-5 w-5" /> {late ? t('scripture.record_late') : t('scripture.record_keep', { time: when.time(turn.startsAt) })}
-        </button>
-      )}
-      {guide}
-      {ahead && onRecord && (
-        <>
-          <ol className="mt-2 space-y-1.5" data-testid="my-turn-steps">
-            <li className="flex items-center gap-2"><YellowPill><LineIcon name="mic" className="h-4 w-4" /></YellowPill><span className="font-semibold">1. {t('scripture.step_record')}</span></li>
-            <li className="flex items-center gap-2"><ArrowDot /><span className="font-semibold">2. {t('scripture.step_arrow')}</span></li>
-            <li className="flex items-center gap-2"><YellowPill>{t('scripture.keep_short')}</YellowPill><span className="font-semibold">3. {t('scripture.step_keep')}</span></li>
-          </ol>
-          <p className="mt-2 flex items-center gap-2 border-t border-amber-200 pt-2 text-[13px]"><MicDot /><span>{t('scripture.live_below', { time: when.time(turn.startsAt) })}</span></p>
-        </>
-      )}
-      {turn.kept ? (
-        <div className="mt-1.5">
-          <p className="font-bold text-emerald-700" data-testid="my-turn-kept">✓ {t('scripture.kept', { length: formatDuration(turn.keptMs ?? 0), time: when.time(turn.startsAt) })}</p>
+    <div className="fixed inset-0 z-[55] flex flex-col justify-end bg-black/40" role="dialog" aria-label={t('scripture.my_kept')} data-testid="kept-teaching">
+      <div className="max-h-full overflow-y-auto rounded-t-3xl bg-white px-4 py-4 text-sm text-slate-900">
+        <p className="text-[17px] font-black text-emerald-700" data-testid="my-turn-kept">✓ {t('scripture.recorded', { length: formatDuration(turn.keptMs ?? 0) })}</p>
+        <p className="text-[14px] text-slate-700">{t('scripture.goes_at', { day: when.day(turn.startsAt), time: when.time(turn.startsAt) })}</p>
           {turn.words === 'writing' && <p className="mt-1 text-[13px] text-slate-700" data-testid="words-writing">⏳ {t('scripture.words_writing')}</p>}
           {turn.words === 'failed' && <p className="mt-1 text-[13px] text-slate-700" data-testid="words-failed">{t('scripture.words_failed')}</p>}
           {turn.words === 'checked' && <p className="mt-1 font-bold text-emerald-700" data-testid="words-checked">✓ {t('scripture.words_checked')}</p>}
@@ -139,11 +96,9 @@ export function MyTurnStrip({ turn, onChanged, onRecord }: { turn: MyTurn; onCha
               <button type="button" className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-red-700 ring-1 ring-red-200" onClick={() => window.confirm(t('scripture.delete_confirm')) && void run(async () => { await api.delete(`/api/scripture-turns/${turn.id}/voice`); onChanged(); })} data-testid="my-turn-delete">↺ {t('scripture.again')}</button>
             </span>
           )}
-        </div>
-      ) : (
-        turn.live && now && <p className="mt-2 flex items-center gap-2 font-semibold text-brand-800" data-testid="my-turn-now"><MicDot /><span>{t('scripture.record_now')}</span></p>
-      )}
-      {error && <p role="alert" className="mt-1 text-xs text-red-700">{error}</p>}
+        {error && <p role="alert" className="mt-1 text-xs text-red-700">{error}</p>}
+        <button type="button" onClick={onClose} className="mt-3 w-full rounded-2xl border-2 border-slate-200 py-3 text-[15px] font-bold text-slate-700" data-testid="kept-close">{t('common.close')}</button>
+      </div>
     </div>
   );
 }
