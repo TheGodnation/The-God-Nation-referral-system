@@ -11,7 +11,7 @@ vi.mock('../lib/tree', async () => ({ ...(await vi.importActual<typeof import('.
 import { prisma } from '../lib/prisma';
 import { greetingFor, momentOf, monthsAfter, parseTeachings, planPlaces, roundSize, type PlanSettings } from '../lib/scriptureProgram';
 import { addBook, createPlan, getRoster, guideFor, withoutReadAloud, loadShippedTeachingBooks, nextNumber, previewPlan, saveRoster, seedRoster, syncPlan } from '../lib/teachingPlan';
-import { remindTurns } from '../lib/scriptureTurns';
+import { remindTurns, tellTeachersOfYellowButton, yellowButtonNote } from '../lib/scriptureTurns';
 
 // The teaching plan: the founder's decisions of 30 December 2026 (two a day, not Monday or Saturday, everybody about every 10 days).
 const agreed: PlanSettings = { startDate: '2027-01-05', endDate: monthsAfter('2027-01-05', 2), perDay: [0, 2, 2, 2, 2, 0, 2], times: [960, 1200], everyDays: 10 };
@@ -146,6 +146,20 @@ describe('the plan from the saved list', () => {
     expect(await prisma.scriptureTurn.count({ where: { personId: people[0].id } })).toBe(0);
   });
 
+  it('tells each teacher with a day to come where the yellow microphone is, once only', async () => {
+    await saveRoster(group.id, people.map((p) => ({ personId: p.id })));
+    const made = await createPlan(input(), boss.id, NOW);
+    await settle(made.people);
+    await prisma.teachingReminderLog.deleteMany({ where: { key: 'scr:note:yellow-microphone' } });
+    const before = await prisma.privateMessage.count({ where: { senderPersonId: boss.id } });
+    expect(await tellTeachersOfYellowButton(NOW)).toBe(made.people);
+    expect(await tellTeachersOfYellowButton(NOW)).toBe(0);
+    const sent = await prisma.privateMessage.findMany({ where: { senderPersonId: boss.id }, orderBy: { createdAt: 'asc' }, skip: before });
+    expect(sent).toHaveLength(made.people);
+    expect(sent[0].body).toContain('yellow microphone');
+    expect(new Set(sent.map((m) => m.conversationId)).size).toBe(made.people);
+  });
+
   it('reminds at 6 in the morning every second day, the day before and on the day, then two hours before and at the time', async () => {
     await saveRoster(group.id, [{ personId: people[0].id }]);
     await createPlan(input({ everyDays: 30 }), boss.id, NOW);
@@ -177,5 +191,15 @@ describe('the guide as a teacher reads it', () => {
   it('shows each verse by itself, without "read this aloud" above it', () => {
     const body = '**Read this key scripture aloud:**\n\n> A verse ~ Mark 1:1\n\n## One\n\n**Lisez à haute voix ce verset :**\n\n> Un verset ~ Marc 1:1';
     expect(withoutReadAloud(body)).toBe('> A verse ~ Mark 1:1\n\n## One\n\n> Un verset ~ Marc 1:1');
+  });
+});
+
+describe('the yellow microphone note', () => {
+  it('says where the button is, when to use it and when to use the ordinary one, in the teacher’s language', () => {
+    const en = yellowButtonNote(false, 'Beloved, Example,', 'Example Assembly');
+    expect(en).toContain('*yellow microphone* at the bottom, beside the blue one');
+    expect(en).toContain('If your time will clash');
+    expect(en).toContain('*blue* microphone');
+    expect(yellowButtonNote(true, 'Bien-aimé, Exemple,', 'Example Assembly')).toContain('*micro jaune* en bas, à côté du micro bleu');
   });
 });

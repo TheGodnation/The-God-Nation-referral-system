@@ -423,7 +423,7 @@ async function prepare(id: string): Promise<void> {
       text = heard.transcript;
       const other = await translateText(text).catch(() => null);
       const written = await prisma.scriptureTurn.updateMany({ where: untouched, data: { transcript: text, spokenLang: heard.detectedLanguage, translated: other?.translatedBody ?? null } });
-      if (written.count && t.status === 'KEPT') void pushToPersonsLocalized([t.personId], (french) => ({ title: french ? '📖 Vos paroles sont écrites' : '📖 Your words are written', body: french ? 'Ouvrez le groupe et vérifiez-les avant votre heure.' : 'Open the group and check them before your time.', url: `/member/chats/group/${t.communityId}`, tag: `scripture-words-${t.id}` })).catch(() => {});
+      if (written.count && t.status === 'KEPT') void pushToPersonsLocalized([t.personId], (french) => ({ title: french ? '📖 Vos paroles sont écrites' : '📖 Your words are written', body: french ? 'Ouvrez le groupe, touchez le micro jaune et vérifiez-les avant votre heure.' : 'Open the group, tap the yellow microphone and check them before your time.', url: `/member/chats/group/${t.communityId}`, tag: `scripture-words-${t.id}` })).catch(() => {});
     }
   } else if (text && !t.translated) {
     const other = await translateText(text).catch(() => null);
@@ -630,7 +630,40 @@ export async function remindTurns(now = new Date()): Promise<number> {
   return sent;
 }
 
+/** The box at the top of the group gave way to a yellow microphone (31 December 2026): each teacher with a day to come is told where it
+ *  is, once, in their private messages. */
+export async function tellTeachersOfYellowButton(now = new Date()): Promise<number> {
+  if (!(await claim('scr:note:yellow-microphone'))) return 0;
+  const turns = await prisma.scriptureTurn.findMany({
+    where: { status: { in: ['PLANNED', 'KEPT'] }, startsAt: { gt: now }, guideId: { not: null } },
+    orderBy: { startsAt: 'asc' },
+    select: { personId: true, communityId: true, program: { select: { createdByPersonId: true } } },
+  });
+  const first = new Map<string, (typeof turns)[number]>();
+  for (const t of turns) if (!first.has(t.personId)) first.set(t.personId, t);
+  const languages = await languagesOf([...first.keys()]);
+  const people = new Map((await prisma.person.findMany({ where: { id: { in: [...first.keys()] } }, select: { id: true, name: true, sex: true } })).map((p) => [p.id, p]));
+  let told = 0;
+  for (const t of first.values()) {
+    const french = isFrench(languages.get(t.personId));
+    const group = await prisma.community.findUnique({ where: { id: t.communityId }, select: { name: true } });
+    const person = people.get(t.personId);
+    if (!person) continue;
+    const body = yellowButtonNote(french, greetingFor(french, person.name, person.sex), group?.name ?? '');
+    if (await sendPrivateNotice(t.program.createdByPersonId, t.personId, body).catch(() => false)) told += 1;
+  }
+  console.log(`[scripture] teachers told of the yellow microphone: ${told} of ${first.size}`);
+  return told;
+}
+
+export function yellowButtonNote(french: boolean, greeting: string, group: string): string {
+  return french
+    ? `${greeting}\n\nDans « ${group} », vous avez maintenant un *micro jaune* en bas, à côté du micro bleu. Il n’est visible que par vous. Le cadre en haut du groupe a été enlevé.\n\n*Si votre heure tombe mal* (vous ne serez pas disponible) : enregistrez à l’avance. Touchez le micro *jaune*, enseignez, touchez la flèche ↑, puis « Le garder pour… ». Il part tout seul dans le groupe à votre heure.\n\n*Si vous êtes disponible à votre heure* : touchez le micro *bleu* normal, enseignez, puis touchez la flèche ↑. Il part tout de suite dans le groupe.\n\nSi vous ne voyez pas le micro jaune, fermez l’application et rouvrez-la.`
+    : `${greeting}\n\nIn “${group}”, you now have a *yellow microphone* at the bottom, beside the blue one. Only you see it. The box at the top of the group has been removed.\n\n*If your time will clash with something:* record before. Tap the *yellow* microphone, teach, tap the arrow ↑, then “Keep it for…”. It goes to the group by itself at your time.\n\n*If you are free at your time:* tap the normal *blue* microphone, teach, then tap the arrow ↑. It goes to the group at once.\n\nIf you do not see the yellow microphone, close the app and open it again.`;
+}
+
 export function startScriptureLoop(): void {
+  setTimeout(() => void tellTeachersOfYellowButton().catch((err) => console.error('[scripture] could not tell the teachers', { error: String(err?.message ?? err).slice(0, 200) })), 45_000).unref();
   let running = false;
   const tick = async () => {
     if (running) return;
