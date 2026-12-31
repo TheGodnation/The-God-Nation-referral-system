@@ -8954,13 +8954,14 @@
   "showText": {
     "button": "Afficher le texte",
     "first_time": "La première fois, votre téléphone télécharge environ 40 Mo (70 Mo pour l’anglais et le français). Utilisez le Wi-Fi si possible. Continuer ?",
-    "download": "Téléchargement… {{percent}} %",
+    "download": "Téléchargement : {{mb}} sur {{total}} Mo…",
     "listen": "Écriture… {{percent}} %",
     "made_here": "Écrit sur ce téléphone. Il peut y avoir des erreurs. Sans traduction.",
     "error_phone": "Ce téléphone ou navigateur ne peut pas le faire.",
-    "error_network": "Le réseau a échoué. Réessayez.",
+    "error_network": "Le réseau a coupé. Touchez encore : ça reprend au même point.",
     "error_silent": "Aucune parole entendue.",
     "error_failed": "Cela n’a pas marché sur ce téléphone. Réessayez.",
-    "error_long": "Cet enregistrement est trop long (15 minutes au plus)."
+    "error_long": "Cet enregistrement est trop long (15 minutes au plus).",
+    "keep_open": "La première fois seulement. Gardez l’application ouverte. Si le réseau coupe, ça reprend au même point."
   }
 }

@@ -73,6 +73,10 @@ describe('the voice-to-text files', () => {
         expect(res.status).toBe(200);
         expect(res.headers['content-length']).toBe(String(good.length));
       }
+      // In pieces, so that a dropped network carries on where it stopped.
+      const part = await agent.get('/api/asr/vad.onnx.gz').set('Range', 'bytes=2-5').buffer(true);
+      expect(part.status).toBe(206);
+      expect(part.headers['content-range']).toBe(`bytes 2-5/${good.length}`);
       expect(source).toHaveBeenCalledTimes(1);
     } finally {
       ASR_FILES['vad.onnx.gz'] = real;

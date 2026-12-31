@@ -2,7 +2,7 @@ import type { AsrReply } from './asr.worker';
 
 /** Longer recordings need more memory than a small phone has. */
 export const ASR_MAX_MS = 15 * 60 * 1000;
-export type AsrProgress = { step: 'download' | 'listen'; percent: number };
+export type AsrProgress = { step: 'download'; mb: number; total: number } | { step: 'listen'; percent: number };
 export class AsrError extends Error {
   constructor(public reason: 'phone' | 'network' | 'silent' | 'failed' | 'long') {
     super(reason);
@@ -12,7 +12,8 @@ export class AsrError extends Error {
 /** True once the model files are on this phone (the first time, they are downloaded). */
 export async function asrIsOnPhone(): Promise<boolean> {
   try {
-    return (await (await caches.open('god-nation-asr-v1')).keys()).length > 3;
+    // (Also true when a download was started and stopped: the person said yes already.)
+    return (await (await caches.open('god-nation-asr-v1')).keys()).length > 0;
   } catch {
     return false;
   }
@@ -40,7 +41,8 @@ export async function transcribeOnPhone(sound: Blob, onProgress: (p: AsrProgress
     return await new Promise((done, failed) => {
       worker.onmessage = (e: MessageEvent<AsrReply>) => {
         const m = e.data;
-        if (m.type === 'download' || m.type === 'listen') onProgress({ step: m.type, percent: m.percent });
+        if (m.type === 'download') onProgress({ step: 'download', mb: m.mb, total: m.total });
+        else if (m.type === 'listen') onProgress({ step: 'listen', percent: m.percent });
         else if (m.type === 'done') done({ text: m.text, lang: m.lang });
         else failed(new AsrError(m.reason));
       };
