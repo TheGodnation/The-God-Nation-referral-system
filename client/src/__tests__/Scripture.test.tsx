@@ -114,6 +114,11 @@ describe('the person who teaches', () => {
   it('sees their scripture and time at the top of the chat; a kept recording can be made again', async () => {
     const changed = vi.fn();
     const { rerender } = render(<MyTurnStrip turn={turn()} onChanged={changed} />);
+    // One small line, so the group stays readable; the box opens on a tap and closes again.
+    expect(screen.getByTestId('my-turn')).toHaveTextContent('Your teaching');
+    expect(screen.getByTestId('my-turn')).not.toHaveTextContent('Psalm 23:1-3');
+    fireEvent.click(screen.getByTestId('my-turn'));
+    expect(screen.getByTestId('my-turn-close')).toBeInTheDocument();
     expect(screen.getByTestId('my-turn')).toHaveTextContent('Psalm 23:1-3');
     expect(screen.getByTestId('my-turn')).toHaveTextContent('Monday 1 February at 06:00');
     rerender(<MyTurnStrip turn={turn({ kept: true, keptMs: 372_000 })} onChanged={changed} />);
@@ -125,6 +130,7 @@ describe('the person who teaches', () => {
   it('has two buttons kept apart: the yellow one to record and keep ahead, the ordinary microphone to teach live', () => {
     const record = vi.fn();
     const { rerender } = render(<MemoryRouter><MyTurnStrip turn={turn()} onChanged={() => {}} onRecord={record} /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId('my-turn'));
     expect(screen.getByTestId('my-turn-record')).toHaveTextContent('Record and keep for 06:00');
     expect(screen.getByTestId('my-turn')).toHaveTextContent('tap the normal microphone below');
     fireEvent.click(screen.getByTestId('my-turn-record'));

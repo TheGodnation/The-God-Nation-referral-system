@@ -76,10 +76,29 @@ export function MyTurnStrip({ turn, onChanged, onRecord }: { turn: MyTurn; onCha
   const ahead = !turn.kept && !turn.live;
   const late = !turn.kept && turn.live && !now;
   const [checking, setChecking] = useState(false);
+  // One small line until it is tapped: the group's own teaching must stay readable (a teacher's complaint, 31 December 2026).
+  const [open, setOpen] = useState(false);
   const guide = turn.guide && <Link to={`/member/scripture-guide/${turn.id}`} className="mt-2 block rounded-2xl border-2 border-brand-900 py-2 text-center text-sm font-extrabold text-brand-900 no-underline" data-testid="my-turn-guide">📖 {t('scripture.read_guide')}</Link>;
+  if (!open) {
+    const day = new Intl.DateTimeFormat(i18n.language.startsWith('fr') ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Africa/Douala' }).format(new Date(turn.startsAt));
+    const time = when.time(turn.startsAt);
+    const line = turn.kept
+      ? turn.words === 'ready' ? t('scripture.words_check') : t('scripture.bar_kept', { time })
+      : turn.live && now ? t('scripture.bar_now') : t('scripture.bar_teach', { day, time });
+    return (
+      <button type="button" onClick={() => setOpen(true)} aria-expanded={false} className="flex w-full items-center gap-2 border-b-2 border-gold-400 bg-amber-50 px-3 py-1.5 text-left" data-testid="my-turn">
+        <span aria-hidden="true">{turn.kept ? '✅' : '🎙'}</span>
+        <span className="min-w-0 flex-1 text-[13px] font-extrabold leading-tight text-brand-900">{line}</span>
+        <span className="shrink-0 rounded-full bg-gold-400 px-3 py-1 text-xs font-black text-brand-900">{t('scripture.bar_open')} ▾</span>
+      </button>
+    );
+  }
   return (
     <div className="max-h-[60vh] overflow-y-auto border-b-2 border-gold-400 bg-amber-50 px-4 py-2.5 text-sm text-slate-900" data-testid="my-turn">
-      <p className="text-[11px] font-extrabold uppercase tracking-wide text-amber-700">{t('scripture.only_you_see')}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] font-extrabold uppercase tracking-wide text-amber-700">{t('scripture.only_you_see')}</p>
+        <button type="button" onClick={() => setOpen(false)} aria-expanded className="shrink-0 rounded-full border border-amber-300 bg-white px-3 py-1 text-xs font-black text-brand-900" data-testid="my-turn-close">{t('common.close')} ▴</button>
+      </div>
       <p className="text-[15px] font-extrabold text-brand-900">📖 {scripture || t('scripture.to_be_given')}</p>
       <p>{t('scripture.you_teach', { day: when.day(turn.startsAt), time: when.time(turn.startsAt) })}</p>
       {turn.guidance && <p className="mt-1 whitespace-pre-line text-slate-700">{turn.guidance}</p>}
