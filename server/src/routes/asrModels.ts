@@ -59,6 +59,7 @@ asrModelRoutes.get('/:name', asyncHandler(async (req, res) => {
     return res.status(502).json({ error: 'The file could not be fetched. Please try again.' });
   }
   res.type(name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream');
-  res.set('Cache-Control', 'private, max-age=31536000, immutable');
+  // no-transform: pieces are asked for by their place in the file, so the file is sent as it is, never compressed on the way.
+  res.set('Cache-Control', 'private, max-age=31536000, immutable, no-transform');
   res.sendFile(at);
 }));

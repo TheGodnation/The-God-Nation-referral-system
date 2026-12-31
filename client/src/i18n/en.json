@@ -8953,15 +8953,17 @@
   },
   "showText": {
     "button": "Show text",
-    "first_time": "The first time, your phone downloads about 40 MB (70 MB for English and French). Use Wi-Fi if you can. Continue?",
+    "first_time": "The first time for each language, your phone downloads about 35 MB. Use Wi-Fi if you can. Continue?",
     "download": "Downloading {{mb}} of {{total}} MB…",
     "listen": "Writing… {{percent}}%",
     "made_here": "Written on this phone. It may have mistakes. No translation.",
     "error_phone": "This phone or browser cannot do this.",
     "error_network": "The network stopped. Tap again: it continues where it was.",
-    "error_silent": "No speech was heard.",
+    "error_silent": "No words were found. Check that you chose the right language.",
     "error_failed": "It did not work on this phone. Try again.",
     "error_long": "This recording is too long (15 minutes at most).",
-    "keep_open": "Only the first time. Keep the app open. If the network stops, it continues where it was."
+    "keep_open": "Only the first time. Keep the app open. If the network stops, it continues where it was.",
+    "again_en": "Not right? Write it in English",
+    "again_fr": "Not right? Write it in French"
   }
 }

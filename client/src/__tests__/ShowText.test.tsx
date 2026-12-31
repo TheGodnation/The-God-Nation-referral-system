@@ -17,7 +17,7 @@ beforeEach(() => {
   localStorage.clear();
   forgetJobs();
   who.member = { personId: 'me', isCentralAdmin: true };
-  asr.transcribeOnPhone.mockReset().mockResolvedValue({ text: 'Good morning.', lang: 'en' });
+  asr.transcribeOnPhone.mockReset().mockResolvedValue('Good morning.');
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -32,31 +32,44 @@ describe('Show text', () => {
     const ask = vi.fn(() => false);
     vi.stubGlobal('confirm', ask);
     show();
-    fireEvent.click(screen.getByTestId('show-text'));
-    await vi.waitFor(() => expect(ask).toHaveBeenCalledWith(expect.stringContaining('40 MB')));
+    fireEvent.click(screen.getByTestId('show-text-en'));
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledWith(expect.stringContaining('35 MB')));
     expect(asr.transcribeOnPhone).not.toHaveBeenCalled();
   });
 
   it('shows one count in MB, and leaving the chat and coming back goes on with the same download', async () => {
     vi.stubGlobal('confirm', () => true);
-    asr.transcribeOnPhone.mockImplementation((_sound: Blob, progress: (p: unknown) => void) => {
+    asr.transcribeOnPhone.mockImplementation((_sound: Blob, _lang: string, progress: (p: unknown) => void) => {
       progress({ step: 'download', mb: 12, total: 40 });
       return new Promise(() => {});
     });
     const first = show();
-    fireEvent.click(screen.getByTestId('show-text'));
+    fireEvent.click(screen.getByTestId('show-text-en'));
     expect(await screen.findByText('Downloading 12 of 40 MB…')).toBeInTheDocument();
     first.unmount();
     show();
-    expect(screen.getByTestId('show-text')).toHaveTextContent('Downloading 12 of 40 MB…');
-    expect(screen.getByTestId('show-text')).toBeDisabled();
+    expect(screen.getByTestId('show-text-working')).toHaveTextContent('Downloading 12 of 40 MB…');
+    expect(screen.queryByTestId('show-text-en')).toBeNull();
     expect(asr.transcribeOnPhone).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes in the language the person taps, and offers the other one if it is not right', async () => {
+    vi.stubGlobal('confirm', () => true);
+    show();
+    fireEvent.click(screen.getByTestId('show-text-fr'));
+    expect(await screen.findByTestId('phone-text')).toBeInTheDocument();
+    expect(asr.transcribeOnPhone.mock.calls[0]![1]).toBe('fr');
+    asr.transcribeOnPhone.mockResolvedValue('Second try.');
+    expect(screen.getByTestId('show-text-other')).toHaveTextContent('Write it in English');
+    fireEvent.click(screen.getByTestId('show-text-other'));
+    expect(await screen.findByText('Second try.')).toBeInTheDocument();
+    expect(asr.transcribeOnPhone.mock.calls[1]![1]).toBe('en');
   });
 
   it('writes the message down, keeps the text on the phone and says it is not translated', async () => {
     vi.stubGlobal('confirm', () => true);
     const first = show();
-    fireEvent.click(screen.getByTestId('show-text'));
+    fireEvent.click(screen.getByTestId('show-text-en'));
     expect(await screen.findByTestId('phone-text')).toHaveTextContent('Good morning.');
     expect(screen.getByTestId('phone-text')).toHaveTextContent('No translation');
     first.unmount();

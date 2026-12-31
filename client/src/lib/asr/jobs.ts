@@ -1,4 +1,4 @@
-import { AsrError, transcribeOnPhone, type AsrProgress } from './transcribeOnPhone';
+import { AsrError, transcribeOnPhone, type AsrLang, type AsrProgress } from './transcribeOnPhone';
 
 // The messages being written down. They are kept outside the screen: leaving the chat and coming back shows the same work going
 // on, instead of starting it a second time, and one message is done at a time.
@@ -24,7 +24,7 @@ export const forgetJobs = () => {
   line = Promise.resolve();
 };
 
-export function startJob(key: string, sound: () => Promise<Blob>): Promise<void> {
+export function startJob(key: string, lang: AsrLang, sound: () => Promise<Blob>): Promise<void> {
   if (jobOf(key).progress !== null) return Promise.resolve();
   set(key, { progress: 'start', error: null, text: null });
   const run = line.then(async () => {
@@ -32,13 +32,14 @@ export function startJob(key: string, sound: () => Promise<Blob>): Promise<void>
     const lock = await (navigator as { wakeLock?: { request: (k: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen').catch(() => null);
     void navigator.storage?.persist?.().catch(() => {});
     try {
-      const made = await transcribeOnPhone(await sound(), (progress) => set(key, { progress, error: null, text: null }));
+      const text = await transcribeOnPhone(await sound(), lang, (progress) => set(key, { progress, error: null, text: null }));
       try {
-        localStorage.setItem(key, made.text);
+        localStorage.setItem(key, text);
+        localStorage.setItem(`${key}:lang`, lang);
       } catch {
         /* shown anyway */
       }
-      set(key, { progress: null, error: null, text: made.text });
+      set(key, { progress: null, error: null, text });
     } catch (e) {
       set(key, { progress: null, error: e instanceof AsrError ? e.reason : 'network', text: null });
     } finally {

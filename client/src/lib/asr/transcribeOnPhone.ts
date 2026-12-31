@@ -1,4 +1,5 @@
-import type { AsrReply } from './asr.worker';
+import type { AsrLang, AsrReply } from './asr.worker';
+export type { AsrLang };
 
 /** Longer recordings need more memory than a small phone has. */
 export const ASR_MAX_MS = 15 * 60 * 1000;
@@ -9,11 +10,10 @@ export class AsrError extends Error {
   }
 }
 
-/** True once the model files are on this phone (the first time, they are downloaded). */
-export async function asrIsOnPhone(): Promise<boolean> {
+/** True once the files of this language are on this phone, or on their way (a download started and stopped: the person said yes). */
+export async function asrIsOnPhone(lang: AsrLang): Promise<boolean> {
   try {
-    // (Also true when a download was started and stopped: the person said yes already.)
-    return (await (await caches.open('god-nation-asr-v1')).keys()).length > 0;
+    return (await (await caches.open('god-nation-asr-v1')).keys()).some((k) => k.url.includes(`/api/asr/${lang}.tzf.gz`));
   } catch {
     return false;
   }
@@ -33,7 +33,7 @@ async function samples(sound: ArrayBuffer): Promise<Float32Array> {
   return decoded.getChannelData(0).slice();
 }
 
-export async function transcribeOnPhone(sound: Blob, onProgress: (p: AsrProgress) => void): Promise<{ text: string; lang: 'en' | 'fr' }> {
+export async function transcribeOnPhone(sound: Blob, lang: AsrLang, onProgress: (p: AsrProgress) => void): Promise<string> {
   if (typeof Worker === 'undefined') throw new AsrError('phone');
   const pcm = await samples(await sound.arrayBuffer());
   const worker = new Worker(new URL('./asr.worker.ts', import.meta.url), { type: 'module' });
@@ -43,11 +43,11 @@ export async function transcribeOnPhone(sound: Blob, onProgress: (p: AsrProgress
         const m = e.data;
         if (m.type === 'download') onProgress({ step: 'download', mb: m.mb, total: m.total });
         else if (m.type === 'listen') onProgress({ step: 'listen', percent: m.percent });
-        else if (m.type === 'done') done({ text: m.text, lang: m.lang });
+        else if (m.type === 'done') done(m.text);
         else failed(new AsrError(m.reason));
       };
       worker.onerror = () => failed(new AsrError('failed'));
-      worker.postMessage({ pcm }, [pcm.buffer]);
+      worker.postMessage({ pcm, lang }, [pcm.buffer]);
     });
   } finally {
     // The memory is given back after each message: small phones need it.
