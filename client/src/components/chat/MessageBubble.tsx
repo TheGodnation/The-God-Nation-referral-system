@@ -17,6 +17,7 @@ import { useMemberAuth } from '../../lib/MemberAuthContext';
 import { docKey, getFile } from '../../lib/offlineStore';
 import { useDataSaver } from '../../lib/dataSaver';
 import { VoiceNotePlayer } from './VoiceNotePlayer';
+import { ShowText } from './ShowText';
 import { TeachingCard } from '../teaching/TeachingCard';
 import { mediaKind, type ChatAttachment, type ChatMessage, type ChatReplyPreview } from './types';
 import { RichText, plainPreview } from '../../lib/richText';
@@ -551,6 +552,7 @@ export function MessageBubble({ m, mediaBase, showSender: showSenderProp, highli
                   // Keyed by its place in the message (a converted recording gets a new id; its player stays and goes on playing).
                   <div key={`play-${i}`} className="mb-1">
                     <PlayableAttachment mediaBase={mediaBase} messageId={m.id} a={a} senderName={m.senderName} senderPhotoUrl={m.senderPhotoUrl} isOwn={m.isOwn} />
+                    {privateChat && !m.transcript && mediaKind(a.mimeType) === 'voice' && <ShowText mediaBase={mediaBase} messageId={m.id} a={a} />}
                   </div>
                 ))
               )}

@@ -81,7 +81,7 @@ self.addEventListener('activate', (event) => {
       try {
         const keys = await caches.keys();
         await Promise.all(
-          keys.filter((key) => key !== CACHE_VERSION && key !== SHELL_CACHE && key !== SHARE_CACHE).map((key) => caches.delete(key)),
+          keys.filter((key) => key !== CACHE_VERSION && key !== SHELL_CACHE && key !== SHARE_CACHE && key !== 'god-nation-asr-v1').map((key) => caches.delete(key)),
         );
       } catch {
         // Non-fatal — worst case an old cache lingers until it's cleaned up
