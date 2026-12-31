@@ -1,4 +1,5 @@
 import { memberRouter as accountDeletionMemberRoutes, publicRouter as accountDeletionPublicRoutes, adminRouter as accountDeletionAdminRoutes } from './routes/accountDeletion';
+import { asrModelRoutes } from './routes/asrModels';
 import express from 'express';
 import helmet from 'helmet';
 import compression from 'compression';
@@ -353,6 +354,7 @@ export function createApp() {
   app.use('/api/member/central-teachers', memberCentralGroupTeachersRoutes);
   app.use('/api/member/scripture-program', scriptureProgramRoutes);
   app.use('/api/scripture-turns', scriptureTurnRoutes);
+  app.use('/api/asr', asrModelRoutes);
   app.use('/api/celebration', publicCelebrationRoutes);
   app.use('/api/shared', publicSharedRoutes);
   app.use('/api/admin/shared', adminSharedRoutes);

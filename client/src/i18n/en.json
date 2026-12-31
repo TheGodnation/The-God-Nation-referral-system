@@ -8950,5 +8950,17 @@
       "POSTED": "Given",
       "MISSED": "Missed"
     }
+  },
+  "showText": {
+    "button": "Show text",
+    "first_time": "The first time, your phone downloads about 40 MB (70 MB for English and French). Use Wi-Fi if you can. Continue?",
+    "download": "Downloading… {{percent}}%",
+    "listen": "Writing… {{percent}}%",
+    "made_here": "Written on this phone. It may have mistakes. No translation.",
+    "error_phone": "This phone or browser cannot do this.",
+    "error_network": "The network failed. Try again.",
+    "error_silent": "No speech was heard.",
+    "error_failed": "It did not work on this phone. Try again.",
+    "error_long": "This recording is too long (15 minutes at most)."
   }
 }
