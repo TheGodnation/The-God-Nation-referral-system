@@ -198,7 +198,6 @@ const HOW_EN = [
   'To record ahead and keep: open the group and tap the yellow button “Record and keep”. Teach: you can pause ⏸, listen and continue. Then tap the arrow ↑ and “Keep it for…”. A few minutes later, tap “Check your words”. It goes to the group by itself at your time.',
   'To teach live: at your time, tap the normal microphone 🎙, teach, then tap the arrow ↑. It goes to the group at once.',
   'If you make a mistake while recording, tap the bin 🗑 and start again. For a kept teaching, tap “Record again”.',
-  'After your teaching, members remark on it and answer 3 questions. You receive 400 King\'s Tokens.',
 ];
 const HOW_FR = [
   'Avant votre jour, lisez votre guide plus d’une fois et méditez le texte clé.',
@@ -206,7 +205,6 @@ const HOW_FR = [
   'Pour enregistrer à l’avance et garder : ouvrez le groupe et touchez le bouton jaune « Enregistrer et garder ». Enseignez : vous pouvez faire une pause ⏸, écouter et continuer. Puis touchez la flèche ↑ et « Le garder pour… ». Quelques minutes après, touchez « Vérifiez vos paroles ». Il part tout seul dans le groupe à votre heure.',
   'Pour enseigner en direct : à votre heure, touchez le micro normal 🎙, enseignez, puis touchez la flèche ↑. Il part tout de suite dans le groupe.',
   'Si vous vous trompez pendant l’enregistrement, touchez la corbeille 🗑 et recommencez. Pour un enseignement gardé, touchez « Enregistrer à nouveau ».',
-  'Après votre enseignement, les membres donnent un avis et répondent à 3 questions. Vous recevez 400 King’s Tokens.',
 ];
 
 export function planMessage(french: boolean, d: { greeting?: string; group: string; turns: { startsAt: Date; scripture: string; title: string; guide?: string }[] }): string {
