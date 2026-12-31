@@ -63,7 +63,7 @@ export function MemberScriptureGuidePage() {
               <section className="reading-box reading-today" data-testid="guide-how">
                 <p className="reading-label">🎙 {t('scripture.how_title')}</p>
                 <ol className="reading-how">
-                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                  {[1, 2, 3, 4, 5].map((n) => (
                     <li key={n}>
                       {t(`scripture.how_${n}`)}
                       {n === 3 && <span className="mt-1.5 flex flex-wrap items-center gap-2" data-testid="how-keep-buttons"><YellowPill><LineIcon name="mic" className="h-4 w-4" /> {t('scripture.record_keep_short')}</YellowPill> <ArrowDot /> <YellowPill>{t('scripture.keep_short')}</YellowPill></span>}
