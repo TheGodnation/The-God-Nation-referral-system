@@ -1,9 +1,10 @@
 // Writes a voice message down on this phone with TinyASR (github.com/dkaraush/tinyasr, Apache 2.0), in a worker so the screen stays
 // free. The sound is never sent anywhere. The model files come from our own server once and are kept on the phone.
 export const ASR_CACHE = 'god-nation-asr-v1';
-export type AsrReply = { type: 'download'; mb: number; total: number } | { type: 'listen'; percent: number } | { type: 'done'; text: string; lang: 'en' | 'fr' } | { type: 'error'; reason: 'phone' | 'network' | 'silent' | 'failed' };
+export type AsrLang = 'en' | 'fr';
+export type AsrReply = { type: 'download'; mb: number; total: number } | { type: 'listen'; percent: number } | { type: 'done'; text: string } | { type: 'error'; reason: 'phone' | 'network' | 'silent' | 'failed' };
 
-const ctx = self as unknown as { postMessage: (m: AsrReply) => void; onmessage: ((e: MessageEvent<{ pcm: Float32Array }>) => void) | null };
+const ctx = self as unknown as { postMessage: (m: AsrReply) => void; onmessage: ((e: MessageEvent<{ pcm: Float32Array; lang: AsrLang }>) => void) | null };
 
 class Reason extends Error {
   constructor(public reason: 'phone' | 'network' | 'silent' | 'failed') {
@@ -16,7 +17,6 @@ const SIZES: Record<string, number> = {
   'tinyasr.wasm': 885977,
   'tinyasr-relaxed.wasm': 881201,
   'vad.onnx.gz': 1936861,
-  'lid.bin.gz': 3878012,
   'para.tpar.gz': 714848,
   'en.tzf.gz': 32201841,
   'fr.tzf.gz': 32274593,
@@ -24,7 +24,8 @@ const SIZES: Record<string, number> = {
 const PIECE = 512 * 1024;
 const STALL_MS = 60_000;
 const have = new Map<string, number>();
-const total = ['tinyasr-relaxed.wasm', 'vad.onnx.gz', 'lid.bin.gz', 'para.tpar.gz', 'en.tzf.gz'].reduce((n, f) => n + SIZES[f]!, 0);
+// What this message needs: the engine, the two small helpers, and the part for the language chosen.
+let total = 0;
 function tell(name: string, bytes: number) {
   have.set(name, bytes);
   const got = [...have.values()].reduce((a, b) => a + b, 0);
@@ -93,7 +94,8 @@ async function fetchKept(name: string): Promise<ArrayBuffer> {
 
 const unzip = async (name: string) => new Uint8Array(await new Response(new Blob([await fetchKept(name)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 
-async function transcribe(pcm: Float32Array): Promise<{ text: string; lang: 'en' | 'fr' }> {
+async function transcribe(pcm: Float32Array, lang: AsrLang): Promise<string> {
+  total = ['tinyasr-relaxed.wasm', 'vad.onnx.gz', 'para.tpar.gz', `${lang}.tzf.gz`].reduce((n, f) => n + SIZES[f]!, 0);
   if (typeof WebAssembly === 'undefined' || typeof DecompressionStream === 'undefined' || typeof caches === 'undefined') throw new Reason('phone');
   // The faster build where this phone's browser has it (the same words).
   const fast = await fetchKept('tinyasr-relaxed.wasm');
@@ -127,24 +129,8 @@ async function transcribe(pcm: Float32Array): Promise<{ text: string; lang: 'en'
     }
   };
 
-  // English or French: the small language model says which.
+  // The person says which language: guessing it went wrong for French.
   const vadBytes = await unzip('vad.onnx.gz');
-  const lidFile = put(await unzip('lid.bin.gz'));
-  const lid = x.tinylid_load(lidFile[0], lidFile[1]);
-  drop(lidFile);
-  if (!lid) throw new Reason('failed');
-  const vadForLid = put(vadBytes);
-  x.tinylid_set_vad(lid, vadForLid[0], vadForLid[1]);
-  drop(vadForLid);
-  const candidates = cstr('en,fr');
-  const out = x.tinyasr_alloc(32);
-  const prob = x.tinyasr_alloc(4);
-  const heard = withAudio(pcm, (p) => x.tinylid_detect(lid, p, pcm.length, candidates[0], out, 32, prob));
-  if (heard === 0) throw new Reason('silent');
-  const lang: 'en' | 'fr' = str(out).startsWith('fr') ? 'fr' : 'en';
-  drop(candidates);
-  x.tinylid_free(lid);
-
   const model = put(await unzip(`${lang}.tzf.gz`));
   const vad = put(vadBytes);
   const err = x.tinyasr_alloc(512);
@@ -174,12 +160,12 @@ async function transcribe(pcm: Float32Array): Promise<{ text: string; lang: 'en'
   x.tinyasr_file_finish(file);
   drain();
   if (!text.trim()) throw new Reason('silent');
-  return { text: text.trim(), lang };
+  return text.trim();
 }
 
 ctx.onmessage = async (e) => {
   try {
-    ctx.postMessage({ type: 'done', ...(await transcribe(e.data.pcm)) });
+    ctx.postMessage({ type: 'done', text: await transcribe(e.data.pcm, e.data.lang) });
   } catch (err) {
     ctx.postMessage({ type: 'error', reason: err instanceof Reason ? err.reason : 'failed' });
   }
