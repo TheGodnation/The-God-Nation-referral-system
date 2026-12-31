@@ -137,13 +137,31 @@ describe('the plan from the saved list', () => {
     // Nobody is put on a time that is taken.
     const all = await prisma.scriptureTurn.findMany({ where: { programId: made.programId }, select: { startsAt: true } });
     expect(new Set(all.map((t) => t.startsAt.getTime())).size).toBe(all.length);
-    // A fifteenth teacher finds no empty place and waits for the next plan.
-    const late = await person('Later Teacher');
-    await saveRoster(group.id, [...people, newcomer, late].map((p) => ({ personId: p.id })));
-    expect((await syncPlan(group.id, boss.id, NOW)).waiting).toEqual(['Later Teacher']);
     await saveRoster(group.id, [...people.slice(1), newcomer].map((p) => ({ personId: p.id })));
     expect((await syncPlan(group.id, boss.id, NOW)).removed).toBe(1);
     expect(await prisma.scriptureTurn.count({ where: { personId: people[0].id } })).toBe(0);
+  });
+
+  it('when every place is taken, a new teacher has Saturday at noon, the next Monday at noon, weekly; nobody moves', async () => {
+    const fourteen = [...people, await person('Teacher Number14')];
+    await saveRoster(group.id, fourteen.map((p) => ({ personId: p.id })));
+    const made = await createPlan(input(), boss.id, NOW);
+    const before = await prisma.scriptureTurn.findMany({ where: { programId: made.programId }, orderBy: { startsAt: 'asc' }, select: { id: true, startsAt: true, personId: true, guideId: true } });
+    const first = await person('Saturday Teacher');
+    await saveRoster(group.id, [...fourteen, first].map((p) => ({ personId: p.id })));
+    expect(await syncPlan(group.id, boss.id, NOW)).toEqual({ added: ['Saturday Teacher'], removed: 0, waiting: [] });
+    const second = await person('Monday Teacher');
+    const third = await person('Third Teacher');
+    await saveRoster(group.id, [...fourteen, first, second, third].map((p) => ({ personId: p.id })));
+    // The day for a third one is still to be decided.
+    expect(await syncPlan(group.id, boss.id, NOW)).toEqual({ added: ['Monday Teacher'], removed: 0, waiting: ['Third Teacher'] });
+    const days = async (id: string) => (await prisma.scriptureTurn.findMany({ where: { personId: id }, orderBy: { startsAt: 'asc' } })).map((t) => t.startsAt.toISOString().slice(0, 16));
+    // Noon in Cameroon is 11:00 UTC.
+    expect(await days(first.id)).toEqual(['2027-01-09T11:00', '2027-01-16T11:00', '2027-01-23T11:00', '2027-01-30T11:00', '2027-02-06T11:00', '2027-02-13T11:00', '2027-02-20T11:00', '2027-02-27T11:00']);
+    expect(await days(second.id)).toEqual(['2027-01-11T11:00', '2027-01-18T11:00', '2027-01-25T11:00', '2027-02-01T11:00', '2027-02-08T11:00', '2027-02-15T11:00', '2027-02-22T11:00', '2027-03-01T11:00']);
+    expect(await prisma.scriptureTurn.findMany({ where: { id: { in: before.map((t) => t.id) } }, orderBy: { startsAt: 'asc' }, select: { id: true, startsAt: true, personId: true, guideId: true } })).toEqual(before);
+    const all = await prisma.scriptureTurn.findMany({ where: { programId: made.programId }, select: { guideId: true } });
+    expect(new Set(all.map((t) => t.guideId)).size).toBe(all.length);
   });
 
   it('tells each teacher with a day to come where the yellow microphone is, once only', async () => {
