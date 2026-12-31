@@ -8883,7 +8883,7 @@
     "plan_waiting": "Without dates yet: {{names}}",
     "plan_give_dates": "Give new teachers their dates",
     "plan_synced": "Added: {{added}}. Taken off: {{removed}}.",
-    "plan_no_place": "No empty place for: {{names}}. They join the next plan.",
+    "plan_no_place": "No day chosen yet for: {{names}}.",
     "plan_guide": "Read the guide",
     "plan_nobody": "none",
     "title": "Teaching Program for Leaders",

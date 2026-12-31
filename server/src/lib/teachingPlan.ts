@@ -258,6 +258,10 @@ export async function createPlan(input: PlanInput, byPersonId: string, now = new
  * After the list has changed: a new teacher takes an empty place (the next unused teachings, from two days ahead), and whoever was
  * taken off loses their days to come. Nobody else's date or teaching changes.
  */
+// Saturday, then Monday (0 is Monday, as in perDay).
+const NEW_TEACHER_WEEKDAYS = [5, 0];
+const NOON = 12 * 60;
+
 export async function syncPlan(communityId: string, byPersonId: string, now = new Date()): Promise<{ added: string[]; removed: number; waiting: string[] }> {
   const program = await runningPlan(communityId, now);
   const plan = storedPlan(program?.plan ?? null);
@@ -269,9 +273,13 @@ export async function syncPlan(communityId: string, byPersonId: string, now = ne
   const goneIds = new Set(gone.map((t) => t.id));
   const turns = program.turns.filter((t) => !goneIds.has(t.id));
 
+  // A new teacher takes a place that is free in the plan (someone was taken off). When there is none, a weekly day of their own at noon,
+  // because the evenings have the meetings: Saturday, then Monday (the founder, 31 December 2026). Nobody else's date moves.
   const places = planPlaces(plan, plan.roundSize);
   const slotAt = new Map(places.map((p) => [p.startsAt.getTime(), p.slot]));
   const usedSlots = new Set(turns.filter((t) => onList.has(t.personId)).flatMap((t) => (slotAt.has(t.startsAt.getTime()) ? [slotAt.get(t.startsAt.getTime())!] : [])));
+  const weekly = NEW_TEACHER_WEEKDAYS.map((weekday) => planPlaces({ ...plan, perDay: Array.from({ length: 7 }, (_, i) => (i === weekday ? 1 : 0)), times: [NOON] }, 1));
+  const usedDays = new Set(weekly.flatMap((w, i) => (turns.some((t) => onList.has(t.personId) && w.some((p) => p.startsAt.getTime() === t.startsAt.getTime())) ? [i] : [])));
   const takenTimes = new Set(turns.map((t) => t.startsAt.getTime()));
   const usedNumbers = new Set(turns.flatMap((t) => (t.guide ? [t.guide.number] : [])));
   const unused = (await prisma.teachingGuide.findMany({ where: { bookId: plan.bookId, number: { gte: plan.firstNumber } }, orderBy: { number: 'asc' } })).filter((g) => !usedNumbers.has(g.number));
@@ -280,14 +288,26 @@ export async function syncPlan(communityId: string, byPersonId: string, now = ne
   const added: string[] = [];
   const waiting: string[] = [];
   const create: { communityId: string; programId: string; personId: string; startsAt: Date; scripture: string; guideId: string }[] = [];
+  const free = (p: { startsAt: Date }) => p.startsAt.getTime() > now.getTime() + 48 * HOUR && !takenTimes.has(p.startsAt.getTime());
+  const daysFor = (): { startsAt: Date }[] => {
+    for (let slot = 0; slot < plan.roundSize; slot += 1) {
+      if (usedSlots.has(slot)) continue;
+      const mine = places.filter((p) => p.slot === slot && free(p));
+      if (mine.length) { usedSlots.add(slot); return mine; }
+    }
+    for (let i = 0; i < weekly.length; i += 1) {
+      if (usedDays.has(i)) continue;
+      const mine = weekly[i].filter(free);
+      if (mine.length) { usedDays.add(i); return mine; }
+    }
+    return [];
+  };
   for (const teacher of roster.filter((r) => !withTurns.has(r.personId!))) {
-    const slot = Array.from({ length: plan.roundSize }, (_, i) => i).find((i) => !usedSlots.has(i));
-    const mine = slot === undefined ? [] : places.filter((p) => p.slot === slot && p.startsAt.getTime() > now.getTime() + 48 * HOUR && !takenTimes.has(p.startsAt.getTime())).slice(0, unused.length);
-    if (slot === undefined || mine.length === 0) {
+    const mine = unused.length ? daysFor().slice(0, unused.length) : [];
+    if (mine.length === 0) {
       waiting.push(teacher.name);
       continue;
     }
-    usedSlots.add(slot);
     for (const p of mine) {
       const guide = unused.shift()!;
       create.push({ communityId, programId: program.id, personId: teacher.personId!, startsAt: p.startsAt, scripture: guide.scripture, guideId: guide.id });

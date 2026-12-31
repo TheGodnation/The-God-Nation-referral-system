@@ -8883,7 +8883,7 @@
     "plan_waiting": "Encore sans dates : {{names}}",
     "plan_give_dates": "Donner leurs dates aux nouveaux",
     "plan_synced": "Ajoutés : {{added}}. Retirés : {{removed}}.",
-    "plan_no_place": "Pas de place libre pour : {{names}}. Ils rejoindront le prochain programme.",
+    "plan_no_place": "Aucun jour choisi pour : {{names}}.",
     "plan_guide": "Lire le guide",
     "plan_nobody": "personne",
     "title": "Programme d’enseignement pour les responsables",
