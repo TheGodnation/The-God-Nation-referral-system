@@ -8775,7 +8775,7 @@
     "how_title": "Mes consignes pour votre enseignement",
     "how_1": "Avant votre jour, lisez ce guide plus d’une fois et méditez le texte clé.",
     "how_2": "Vous avez 10 minutes. Trouvez un endroit calme, chargez votre téléphone et allumez vos données.",
-    "how_3": "Pour enregistrer à l’avance et garder : ouvrez le groupe et touchez le bouton jaune « Enregistrer et garder ». Enseignez : vous pouvez faire une pause, écouter et continuer. Puis touchez la flèche et « Le garder pour… ». Quelques minutes après, touchez « Vérifiez vos paroles ». Il part tout seul dans le groupe à votre heure.",
+    "how_3": "Pour enregistrer à l’avance et garder : ouvrez le groupe, touchez « Ouvrir » sur la ligne de votre enseignement en haut, puis le bouton jaune « Enregistrer et garder ». Enseignez : vous pouvez faire une pause, écouter et continuer. Puis touchez la flèche et « Le garder pour… ». Quelques minutes après, touchez « Vérifiez vos paroles ». Il part tout seul dans le groupe à votre heure.",
     "how_4": "Pour enseigner en direct : à votre heure, touchez le micro normal, enseignez, puis touchez la flèche. Il part tout de suite dans le groupe.",
     "how_5": "Si vous vous trompez pendant l’enregistrement, touchez la corbeille et recommencez. Pour un enseignement gardé, touchez « Enregistrer à nouveau ».",
     "has_taught": "a terminé d’enseigner",
@@ -8848,7 +8848,11 @@
     "rec_time": "{{time}} sur {{max}}",
     "rec_paused": "En pause. Touchez « Écouter » pour l’entendre, ou le micro rouge pour continuer.",
     "on_teaching_brother": "sur ce que notre Ambassadeur {{name}} a enseigné",
-    "on_teaching_sister": "sur ce que notre Ambassadrice {{name}} a enseigné"
+    "on_teaching_sister": "sur ce que notre Ambassadrice {{name}} a enseigné",
+    "bar_teach": "Votre enseignement : {{day}}, {{time}}",
+    "bar_now": "C’est votre heure d’enseigner !",
+    "bar_kept": "Enregistré. Il part à {{time}}",
+    "bar_open": "Ouvrir"
   },
   "scriptureProgram": {
     "plan_tab_plan": "Avec un livre de guides",

@@ -8775,7 +8775,7 @@
     "how_title": "My instructions for your teaching",
     "how_1": "Before your day, read this guide more than once and think on the key scripture.",
     "how_2": "You have 10 minutes. Find a quiet place, charge your phone and turn on your data.",
-    "how_3": "To record ahead and keep: open the group and tap the yellow button “Record and keep”. Teach: you can pause, listen and continue. Then tap the arrow and “Keep it for…”. A few minutes later, tap “Check your words”. It goes to the group by itself at your time.",
+    "how_3": "To record ahead and keep: open the group, tap “Open” on your teaching line at the top, then the yellow button “Record and keep”. Teach: you can pause, listen and continue. Then tap the arrow and “Keep it for…”. A few minutes later, tap “Check your words”. It goes to the group by itself at your time.",
     "how_4": "To teach live: at your time, tap the normal microphone, teach, then tap the arrow. It goes to the group at once.",
     "how_5": "If you make a mistake while recording, tap the bin and start again. For a kept teaching, tap “Record again”.",
     "has_taught": "has finished teaching",
@@ -8848,7 +8848,11 @@
     "rec_time": "{{time}} of {{max}}",
     "rec_paused": "Paused. Tap “Listen” to hear it, or the red microphone to continue.",
     "on_teaching_brother": "on what our Ambassador {{name}} taught",
-    "on_teaching_sister": "on what our Ambassador {{name}} taught"
+    "on_teaching_sister": "on what our Ambassador {{name}} taught",
+    "bar_teach": "Your teaching: {{day}}, {{time}}",
+    "bar_now": "It is your time to teach!",
+    "bar_kept": "Recorded. It goes at {{time}}",
+    "bar_open": "Open"
   },
   "scriptureProgram": {
     "plan_tab_plan": "From a book of guides",
