@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { LineIcon } from './icons';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { api, ApiError } from '../../lib/api';
 import { extensionFor, formatDuration, uploadChatFile } from '../../lib/chatMedia';
 
 // A member's own next scripture teaching in this group (server: lib/scriptureTurns.ts). The group chat shows nothing of it but one yellow
 // microphone beside the ordinary one, on the teacher's own screen (teachers' complaint, 31 December 2026: a box at the top blocked the
-// reading; the explanations are in their private message). Yellow records ahead (nothing is sent until their time); the ordinary
-// microphone teaches live at their time. Once a teaching is kept, the yellow microphone opens the small box below.
+// reading). Yellow opens the yellow card below, which explains the steps and starts the recording ahead (nothing is sent until their
+// time); the ordinary microphone teaches live at their time. Once a teaching is kept, yellow opens the box of the kept recording.
 
 export interface MyTurn { id: string; startsAt: string; scripture: string; scriptureFr?: string | null; guidance: string | null; kept: boolean; keptMs: number | null; guide?: boolean; live: boolean; maxMs: number; words?: 'writing' | 'ready' | 'checked' | 'failed' | null }
 export interface RecordedVoice { blob: Blob; mime: string; ms: number }
@@ -57,6 +58,39 @@ export const MicDot = () => <span aria-hidden="true" className="inline-flex h-8 
 export const YellowMicDot = () => <span aria-hidden="true" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gold-400 text-brand-900"><LineIcon name="mic" className="h-4 w-4" /></span>;
 export const ArrowDot = () => <span aria-hidden="true" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-800 text-lg font-black text-white">↑</span>;
 export const YellowPill = ({ children }: { children: ReactNode }) => <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gold-400 px-2.5 py-1.5 text-xs font-black text-brand-900">{children}</span>;
+
+/** The yellow card, opened from the yellow microphone: the day, the guide, the steps with the pictures of the buttons, and the start. */
+export function TeachingCardSheet({ turn, onStart, onClose }: { turn: MyTurn; onStart: () => void; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const scripture = (i18n.language.startsWith('fr') && turn.scriptureFr) || turn.scripture;
+  const when = useWhen();
+  const time = when.time(turn.startsAt);
+  const now = atTheTime(turn);
+  // Their time is over and nothing was given: what they record now goes at once.
+  const late = turn.live && !now;
+  const row = 'mt-2 flex items-center gap-2.5 text-[14px] font-semibold';
+  return (
+    <div className="fixed inset-0 z-[55] flex flex-col justify-end bg-black/40" role="dialog" aria-label={t('scripture.my_teaching')} data-testid="teaching-card">
+      <div className="max-h-full overflow-y-auto rounded-t-3xl border-t-4 border-gold-400 bg-amber-50 px-4 pb-2 pt-3 text-slate-900">
+        <p className="text-[11px] font-extrabold uppercase tracking-wide text-amber-700">{t('scripture.only_you_see')}</p>
+        <p className="text-[15px] font-extrabold text-brand-900">📖 {scripture || t('scripture.to_be_given')}</p>
+        <p className="text-[14px]">{t('scripture.you_teach', { day: when.day(turn.startsAt), time })}</p>
+        {turn.guidance && <p className="mt-1 whitespace-pre-line text-[14px] text-slate-700">{turn.guidance}</p>}
+        {turn.guide && <Link to={`/member/scripture-guide/${turn.id}`} className="mt-2 block rounded-2xl border-2 border-brand-900 py-2 text-center text-[15px] font-extrabold text-brand-900 no-underline" data-testid="card-guide">📖 {t('scripture.read_guide')}</Link>}
+        <ol data-testid="card-steps">
+          <li className={row}><YellowMicDot /><span>1. {t('scripture.card_step_record')}</span></li>
+          <li className={row}><ArrowDot /><span>2. {t('scripture.card_step_arrow')}</span></li>
+          <li className={row}>{late ? <><YellowPill>{t('scripture.send_teaching')}</YellowPill><span>3. {t('scripture.card_step_send')}</span></> : <><YellowPill>{t('scripture.keep_short')}</YellowPill><span>3. {t('scripture.card_step_keep', { time })}</span></>}</li>
+        </ol>
+        {!late && <p className={`${row} border-t border-amber-200 pt-2`} data-testid="card-live"><MicDot /><span>{now ? t('scripture.card_now') : t('scripture.card_live', { time })}</span></p>}
+        <button type="button" onClick={onStart} className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-gold-400 py-3.5 text-[17px] font-black text-brand-900" data-testid="card-start">
+          <LineIcon name="mic" className="h-5 w-5" /> {t('scripture.card_start')}
+        </button>
+        <button type="button" onClick={onClose} className="mt-1 w-full py-2.5 text-[15px] font-bold text-slate-600" data-testid="card-close">{t('common.close')}</button>
+      </div>
+    </div>
+  );
+}
 
 /** A kept teaching, opened from the yellow microphone: listen, record again, check the written words. */
 export function KeptTeachingSheet({ turn, onChanged, onClose }: { turn: MyTurn; onChanged: () => void; onClose: () => void }) {

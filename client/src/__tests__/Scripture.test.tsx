@@ -116,7 +116,22 @@ describe('the person who teaches', () => {
     render(<MemoryRouter><ChatComposer uploadPath="/u" replyTo={null} onCancelReply={() => {}} onSend={async () => true} onPickMedia={() => {}} turn={turn()} /></MemoryRouter>);
     expect(screen.getByTestId('teaching-mic')).toHaveAccessibleName('Record my teaching and keep it');
     expect(screen.getByRole('button', { name: 'Tap to record a voice note' })).toBeInTheDocument();
-    expect(screen.queryByTestId('kept-teaching')).toBeNull();
+    expect(screen.getByTestId('teaching-label')).toHaveTextContent('tap the yellow button');
+    expect(screen.queryByTestId('teaching-card')).toBeNull();
+  });
+  it('the yellow button opens the yellow card: the day, the steps and the start; Close puts it away', () => {
+    render(<MemoryRouter><ChatComposer uploadPath="/u" replyTo={null} onCancelReply={() => {}} onSend={async () => true} onPickMedia={() => {}} turn={turn({ guide: true })} /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId('teaching-mic'));
+    const shown = screen.getByTestId('teaching-card');
+    expect(shown).toHaveTextContent('Psalm 23:1-3');
+    expect(shown).toHaveTextContent('Monday 1 February at 06:00');
+    expect(screen.getByTestId('card-guide')).toHaveAttribute('href', '/member/scripture-guide/t1');
+    expect(screen.getByTestId('card-live')).toHaveTextContent('tap the blue microphone at 06:00');
+    expect(screen.getByTestId('card-start')).toHaveTextContent('Start recording');
+    fireEvent.click(screen.getByTestId('card-close'));
+    expect(screen.queryByTestId('teaching-card')).toBeNull();
+    fireEvent.click(screen.getByTestId('teaching-label'));
+    expect(screen.getByTestId('teaching-card')).toBeInTheDocument();
   });
   it('a kept teaching opens from the yellow microphone: it can be made again, and the box closes', async () => {
     const changed = vi.fn();
