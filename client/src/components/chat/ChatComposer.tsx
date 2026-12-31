@@ -16,7 +16,7 @@ import {
 } from '../../lib/chatMedia';
 import { chatBitrate, enhanceMic, explainMicProblem, micProblemKey, openMic, reportMicProblem, startRecorder, type EnhancedMic } from '../../lib/voiceCapture';
 import { VideoRecorder } from './VideoRecorder';
-import { ArrowDot, atTheTime, KeptTeachingSheet, TurnVoiceSheet, type MyTurn, type RecordedVoice, type VoiceKind } from './ScriptureTurn';
+import { ArrowDot, atTheTime, KeptTeachingSheet, TeachingCardSheet, TurnVoiceSheet, type MyTurn, type RecordedVoice, type VoiceKind } from './ScriptureTurn';
 import { MediaPreview } from './MediaPreview';
 import { ReplyQuote } from './MessageBubble';
 import { ChatIcon, GlossyTile, LineIcon } from './icons';
@@ -247,8 +247,8 @@ export function ChatComposer({
   // The yellow button was used: this recording is the teaching, to be kept.
   const keepRef = useRef(false);
   const [teachingRec, setTeachingRec] = useState<'keep' | 'now' | null>(null);
-  // The yellow microphone of a kept teaching opens what can be done with it.
-  const [keptOpen, setKeptOpen] = useState(false);
+  // The yellow microphone opens the yellow card (how to record), or, once a teaching is kept, what can be done with it.
+  const [mineOpen, setMineOpen] = useState(false);
 
   const isRecording = recording !== null;
   const dualLive = Boolean(dual?.live);
@@ -757,8 +757,9 @@ export function ChatComposer({
         />
       )}
 
-      {turn?.kept && keptOpen && (
-        <KeptTeachingSheet turn={turn} onClose={() => setKeptOpen(false)} onChanged={() => { setKeptOpen(false); onTurnChanged?.(); }} />
+      {turn && mineOpen && !recording && (turn.kept
+        ? <KeptTeachingSheet turn={turn} onClose={() => setMineOpen(false)} onChanged={() => { setMineOpen(false); onTurnChanged?.(); }} />
+        : <TeachingCardSheet turn={turn} onClose={() => setMineOpen(false)} onStart={() => { setMineOpen(false); void startTeaching(); }} />
       )}
 
       {replyTo && (
@@ -1040,6 +1041,12 @@ export function ChatComposer({
         {firstUrl(text) !== noCardFor && <LinkPreviewCard text={text} debounceMs={600} onDismiss={(u) => setNoCardFor(u)} />}
         {/* On a narrow phone the box keeps room for "Message": tighter icons, and a little smaller round buttons when
             the two-language voice button (🌐) sits beside the microphone. */}
+        {/* Says where the teacher's own button is. Only their screen has it, and it covers nothing. */}
+        {turn && !hasContent && (
+          <button type="button" onClick={() => setMineOpen(true)} className="mb-1.5 ml-auto block rounded-full bg-amber-100 px-3 py-1 text-[12px] font-extrabold text-brand-900" data-testid="teaching-label">
+            {t('scripture.yellow_label')} ↓
+          </button>
+        )}
         <div className={`flex items-end ${bilingual ? 'gap-1.5' : 'gap-2'}`}>
           {!voiceOnly && (
             // The + opens the glossy menu: photos, camera, video, document (and a teaching for teachers).
@@ -1161,7 +1168,7 @@ export function ChatComposer({
             {turn && (
               <button
                 type="button"
-                onClick={() => (turn.kept ? setKeptOpen(true) : void startTeaching())}
+                onClick={() => setMineOpen(true)}
                 disabled={busy}
                 aria-label={t(turn.kept ? 'scripture.my_kept' : 'scripture.yellow_button') ?? ''}
                 title={t(turn.kept ? 'scripture.my_kept' : 'scripture.yellow_button') ?? ''}
