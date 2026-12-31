@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ShowText } from '../components/chat/ShowText';
+import { forgetJobs } from '../lib/asr/jobs';
 
 // "Show text" under a private voice message: written on the phone, on trial for the National Coordinator only.
 const who = vi.hoisted(() => ({ member: { personId: 'me', isCentralAdmin: true } as { personId: string; isCentralAdmin?: boolean } }));
@@ -14,6 +15,7 @@ const show = () => render(<ShowText mediaBase="/x" messageId="m1" a={note} />);
 
 beforeEach(() => {
   localStorage.clear();
+  forgetJobs();
   who.member = { personId: 'me', isCentralAdmin: true };
   asr.transcribeOnPhone.mockReset().mockResolvedValue({ text: 'Good morning.', lang: 'en' });
 });
@@ -33,6 +35,22 @@ describe('Show text', () => {
     fireEvent.click(screen.getByTestId('show-text'));
     await vi.waitFor(() => expect(ask).toHaveBeenCalledWith(expect.stringContaining('40 MB')));
     expect(asr.transcribeOnPhone).not.toHaveBeenCalled();
+  });
+
+  it('shows one count in MB, and leaving the chat and coming back goes on with the same download', async () => {
+    vi.stubGlobal('confirm', () => true);
+    asr.transcribeOnPhone.mockImplementation((_sound: Blob, progress: (p: unknown) => void) => {
+      progress({ step: 'download', mb: 12, total: 40 });
+      return new Promise(() => {});
+    });
+    const first = show();
+    fireEvent.click(screen.getByTestId('show-text'));
+    expect(await screen.findByText('Downloading 12 of 40 MB…')).toBeInTheDocument();
+    first.unmount();
+    show();
+    expect(screen.getByTestId('show-text')).toHaveTextContent('Downloading 12 of 40 MB…');
+    expect(screen.getByTestId('show-text')).toBeDisabled();
+    expect(asr.transcribeOnPhone).toHaveBeenCalledTimes(1);
   });
 
   it('writes the message down, keeps the text on the phone and says it is not translated', async () => {
