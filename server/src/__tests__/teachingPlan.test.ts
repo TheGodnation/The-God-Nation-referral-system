@@ -102,7 +102,7 @@ describe('the plan from the saved list', () => {
     expect(look.turns.slice(0, 2).map((t) => [t.name, t.number, t.startsAt])).toEqual([['Teacher Number01', 1, '2027-01-05T15:00:00.000Z'], ['Teacher Number02', 2, '2027-01-05T19:00:00.000Z']]);
     const made = await createPlan(input(), boss.id, NOW);
     expect(made).toMatchObject({ teachings: 82, people: 13 });
-    await settle(13);
+    await settle(26);
     const [mine] = await messages(people[0].id);
     expect(mine.body).toContain('Psalm 1:1, Title 1');
     expect(mine.body).toContain('*10 minutes*');
@@ -164,18 +164,33 @@ describe('the plan from the saved list', () => {
     expect(new Set(all.map((t) => t.guideId)).size).toBe(all.length);
   });
 
-  it('tells each teacher with a day to come where the yellow microphone is, once only', async () => {
+  it('sends each new teacher two messages, the dates and then the yellow microphone; a teacher added later too, and nobody twice', async () => {
     await saveRoster(group.id, people.map((p) => ({ personId: p.id })));
-    const made = await createPlan(input(), boss.id, NOW);
-    await settle(made.people);
-    await prisma.teachingReminderLog.deleteMany({ where: { key: 'scr:note:yellow-microphone' } });
-    const before = await prisma.privateMessage.count({ where: { senderPersonId: boss.id } });
-    expect(await tellTeachersOfYellowButton(NOW)).toBe(made.people);
+    await createPlan(input(), boss.id, NOW);
+    await settle(26);
+    const both = await messages(people[0].id);
+    expect(both.map((m) => m.body.includes('*yellow microphone* at the bottom'))).toEqual([false, true]);
+    expect(both[1].body).not.toContain('has been removed');
+    const newcomer = await person('Newcomer Teacher');
+    await saveRoster(group.id, [...people, newcomer].map((p) => ({ personId: p.id })));
+    await syncPlan(group.id, boss.id, NOW);
+    await settle(28);
+    expect((await messages(newcomer.id)).map((m) => m.body.includes('*yellow microphone* at the bottom'))).toEqual([false, true]);
+    // The catch-up at start finds nobody left to tell.
     expect(await tellTeachersOfYellowButton(NOW)).toBe(0);
-    const sent = await prisma.privateMessage.findMany({ where: { senderPersonId: boss.id }, orderBy: { createdAt: 'asc' }, skip: before });
-    expect(sent).toHaveLength(made.people);
-    expect(sent[0].body).toContain('yellow microphone');
-    expect(new Set(sent.map((m) => m.conversationId)).size).toBe(made.people);
+    expect(await prisma.privateMessage.count({ where: { senderPersonId: boss.id } })).toBe(28);
+  });
+
+  it('catches up a teacher who had the dates and not the second message, once', async () => {
+    await saveRoster(group.id, people.map((p) => ({ personId: p.id })));
+    await createPlan(input(), boss.id, NOW);
+    await settle(26);
+    const [, second] = await messages(people[0].id);
+    await prisma.privateMessage.delete({ where: { id: second.id } });
+    await prisma.teachingReminderLog.deleteMany({ where: { key: `scr:note:yellow:${people[0].id}` } });
+    expect(await tellTeachersOfYellowButton(NOW)).toBe(1);
+    expect(await tellTeachersOfYellowButton(NOW)).toBe(0);
+    expect(await messages(people[0].id)).toHaveLength(2);
   });
 
   it('reminds at 6 in the morning every second day, the day before and on the day, then two hours before and at the time', async () => {

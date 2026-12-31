@@ -5,6 +5,7 @@ import { getOrCreateConversation, hasConversationAccess } from './communityConve
 import { isCentralAdminPerson } from './centralAdmin';
 import { cameroonParts } from './groupTeachers';
 import { isFrench, languagesOf, sendPrivateNotice } from './privateNotice';
+import { getOrCreatePrivateConversation } from './privateMessaging';
 import { pushToPersonsLocalized } from './pushLocalized';
 import { liveAllowedIn } from './liveEvents';
 import { getHeadquartersCommunityId } from './tree';
@@ -630,10 +631,9 @@ export async function remindTurns(now = new Date()): Promise<number> {
   return sent;
 }
 
-/** The box at the top of the group gave way to a yellow microphone (31 December 2026): each teacher with a day to come is told where it
- *  is, once, in their private messages. */
+/** Every new teacher also gets this second message about the yellow microphone, after their dates (the founder, 31 December 2026).
+ *  This sends it to whoever has a day to come and has not had it: once per person, ever. */
 export async function tellTeachersOfYellowButton(now = new Date()): Promise<number> {
-  if (!(await claim('scr:note:yellow-microphone'))) return 0;
   const turns = await prisma.scriptureTurn.findMany({
     where: { status: { in: ['PLANNED', 'KEPT'] }, startsAt: { gt: now }, guideId: { not: null } },
     orderBy: { startsAt: 'asc' },
@@ -641,25 +641,36 @@ export async function tellTeachersOfYellowButton(now = new Date()): Promise<numb
   });
   const first = new Map<string, (typeof turns)[number]>();
   for (const t of turns) if (!first.has(t.personId)) first.set(t.personId, t);
-  const languages = await languagesOf([...first.keys()]);
-  const people = new Map((await prisma.person.findMany({ where: { id: { in: [...first.keys()] } }, select: { id: true, name: true, sex: true } })).map((p) => [p.id, p]));
   let told = 0;
-  for (const t of first.values()) {
-    const french = isFrench(languages.get(t.personId));
-    const group = await prisma.community.findUnique({ where: { id: t.communityId }, select: { name: true } });
-    const person = people.get(t.personId);
-    if (!person) continue;
-    const body = yellowButtonNote(french, greetingFor(french, person.name, person.sex), group?.name ?? '');
-    if (await sendPrivateNotice(t.program.createdByPersonId, t.personId, body).catch(() => false)) told += 1;
-  }
-  console.log(`[scripture] teachers told of the yellow microphone: ${told} of ${first.size}`);
+  for (const t of first.values()) if (await tellYellowButton(t.program.createdByPersonId, t.personId, t.communityId)) told += 1;
+  if (told) console.log(`[scripture] teachers told of the yellow microphone: ${told}`);
   return told;
+}
+
+/** The message about the yellow microphone to one teacher, unless they have it already. Says whether it was sent. */
+export async function tellYellowButton(fromPersonId: string, personId: string, communityId: string): Promise<boolean> {
+  if (fromPersonId === personId) return false;
+  // The words only this message has, in either language (the plan's own message names the button differently).
+  const had = await prisma.privateMessage.findFirst({
+    where: {
+      senderPersonId: fromPersonId,
+      OR: [{ body: { contains: '*yellow microphone* at the bottom' } }, { body: { contains: '*micro jaune* en bas' } }],
+      conversationId: (await getOrCreatePrivateConversation(personId, { type: 'PERSON', personId: fromPersonId })).id,
+    },
+    select: { id: true },
+  });
+  if (had || !(await claim(`scr:note:yellow:${personId}`))) return false;
+  const person = await prisma.person.findUnique({ where: { id: personId }, select: { name: true, sex: true } });
+  if (!person) return false;
+  const french = isFrench((await languagesOf([personId])).get(personId));
+  const group = await prisma.community.findUnique({ where: { id: communityId }, select: { name: true } });
+  return sendPrivateNotice(fromPersonId, personId, yellowButtonNote(french, greetingFor(french, person.name, person.sex), group?.name ?? '')).catch(() => false);
 }
 
 export function yellowButtonNote(french: boolean, greeting: string, group: string): string {
   return french
-    ? `${greeting}\n\nDans « ${group} », vous avez maintenant un *micro jaune* en bas, à côté du micro bleu. Il n’est visible que par vous. Le cadre en haut du groupe a été enlevé.\n\n*Si votre heure tombe mal* (vous ne serez pas disponible) : enregistrez à l’avance. Touchez le micro *jaune*, enseignez, touchez la flèche ↑, puis « Le garder pour… ». Il part tout seul dans le groupe à votre heure.\n\n*Si vous êtes disponible à votre heure* : touchez le micro *bleu* normal, enseignez, puis touchez la flèche ↑. Il part tout de suite dans le groupe.\n\nSi vous ne voyez pas le micro jaune, fermez l’application et rouvrez-la.`
-    : `${greeting}\n\nIn “${group}”, you now have a *yellow microphone* at the bottom, beside the blue one. Only you see it. The box at the top of the group has been removed.\n\n*If your time will clash with something:* record before. Tap the *yellow* microphone, teach, tap the arrow ↑, then “Keep it for…”. It goes to the group by itself at your time.\n\n*If you are free at your time:* tap the normal *blue* microphone, teach, then tap the arrow ↑. It goes to the group at once.\n\nIf you do not see the yellow microphone, close the app and open it again.`;
+    ? `${greeting}\n\nDans « ${group} », vous avez maintenant un *micro jaune* en bas, à côté du micro bleu. Il n’est visible que par vous.\n\n*Si votre heure tombe mal* (vous ne serez pas disponible) : enregistrez à l’avance. Touchez le micro *jaune*, puis « Commencer à enregistrer », enseignez, touchez la flèche ↑, puis « Le garder pour… ». Il part tout seul dans le groupe à votre heure.\n\n*Si vous êtes disponible à votre heure* : touchez le micro *bleu* normal, enseignez, puis touchez la flèche ↑. Il part tout de suite dans le groupe.\n\nSi vous ne voyez pas le micro jaune, fermez l’application et rouvrez-la.`
+    : `${greeting}\n\nIn “${group}”, you now have a *yellow microphone* at the bottom, beside the blue one. Only you see it.\n\n*If your time will clash with something:* record before. Tap the *yellow* microphone, then “Start recording”, teach, tap the arrow ↑, then “Keep it for…”. It goes to the group by itself at your time.\n\n*If you are free at your time:* tap the normal *blue* microphone, teach, then tap the arrow ↑. It goes to the group at once.\n\nIf you do not see the yellow microphone, close the app and open it again.`;
 }
 
 export function startScriptureLoop(): void {

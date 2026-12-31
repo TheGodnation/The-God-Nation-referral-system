@@ -9,7 +9,7 @@ import { isCentralAdminPerson } from './centralAdmin';
 import { sendPrivateNotice, isFrench, languagesOf } from './privateNotice';
 import { fold } from './personSearch';
 import { findMember, greetingFor, monthsAfter, parseTeachings, planPlaces, roundSize, type PlanSettings } from './scriptureProgram';
-import { ScriptureError, removeTurn, scriptureAllowedIn, whenOf } from './scriptureTurns';
+import { ScriptureError, removeTurn, scriptureAllowedIn, whenOf, tellYellowButton } from './scriptureTurns';
 
 // The teaching plan of the daily scripture teaching (the founder, 30 December 2026): a book of teaching guides and a saved list of
 // teachers; the system shares the dates and the guides out, tells each teacher, and new teachers are given the empty places.
@@ -232,6 +232,8 @@ async function tellTeachers(byPersonId: string, programId: string, personIds: st
       turns: turns.map((t) => ({ startsAt: t.startsAt, scripture: (french && t.guide?.scriptureFr) || t.scripture, title: (french && t.guide?.titleFr) || t.guide?.title || '', guide: t.guide ? `${CLIENT_URL}/member/scripture-guide/${t.id}?lang=${french ? 'fr' : 'en'}` : undefined })),
     });
     await sendPrivateNotice(byPersonId, personId, body).catch(() => false);
+    // And, after the dates, the message about the yellow microphone (a teacher who has it already is not told again).
+    await tellYellowButton(byPersonId, personId, turns[0].communityId).catch(() => false);
   }
 }
 
