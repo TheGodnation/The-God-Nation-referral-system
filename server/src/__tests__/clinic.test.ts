@@ -55,11 +55,13 @@ const person = (name: string, language: 'en' | 'fr' = 'en') => {
   return prisma.person.create({ data: { name, whatsappNumber: `+2376660${String(n).padStart(5, '0')}`, preferredLanguage: language, profileCompletedAt: new Date() } });
 };
 
-async function world(startedHoursAgo = 1) {
+// The letter ready to go with a book is the one of December 2026: the tests about it use a December book, whatever today is.
+const DECEMBER = new Date('2026-12-01T00:00:00Z');
+async function world(startedHoursAgo = 1, startDate = new Date(Date.now() - startedHoursAgo * HOUR)) {
   const admin = await createAdmin('clinic-admin@test.local', 'AdminPass123!');
   const hq = await prisma.community.create({ data: { name: 'Assembly' } });
   const devotional = await prisma.monthlyDevotional.create({
-    data: { titleEn: 'Kingdom Secrets', titleFr: 'Secrets du Royaume', contentEn: 'x', status: 'PUBLISHED', startDate: new Date(Date.now() - startedHoursAgo * HOUR), endDate: new Date(Date.now() + 20 * 24 * HOUR) },
+    data: { titleEn: 'Kingdom Secrets', titleFr: 'Secrets du Royaume', contentEn: 'x', status: 'PUBLISHED', startDate, endDate: new Date(Date.now() + 20 * 24 * HOUR) },
   });
   const book = await prisma.libraryBook.create({ data: { kind: 'DEVOTIONAL', titleEn: 'Kingdom Secrets', titleFr: 'Secrets du Royaume', devotionalId: devotional.id, storageKey: 'books/k.pdf', byteSize: 10, pageCount: 40 } });
   const member = async (name: string, language: 'en' | 'fr' = 'en') => {
@@ -209,7 +211,7 @@ describe('the central admin sends it to everyone, and the fallback sends it afte
 
 describe('the central admin\'s message goes with the book', () => {
   it('goes with the book in each member\'s language (the one ready for December 2026), with the link; a leader keeps the short line', async () => {
-    const w = await world();
+    const w = await world(1, DECEMBER);
     const en = await w.member('English Reader');
     const fr = await w.member('Lecteur Français', 'fr');
     const { agent, csrf } = await login('clinic-admin@test.local', 'AdminPass123!');
@@ -229,7 +231,7 @@ describe('the central admin\'s message goes with the book', () => {
   });
 
   it('sends a test to the central admin only (English then French), records no delivery and reaches nobody else', async () => {
-    const w = await world();
+    const w = await world(1, DECEMBER);
     const other = await w.member('Other Member');
     const adminPerson = await person('Founder Person');
     await prisma.user.update({ where: { id: w.admin.id }, data: { personId: adminPerson.id } });
@@ -247,7 +249,7 @@ describe('the central admin\'s message goes with the book', () => {
     storage.on = true;
     storage.copies.length = 0;
     try {
-      const w = await world();
+      const w = await world(1, DECEMBER);
       const reader = await w.member('Book Reader');
       const { agent, csrf } = await login('clinic-admin@test.local', 'AdminPass123!');
       await agent.post('/api/admin/cells/clinic/send-all').set('X-CSRF-Token', csrf).send({});
@@ -293,7 +295,7 @@ describe('the central admin\'s message goes with the book', () => {
 
 describe('the book comes from the central admin\'s member profile, so replies reach their Chats', () => {
   it('send-all goes from the admin\'s member profile when the account has one; a member\'s reply reaches that profile', async () => {
-    const w = await world();
+    const w = await world(1, DECEMBER);
     const reader = await w.member('Profile Reader');
     const adminPerson = await person('Founder Person');
     await prisma.user.update({ where: { id: w.admin.id }, data: { personId: adminPerson.id } });
@@ -358,7 +360,7 @@ describe('the French copies already sent get a new French edition', () => {
     storage.on = true;
     storage.copies.length = 0;
     try {
-      const w = await world();
+      const w = await world(1, DECEMBER);
       await prisma.libraryBook.update({ where: { id: w.book.id }, data: { storageKeyFr: 'library/fr-new.pdf', byteSizeFr: 999, pageCountFr: 479 } });
       const fr = await w.member('Lecteur Français', 'fr');
       const en = await w.member('English Reader');
