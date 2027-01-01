@@ -2,6 +2,7 @@ import type { Language, TranslationRetryKind } from '@prisma/client';
 import { prisma } from './prisma';
 import { getObjectStream } from './storage';
 import { callClaudeJson, isClaudeConfigured, textOnlyPrompt } from './claude';
+import { transcribeOnServer } from './asrServer';
 
 // Auto-translation (Gemini) — text translation on Updates posts, teachings
 // (title, text and quiz) and Community group-chat messages, and voice-note transcription+translation in
@@ -452,11 +453,15 @@ export async function transcribeAndTranslateAudio(
     { timeoutMs: AUDIO_TIMEOUT_MS, ...opts },
   );
   if (!heard || !isLanguage(heard.detectedLanguage) || typeof heard.transcript !== 'string') return null;
-  const raw = heard.transcript.trim();
-  if (!raw) return { detectedLanguage: heard.detectedLanguage, transcript: '', translatedTranscript: '' };
+  return writeAndTranslate(heard.transcript.trim(), heard.detectedLanguage, opts);
+}
 
-  const from = heard.detectedLanguage === 'fr' ? 'French' : 'English';
-  const to = heard.detectedLanguage === 'fr' ? 'English' : 'French';
+/** The second step of a voice note: the words as heard are corrected and translated (by Claude when it is set up). */
+export async function writeAndTranslate(raw: string, detectedLanguage: Language, opts: GeminiCallOptions = {}): Promise<AudioTranslationResult | null> {
+  if (!raw) return { detectedLanguage, transcript: '', translatedTranscript: '' };
+
+  const from = detectedLanguage === 'fr' ? 'French' : 'English';
+  const to = detectedLanguage === 'fr' ? 'English' : 'French';
   const writePrompt =
     CONTEXT +
     `Below is the transcript of a voice message spoken in ${from}, written by speech recognition. Do two things. ` +
@@ -470,7 +475,7 @@ export async function transcribeAndTranslateAudio(
     '"""';
   const written = await callGeminiBest([{ role: 'user', parts: [{ text: writePrompt }] }], audioSchema, { timeoutMs: textTimeoutMs(raw), ...opts });
   if (!written || typeof written.transcript !== 'string' || typeof written.translated !== 'string' || !written.transcript.trim() || !written.translated.trim()) return null;
-  return { detectedLanguage: heard.detectedLanguage, transcript: written.transcript, translatedTranscript: written.translated };
+  return { detectedLanguage, transcript: written.transcript, translatedTranscript: written.translated };
 }
 
 /** Only the first step: what was said, written down in the language spoken (for the teacher to read and correct). Null on any failure. */
@@ -816,6 +821,21 @@ async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/**
+ * On trial in test groups (a group with "test" in its name): an ordinary voice message is heard by TinyASR on this server, and Claude
+ * corrects and translates the words. Teachings stay with the usual service, and so does anything this server cannot do just now.
+ * The text is marked 🧪 so that it can be told apart.
+ */
+async function onTrial(messageId: string, audio: Buffer, opts: GeminiCallOptions): Promise<AudioTranslationResult | null> {
+  const m = await prisma.message.findUnique({ where: { id: messageId }, select: { liveTeaching: true, teachingSeriesId: true, conversation: { select: { community: { select: { name: true } } } } } });
+  if (!m || m.liveTeaching || m.teachingSeriesId || !/\btest\b/i.test(m.conversation.community.name)) return null;
+  if (await prisma.scriptureTurn.findFirst({ where: { voiceMessageId: messageId }, select: { id: true } })) return null;
+  const heard = await transcribeOnServer(audio);
+  if (!heard?.text) return null;
+  const written = await writeAndTranslate(heard.text, heard.lang, opts);
+  return written && { detectedLanguage: written.detectedLanguage, transcript: `🧪 ${written.transcript}`, translatedTranscript: `🧪 ${written.translatedTranscript}` };
+}
+
 /** One try at transcribing+translating a voice note and storing the
  * result. Downloads the object from storage server-side (never exposed to
  * the client). */
@@ -849,7 +869,7 @@ export async function attemptMessageAudioTranscription(
   }
   const buffer = await streamToBuffer(object.body).catch(() => null);
   if (!buffer) return 'retry';
-  const result = await transcribeAndTranslateAudio(buffer.toString('base64'), mimeType, opts);
+  const result = (await onTrial(messageId, buffer, opts)) ?? (await transcribeAndTranslateAudio(buffer.toString('base64'), mimeType, opts));
   if (!result) return 'retry';
   return storeOutcome(
     prisma.message.update({
