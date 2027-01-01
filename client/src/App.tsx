@@ -10,6 +10,7 @@ import { InAppBrowserBar } from './components/InAppBrowserBar';
 import { ProtectedRoute, RequireAuth } from './components/ProtectedRoute';
 import { FounderDropCard } from './components/FounderDropCard';
 import { RequireMember } from './components/RequireMember';
+import { DailyForAnyone } from './components/daily/DailyForAnyone';
 import { AuthProvider } from './lib/AuthContext';
 import { StoreHidden } from './components/StoreHidden';
 import { MemberAuthProvider } from './lib/MemberAuthContext';
@@ -515,9 +516,9 @@ export default function App() {
             <Route
               path="/member/daily/:id"
               element={
-                <RequireMember>
+                <DailyForAnyone>
                   <MemberDailyReadingPage />
-                </RequireMember>
+                </DailyForAnyone>
               }
             />
             <Route
