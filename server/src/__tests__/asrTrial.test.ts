@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// The trial in test groups: an ordinary voice message is heard by TinyASR on the server; other groups and teachings are untouched.
+// Voice messages and teachings in groups are heard by TinyASR on the server (live is not).
 const asr = vi.hoisted(() => ({ transcribeOnServer: vi.fn() }));
 vi.mock('../lib/asrServer', () => asr);
 vi.mock('../lib/storage', async () => ({
@@ -15,7 +15,7 @@ const claude = vi.hoisted(() => ({
 vi.mock('../lib/claude', async () => ({ ...(await vi.importActual<typeof import('../lib/claude')>('../lib/claude')), ...claude }));
 
 import { prisma } from '../lib/prisma';
-import { attemptMessageAudioTranscription } from '../lib/translation';
+import { attemptMessageAudioTranscription, transcribeAudioOnly } from '../lib/translation';
 
 let n = 0;
 async function voice(groupName: string, liveTeaching = false) {
@@ -31,15 +31,34 @@ beforeEach(() => {
   asr.transcribeOnServer.mockReset().mockResolvedValue({ lang: 'en', text: 'good morning' });
 });
 
-describe('the TinyASR trial', () => {
-  it('in a test group, TinyASR hears, Claude corrects and translates, and the text is marked', async () => {
-    const id = await voice('The Test Group');
-    expect(await attemptMessageAudioTranscription(id, 'k', 'audio/mp4')).toBe('done');
-    expect(await read(id)).toEqual({ transcribedBody: '🧪 Good morning.', translatedTranscript: '🧪 Bonjour.' });
+const run = (id: string) => attemptMessageAudioTranscription(id, 'k', 'audio/mp4', { attempts: 1, timeoutMs: 500 });
+
+beforeEach(() => {
+  vi.stubEnv('ASR_GROUPS', 'all');
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe('voice messages and teachings in groups', () => {
+  it('TinyASR hears, Claude corrects and translates, in every group; the mark only in a test group', async () => {
+    for (const id of [await voice('Headquarters Assembly'), await voice('Headquarters Assembly', true)]) {
+      expect(await run(id)).toBe('done');
+      expect(await read(id)).toEqual({ transcribedBody: 'Good morning.', translatedTranscript: 'Bonjour.' });
+    }
+    const test = await voice('The Test Group');
+    await run(test);
+    expect(await read(test)).toEqual({ transcribedBody: '🧪 Good morning.', translatedTranscript: '🧪 Bonjour.' });
   });
 
-  it('is not used in other groups, nor for a teaching', async () => {
-    for (const id of [await voice('Headquarters Assembly'), await voice('The Test Group', true)]) await attemptMessageAudioTranscription(id, 'k', 'audio/mp4', { attempts: 1, timeoutMs: 500 });
+  it('writes the words of a teaching too, without the mark', async () => {
+    expect(await transcribeAudioOnly(Buffer.from('sound').toString('base64'), 'audio/mp4')).toEqual({ detectedLanguage: 'en', transcript: 'Good morning.' });
+    expect(asr.transcribeOnServer).toHaveBeenCalledTimes(1);
+  });
+
+  it('can be kept to test groups, or stopped, from the server settings', async () => {
+    vi.stubEnv('ASR_GROUPS', 'test');
+    await run(await voice('Headquarters Assembly'));
+    vi.stubEnv('ASR_GROUPS', 'off');
+    await run(await voice('The Test Group'));
     expect(asr.transcribeOnServer).not.toHaveBeenCalled();
   });
 });

@@ -481,6 +481,12 @@ export async function writeAndTranslate(raw: string, detectedLanguage: Language,
 /** Only the first step: what was said, written down in the language spoken (for the teacher to read and correct). Null on any failure. */
 export async function transcribeAudioOnly(audioBase64: string, mimeType: string, opts: GeminiCallOptions = {}): Promise<{ detectedLanguage: Language; transcript: string } | null> {
   if (audioBase64.length * 0.75 > MAX_INLINE_AUDIO_BYTES) return null;
+  // Used for the teachings: TinyASR hears them too, and Claude corrects the words.
+  if (asrWhere() === 'all') {
+    const heard = await transcribeOnServer(Buffer.from(audioBase64, 'base64'));
+    const written = heard?.text ? await writeAndTranslate(heard.text, heard.lang, opts) : null;
+    if (written) return { detectedLanguage: written.detectedLanguage, transcript: written.transcript };
+  }
   const listenPrompt =
     CONTEXT +
     'Write down this voice message exactly as it is spoken, in the language spoken (English or French), ' +
@@ -821,19 +827,25 @@ async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/** Where TinyASR hears the recordings (the founder, 1 January 2027: everything but live). ASR_GROUPS=test or off on the server. */
+const asrWhere = () => String(process.env.ASR_GROUPS ?? 'all').trim().toLowerCase();
+
 /**
- * On trial in test groups (a group with "test" in its name): an ordinary voice message is heard by TinyASR on this server, and Claude
- * corrects and translates the words. Teachings stay with the usual service, and so does anything this server cannot do just now.
- * The text is marked 🧪 so that it can be told apart.
+ * A voice message or teaching in a group: TinyASR on this server hears it, and Claude corrects and translates the words. Live stays
+ * with the usual service, and so does anything TinyASR cannot do just now or is not sure of. In test groups the text is marked 🧪,
+ * to tell which service heard it.
  */
-async function onTrial(messageId: string, audio: Buffer, opts: GeminiCallOptions): Promise<AudioTranslationResult | null> {
-  const m = await prisma.message.findUnique({ where: { id: messageId }, select: { liveTeaching: true, teachingSeriesId: true, conversation: { select: { community: { select: { name: true } } } } } });
-  if (!m || m.liveTeaching || m.teachingSeriesId || !/\btest\b/i.test(m.conversation.community.name)) return null;
-  if (await prisma.scriptureTurn.findFirst({ where: { voiceMessageId: messageId }, select: { id: true } })) return null;
+async function heardHere(messageId: string, audio: Buffer, opts: GeminiCallOptions): Promise<AudioTranslationResult | null> {
+  const where = asrWhere();
+  if (where === 'off') return null;
+  const m = await prisma.message.findUnique({ where: { id: messageId }, select: { conversation: { select: { community: { select: { name: true } } } } } });
+  const test = /\btest\b/i.test(m?.conversation.community.name ?? '');
+  if (!m || (where === 'test' && !test)) return null;
   const heard = await transcribeOnServer(audio);
   if (!heard?.text) return null;
   const written = await writeAndTranslate(heard.text, heard.lang, opts);
-  return written && { detectedLanguage: written.detectedLanguage, transcript: `🧪 ${written.transcript}`, translatedTranscript: `🧪 ${written.translatedTranscript}` };
+  const mark = test ? '🧪 ' : '';
+  return written && { detectedLanguage: written.detectedLanguage, transcript: mark + written.transcript, translatedTranscript: mark + written.translatedTranscript };
 }
 
 /** One try at transcribing+translating a voice note and storing the
@@ -869,7 +881,7 @@ export async function attemptMessageAudioTranscription(
   }
   const buffer = await streamToBuffer(object.body).catch(() => null);
   if (!buffer) return 'retry';
-  const result = (await onTrial(messageId, buffer, opts)) ?? (await transcribeAndTranslateAudio(buffer.toString('base64'), mimeType, opts));
+  const result = (await heardHere(messageId, buffer, opts)) ?? (await transcribeAndTranslateAudio(buffer.toString('base64'), mimeType, opts));
   if (!result) return 'retry';
   return storeOutcome(
     prisma.message.update({

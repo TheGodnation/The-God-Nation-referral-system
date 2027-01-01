@@ -5,8 +5,8 @@ import path from 'path';
 import { fetchChecked } from './asrFiles';
 import { ffmpegAvailable, runFfmpeg } from './prayerMixServer';
 
-// Writing a voice message down on this server with TinyASR (Apache 2.0), on trial in test groups: Claude then corrects and
-// translates the words (lib/translation.ts). It runs in a process of its own, one message at a time, at low priority, and its memory
+// Writing a voice message down on this server with TinyASR (Apache 2.0): Claude then corrects and translates the words
+// (lib/translation.ts). It runs in a process of its own, one message at a time, at low priority, and its memory
 // is given back when it ends.
 
 /** 15 minutes, the longest voice message the app records. */
@@ -14,7 +14,7 @@ const MAX_SECONDS = 15 * 60;
 /** The server is small (512 MB) and a run takes about 215 MB: when the app already holds this much, the usual service writes instead. */
 const BUSY_BYTES = 280 * 1024 * 1024;
 
-const CHILD = `
+export const CHILD = `
 const fs = require('fs'); const zlib = require('zlib');
 const p = JSON.parse(process.argv[1]);
 const wasm = new WebAssembly.Module(fs.readFileSync(p.wasm));
@@ -36,19 +36,20 @@ const sound = fs.openSync(p.pcm, 'r');
 const read = (from, samples) => { const b = Buffer.alloc(samples * 4); const n = fs.readSync(sound, b, 0, b.length, from * 4); return new Float32Array(b.buffer, b.byteOffset, Math.floor(n / 4)); };
 
 // English or French, from the first half minute.
-const detect = () => {
+if (p.step === 'detect') {
+  const detect = () => {
   const e = engine();
   const file = e.put(unzip(p.lid)); const lid = e.x.tinylid_load(file[0], file[1]); e.drop(file);
   const v = e.put(unzip(p.vad)); e.x.tinylid_set_vad(lid, v[0], v[1]); e.drop(v);
   const cand = e.cstr('en,fr'); const out = e.x.tinyasr_alloc(32); const prob = e.x.tinyasr_alloc(4);
   const first = read(0, 30 * 16000);
   const heard = e.withAudio(first, (at) => e.x.tinylid_detect(lid, at, first.length, cand[0], out, 32, prob));
-  return { lang: e.str(out).startsWith('fr') ? 'fr' : 'en', heard };
-};
-const { lang, heard } = detect();
-
-let text = '';
-if (heard !== 0) {
+    return { lang: e.str(out).startsWith('fr') ? 'fr' : 'en', sure: heard === 0 ? 0 : new Float32Array(e.x.memory.buffer, prob, 1)[0] };
+  };
+  process.stdout.write(JSON.stringify(detect()));
+} else {
+  const lang = p.lang;
+  let text = '';
   const e = engine();
   const x = e.x;
   const model = e.put(unzip(p[lang])); const vad = e.put(unzip(p.vad)); const err = x.tinyasr_alloc(512);
@@ -65,11 +66,11 @@ if (heard !== 0) {
     drain();
   }
   x.tinyasr_file_finish(file); drain();
+  process.stdout.write(JSON.stringify({ text: text.trim() }));
 }
-process.stdout.write(JSON.stringify({ lang, text: text.trim() }));
 `;
 
-function runChild(files: Record<string, string>, timeoutMs: number): Promise<{ lang: 'en' | 'fr'; text: string }> {
+function runChild<T>(files: Record<string, string>, timeoutMs: number): Promise<T> {
   return new Promise((resolve, reject) => {
     const p = spawn(process.execPath, ['--max-old-space-size=64', '--max-semi-space-size=2', '-e', CHILD, JSON.stringify(files)], { stdio: ['ignore', 'pipe', 'pipe'] });
     try {
@@ -102,10 +103,17 @@ function runChild(files: Record<string, string>, timeoutMs: number): Promise<{ l
   });
 }
 
+/** Below this, English or French is not certain enough: a wrong guess writes nonsense that reads as if it were right. */
+const SURE = 0.7;
+/** With this many already waiting, the usual service writes the next one, so that nobody waits long. */
+const MAX_WAITING = 3;
 let line: Promise<unknown> = Promise.resolve();
+let waiting = 0;
 
 /** The words of a recording, or null when this server cannot do it just now (the caller then uses the usual service). */
 export function transcribeOnServer(audio: Buffer): Promise<{ lang: 'en' | 'fr'; text: string } | null> {
+  if (waiting > MAX_WAITING) return Promise.resolve(null);
+  waiting += 1;
   const run = line.then(async () => {
     if (!(await ffmpegAvailable()) || process.memoryUsage().rss > BUSY_BYTES) return null;
     const started = Date.now();
@@ -117,9 +125,18 @@ export function transcribeOnServer(audio: Buffer): Promise<{ lang: 'en' | 'fr'; 
       await runFfmpeg(['-v', 'error', '-y', '-i', inFile, '-t', String(MAX_SECONDS + 1), '-ac', '1', '-ar', '16000', '-f', 'f32le', pcm]);
       const seconds = (await fs.stat(pcm)).size / 4 / 16000;
       if (seconds > MAX_SECONDS) return null;
-      const [wasm, vad, lid, para, en, fr] = await Promise.all(['tinyasr.wasm', 'vad.onnx.gz', 'lid.bin.gz', 'para.tpar.gz', 'en.tzf.gz', 'fr.tzf.gz'].map(fetchChecked));
-      const made = await runChild({ wasm: wasm!, vad: vad!, lid: lid!, para: para!, en: en!, fr: fr!, pcm }, 15 * 60_000);
-      console.log('[asr] written on this server', { seconds: Math.round(seconds), tookSeconds: Math.round((Date.now() - started) / 1000), language: made.lang, words: made.text.split(/\s+/).length });
+      // One file at a time.
+      const files: Record<string, string> = { pcm };
+      for (const [as, name] of [['wasm', 'tinyasr.wasm'], ['vad', 'vad.onnx.gz'], ['lid', 'lid.bin.gz'], ['para', 'para.tpar.gz'], ['en', 'en.tzf.gz'], ['fr', 'fr.tzf.gz']]) files[as!] = await fetchChecked(name!);
+      const guess = await runChild<{ lang: 'en' | 'fr'; sure: number }>({ ...files, step: 'detect' }, 5 * 60_000);
+      // Not sure enough: the usual service writes it, and the big model is not even loaded.
+      if (guess.sure < SURE) {
+        console.log('[asr] not sure of the language, left to the usual service', { sure: Number(guess.sure.toFixed(2)) });
+        return null;
+      }
+      const { text } = await runChild<{ text: string }>({ ...files, step: 'write', lang: guess.lang }, 15 * 60_000);
+      const made = { lang: guess.lang, sure: guess.sure, text };
+      console.log('[asr] written on this server', { seconds: Math.round(seconds), tookSeconds: Math.round((Date.now() - started) / 1000), language: made.lang, sure: Number(made.sure.toFixed(2)), words: made.text.split(/\s+/).length });
       return made;
     } catch (err) {
       console.error('[asr] could not write on this server', { error: err instanceof Error ? err.message : String(err) });
@@ -129,5 +146,7 @@ export function transcribeOnServer(audio: Buffer): Promise<{ lang: 'en' | 'fr'; 
     }
   });
   line = run;
-  return run;
+  return run.finally(() => {
+    waiting -= 1;
+  });
 }

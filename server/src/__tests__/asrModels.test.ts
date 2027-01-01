@@ -9,6 +9,7 @@ import { prisma } from '../lib/prisma';
 import { EmailService } from '../lib/email';
 import { bootstrap } from './testUtils';
 import { ASR_FILES } from '../routes/asrModels';
+import { CHILD } from '../lib/asrServer';
 
 // The files that write a voice message down on the phone (on trial: the National Coordinator only).
 const app = createApp();
@@ -49,6 +50,12 @@ const sha = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex');
 afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+describe('the engine that runs beside the server', () => {
+  it('is a program that reads without a mistake', () => {
+    expect(() => new Function('require', 'process', CHILD)).not.toThrow();
+  });
 });
 
 describe('the voice-to-text files', () => {

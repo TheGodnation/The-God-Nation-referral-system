@@ -30,12 +30,25 @@ export async function fetchChecked(name: string): Promise<string> {
     /* not here yet */
   }
   const res = await fetch(SOURCE + f.path, { signal: AbortSignal.timeout(120_000) });
-  if (!res.ok) throw new Error(`the source answered ${res.status}`);
-  const data = Buffer.from(await res.arrayBuffer());
-  if (createHash('sha256').update(data).digest('hex') !== f.sha256) throw new Error('the file is not the expected one');
+  if (!res.ok || !res.body) throw new Error(`the source answered ${res.status}`);
   await fs.mkdir(folder(), { recursive: true });
-  await fs.writeFile(`${at}.part`, data);
-  await fs.rename(`${at}.part`, at);
+  // Straight to the disk, a piece at a time: the server is small, and these files are big.
+  const part = `${at}.part`;
+  const hash = createHash('sha256');
+  const out = await fs.open(part, 'w');
+  try {
+    for await (const piece of res.body as unknown as AsyncIterable<Uint8Array>) {
+      hash.update(piece);
+      await out.write(piece);
+    }
+  } finally {
+    await out.close();
+  }
+  if (hash.digest('hex') !== f.sha256) {
+    await fs.rm(part, { force: true });
+    throw new Error('the file is not the expected one');
+  }
+  await fs.rename(part, at);
   return at;
 }
 
